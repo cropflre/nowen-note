@@ -3,7 +3,7 @@
  * NoteTransferCenter 暂时仍保留旧触发按钮作为兼容命令入口；在转移中心完成事件式
  * 打开 API 之前，强制隐藏该按钮，避免桌面端和移动端再次出现重复悬浮入口。
  */
-button[aria-label="跨空间转移笔记"] {
+button[data-note-transfer-trigger] {
   display: none !important;
 }
 
@@ -12,13 +12,11 @@ button[aria-label="跨空间转移笔记"] {
  * DOM 残留可能让同一个 mount 短暂存在两个入口：一个持有展开态，另一个仍是默认态。
  * 同一个 mount 始终只展示一个按钮；有展开态时优先展示展开态，否则展示第一个。
  */
-[data-nowen-space-actions-mount] > button[aria-label="空间"],
-[data-nowen-space-actions-mount] > button[aria-label="Spaces"] {
+[data-nowen-space-actions-mount] > button[data-mobile-drawer-rail-item] {
   display: none !important;
 }
 
-[data-nowen-space-actions-mount] > button[aria-label="空间"]:first-of-type,
-[data-nowen-space-actions-mount] > button[aria-label="Spaces"]:first-of-type,
+[data-nowen-space-actions-mount] > button[data-mobile-drawer-rail-item]:first-of-type,
 [data-nowen-space-actions-mount] > button[aria-expanded="true"] {
   display: flex !important;
 }

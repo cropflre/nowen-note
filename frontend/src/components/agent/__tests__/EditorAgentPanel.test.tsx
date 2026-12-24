@@ -2,8 +2,17 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import type { Note } from "@/types";
-const mocks = vi.hoisted(() => ({ capabilities: vi.fn(), latest: vi.fn(), get: vi.fn(), create: vi.fn(), approve: vi.fn(), action: vi.fn(), getNote: vi.fn(), getNotes: vi.fn(), createTask: vi.fn(), skills: vi.fn(), streamCopilot: vi.fn(), scope: "account-a", t: (key: string) => key }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: mocks.t }) }));
+import zh from "@/i18n/locales/zh-CN.json";
+import en from "@/i18n/locales/en.json";
+const mocks = vi.hoisted(() => ({ capabilities: vi.fn(), latest: vi.fn(), get: vi.fn(), create: vi.fn(), approve: vi.fn(), action: vi.fn(), getNote: vi.fn(), getNotes: vi.fn(), createTask: vi.fn(), skills: vi.fn(), streamCopilot: vi.fn(), scope: "account-a", language: "zh-CN" }));
+const translate = (key: string, params?: Record<string, unknown>) => {
+  // Existing tests assert keys from the original agent namespaces; new visible labels use real locale copy.
+  if (mocks.language === "zh-CN" && !key.startsWith("agent.editorUi.")) return key;
+  const translations = mocks.language === "en" ? en : zh;
+  const value = (key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], translations) as string | undefined) || key;
+  return value.replace(/{{(\w+)}}/g, (whole, name) => params ? String(params[name] ?? whole) : whole);
+};
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: translate }) }));
 vi.mock("@/lib/api", () => ({ api: { agent: mocks, getNote: mocks.getNote, getNotes: mocks.getNotes, createTask: mocks.createTask, aiPrompts: { list: mocks.skills } } }));
 vi.mock("@/lib/aiCollaboration", () => ({ collaborationScope: () => mocks.scope }));
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -38,7 +47,7 @@ const editor = () => ({
   flushSave: flush,
 });
 beforeEach(() => {
-  vi.clearAllMocks(); localStorage.clear(); current = "original"; selection = ""; mocks.scope = "account-a";
+  vi.clearAllMocks(); localStorage.clear(); current = "original"; selection = ""; mocks.scope = "account-a"; mocks.language = "zh-CN";
   mocks.skills.mockResolvedValue({ items: [{ id: "review", name: "Review", prompt: "PRIVATE SKILL" }] });
   mocks.getNotes.mockResolvedValue([]);
   mocks.capabilities.mockResolvedValue({ enabled: true, aiContentLabels: "v1" }); mocks.latest.mockResolvedValue(run);
@@ -52,6 +61,24 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 async function render() { await act(async () => root.render(<EditorAgentPanel note={{ id: "note", contentFormat: "markdown" } as Note} editor={editor} onClose={() => {}} />)); }
 async function click(label: string) { const button = [...host.querySelectorAll("button")].find(b => b.textContent === label)!; await act(async () => button.click()); }
+it("localizes Editor AI controls without changing the original quick-action request", async () => {
+  mocks.language = "en";
+  selection = "selected source";
+  mocks.latest.mockResolvedValue(null);
+  await render();
+  expect(host.textContent).toContain("Auto-write");
+  expect(host.textContent).toContain("Polish and rewrite");
+  expect(host.textContent).toContain("Translate to English");
+  expect(host.textContent).toContain("selected source");
+  expect(host.textContent).not.toContain("润色改写");
+  await click("Polish and rewrite");
+  expect(mocks.streamCopilot).toHaveBeenCalledWith(expect.objectContaining({
+    quickAction: "polish",
+    messages: [expect.objectContaining({ role: "user", content: "润色选中内容，让表达更自然专业" })],
+  }), expect.anything());
+  expect(host.textContent).toContain("Replace selection");
+  expect(host.textContent).toContain("流式改写结果");
+});
 it("does not approve a proposal when newer local typing already exists", async () => {
   await render(); current = "new typing"; await click("agent.accept"); expect(mocks.approve).not.toHaveBeenCalled(); expect(apply).not.toHaveBeenCalled(); expect(flush).not.toHaveBeenCalled();
 });

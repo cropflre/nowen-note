@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { pluginTiptapRevision, useEditorPluginsStarting, usePluginTiptapRevision } from "@/lib/editorPluginRegistry";
 
@@ -13,6 +14,7 @@ export function PluginRichTextGate({ canRebuild, onRebuilt, children }: {
   onRebuilt?: () => void;
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
   const revision = usePluginTiptapRevision();
   const starting = useEditorPluginsStarting();
   const [built, setBuilt] = useState<number | null>(starting ? null : revision);
@@ -33,8 +35,8 @@ export function PluginRichTextGate({ canRebuild, onRebuilt, children }: {
     <>
       {revision !== built && (
         <div role="status" className="mx-3 mt-2 flex items-center gap-2 rounded-lg border border-app-border bg-app-hover/60 px-3 py-1.5 text-xs text-tx-secondary" data-plugin-editor-reload="">
-          <span className="min-w-0 flex-1">插件的编辑器扩展有变化，重新加载编辑器后生效。</span>
-          <button type="button" className="shrink-0 rounded border border-app-border px-2 py-0.5 hover:bg-app-hover" onClick={() => { void reload(); }}>重新加载编辑器</button>
+          <span className="min-w-0 flex-1">{t("remainingAiUi.reloadHint")}</span>
+          <button type="button" className="shrink-0 rounded border border-app-border px-2 py-0.5 hover:bg-app-hover" onClick={() => { void reload(); }}>{t("remainingAiUi.reloadEditor")}</button>
         </div>
       )}
       <Fragment key={built}>{children}</Fragment>

@@ -616,11 +616,11 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
               htmlFor="nowen-task-assignee-select"
               className="text-xs text-tx-tertiary uppercase tracking-wider mb-1.5 block"
             >
-              负责人
+              {t("extensionCenter.create.templates.meeting.fields.owner")}
             </label>
             <select
               id="nowen-task-assignee-select"
-              aria-label="任务负责人"
+              aria-label={t("editorTaskAudit.taskDetailPanel1")}
               value={assigneeId}
               onChange={(e) => {
                 const next = e.target.value;
@@ -629,7 +629,7 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
               }}
               className="w-full h-9 rounded-md border border-app-border bg-app-bg px-2.5 text-xs text-tx-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary"
             >
-              <option value="">未指派</option>
+              <option value="">{t("editorTaskAudit.taskDetailPanel2")}</option>
               {workspaceMembers.map((m) => (
                 <option key={m.userId} value={m.userId}>
                   {m.username}{m.email ? ` (${m.email})` : ""}

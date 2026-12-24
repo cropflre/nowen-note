@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { formatAppDateTime, formatAppTime } from "@/lib/dateTime";
 import {
   AlertTriangle,
@@ -41,15 +43,18 @@ import type {
 
 const FILE_TYPES = [".md", ".markdown", ".txt", ".html", ".htm", ".pdf", ".docx"];
 const INTERVALS: Array<{ value: number | null; label: string }> = [
-  { value: null, label: "仅手动" },
-  { value: 10, label: "每 10 分钟" },
-  { value: 30, label: "每 30 分钟" },
-  { value: 60, label: "每小时" },
-  { value: 360, label: "每 6 小时" },
-  { value: 1440, label: "每天" },
+  { value: null, label: "folderSync.intervalManual" },
+  { value: 10, label: "folderSync.interval10m" },
+  { value: 30, label: "folderSync.interval30m" },
+  { value: 60, label: "folderSync.interval1h" },
+  { value: 360, label: "folderSync.interval6h" },
+  { value: 1440, label: "folderSync.interval1d" },
 ];
 
-type NotebookOption = { id: string; label: string; scope: string };
+type NotebookOption = { id: string; name: string; scope: string; scopeKey?: string };
+function notebookLabel(t: TFunction, option: NotebookOption): string {
+  return `${option.scopeKey ? t(option.scopeKey) : option.scope} / ${option.name}`;
+}
 type IndexFilter = "all" | "conflict" | "error" | "skipped" | "deleted";
 
 function getFolderSync() {
@@ -67,26 +72,38 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-function statusLabel(status: string): string {
-  const labels: Record<string, string> = {
-    new: "新增",
-    changed: "变更",
-    renamed: "重命名",
-    synced: "已同步",
-    unchanged: "未变化",
-    deleted: "源文件已删除",
-    skipped: "已跳过",
-    error: "失败",
-    conflict: "冲突保护",
-  };
-  return labels[status] || status;
+function statusLabel(t: TFunction, status: string): string {
+  return t(`folderSyncUi.statuses.${status}`, { defaultValue: status });
 }
 
-function conflictPolicyLabel(policy: FolderSyncPreferences["conflictPolicy"]): string {
-  if (policy === "copy") return "保留副本";
-  if (policy === "overwrite") return "源文件覆盖";
-  if (policy === "detach") return "保留编辑并停止跟踪";
-  return "停止覆盖";
+function conflictPolicyLabel(t: TFunction, policy: FolderSyncPreferences["conflictPolicy"]): string {
+  return t(`folderSyncUi.conflictPolicies.${policy}`, { defaultValue: t("folderSyncUi.conflictPolicies.protect") });
+}
+
+// Keep filesystem paths and original diagnostics intact. Known fixed errors use localized UI copy.
+function syncErrorLabel(t: TFunction, value: string): string {
+  const messages: Record<string, string> = {
+    "未配置目标笔记本": "noTarget",
+    "文件夹同步仅桌面端可用": "desktopOnly",
+    "扫描失败": "scanFailed",
+    "获取待同步文件失败": "pendingFailed",
+    "Nowen 笔记存在本地编辑": "localEdits",
+    "同步失败": "syncFailed",
+    "读取附件失败": "readAttachmentFailed",
+    "已保留 Nowen 编辑并停止跟踪该源文件": "detachedMessage",
+    "SYNC_CONFLICT:排除规则已达到上限，无法安全停止跟踪；请先删除一条排除规则": "excludeLimit",
+  };
+  if (Object.hasOwn(messages, value)) return t(`folderSyncUi.${messages[value]}`);
+  const templates: Array<[RegExp, string]> = [
+    [/^删除策略执行失败: (.+)$/, "deletePolicyFailed"],
+    [/^停止跟踪失败: (.+)$/, "detachFailed"],
+    [/^SYNC_CONFLICT:(.+)$/, "conflictDetails"],
+  ];
+  for (const [pattern, key] of templates) {
+    const match = value.match(pattern);
+    if (match) return t(`folderSyncUi.${key}`, { detail: syncErrorLabel(t, match[1]) });
+  }
+  return value;
 }
 
 function StatusIcon({ status }: { status: string }) {
@@ -121,6 +138,8 @@ function ConfigCard({
   onSave: (basic: Partial<FolderSyncConfig>, preferences: FolderSyncPreferences) => Promise<void>;
   onOpenNote: (noteId: string) => void;
 }) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage || i18n.language;
   const configWithAdvanced = config as FolderSyncConfig & Partial<FolderSyncPreferences>;
   const [editing, setEditing] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -151,7 +170,8 @@ function ConfigCard({
   }, [config]);
 
   const stats = (scanResult?.ok ? scanResult : config.lastScanStats) as any;
-  const targetLabel = notebookOptions.find((option) => option.id === config.targetNotebookId)?.label || "未选择";
+  const targetOption = notebookOptions.find((option) => option.id === config.targetNotebookId);
+  const targetLabel = targetOption ? notebookLabel(t, targetOption) : t("folderSyncUi.notSelected");
 
   const counts = useMemo(() => {
     const result: Record<IndexFilter, number> = { all: index.length, conflict: 0, error: 0, skipped: 0, deleted: 0 };
@@ -216,7 +236,7 @@ function ConfigCard({
               </span>
               <div className="min-w-0 flex-1">
                 <h4 className="truncate text-sm font-bold text-tx-primary" title={config.folderPath}>{config.folderPath}</h4>
-                <p className="mt-0.5 truncate text-xs text-tx-secondary">目标：{targetLabel}</p>
+                <p className="mt-0.5 truncate text-xs text-tx-secondary">{t("folderSyncUi.targetSummary", { target: targetLabel })}</p>
               </div>
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
@@ -227,16 +247,16 @@ function ConfigCard({
                   : "bg-app-hover/90 text-tx-tertiary",
               )}>
                 <span className={cn("h-1.5 w-1.5 rounded-full", config.enabled ? "bg-emerald-500" : "bg-tx-tertiary")} />
-                {config.enabled ? "已启用" : "已停用"}
+                {t(config.enabled ? "folderSync.enabled" : "folderSync.disabled")}
               </span>
               <span className="rounded-full bg-app-surface px-2.5 py-0.5 font-medium text-tx-secondary ring-1 ring-app-border/60">
-                {INTERVALS.find((item) => item.value === (config.intervalMinutes ?? null))?.label || "自定义"}
+                {t(INTERVALS.find((item) => item.value === (config.intervalMinutes ?? null))?.label || "folderSyncUi.custom")}
               </span>
               <span className="rounded-full bg-app-surface px-2.5 py-0.5 font-medium text-tx-secondary ring-1 ring-app-border/60">
-                冲突策略：{conflictPolicyLabel(preferences.conflictPolicy)}
+                {t("folderSyncUi.conflictSummary", { policy: conflictPolicyLabel(t, preferences.conflictPolicy) })}
               </span>
               <span className="rounded-full bg-app-surface px-2.5 py-0.5 font-medium text-tx-secondary ring-1 ring-app-border/60">
-                删除策略：{preferences.deletionPolicy === "keep" ? "保留笔记" : preferences.deletionPolicy === "trash" ? "移入回收站" : "停止跟踪"}
+                {t("folderSyncUi.deletionSummary", { policy: t(`folderSyncUi.deletionPolicies.${preferences.deletionPolicy}`) })}
               </span>
             </div>
           </div>
@@ -246,7 +266,7 @@ function ConfigCard({
               onClick={onRun}
               disabled={busy}
               className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-2 text-emerald-600 transition-all hover:-translate-y-0.5 hover:bg-emerald-500/15 disabled:translate-y-0 disabled:opacity-50 dark:text-emerald-300"
-              title="立即扫描并同步"
+              title={t("folderSyncUi.scanNow")}
             >
               {busy ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
             </button>
@@ -254,7 +274,7 @@ function ConfigCard({
               type="button"
               onClick={() => setEditing((value) => !value)}
               className="rounded-xl border border-app-border/75 bg-app-surface p-2 text-tx-secondary transition-all hover:border-emerald-400/40 hover:text-tx-primary"
-              title="编辑配置"
+              title={t("folderSync.editConfig")}
             >
               {editing ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
             </button>
@@ -263,7 +283,7 @@ function ConfigCard({
               onClick={onRemove}
               disabled={busy}
               className="rounded-xl p-2 text-tx-tertiary transition-colors hover:bg-rose-500/10 hover:text-rose-500 disabled:opacity-50"
-              title="移除同步目录"
+              title={t("folderSyncUi.removeFolder")}
             >
               <Trash2 size={15} />
             </button>
@@ -272,24 +292,24 @@ function ConfigCard({
 
         {(config.lastScanAt || config.lastSyncedAt) && (
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-tx-tertiary">
-            {config.lastScanAt && <span><Clock size={11} className="mr-1 inline" />扫描：{formatAppDateTime(config.lastScanAt)}</span>}
-            {config.lastSyncedAt && <span><CheckCircle2 size={11} className="mr-1 inline text-emerald-500" />同步：{formatAppDateTime(config.lastSyncedAt)}</span>}
+            {config.lastScanAt && <span><Clock size={11} className="mr-1 inline" />{t("folderSyncUi.scanTime", { date: formatAppDateTime(config.lastScanAt, undefined, undefined, locale) })}</span>}
+            {config.lastSyncedAt && <span><CheckCircle2 size={11} className="mr-1 inline text-emerald-500" />{t("folderSyncUi.syncTime", { date: formatAppDateTime(config.lastSyncedAt, undefined, undefined, locale) })}</span>}
           </div>
         )}
 
         {stats && (
           <div className="mt-3.5 grid grid-cols-3 gap-2 sm:grid-cols-6">
             {[
-              ["文件", stats.total || 0, "text-tx-primary"],
-              ["新增", stats.added || 0, "text-emerald-600 dark:text-emerald-400"],
-              ["变更", stats.changed || 0, "text-amber-600 dark:text-amber-400"],
-              ["删除", stats.deleted || 0, "text-orange-600 dark:text-orange-400"],
-              ["跳过", stats.skipped || 0, "text-tx-secondary"],
-              ["错误", stats.errors || 0, "text-rose-600 dark:text-rose-400"],
+              ["folderSyncUi.fileCount", stats.total || 0, "text-tx-primary"],
+              ["folderSync.statAdded", stats.added || 0, "text-emerald-600 dark:text-emerald-400"],
+              ["folderSync.statChanged", stats.changed || 0, "text-amber-600 dark:text-amber-400"],
+              ["folderSync.statDeleted", stats.deleted || 0, "text-orange-600 dark:text-orange-400"],
+              ["folderSync.statSkipped", stats.skipped || 0, "text-tx-secondary"],
+              ["folderSync.statErrors", stats.errors || 0, "text-rose-600 dark:text-rose-400"],
             ].map(([label, value, color]) => (
               <div key={String(label)} className="rounded-xl border border-app-border/60 bg-app-surface/75 px-2.5 py-2 text-center">
                 <div className={cn("text-sm font-bold tabular-nums", String(color))}>{value}</div>
-                <div className="mt-0.5 text-[10px] font-medium text-tx-tertiary">{label}</div>
+                <div className="mt-0.5 text-[10px] font-medium text-tx-tertiary">{t(String(label))}</div>
               </div>
             ))}
           </div>
@@ -300,90 +320,90 @@ function ConfigCard({
           onClick={toggleDetails}
           className="mt-3.5 inline-flex items-center gap-1.5 rounded-xl bg-app-surface/80 px-3 py-1.5 text-xs font-semibold text-tx-secondary ring-1 ring-app-border/70 transition-all hover:border-emerald-400/40 hover:text-emerald-600 dark:hover:text-emerald-300"
         >
-          <FileText size={13} />{detailsOpen ? "收起扫描报告" : "查看扫描报告与错误"}
+          <FileText size={13} />{t(detailsOpen ? "folderSyncUi.hideReport" : "folderSyncUi.showReport")}
         </button>
       </div>
 
       {editing && (
         <div className="space-y-4 border-t border-app-border/70 bg-app-surface/55 p-5">
           <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 p-3.5 text-xs leading-5 text-amber-800 dark:text-amber-200">
-            <div className="mb-1 flex items-center gap-2 font-semibold"><ShieldAlert size={14} />单向同步与冲突保护</div>
-            本地文件夹是数据源。Nowen 不会反向修改本地文件；检测到同步笔记在 Nowen 内被编辑时，默认停止覆盖并在报告中标记冲突。
+            <div className="mb-1 flex items-center gap-2 font-semibold"><ShieldAlert size={14} />{t("folderSyncUi.oneWayTitle")}</div>
+            {t("folderSyncUi.oneWayDescription")}
           </div>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-semibold text-tx-secondary">目标空间 / 笔记本</span>
+            <span className="text-xs font-semibold text-tx-secondary">{t("folderSyncUi.targetNotebook")}</span>
             <select
               value={targetNotebookId}
               onChange={(event) => setTargetNotebookId(event.target.value)}
               className="w-full rounded-xl border border-app-border/80 bg-app-elevated px-3.5 py-2.5 text-sm text-tx-primary outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/15"
             >
-              <option value="">请选择目标笔记本</option>
-              {notebookOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+              <option value="">{t("folderSyncUi.selectNotebook")}</option>
+              {notebookOptions.map((option) => <option key={option.id} value={option.id}>{notebookLabel(t, option)}</option>)}
             </select>
           </label>
 
           <div className="grid gap-3.5 sm:grid-cols-2">
             <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-tx-secondary">扫描频率</span>
+              <span className="text-xs font-semibold text-tx-secondary">{t("folderSyncUi.scanInterval")}</span>
               <select
                 value={intervalMinutes ?? ""}
                 onChange={(event) => setIntervalMinutes(event.target.value ? Number(event.target.value) : null)}
                 className="w-full rounded-xl border border-app-border/80 bg-app-elevated px-3.5 py-2.5 text-sm text-tx-primary outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/15"
               >
-                {INTERVALS.map((item) => <option key={String(item.value)} value={item.value ?? ""}>{item.label}</option>)}
+                {INTERVALS.map((item) => <option key={String(item.value)} value={item.value ?? ""}>{t(item.label)}</option>)}
               </select>
             </label>
             <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-tx-secondary">Nowen 编辑冲突</span>
+              <span className="text-xs font-semibold text-tx-secondary">{t("folderSyncUi.editConflict")}</span>
               <select
                 value={preferences.conflictPolicy}
                 onChange={(event) => setPreferences((current) => ({ ...current, conflictPolicy: event.target.value as FolderSyncPreferences["conflictPolicy"] }))}
                 className="w-full rounded-xl border border-app-border/80 bg-app-elevated px-3.5 py-2.5 text-sm text-tx-primary outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/15"
               >
-                <option value="protect">停止覆盖并提示（推荐）</option>
-                <option value="copy">先保留 Nowen 副本，再用源文件更新</option>
-                <option value="overwrite">始终由源文件覆盖</option>
-                <option value="detach">保留 Nowen 编辑，并停止跟踪该文件</option>
+                <option value="protect">{t("folderSyncUi.protectOption")}</option>
+                <option value="copy">{t("folderSyncUi.copyOption")}</option>
+                <option value="overwrite">{t("folderSyncUi.overwriteOption")}</option>
+                <option value="detach">{t("folderSyncUi.detachOption")}</option>
               </select>
             </label>
             <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-tx-secondary">源文件删除后</span>
+              <span className="text-xs font-semibold text-tx-secondary">{t("folderSyncUi.sourceDeleted")}</span>
               <select
                 value={preferences.deletionPolicy}
                 onChange={(event) => setPreferences((current) => ({ ...current, deletionPolicy: event.target.value as FolderSyncPreferences["deletionPolicy"] }))}
                 className="w-full rounded-xl border border-app-border/80 bg-app-elevated px-3.5 py-2.5 text-sm text-tx-primary outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/15"
               >
-                <option value="keep">保留 Nowen 笔记</option>
-                <option value="trash">移入 Nowen 回收站</option>
-                <option value="detach">保留内容并停止跟踪</option>
+                <option value="keep">{t("folderSyncUi.keepNote")}</option>
+                <option value="trash">{t("folderSyncUi.trashNote")}</option>
+                <option value="detach">{t("folderSyncUi.detachNote")}</option>
               </select>
             </label>
             <div className="space-y-2.5 rounded-xl border border-app-border/80 bg-app-elevated/85 p-3.5">
               <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-tx-primary">
-                <input type="checkbox" checked={includeSubfolders} onChange={(event) => setIncludeSubfolders(event.target.checked)} className="h-3.5 w-3.5 rounded accent-emerald-600" />扫描子文件夹
+                <input type="checkbox" checked={includeSubfolders} onChange={(event) => setIncludeSubfolders(event.target.checked)} className="h-3.5 w-3.5 rounded accent-emerald-600" />{t("folderSync.includeSubfolders")}
               </label>
               <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-tx-primary">
                 <input type="checkbox" checked={preferences.preserveHierarchy} disabled={!includeSubfolders}
                   onChange={(event) => setPreferences((current) => ({ ...current, preserveHierarchy: event.target.checked }))} className="h-3.5 w-3.5 rounded accent-emerald-600" />
-                保留本地子文件夹层级（新建对应的笔记本）
+                {t("folderSyncUi.preserveHierarchy")}
               </label>
               {preferences.preserveHierarchy && (
                 <p className="text-[11px] leading-5 text-amber-600 dark:text-amber-400">
-                  开启后，下一次同步会把已同步笔记整理到对应子笔记本（不改正文，不删除源文件）；默认关闭以保护旧配置。手动移动或删除的目录不会自动覆盖。
+                  {t("folderSyncUi.hierarchyHint")}
                 </p>
               )}
               <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-tx-primary">
-                <input type="checkbox" checked={preferences.extractAttachmentText} onChange={(event) => setPreferences((current) => ({ ...current, extractAttachmentText: event.target.checked }))} className="h-3.5 w-3.5 rounded accent-emerald-600" />提取 PDF / DOCX 文本用于搜索
+                <input type="checkbox" checked={preferences.extractAttachmentText} onChange={(event) => setPreferences((current) => ({ ...current, extractAttachmentText: event.target.checked }))} className="h-3.5 w-3.5 rounded accent-emerald-600" />{t("folderSyncUi.extractText")}
               </label>
               <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-tx-primary">
-                <input type="checkbox" checked={enabled} disabled={!targetNotebookId} onChange={(event) => setEnabled(event.target.checked)} className="h-3.5 w-3.5 rounded accent-emerald-600" />启用自动同步
+                <input type="checkbox" checked={enabled} disabled={!targetNotebookId} onChange={(event) => setEnabled(event.target.checked)} className="h-3.5 w-3.5 rounded accent-emerald-600" />{t("folderSyncUi.autoSync")}
               </label>
             </div>
           </div>
 
           <div>
-            <div className="mb-2 text-xs font-semibold text-tx-secondary">文件类型</div>
+            <div className="mb-2 text-xs font-semibold text-tx-secondary">{t("folderSync.fileTypes")}</div>
             <div className="flex flex-wrap gap-2">
               {FILE_TYPES.map((extension) => (
                 <button
@@ -404,15 +424,15 @@ function ConfigCard({
           </div>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-semibold text-tx-secondary">排除规则</span>
+            <span className="text-xs font-semibold text-tx-secondary">{t("folderSyncUi.excludePatterns")}</span>
             <textarea
               value={excludeText}
               onChange={(event) => setExcludeText(event.target.value)}
               rows={4}
-              placeholder={"每行一条，例如：\n**/draft/**\n*.tmp\nprivate-*"}
+              placeholder={t("folderSyncUi.patternExample") + "\n**/draft/**\n*.tmp\nprivate-*"}
               className="w-full resize-y rounded-xl border border-app-border/80 bg-app-elevated px-3.5 py-2.5 font-mono text-xs text-tx-primary outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/15"
             />
-            <span className="text-[11px] leading-relaxed text-tx-tertiary">支持 *、**、?；也可在同步根目录创建 .nowenignore。最多 10 条自定义规则。选择“停止跟踪”后，发生冲突的精确路径会自动加入此列表。</span>
+            <span className="text-[11px] leading-relaxed text-tx-tertiary">{t("folderSyncUi.excludeHint")}</span>
           </label>
 
           <button
@@ -421,7 +441,7 @@ function ConfigCard({
             disabled={busy || !fileTypes.length}
             className="inline-flex shrink-0 whitespace-nowrap items-center gap-2 rounded-xl bg-gradient-to-r from-lime-500 via-emerald-500 to-teal-500 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-emerald-500/20 transition-all hover:-translate-y-0.5 hover:shadow-md disabled:translate-y-0 disabled:opacity-50"
           >
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}保存同步策略
+            {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}{t("folderSyncUi.savePolicy")}
           </button>
         </div>
       )}
@@ -429,12 +449,12 @@ function ConfigCard({
       {detailsOpen && (
         <div className="space-y-4 border-t border-app-border/70 bg-app-surface/40 p-5">
           {detailsLoading ? (
-            <div className="flex items-center gap-2 py-4 text-sm text-tx-tertiary"><Loader2 size={14} className="animate-spin text-emerald-500" />正在加载扫描报告…</div>
+            <div className="flex items-center gap-2 py-4 text-sm text-tx-tertiary"><Loader2 size={14} className="animate-spin text-emerald-500" />{t("folderSyncUi.loadingReport")}</div>
           ) : (
             <>
               <div>
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <h5 className="text-xs font-bold text-tx-secondary">文件状态（{index.length}）</h5>
+                  <h5 className="text-xs font-bold text-tx-secondary">{t("folderSyncUi.fileStatuses", { count: index.length })}</h5>
                   <div className="flex flex-wrap gap-1">
                     {(["all", "conflict", "error", "skipped", "deleted"] as IndexFilter[]).map((item) => (
                       <button
@@ -448,23 +468,23 @@ function ConfigCard({
                             : "text-tx-tertiary hover:bg-app-hover hover:text-tx-primary",
                         )}
                       >
-                        {item === "all" ? "全部" : statusLabel(item)} {counts[item] || ""}
+                        {item === "all" ? t("folderSync.filterAll") : statusLabel(t, item)} {counts[item] || ""}
                       </button>
                     ))}
                   </div>
                 </div>
                 <div className="max-h-64 overflow-y-auto rounded-xl border border-app-border/80 bg-app-elevated/85">
-                  {filteredIndex.length === 0 ? <p className="p-4 text-center text-xs text-tx-tertiary">暂无匹配记录</p> : filteredIndex.map((item) => (
+                  {filteredIndex.length === 0 ? <p className="p-4 text-center text-xs text-tx-tertiary">{t("folderSyncUi.noMatches")}</p> : filteredIndex.map((item) => (
                     <div key={item.relativePath} className="group flex items-center gap-2 border-b border-app-border/60 px-3.5 py-2.5 text-xs last:border-0 hover:bg-app-hover/40">
                       <StatusIcon status={item.status} />
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-medium text-tx-primary" title={item.relativePath}>{item.relativePath}</div>
-                        {item.error && <div className="truncate text-[10px] text-rose-500" title={item.error}>{item.error}</div>}
+                        {item.error && <div className="truncate text-[10px] text-rose-500" title={syncErrorLabel(t, item.error)}>{syncErrorLabel(t, item.error)}</div>}
                       </div>
-                      <span className="shrink-0 rounded-full bg-app-surface px-2 py-0.5 text-[10px] font-medium text-tx-secondary">{statusLabel(item.status)}</span>
+                      <span className="shrink-0 rounded-full bg-app-surface px-2 py-0.5 text-[10px] font-medium text-tx-secondary">{statusLabel(t, item.status)}</span>
                       <span className="w-14 shrink-0 text-right tabular-nums text-[10px] text-tx-tertiary">{formatBytes(item.size || 0)}</span>
                       {item.noteId && (
-                        <button type="button" onClick={() => onOpenNote(item.noteId!)} className="rounded-lg p-1.5 text-emerald-600 opacity-75 transition-all hover:bg-emerald-500/12 hover:opacity-100 dark:text-emerald-300" title="打开对应笔记"><ExternalLink size={12} /></button>
+                        <button type="button" onClick={() => onOpenNote(item.noteId!)} className="rounded-lg p-1.5 text-emerald-600 opacity-75 transition-all hover:bg-emerald-500/12 hover:opacity-100 dark:text-emerald-300" title={t("folderSyncUi.openLinkedNote")}><ExternalLink size={12} /></button>
                       )}
                     </div>
                   ))}
@@ -472,11 +492,11 @@ function ConfigCard({
               </div>
 
               <div>
-                <h5 className="mb-2 text-xs font-bold text-tx-secondary">最近日志</h5>
+                <h5 className="mb-2 text-xs font-bold text-tx-secondary">{t("folderSync.recentLogs")}</h5>
                 <div className="max-h-40 overflow-y-auto rounded-xl border border-app-border/70 bg-app-elevated/85 p-3 font-mono text-[10px]">
-                  {logs.length === 0 ? <p className="p-1 text-tx-tertiary">暂无日志</p> : logs.slice().reverse().slice(0, 30).map((log) => (
+                  {logs.length === 0 ? <p className="p-1 text-tx-tertiary">{t("folderSync.noLogs")}</p> : logs.slice().reverse().slice(0, 30).map((log) => (
                     <div key={log.id} className="flex gap-2 py-1">
-                      <span className="shrink-0 text-tx-tertiary">{formatAppTime(log.createdAt)}</span>
+                      <span className="shrink-0 text-tx-tertiary">{formatAppTime(log.createdAt, undefined, undefined, locale)}</span>
                       <span className={cn("shrink-0 font-semibold", log.type.includes("failed") || log.type === "error" ? "text-rose-500" : log.type.includes("warn") ? "text-amber-500" : "text-emerald-600 dark:text-emerald-400")}>[{log.type}]</span>
                       <span className="break-all text-tx-secondary">{log.message}</span>
                     </div>
@@ -492,6 +512,7 @@ function ConfigCard({
 }
 
 export default function FolderSyncSettings() {
+  const { t } = useTranslation();
   const [configs, setConfigs] = useState<FolderSyncConfig[]>([]);
   const [notebookOptions, setNotebookOptions] = useState<NotebookOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -511,19 +532,19 @@ export default function FolderSyncSettings() {
   const loadNotebookOptions = useCallback(async () => {
     const options: NotebookOption[] = [];
     const seen = new Set<string>();
-    const add = (items: any[], scope: string) => {
+    const add = (items: any[], scope: string, scopeKey?: string) => {
       for (const notebook of items || []) {
         if (!notebook?.id || seen.has(notebook.id)) continue;
         seen.add(notebook.id);
-        options.push({ id: notebook.id, label: `${scope} / ${notebook.name}`, scope });
+        options.push({ id: notebook.id, name: notebook.name, scope, scopeKey });
       }
     };
 
     try {
       const personal = await api.getNotebooks("personal");
-      add(personal, "个人空间");
+      add(personal, "", "folderSyncUi.personalSpace");
     } catch {
-      try { add(await api.getNotebooks(), "当前空间"); } catch { /* ignore */ }
+      try { add(await api.getNotebooks(), "", "folderSyncUi.currentSpace"); } catch { /* ignore */ }
     }
     try {
       const workspaces = await api.getWorkspaces();
@@ -546,13 +567,13 @@ export default function FolderSyncSettings() {
     const bridge = getFolderSync();
     if (!bridge) return;
     if (!notebookOptions.length) {
-      toast.error("请先创建一个有写入权限的笔记本");
+      toast.error(t("folderSyncUi.requireWritableNotebook"));
       return;
     }
     const selected = await bridge.selectFolder();
     if (selected.cancelled || !selected.path) return;
     if (configs.some((config) => config.folderPath === selected.path)) {
-      toast.error("该文件夹已经配置过同步");
+      toast.error(t("folderSync.duplicatePath"));
       return;
     }
 
@@ -566,13 +587,13 @@ export default function FolderSyncSettings() {
         enabled: false,
         intervalMinutes: null,
       });
-      if (!result.ok) throw new Error((result as any).error || "创建同步配置失败");
+      if (!result.ok) throw new Error((result as any).error || t("folderSyncUi.createFailed"));
       const preferences = getFolderSyncPreferences(result.config.folderId, result.config as any);
       await pushFolderSyncPreferences(bridge, result.config.folderId, preferences);
       await loadConfigs();
-      toast.success("已添加同步文件夹，请确认策略后启用");
+      toast.success(t("folderSyncUi.configAdded"));
     } catch (error: any) {
-      toast.error(error?.message || "创建同步配置失败");
+      toast.error(error?.message ? syncErrorLabel(t, String(error.message)) : t("folderSyncUi.createFailed"));
     } finally {
       setBusyKey(null);
     }
@@ -583,13 +604,13 @@ export default function FolderSyncSettings() {
     try {
       const result = await runFolderSyncOnce(folderId, { reason: "manual" });
       if (result.scanResult?.ok) setLastScanResults((current) => ({ ...current, [folderId]: result.scanResult! }));
-      if (!result.ok) throw new Error(result.error || "同步失败");
-      const message = `同步完成：新增 ${result.imported}，更新 ${result.updated}，删除处理 ${result.deleted}，停止跟踪 ${result.detached}，跳过 ${result.skipped}，冲突 ${result.conflicts}，失败 ${result.failed}`;
+      if (!result.ok) throw new Error(result.error || t("folderSyncUi.syncFailed"));
+      const message = t("folderSyncUi.syncSummary", { imported: result.imported, updated: result.updated, deleted: result.deleted, detached: result.detached, skipped: result.skipped, conflicts: result.conflicts, failed: result.failed });
       if (result.conflicts || result.failed) toast.warning(message);
       else toast.success(message);
       await loadConfigs();
     } catch (error: any) {
-      toast.error(error?.message || "同步失败");
+      toast.error(error?.message ? syncErrorLabel(t, String(error.message)) : t("folderSyncUi.syncFailed"));
     } finally {
       setBusyKey(null);
     }
@@ -601,12 +622,12 @@ export default function FolderSyncSettings() {
     setBusyKey(`save:${folderId}`);
     try {
       const result = await bridge.saveConfig({ folderId, ...basic });
-      if (!result.ok) throw new Error((result as any).error || "保存失败");
+      if (!result.ok) throw new Error((result as any).error || t("folderSyncUi.saveFailed"));
       await pushFolderSyncPreferences(bridge, folderId, preferences);
       await loadConfigs();
-      toast.success("同步策略已保存");
+      toast.success(t("folderSyncUi.configSaved"));
     } catch (error: any) {
-      toast.error(error?.message || "保存失败");
+      toast.error(error?.message ? syncErrorLabel(t, String(error.message)) : t("folderSyncUi.saveFailed"));
       throw error;
     } finally {
       setBusyKey(null);
@@ -614,14 +635,14 @@ export default function FolderSyncSettings() {
   };
 
   const remove = async (folderId: string) => {
-    if (!await confirm({ title: "移除该同步文件夹？", description: "只删除本机同步配置和索引，不会删除本地文件，也不会自动删除已导入的 Nowen 笔记。", danger: true })) return;
+    if (!await confirm({ title: t("folderSyncUi.removeConfirmTitle"), description: t("folderSyncUi.removeConfirmDescription"), danger: true })) return;
     const bridge = getFolderSync();
     if (!bridge) return;
     setBusyKey(`remove:${folderId}`);
     try {
       await bridge.removeConfig(folderId);
       await loadConfigs();
-      toast.success("同步配置已移除");
+      toast.success(t("folderSyncUi.configRemoved"));
     } finally {
       setBusyKey(null);
     }
@@ -637,8 +658,8 @@ export default function FolderSyncSettings() {
         >
           <FolderSync size={26} />
         </motion.span>
-        <p className="text-sm font-bold text-tx-primary">文件夹同步仅支持 Electron 桌面端</p>
-        <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-tx-secondary">Web 与移动端不会获得本机文件系统访问权限。</p>
+        <p className="text-sm font-bold text-tx-primary">{t("folderSyncUi.desktopOnly")}</p>
+        <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-tx-secondary">{t("folderSyncUi.desktopBoundary")}</p>
       </div>
     );
   }
@@ -657,9 +678,9 @@ export default function FolderSyncSettings() {
               <FolderSync size={20} />
             </motion.span>
             <div>
-              <h3 className="text-base font-bold tracking-tight text-tx-primary">本地文件夹同步</h3>
+              <h3 className="text-base font-bold tracking-tight text-tx-primary">{t("folderSyncUi.title")}</h3>
               <p className="mt-1 max-w-2xl text-xs leading-relaxed text-tx-secondary">
-                把本地或已挂载目录安全地单向投影到个人空间或工作区笔记本。支持增量扫描、重命名识别、排除规则、删除策略和编辑冲突保护。
+                {t("folderSyncUi.description")}
               </p>
             </div>
           </div>
@@ -669,26 +690,26 @@ export default function FolderSyncSettings() {
             disabled={busyKey === "create"}
             className="inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-lime-500 via-emerald-500 to-teal-500 px-4 py-2.5 text-xs font-semibold text-white shadow-sm shadow-emerald-500/20 transition-all hover:-translate-y-0.5 hover:shadow-md disabled:translate-y-0 disabled:opacity-50"
           >
-            {busyKey === "create" ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}添加文件夹
+            {busyKey === "create" ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}{t("folderSyncUi.addFolder")}
           </button>
         </div>
       </div>
 
       <div className="rounded-2xl border border-sky-500/25 bg-sky-500/[0.06] px-4 py-3 text-xs leading-relaxed text-sky-800 dark:text-sky-200">
-        安全边界：拒绝系统根目录、用户主目录、符号链接/目录联接和越界路径；单文件最多 50MB，单轮最多 10,000 个文件、累计读取最多 1GB。达到限制时会停止本轮并保留旧索引，不会误判大批文件已删除。
+        {t("folderSyncUi.safetyBoundary")}
       </div>
 
       {loading ? (
         <div className="flex items-center justify-center gap-2 rounded-2xl border border-app-border/70 bg-app-elevated/60 py-12 text-sm text-tx-tertiary">
-          <Loader2 size={16} className="animate-spin text-emerald-500" />正在加载同步配置…
+          <Loader2 size={16} className="animate-spin text-emerald-500" />{t("folderSyncUi.loadingConfigs")}
         </div>
       ) : configs.length === 0 ? (
         <div className="flex flex-col items-center rounded-2xl border border-dashed border-app-border/80 bg-app-elevated/55 px-6 py-12 text-center">
           <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-300">
             <FolderOpen size={24} />
           </span>
-          <p className="text-sm font-bold text-tx-primary">尚未配置同步文件夹</p>
-          <p className="mt-1 text-xs text-tx-secondary">添加后默认关闭自动同步，确认目标与安全策略后再启用。</p>
+          <p className="text-sm font-bold text-tx-primary">{t("folderSync.noConfigs")}</p>
+          <p className="mt-1 text-xs text-tx-secondary">{t("folderSyncUi.noConfigsHint")}</p>
         </div>
       ) : (
         <div className="space-y-3.5">

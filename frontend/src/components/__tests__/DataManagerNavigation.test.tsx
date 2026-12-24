@@ -4,21 +4,25 @@ import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import DataManager, { DataFileSection } from "../DataManager";
 import zh from "@/i18n/locales/zh-CN.json";
+import en from "@/i18n/locales/en.json";
 const mocks = vi.hoisted(() => ({ me: vi.fn(), download: vi.fn(), dryRun: vi.fn(), import: vi.fn(), export: vi.fn(), backupStatus: vi.fn(), deviceOnly: false,
-  getStorageConfig: vi.fn(), putStorageConfig: vi.fn(),
+  getStorageConfig: vi.fn(), putStorageConfig: vi.fn(), getInfo: vi.fn(), getStorageStatus: vi.fn(), language: "zh-CN",
   workspace: vi.fn(), actions: { refreshNotes: vi.fn(), refreshNotebooks: vi.fn(), setNotebooks: vi.fn(), setSelectedNotebook: vi.fn(), setActiveNote: vi.fn(), setViewMode: vi.fn(), setMobileView: vi.fn() },
 }));
 vi.mock("@/lib/mobileLocalMode", () => ({ isMobileLocalMode: () => mocks.deviceOnly }));
 // MigrationHub 的加载副作用依赖 t；与 react-i18next 一样保持 t 引用稳定，避免测试中反复重载。
-const translations = zh;
-const translate = (key: string) => (key.split(".").reduce<unknown>((value, part) => (value as Record<string, unknown> | undefined)?.[part], translations) as string | undefined) || key;
+const translate = (key: string, params?: Record<string, unknown> | string) => {
+  const translations = mocks.language === "en" ? en : zh;
+  const copy = (key.split(".").reduce<unknown>((value, part) => (value as Record<string, unknown> | undefined)?.[part], translations) as string | undefined) || key;
+  return copy.replace(/{{(\w+)}}/g, (whole, name) => typeof params === "object" && params !== null ? String(params[name] ?? whole) : whole);
+};
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: translate }) }));
 vi.mock("@/store/AppContext", () => ({ useApp: () => ({ state: { notebooks: [] } }), useAppActions: () => mocks.actions }));
 vi.mock("@/lib/api", () => ({ getBaseUrl: () => "/api", getServerUrl: () => "", getCurrentWorkspace: () => "other-global-space", setCurrentWorkspace: mocks.workspace, withSudo: async (run: (token: string) => Promise<unknown>) => ({ result: await run("sudo"), sudoToken: "sudo" }), api: {
-  dataFile: { getInfo: async () => null },
+  dataFile: { getInfo: mocks.getInfo },
   attachmentsAdmin: {
     getStorageConfig: mocks.getStorageConfig, putStorageConfig: mocks.putStorageConfig,
-    getStorageStatus: async () => ({ storage: { driver: "local" }, db: { rows: 0 }, local: { files: 0 } }),
+    getStorageStatus: mocks.getStorageStatus,
   },
   getMe: mocks.me, getWorkspaces: async () => [{ id: "chosen-space", name: "工作区 A" }], downloadNowenPackage: mocks.download, dryRunNowenPackage: mocks.dryRun, importNowenPackage: mocks.import,
   backup: { status: mocks.backupStatus, list: async () => [] },
@@ -50,6 +54,9 @@ beforeEach(() => {
   vi.clearAllMocks(); mocks.me.mockResolvedValue({ id: "admin", username: "admin", role: "admin" });
   localStorage.clear();
   mocks.deviceOnly = false;
+  mocks.language = "zh-CN";
+  mocks.getInfo.mockResolvedValue(null);
+  mocks.getStorageStatus.mockResolvedValue({ storage: { driver: "local" }, db: { rows: 0 }, local: { files: 0 } });
   mocks.backupStatus.mockResolvedValue({ backupDirWritable: true, autoBackupRunning: false, autoBackupIntervalHours: 24 });
   mocks.download.mockResolvedValue({ blob: new Blob(["test"]), filename: "data.nowen.zip" });
   mocks.dryRun.mockResolvedValue({ success: true, package: { counts: { notes: 1, attachments: 1 } } });
@@ -62,6 +69,24 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 const mount = async () => { await act(async () => root.render(<DataManager />)); };
 const click = async (text: string) => { const button = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim() === text)!; await act(async () => button.click()); };
 describe("数据管理首页和迁移范围", () => {
+  it("localizes advanced attachment storage, usage counts, and expanded controls", async () => {
+    mocks.language = "en";
+    mocks.getStorageStatus.mockResolvedValue({ storage: { driver: "local" }, db: { rows: 0, bytes: 0 }, local: { files: 0, bytes: 0, dir: "/data" } });
+    mocks.getStorageConfig.mockResolvedValue({ enabled: true, source: "settings", endpoint: "https://s3.example.test", bucket: "notes", region: "auto", prefix: "", accessKeyId: "", customDomain: "" });
+    mocks.getInfo.mockResolvedValue({ user: { totalBytes: 29 * 1024, notes: { count: 25, bytes: 29 * 1024 }, attachments: { count: 0, bytes: 0 }, notebookCount: 1 }, dbFile: { total: 5.6 * 1024 * 1024, main: 5.6 * 1024 * 1024, wal: 0, shm: 0 }, system: { noteCount: 25, userCount: 1 } });
+    await act(async () => root.render(<DataFileSection />));
+    expect(host.textContent).toContain("Attachments: 0 · 0 B (object storage available)");
+    expect(host.textContent).toContain("My data: 29 KB · Database: 5.6 MB");
+    expect(host.textContent).toContain("25 notes");
+    const storageToggle = Array.from(host.querySelectorAll<HTMLButtonElement>('button[aria-expanded]'))
+      .find(b => b.textContent?.includes("Attachment storage"))!;
+    await act(async () => storageToggle.click());
+    expect(host.textContent).toContain("Object-storage settings");
+    expect(host.textContent).toContain("Download attachments using direct S3 links");
+    expect(host.textContent).toContain("Save and test");
+    expect(host.querySelector('input[aria-label="S3 custom domain"]')).not.toBeNull();
+    expect(host.textContent).not.toMatch(/[\u3400-\u9fff]/);
+  });
   it("仅启用对象存储后显示 S3 直链选项，保存后回显并允许关闭", async () => {
     let config = {
       enabled: false,

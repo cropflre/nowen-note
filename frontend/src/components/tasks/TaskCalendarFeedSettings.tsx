@@ -299,7 +299,7 @@ export function TaskCalendarFeedSettings() {
               {/* 本机地址警告：手机无法访问 localhost */}
               {isLocalhost(icsUrl) && (
                 <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-1">
-                  ⚠️ 当前订阅地址是本机地址，手机系统日历无法访问。请改用公网域名或局域网 IP。
+                  {t("editorTaskAudit.taskCalendarFeedSettings1")}
                 </p>
               )}
             </div>

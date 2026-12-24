@@ -48,6 +48,7 @@ function isDiaryTextarea(textarea: HTMLTextAreaElement): boolean {
 }
 
 function DiaryTextareaEnhancer({ textarea }: { textarea: HTMLTextAreaElement }) {
+  const { t } = useTranslation();
   const [value, setValue] = useState(textarea.value);
   const [mode, setMode] = useState<SayMarkdownMode>("write");
   const textareaRef = useMemo<React.RefObject<HTMLTextAreaElement>>(
@@ -91,7 +92,7 @@ function DiaryTextareaEnhancer({ textarea }: { textarea: HTMLTextAreaElement }) 
           {value.trim() ? (
             <SayMarkdownContent content={value} />
           ) : (
-            <span className="text-sm text-tx-tertiary">Markdown 预览</span>
+            <span className="text-sm text-tx-tertiary">{t("coreUiI18n.markdownPreview")}</span>
           )}
         </div>
       )}

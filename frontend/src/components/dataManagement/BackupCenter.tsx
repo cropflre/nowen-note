@@ -231,12 +231,12 @@ export default function BackupCenter({ migration, advanced, danger }: { migratio
         }
       }
     } catch (err: unknown) {
-      const issue = formatSupportError(err, "备份创建失败，请检查服务器日志");
+      const issue = formatSupportError(err, t("dataManager.advancedCopy.backupCreateError"));
       const reference = formatSupportReference(issue);
       setCreateMsg({
         type: "err",
         text: t("dataManager.backup.createFailed", { error: issue.message })
-          + (reference ? `（故障编号：${reference}）` : ""),
+          + (reference ? t("dataManager.advancedCopy.faultRef", { reference }) : ""),
       });
     } finally {
       setCreating(null);
@@ -280,12 +280,12 @@ export default function BackupCenter({ migration, advanced, danger }: { migratio
       });
       reload();
     } catch (err) {
-      const issue = formatSupportError(err, "备份导入失败，请检查文件格式或服务器日志");
+      const issue = formatSupportError(err, t("dataManager.advancedCopy.backupImportError"));
       const reference = formatSupportReference(issue);
       setImportMsg({
         type: "err",
         text: t("dataManager.backup.importFailed", { error: issue.message })
-          + (reference ? `（故障编号：${reference}）` : ""),
+          + (reference ? t("dataManager.advancedCopy.faultRef", { reference }) : ""),
       });
     } finally {
       setImporting(false);
@@ -457,12 +457,12 @@ export default function BackupCenter({ migration, advanced, danger }: { migratio
                 <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
                 <div className="min-w-0 text-xs">
                   <div className="font-semibold text-amber-800 dark:text-amber-300">
-                    本地备份与数据在同一磁盘
+                    {t("dataManager.advancedCopy.sameVolumeTitle")}
                   </div>
                   <div className="mt-0.5 leading-relaxed text-amber-700/90 dark:text-amber-300/85">
                     {looksLikeDockerBackupPath
-                      ? "单盘故障时会一起丢失。建议开启下方「WebDAV 远程备份」，或在部署配置中将 BACKUP_DIR 指向独立卷。"
-                      : "单盘故障时会一起丢失。建议开启下方「WebDAV 远程备份」，或把备份目录改到外接盘 / 其他分区。"}
+                      ? t("dataManager.advancedCopy.sameVolumeDockerHint")
+                      : t("dataManager.advancedCopy.sameVolumeHint")}
                   </div>
                 </div>
               </div>
@@ -484,9 +484,9 @@ export default function BackupCenter({ migration, advanced, danger }: { migratio
           subtitle={
             autoEnabled
               ? autoMode === "daily"
-                ? `${t("dataManager.overview.daily", { time: autoDailyAt })} · 保留 ${autoKeepCount} 份`
-                : `${t("dataManager.overview.interval", { hours: autoIntervalHours })} · 保留 ${autoKeepCount} 份`
-              : "调整备份频率、时区、保留份数或手动仅备数据库"
+                ? `${t("dataManager.overview.daily", { time: autoDailyAt })} · ${t("dataManager.advancedCopy.keepBackups", { n: autoKeepCount })}`
+                : `${t("dataManager.overview.interval", { hours: autoIntervalHours })} · ${t("dataManager.advancedCopy.keepBackups", { n: autoKeepCount })}`
+              : t("dataManager.advancedCopy.backupConfigHint")
           }
           badge={
             <span
@@ -743,13 +743,13 @@ export default function BackupCenter({ migration, advanced, danger }: { migratio
         <CollapsibleCard
           icon={<FolderCog size={15} />}
           iconClassName="bg-amber-500/12 text-amber-600 ring-amber-500/20 dark:text-amber-300"
-          title="备份存放目录"
-          subtitle={status?.backupDir || "调整备份文件写入路径"}
+          title={t("dataManager.advancedCopy.backupDirTitle")}
+          subtitle={status?.backupDir || t("dataManager.advancedCopy.backupDirHint")}
           defaultOpen={Boolean(status && !status.backupDirWritable)}
           badge={
             showSameVolumeHint ? (
               <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                同盘提醒
+                {t("dataManager.advancedCopy.sameDiskBadge")}
               </span>
             ) : undefined
           }
@@ -974,7 +974,7 @@ function BackupRestoreDialog(props: {
         setStage("preview");
       } catch (err: unknown) {
         if (cancelled) return;
-        const issue = formatSupportError(err, "备份预检失败，请根据故障编号检查服务器日志");
+        const issue = formatSupportError(err, t("dataManager.advancedCopy.backupPreviewError"));
         setErrorMsg(issue.message);
         setErrorReference(formatSupportReference(issue));
         setStage("error");
@@ -1011,7 +1011,7 @@ function BackupRestoreDialog(props: {
       // 给用户 2.5 秒看到"恢复成功，请重启"提示后再回到列表
       setTimeout(() => onSuccess(), 2500);
     } catch (err: unknown) {
-      const issue = formatSupportError(err, "恢复失败；如已开始恢复，请勿重复提交，请先检查服务器日志");
+      const issue = formatSupportError(err, t("dataManager.advancedCopy.backupRestoreError"));
       setErrorMsg(issue.message);
       setErrorReference(formatSupportReference(issue));
       setStage("error");
@@ -1156,17 +1156,17 @@ function BackupRestoreDialog(props: {
                 <div className="text-xs mt-0.5 break-all">{errorMsg}</div>
                 {errorReference && (
                   <button type="button"
-                    title="复制故障编号"
+                    title={t("dataManager.advancedCopy.copyFaultRef")}
                     className="mt-2 text-xs underline underline-offset-2"
                     onClick={() => {
                       if (!navigator.clipboard?.writeText) {
-                        window.prompt("复制故障编号", errorReference);
+                        window.prompt(t("dataManager.advancedCopy.copyFaultRef"), errorReference);
                         return;
                       }
                       void navigator.clipboard.writeText(errorReference);
                     }}
                   >
-                    故障编号：{errorReference}（点击复制）
+                    {t("dataManager.advancedCopy.faultRefCopy", { reference: errorReference })}
                   </button>
                 )}
               </div>
@@ -2054,7 +2054,7 @@ function SmtpConfigSection(props: {
       subtitle={
         loaded && host
           ? `${host}:${port}${updatedAt ? ` · ${formatAppDateTime(updatedAt)}` : ""}`
-          : "配置发件邮箱，支持自动或手动发送备份邮件"
+          : t("dataManager.advancedCopy.smtpHint")
       }
       open={expanded}
       onOpenChange={setExpanded}

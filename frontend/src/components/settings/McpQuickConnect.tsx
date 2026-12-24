@@ -484,7 +484,7 @@ function ChatGptSetup({ service, defaultUrl, onSave, busy }: {
   return <fieldset disabled={busy} className="space-y-3 rounded-xl border border-app-border bg-app-surface p-4 text-sm">
     <legend className="text-xs font-semibold">{t("mcpConnect.oauth.manage")}</legend>
     {saved && valid && <p className="leading-6 text-tx-secondary">{t("mcpConnect.oauth.setup")}</p>}
-    <input type="url" aria-label="MCP Server URL" value={url} readOnly={!service.canManage}
+    <input type="url" aria-label={t("mcpConnect.oauth.serverUrl")} value={url} readOnly={!service.canManage}
       onChange={event => setUrl(event.target.value.trim())} className={control + " w-full bg-app-bg"}/>
     {!valid && <p className="text-xs text-amber-700 dark:text-amber-400">{t("mcpConnect.oauth.https")}</p>}
     {service.canManage && <>

@@ -120,7 +120,7 @@ export function SyncIndicator({
         {displayStatus === "queued" && (conflict ? t('syncBadge.receipt.conflict') : t('editor.queuedStatus'))}
         {displayStatus === "saved" && (
           <>
-            {android ? "已保存到本机" : t('editor.savedStatus')}
+            {android ? t("coreUiI18n.savedOnDevice") : t('editor.savedStatus')}
             {!android && lastSyncedAt && (
               <span className="ml-1 hidden opacity-70 2xl:inline">
                 · {formatAppTime(lastSyncedAt, undefined, lastSyncedAt, i18n.resolvedLanguage)}
@@ -130,7 +130,7 @@ export function SyncIndicator({
         )}
         {displayStatus === "idle" && (
           lastSyncedAt
-            ? <>{android ? "已保存到本机" : t('editor.synced')}<span className="ml-1 hidden sm:inline opacity-70">· {formatAppTime(lastSyncedAt, undefined, lastSyncedAt, i18n.resolvedLanguage)}</span></>
+            ? <>{android ? t("coreUiI18n.savedOnDevice") : t('editor.synced')}<span className="ml-1 hidden sm:inline opacity-70">· {formatAppTime(lastSyncedAt, undefined, lastSyncedAt, i18n.resolvedLanguage)}</span></>
             : t('editor.sync')
         )}
       </span>

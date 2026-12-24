@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { AlignLeft, LayoutTemplate, Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
@@ -158,20 +159,8 @@ function installMindMapApiPatch(): void {
 installMindMapApiPatch();
 
 function useAppearanceCopy() {
-  const language = (localStorage.getItem("i18nextLng") || navigator.language || "").toLowerCase();
-  return language.startsWith("zh")
-    ? {
-      label: "节点样式",
-      card: "卡片",
-      minimal: "简洁",
-      saveFailed: "思维导图样式保存失败",
-    }
-    : {
-      label: "Node style",
-      card: "Card",
-      minimal: "Minimal",
-      saveFailed: "Failed to save mind map style",
-    };
+  const { t } = useTranslation();
+  return { label: t("mindMapAppearanceUi.label"), card: t("mindMapAppearanceUi.card"), minimal: t("mindMapAppearanceUi.minimal"), saveFailed: t("mindMapAppearanceUi.saveFailed") };
 }
 
 export default function MindMapAppearanceBridge() {

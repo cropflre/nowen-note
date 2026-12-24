@@ -37,6 +37,7 @@ import {
 import { OPEN_TASK_DATA_TRANSFER_EVENT } from "@/lib/taskDataTransferBridge";
 import { exportTaskReport } from "@/lib/taskReportExport";
 import { cn } from "@/lib/utils";
+import { translateTaskTransferMessage } from "@/lib/taskTransferMessages";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
 
 type ExportFormat = "zip" | "json" | "csv" | "xlsx" | "md";
@@ -49,6 +50,7 @@ function formatBytes(bytes: number): string {
 }
 
 function ProgressBar({ progress }: { progress: TaskTransferProgress | null }) {
+  const { t } = useTranslation();
   if (!progress) return null;
   const percent = progress.total > 0
     ? Math.min(100, Math.max(4, Math.round((progress.current / progress.total) * 100)))
@@ -56,7 +58,7 @@ function ProgressBar({ progress }: { progress: TaskTransferProgress | null }) {
   return (
     <div className="rounded-xl border border-app-border bg-app-bg px-3 py-2.5" aria-live="polite">
       <div className="flex items-center justify-between gap-3 text-xs">
-        <span className="truncate text-tx-secondary">{progress.message}</span>
+        <span className="truncate text-tx-secondary">{translateTaskTransferMessage(t, progress.message)}</span>
         <span className="shrink-0 tabular-nums text-tx-tertiary">
           {progress.total > 0 ? `${progress.current}/${progress.total}` : ""}
         </span>
@@ -85,6 +87,7 @@ function hasAttachmentResult(result: ImportResult): result is TaskArchiveImportR
 }
 
 function ResultSummary({ result }: { result: ImportResult }) {
+  const { t } = useTranslation();
   const created = result.createdTasks + result.createdProjects + result.createdDependencies + result.createdReminders;
   const skipped = result.skippedTasks + result.skippedDependencies + result.skippedReminders;
   return (
@@ -94,30 +97,30 @@ function ResultSummary({ result }: { result: ImportResult }) {
           <CheckCircle2 size={19} />
         </div>
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-tx-primary">待办数据导入完成</h3>
+          <h3 className="text-sm font-semibold text-tx-primary">{t("taskTransfer.done")}</h3>
           <p className="mt-1 text-xs leading-5 text-tx-secondary">
-            新增 {created} 项数据，安全跳过 {skipped} 项重复或已存在数据。
-            {hasAttachmentResult(result) && ` 已恢复 ${result.importedAttachments} 张图片。`}
+            {t("taskTransfer.summary", { created, skipped })}
+            {hasAttachmentResult(result) && <> {t("taskTransfer.restoredSummary", { count: result.importedAttachments })}</>}
           </p>
         </div>
       </div>
       <div className={cn("grid grid-cols-2 gap-2", hasAttachmentResult(result) ? "sm:grid-cols-5" : "sm:grid-cols-4")}>
-        <Metric label="新增任务" value={result.createdTasks} />
-        <Metric label="跳过任务" value={result.skippedTasks} />
-        <Metric label="新增项目" value={result.createdProjects} />
-        <Metric label="复用项目" value={result.reusedProjects} />
-        <Metric label="新增依赖" value={result.createdDependencies} />
-        <Metric label="跳过依赖" value={result.skippedDependencies} />
-        <Metric label="新增提醒" value={result.createdReminders} />
-        <Metric label="跳过提醒" value={result.skippedReminders} />
-        {hasAttachmentResult(result) && <Metric label="恢复图片" value={result.importedAttachments} />}
-        {hasAttachmentResult(result) && <Metric label="跳过图片" value={result.skippedAttachments} />}
+        <Metric label={t("taskTransfer.addedTasks")} value={result.createdTasks} />
+        <Metric label={t("taskTransfer.skippedTasks")} value={result.skippedTasks} />
+        <Metric label={t("taskTransfer.addedProjects")} value={result.createdProjects} />
+        <Metric label={t("taskTransfer.reusedProjects")} value={result.reusedProjects} />
+        <Metric label={t("taskTransfer.addedDependencies")} value={result.createdDependencies} />
+        <Metric label={t("taskTransfer.skippedDependencies")} value={result.skippedDependencies} />
+        <Metric label={t("taskTransfer.addedReminders")} value={result.createdReminders} />
+        <Metric label={t("taskTransfer.skippedReminders")} value={result.skippedReminders} />
+        {hasAttachmentResult(result) && <Metric label={t("taskTransfer.restoredImages")} value={result.importedAttachments} />}
+        {hasAttachmentResult(result) && <Metric label={t("taskTransfer.skippedImages")} value={result.skippedAttachments} />}
       </div>
       {result.warnings.length > 0 && (
         <div className="rounded-xl border border-amber-500/25 bg-amber-500/8 px-3 py-2.5 text-xs leading-5 text-amber-700 dark:text-amber-300">
-          <div className="mb-1 flex items-center gap-1.5 font-medium"><AlertTriangle size={13} /> 导入提示</div>
+          <div className="mb-1 flex items-center gap-1.5 font-medium"><AlertTriangle size={13} /> {t("taskTransfer.warnings")}</div>
           <ul className="list-disc space-y-0.5 pl-4">
-            {result.warnings.slice(0, 10).map((warning) => <li key={warning}>{warning}</li>)}
+            {result.warnings.slice(0, 10).map((warning) => <li key={warning}>{translateTaskTransferMessage(t, warning)}</li>)}
           </ul>
         </div>
       )}
@@ -237,7 +240,7 @@ export default function TaskDataTransferBridgeV2() {
       <section
         role="dialog"
         aria-modal="true"
-        aria-label="待办数据导入导出"
+        aria-label={t("taskTransfer.title")}
         className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[24px] border border-app-border bg-app-elevated shadow-2xl sm:max-h-[88vh] sm:max-w-[860px] sm:rounded-2xl"
         style={{ paddingBottom: "var(--safe-area-bottom)" }}
         onPointerDown={(event) => event.stopPropagation()}
@@ -247,7 +250,7 @@ export default function TaskDataTransferBridgeV2() {
             <DatabaseBackup size={20} />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-semibold text-tx-primary">待办数据导入导出</h2>
+            <h2 className="text-base font-semibold text-tx-primary">{t("taskTransfer.title")}</h2>
             <p className="mt-1 text-xs leading-5 text-tx-tertiary">
               {t("tasks.report.transferHint")}
             </p>
@@ -257,7 +260,7 @@ export default function TaskDataTransferBridgeV2() {
             onClick={() => !busy && setOpen(false)}
             disabled={!!busy}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary disabled:opacity-40"
-            aria-label="关闭"
+            aria-label={t("taskTransfer.close")}
           >
             <X size={18} />
           </button>
@@ -269,13 +272,13 @@ export default function TaskDataTransferBridgeV2() {
               <section>
                 <div className="mb-2 flex items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-semibold text-tx-primary">导出当前空间</h3>
+                    <h3 className="text-sm font-semibold text-tx-primary">{t("taskTransfer.exportSpace")}</h3>
                     <p className="mt-0.5 text-xs leading-5 text-tx-tertiary">
-                      ZIP 完整保存任务图片；JSON / CSV 不包含图片二进制文件。
+                      {t("taskTransfer.archiveHint")}
                     </p>
                   </div>
                   <div className="hidden items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-700 dark:text-emerald-300 sm:flex">
-                    <ShieldCheck size={12} /> 本地生成文件
+                    <ShieldCheck size={12} /> {t("taskTransfer.localFile")}
                   </div>
                 </div>
 
@@ -290,9 +293,9 @@ export default function TaskDataTransferBridgeV2() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-tx-primary">
-                      完整备份 ZIP <span className="rounded-full bg-accent-primary px-2 py-0.5 text-[10px] text-white">推荐</span>
+                      {t("taskTransfer.zip")} <span className="rounded-full bg-accent-primary px-2 py-0.5 text-[10px] text-white">{t("taskTransfer.recommended")}</span>
                     </div>
-                    <p className="mt-1 text-xs leading-5 text-tx-secondary">保存任务、项目、层级、循环、依赖、提醒及任务图片，适合换设备和迁移实例。</p>
+                    <p className="mt-1 text-xs leading-5 text-tx-secondary">{t("taskTransfer.zipHint")}</p>
                   </div>
                   <ImagePlus size={17} className="shrink-0 text-accent-primary" />
                 </button>
@@ -325,8 +328,8 @@ export default function TaskDataTransferBridgeV2() {
                       {busy === "json" ? <Loader2 size={19} className="animate-spin" /> : <FileJson size={19} />}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 text-sm font-medium text-tx-primary">JSON 结构化备份 <Download size={13} /></div>
-                      <p className="mt-1 text-xs leading-5 text-tx-tertiary">保留完整任务关系，但不打包图片文件。</p>
+                      <div className="flex items-center gap-2 text-sm font-medium text-tx-primary">{t("taskTransfer.json")} <Download size={13} /></div>
+                      <p className="mt-1 text-xs leading-5 text-tx-tertiary">{t("taskTransfer.jsonArchiveHint")}</p>
                     </div>
                   </button>
                   <button
@@ -340,7 +343,7 @@ export default function TaskDataTransferBridgeV2() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 text-sm font-medium text-tx-primary">CSV / Excel <Download size={13} /></div>
-                      <p className="mt-1 text-xs leading-5 text-tx-tertiary">适合批量编辑基础字段，不承载图片文件。</p>
+                      <p className="mt-1 text-xs leading-5 text-tx-tertiary">{t("taskTransfer.csvArchiveHint")}</p>
                     </div>
                   </button>
                 </div>
@@ -350,8 +353,8 @@ export default function TaskDataTransferBridgeV2() {
 
               <section>
                 <div className="mb-2">
-                  <h3 className="text-sm font-semibold text-tx-primary">导入待办数据</h3>
-                  <p className="mt-0.5 text-xs text-tx-tertiary">支持完整备份 ZIP、Nowen JSON 和 CSV；写入前会先进行安全预检。</p>
+                  <h3 className="text-sm font-semibold text-tx-primary">{t("taskTransfer.importData")}</h3>
+                  <p className="mt-0.5 text-xs text-tx-tertiary">{t("taskTransfer.importArchiveHint")}</p>
                 </div>
 
                 {!preview ? (
@@ -379,8 +382,8 @@ export default function TaskDataTransferBridgeV2() {
                     <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
                       <Upload size={20} />
                     </div>
-                    <div className="mt-3 text-sm font-medium text-tx-primary">点击选择，或把 ZIP / JSON / CSV 拖到这里</div>
-                    <div className="mt-1 text-xs text-tx-tertiary">ZIP 会同时预检任务数量、图片数量、总大小及压缩包路径</div>
+                    <div className="mt-3 text-sm font-medium text-tx-primary">{t("taskTransfer.dropArchive")}</div>
+                    <div className="mt-1 text-xs text-tx-tertiary">{t("taskTransfer.archiveCheck")}</div>
                   </button>
                 ) : (
                   <div className="space-y-3 rounded-2xl border border-app-border bg-app-bg p-3.5 sm:p-4">
@@ -390,46 +393,46 @@ export default function TaskDataTransferBridgeV2() {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-medium text-tx-primary" title={preview.fileName}>{preview.fileName}</div>
-                        <div className="mt-0.5 text-xs uppercase text-tx-tertiary">{preview.format} · 已完成安全预检</div>
+                        <div className="mt-0.5 text-xs uppercase text-tx-tertiary">{preview.format} · {t("taskTransfer.preflightPassed")}</div>
                       </div>
-                      <button type="button" onClick={resetImport} disabled={!!busy} className="rounded-lg px-2 py-1 text-xs text-tx-tertiary hover:bg-app-hover hover:text-tx-primary">重选</button>
+                      <button type="button" onClick={resetImport} disabled={!!busy} className="rounded-lg px-2 py-1 text-xs text-tx-tertiary hover:bg-app-hover hover:text-tx-primary">{t("taskTransfer.chooseAgain")}</button>
                     </div>
                     <div className={cn("grid grid-cols-3 gap-2", preview.format === "zip" ? "sm:grid-cols-7" : "sm:grid-cols-6")}>
-                      <Metric label="项目" value={preview.projects} />
-                      <Metric label="任务" value={preview.tasks} />
-                      <Metric label="子任务" value={preview.subtasks} />
-                      <Metric label="已完成" value={preview.completed} />
-                      <Metric label="依赖" value={preview.dependencies} />
-                      <Metric label="提醒" value={preview.reminders} />
-                      {preview.format === "zip" && <Metric label="图片" value={preview.attachments} />}
+                      <Metric label={t("taskTransfer.projects")} value={preview.projects} />
+                      <Metric label={t("taskTransfer.tasks")} value={preview.tasks} />
+                      <Metric label={t("taskTransfer.subtasks")} value={preview.subtasks} />
+                      <Metric label={t("taskTransfer.completed")} value={preview.completed} />
+                      <Metric label={t("taskTransfer.dependencies")} value={preview.dependencies} />
+                      <Metric label={t("taskTransfer.reminders")} value={preview.reminders} />
+                      {preview.format === "zip" && <Metric label={t("taskTransfer.images")} value={preview.attachments} />}
                     </div>
                     {preview.format === "zip" && (
                       <div className="flex items-center gap-2 rounded-xl border border-accent-primary/20 bg-accent-primary/[0.045] px-3 py-2 text-xs text-tx-secondary">
                         <ImagePlus size={14} className="shrink-0 text-accent-primary" />
-                        图片文件共 {preview.attachments} 张，约 {formatBytes(preview.attachmentBytes)}，导入时会重新上传并绑定到新任务。
+                        {t("taskTransfer.imagesHint", { count: preview.attachments, size: formatBytes(preview.attachmentBytes) })}
                       </div>
                     )}
                     <div className="rounded-xl border border-app-border bg-app-elevated p-3">
-                      <div className="text-xs font-medium text-tx-primary">重复数据处理</div>
+                      <div className="text-xs font-medium text-tx-primary">{t("taskTransfer.duplicates")}</div>
                       <div className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-app-hover/70 p-1">
                         <button
                           type="button"
                           onClick={() => setDuplicateMode("skip")}
                           className={cn("rounded-md px-3 py-2 text-xs transition-colors", duplicateMode === "skip" ? "bg-app-elevated font-medium text-accent-primary shadow-sm" : "text-tx-secondary")}
-                        >安全跳过重复（推荐）</button>
+                        >{t("taskTransfer.skip")}</button>
                         <button
                           type="button"
                           onClick={() => setDuplicateMode("append")}
                           className={cn("rounded-md px-3 py-2 text-xs transition-colors", duplicateMode === "append" ? "bg-app-elevated font-medium text-accent-primary shadow-sm" : "text-tx-secondary")}
-                        >全部追加为副本</button>
+                        >{t("taskTransfer.append")}</button>
                       </div>
                       {preview.format === "zip" && duplicateMode === "skip" && (
-                        <p className="mt-2 text-[11px] leading-5 text-tx-tertiary">被判定为重复而跳过的任务不会重复导入图片，避免修改现有任务。</p>
+                        <p className="mt-2 text-[11px] leading-5 text-tx-tertiary">{t("taskTransfer.skipHint")}</p>
                       )}
                     </div>
                     {preview.warnings.length > 0 && (
                       <div className="rounded-xl border border-amber-500/25 bg-amber-500/8 px-3 py-2.5 text-xs leading-5 text-amber-700 dark:text-amber-300">
-                        {preview.warnings.map((warning) => <div key={warning}>• {warning}</div>)}
+                        {preview.warnings.map((warning) => <div key={warning}>• {translateTaskTransferMessage(t, warning)}</div>)}
                       </div>
                     )}
                   </div>
@@ -448,7 +451,7 @@ export default function TaskDataTransferBridgeV2() {
               {error && (
                 <div className="flex items-start gap-2 rounded-xl border border-red-500/25 bg-red-500/8 px-3 py-2.5 text-xs leading-5 text-red-600 dark:text-red-400" role="alert">
                   <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-                  <span>{error}</span>
+                  <span>{translateTaskTransferMessage(t, error)}</span>
                 </div>
               )}
             </div>
@@ -459,19 +462,19 @@ export default function TaskDataTransferBridgeV2() {
           {result ? (
             <>
               <button type="button" onClick={resetImport} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs text-tx-secondary hover:bg-app-hover">
-                <RefreshCw size={13} /> 继续导入
+                <RefreshCw size={13} /> {t("taskTransfer.continue")}
               </button>
               <button type="button" onClick={() => { void reloadApp(); }} className="rounded-lg bg-accent-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90">
-                完成并刷新待办
+                {t("taskTransfer.refresh")}
               </button>
             </>
           ) : (
             <>
               <div className="hidden items-center gap-1.5 text-[11px] text-tx-tertiary sm:flex">
-                <ShieldCheck size={12} /> 不导入用户、工作区及源笔记 ID，不静默覆盖现有任务
+                <ShieldCheck size={12} /> {t("taskTransfer.safety")}
               </div>
               <div className="ml-auto flex items-center gap-2">
-                <button type="button" onClick={() => setOpen(false)} disabled={!!busy} className="rounded-lg px-3 py-2 text-sm text-tx-secondary hover:bg-app-hover disabled:opacity-40">取消</button>
+                <button type="button" onClick={() => setOpen(false)} disabled={!!busy} className="rounded-lg px-3 py-2 text-sm text-tx-secondary hover:bg-app-hover disabled:opacity-40">{t("taskTransfer.cancel")}</button>
                 <button
                   type="button"
                   onClick={() => void handleImport()}
@@ -479,7 +482,7 @@ export default function TaskDataTransferBridgeV2() {
                   className="inline-flex min-w-[108px] items-center justify-center gap-2 rounded-lg bg-accent-primary px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {busy === "import" && <Loader2 size={15} className="animate-spin" />}
-                  {busy === "import" ? "正在导入" : "确认导入"}
+                  {busy === "import" ? t("taskTransfer.importing") : t("taskTransfer.confirm")}
                 </button>
               </div>
             </>

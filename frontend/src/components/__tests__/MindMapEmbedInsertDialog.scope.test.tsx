@@ -12,6 +12,7 @@ const { getMindMaps, createMindMap } = vi.hoisted(() => ({
 vi.mock("@/lib/api", () => ({ api: { getMindMaps, createMindMap } }));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn() } }));
 
+import i18n from "@/i18n";
 import MindMapEmbedInsertDialog from "@/components/MindMapEmbedInsertDialog";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean })
@@ -21,7 +22,8 @@ describe("MindMapEmbedInsertDialog scope", () => {
   let host: HTMLDivElement;
   let root: Root;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     getMindMaps.mockReset();
     createMindMap.mockReset();
     host = document.createElement("div");
@@ -65,6 +67,19 @@ describe("MindMapEmbedInsertDialog scope", () => {
     expect(createMindMap).toHaveBeenCalledWith({ title: "无标题导图" }, workspaceId);
     expect(onInsert).toHaveBeenCalledWith("new-workspace-map");
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it.each(["zh-CN", "zh-TW", "en", "ja", "ko"])("localizes visible mind-map controls in %s without changing a map name", async (language) => {
+    getMindMaps.mockResolvedValue([{ id: "map", workspaceId: null, title: "原始導圖" }]);
+    await act(async () => {
+      root.render(<MindMapEmbedInsertDialog open workspaceId={null} onClose={vi.fn()} onInsert={vi.fn()} />);
+      await Promise.resolve();
+    });
+    await act(async () => { await i18n.changeLanguage(language); });
+    expect(document.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe(i18n.t("editorTaskAudit.mindMapEmbedInsertDialog6"));
+    expect(document.body.textContent).toContain(i18n.t("editorTaskAudit.mindMapEmbedInsertDialog9"));
+    expect(document.body.textContent).toContain("原始導圖");
+    expect(createMindMap).not.toHaveBeenCalled();
   });
 
   it("passes an explicit personal scope even if navigation is in a workspace", async () => {

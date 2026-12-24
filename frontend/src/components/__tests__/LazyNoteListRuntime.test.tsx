@@ -2,6 +2,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LazyNoteListRuntime from "../LazyNoteListRuntime";
+import messages from "@/i18n/locales/zh-CN.json";
 import type { NoteListItem } from "@/types";
 
 const store = vi.hoisted(() => ({
@@ -15,7 +16,10 @@ vi.mock("@/store/AppContext", () => ({
   useApp: () => ({ state: store.state }), useAppActions: () => store.actions,
 }));
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string, opts?: { count?: number }) => {
+    const value = key.startsWith("coreUiI18n.") ? messages.coreUiI18n[key.split(".")[1] as keyof typeof messages.coreUiI18n] : key;
+    return opts?.count !== undefined ? value.replace("{{count}}", String(opts.count)) : value;
+  } }),
 }));
 vi.mock("../NoteList", () => ({
   default: ({ directorySearchActive }: { directorySearchActive: boolean }) => (

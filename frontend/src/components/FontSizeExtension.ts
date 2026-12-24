@@ -269,6 +269,7 @@ export function formatFontFamilyDisplayName(
   raw: string | null | undefined,
   options?: {
     isEnglish?: boolean;
+    formatPresetLabel?: (preset: FontFamilyPreset) => string;
     customFonts?: Array<{ id: string; name: string }>;
   },
 ): string | null {
@@ -278,7 +279,7 @@ export function formatFontFamilyDisplayName(
   const isEn = Boolean(options?.isEnglish);
 
   const exactPreset = FONT_FAMILY_PRESETS.find((preset) => preset.value.toLowerCase() === normalized);
-  if (exactPreset) return isEn ? exactPreset.labelEn : exactPreset.label;
+  if (exactPreset) return options?.formatPresetLabel?.(exactPreset) ?? (isEn ? exactPreset.labelEn : exactPreset.label);
 
   const customMatch = trimmed.match(/CustomFont-([a-zA-Z0-9_-]{4,16})/);
   if (customMatch && options?.customFonts?.length) {
@@ -294,7 +295,7 @@ export function formatFontFamilyDisplayName(
     const firstFamily = preset.value.split(",")[0]?.trim().replace(/^['"]|['"]$/g, "").toLowerCase();
     return firstFamily === primary.toLowerCase();
   });
-  if (aliasPreset) return isEn ? aliasPreset.labelEn : aliasPreset.label;
+  if (aliasPreset) return options?.formatPresetLabel?.(aliasPreset) ?? (isEn ? aliasPreset.labelEn : aliasPreset.label);
 
   return primary;
 }

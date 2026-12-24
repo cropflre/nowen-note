@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 // @vitest-environment jsdom
 
 import React, { act } from "react";
@@ -53,7 +54,8 @@ describe("SharedNoteCommentIdentityRuntime", () => {
   let host: HTMLDivElement;
   let root: Root;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     localStorage.clear();
     mocks.addSharedComment.mockReset().mockResolvedValue(COMMENT);
     host = document.createElement("div");

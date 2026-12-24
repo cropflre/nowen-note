@@ -23,7 +23,7 @@ describe("grouped slash menu command selection", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    const items = getDefaultSlashCommands(key => key === "slash.catInsert" ? "插入" : key, undefined, undefined, undefined, vi.fn());
+    const items = getDefaultSlashCommands(key => key === "slash.catInsert" ? "插入" : key.startsWith("editorExtra.") ? (zhCN.editorExtra as Record<string,string>)[key.slice(12)] || key : key, undefined, undefined, undefined, vi.fn());
     await act(async () => root.render(<SlashCommandsMenu editor={editor} items={items} />));
     opened.mockClear();
     window.addEventListener("nowen:open-mindmap-insert", opened);
@@ -71,7 +71,7 @@ describe("grouped slash menu command selection", () => {
 
 describe("mind map foolproof insertion command", () => {
   it("exposes a searchable /思维导图 command and opens the picker without requiring an ID", () => {
-    const commands = getDefaultSlashCommands((key) => key);
+    const commands = getDefaultSlashCommands((key) => key.startsWith("editorExtra.") ? (zhCN.editorExtra as Record<string,string>)[key.slice(12)] || key : key);
     const item = commands.find((command) => command.id === "mindmap");
 
     expect(item).toBeTruthy();

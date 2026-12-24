@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
@@ -60,6 +61,7 @@ interface WorkspaceCommand {
  * intentionally absent.
  */
 export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
+  const { t } = useTranslation();
   const { state } = useApp();
   const actions = useAppActions();
   const shortcutPlatform = detectShortcutPlatform();
@@ -86,10 +88,10 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     if (state.activeNote || tableRouteActive) {
       commands.push({
         id: "toggle-editor-fullscreen",
-        label: state.editorFullscreen ? "退出编辑器全屏" : "进入编辑器全屏",
+        label: state.editorFullscreen ? t("remainingAiUi.exitEditorFullscreen") : t("remainingAiUi.enterEditorFullscreen"),
         description: state.editorFullscreen
-          ? "恢复统一内容树和工作台导航"
-          : "临时隐藏全部外侧导航，专注当前文档",
+          ? t("remainingAiUi.restoreNav")
+          : t("remainingAiUi.focusDocument"),
         keywords: ["全屏", "专注", "编辑器", "表格", "fullscreen"],
         icon: state.editorFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />,
         run: actions.toggleEditorFullscreen,
@@ -100,16 +102,16 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
       commands.push(
         {
           id: "split-right",
-          label: "在右侧分屏参考当前文档",
-          description: "创建左右双编辑区；同一文档会自动以只读镜像打开",
+          label: t("remainingAiUi.splitRight"),
+          description: t("remainingAiUi.splitRightDesc"),
           keywords: ["分屏", "右侧", "左右", "split"],
           icon: <Columns2 size={16} />,
           run: () => actions.splitEditor({ noteId: state.activeNote!.id, direction: "right" }),
         },
         {
           id: "split-down",
-          label: "在下方分屏参考当前文档",
-          description: "创建上下双编辑区；同一文档会自动以只读镜像打开",
+          label: t("remainingAiUi.splitDown"),
+          description: t("remainingAiUi.splitDownDesc"),
           keywords: ["分屏", "下方", "上下", "split"],
           icon: <Columns2 size={16} className="rotate-90" />,
           run: () => actions.splitEditor({ noteId: state.activeNote!.id, direction: "down" }),
@@ -120,8 +122,8 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     if (state.editorSplit) {
       commands.push({
         id: "close-split",
-        label: "关闭分屏",
-        description: "副屏文档仍保留在已打开标签页中",
+        label: t("remainingAiUi.closeSplit"),
+        description: t("remainingAiUi.closeSplitDesc"),
         keywords: ["分屏", "关闭", "split"],
         icon: <X size={16} />,
         run: actions.closeEditorSplit,
@@ -131,14 +133,14 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     const declared = pluginContributions.flatMap((contribution) => {
       const paletteIds = new Set((contribution.menus || []).filter((menu) => menu.location === "commandPalette").map((menu) => menu.command));
       return (contribution.commands || []).filter((command) => paletteIds.has(command.id)).map((command): WorkspaceCommand => ({
-        id: command.id, label: command.title, description: command.category ? `插件 · ${command.category}` : `插件 · ${contribution.pluginId}`,
+        id: command.id, label: command.title, description: command.category ? t("remainingAiUi.pluginSource", { name: command.category }) : t("remainingAiUi.pluginSource", { name: contribution.pluginId }),
         keywords: ["插件", contribution.pluginId, command.category || ""], icon: <Puzzle size={16} />,
         run: () => { void pluginApi.execute(contribution.pluginId, command.action, state.activeNote ? { noteId: state.activeNote.id } : {}).catch((error) => window.alert(error instanceof Error ? error.message : String(error))); },
       }));
     });
     // API V4 plugins register commands directly; their shortcut is shown as the plugin wrote it.
     const registered = v4Commands.map((command): WorkspaceCommand => ({
-      id: `plugin-v4:${command.key}`, label: command.title, description: `插件 · ${command.pluginId}`,
+      id: `plugin-v4:${command.key}`, label: command.title, description: t("remainingAiUi.pluginSource", { name: command.pluginId }),
       keywords: ["插件", command.pluginId], icon: <Puzzle size={16} />, ...(command.shortcut ? { shortcut: command.shortcut } : {}),
       run: () => runPluginCallback(command.pluginId, "命令", command.run),
     }));
@@ -147,6 +149,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
       return shortcut ? { ...command, shortcut } : command;
     });
   }, [
+    t,
     actions,
     state.activeNote,
     state.editorFullscreen,
@@ -383,7 +386,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
           animate={dialogMotion.animate}
           role="dialog"
           aria-modal="true"
-          aria-label="全局搜索与工作台命令"
+          aria-label={t("remainingAiUi.commandDialog")}
           onClick={(event) => event.stopPropagation()}
         >
           <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-indigo-500/70 via-violet-500/70 to-sky-400/70" />
@@ -397,7 +400,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={onInputKeyDown}
-              placeholder="搜索笔记、脑图、表格，或输入 > 执行命令…"
+              placeholder={t("remainingAiUi.commandSearch")}
               className="flex-1 bg-transparent text-sm text-tx-primary outline-none placeholder:text-tx-tertiary"
               autoComplete="off"
               spellCheck={false}
@@ -410,11 +413,11 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
           <div ref={listRef} className="max-h-[56vh] overflow-y-auto py-2">
             {!normalizedQuery && !commandOnly && (recentNotes.length > 0 || recentLoading) && (
-              <section aria-label="最近编辑" data-command-palette-recent="" className="px-2 pb-1">
+              <section aria-label={t("remainingAiUi.recentEdits")} data-command-palette-recent="" className="px-2 pb-1">
                 <div className="flex items-center justify-between px-2.5 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-tx-tertiary">
                   <span className="inline-flex items-center gap-1">
                     <Clock size={11} />
-                    最近编辑
+                    {t("remainingAiUi.recentEdits")}
                   </span>
                   {recentLoading && <Loader2 size={11} className="animate-spin" />}
                 </div>
@@ -449,7 +452,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium text-tx-primary">
-                            {item.title || "(无标题)"}
+                            {item.title || t("remainingAiUi.untitled")}
                           </span>
                           {notebookName && (
                             <span className="block truncate text-[11px] text-tx-tertiary">
@@ -471,11 +474,11 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
             {visibleCommands.length > 0 && (
               <section
-                aria-label="工作台命令"
+                aria-label={t("remainingAiUi.commands")}
                 className={!normalizedQuery && !commandOnly && recentNotes.length > 0 ? "mx-2 mt-1.5 border-t border-app-border/70 pt-1.5" : "px-2"}
               >
                 <div className="px-2.5 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-tx-tertiary">
-                  工作台命令
+                  {t("remainingAiUi.commands")}
                 </div>
                 <div className="space-y-0.5">
                   {visibleCommands.map((command) => (
@@ -505,19 +508,19 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
             {!commandOnly && results.length > 0 && (
               <div className="mx-2 mt-2 border-t border-app-border/70 px-2.5 pb-1.5 pt-2.5 text-[10px] font-semibold uppercase tracking-wider text-tx-tertiary">
-                知识搜索结果
+                {t("remainingAiUi.searchResults")}
               </div>
             )}
 
             {showEmptySearch && visibleCommands.length === 0 && (
               <div className="animate-nowen-fade-in px-4 py-8 text-center text-sm text-tx-tertiary">
-                未找到与 &ldquo;{query}&rdquo; 匹配的知识内容或命令
+                {t("remainingAiUi.noResults", { query })}
               </div>
             )}
 
             {!normalizedQuery && (
               <div className="mx-2 mt-2 rounded-xl border border-app-border/60 bg-app-bg/50 px-4 py-2.5 text-center text-xs text-tx-tertiary">
-                输入关键词搜索笔记、脑图和表格；输入 &gt; 只筛选命令
+                {t("remainingAiUi.commandHint")}
               </div>
             )}
 
@@ -565,7 +568,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
                           {result.titleHtml ? (
                             <span dangerouslySetInnerHTML={{ __html: sanitizeSearchHtml(result.titleHtml) }} />
                           ) : (
-                            highlightTextNode(result.title || "(无标题)", query)
+                            highlightTextNode(result.title || t("remainingAiUi.untitled"), query)
                           )}
                         </div>
                         {snippetHtml && (

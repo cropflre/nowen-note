@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import {
@@ -62,6 +63,8 @@ const BLOCK_TYPE_LABELS: Record<string, string> = {
   codeBlock: "代码",
 };
 
+const BLOCK_TYPE_LABEL_KEYS: Record<string, string> = { heading: "heading", paragraph: "paragraph", listItem: "listItem", taskItem: "taskItem", blockquote: "quote", codeBlock: "code" };
+
 export function NoteLinkMenu({
   position,
   query,
@@ -70,6 +73,7 @@ export function NoteLinkMenu({
   onSelect,
   onClose,
 }: NoteLinkMenuProps) {
+  const { t } = useTranslation();
   const parsed = useMemo(() => parseNoteLinkQuery(query), [query]);
   const [results, setResults] = useState<NoteSearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -117,9 +121,10 @@ export function NoteLinkMenu({
         (block.plainText || "").toLowerCase().includes(q)
         || block.blockType.toLowerCase().includes(q)
         || (BLOCK_TYPE_LABELS[block.blockType] || "").includes(q)
+        || (BLOCK_TYPE_LABELS[block.blockType] ? t(`editorExtra.${BLOCK_TYPE_LABEL_KEYS[block.blockType]}`).toLowerCase().includes(q) : false)
       );
     });
-  }, [blocks, blockCategory, blockSearch]);
+  }, [blocks, blockCategory, blockSearch, t]);
 
   useEffect(() => {
     setSelectedIndex((prev) => {
@@ -227,7 +232,7 @@ export function NoteLinkMenu({
   const modeSwitcher = (
     <div
       className="flex shrink-0 items-center rounded-md bg-app-hover/80 p-0.5 text-[10px]"
-      title="按 Tab 切换引用链接 / 嵌入内容"
+      title={t("editorExtra.switchLinkMode")}
     >
       <button
         type="button"
@@ -239,7 +244,7 @@ export function NoteLinkMenu({
         )}
       >
         <Link2 size={11} />
-        链接
+        {t("editorExtra.link")}
       </button>
       <button
         type="button"
@@ -252,7 +257,7 @@ export function NoteLinkMenu({
         )}
       >
         <Layers size={11} />
-        嵌入
+        {t("editorExtra.embed")}
       </button>
     </div>
   );
@@ -273,11 +278,11 @@ export function NoteLinkMenu({
           <div className="flex items-center gap-2 border-b border-app-border px-3 py-2">
             <Search size={14} className="shrink-0 text-tx-tertiary" />
             <span className="min-w-0 flex-1 truncate text-xs text-tx-primary">
-              {parsed.searchText || (embedMode ? "搜索要嵌入的笔记或块" : "搜索笔记")}
+              {parsed.searchText || (embedMode ? t("editorExtra.searchEmbed") : t("editorExtra.searchNote"))}
             </span>
             {parsed.alias && (
               <span className="rounded bg-app-hover px-1.5 py-0.5 text-[10px] text-tx-tertiary">
-                别名：{parsed.alias}
+                {t("editorExtra.alias", { name: parsed.alias })}
               </span>
             )}
             {loading && <Loader2 size={13} className="shrink-0 animate-spin text-tx-tertiary" />}
@@ -295,8 +300,8 @@ export function NoteLinkMenu({
                 )}
               >
                 <FileText size={14} className="shrink-0" />
-                <span className="flex-1 truncate">{note.title || "无标题笔记"}</span>
-                <span className="text-[10px] text-tx-tertiary">选择块 →</span>
+                <span className="flex-1 truncate">{note.title || t("editorExtra.untitledNote")}</span>
+                <span className="text-[10px] text-tx-tertiary">{t("editorExtra.chooseBlock")}</span>
               </button>
             ))}
             {canCreate && (
@@ -309,13 +314,13 @@ export function NoteLinkMenu({
                 )}
               >
                 <Plus size={14} className="shrink-0" />
-                <span className="flex-1 truncate">创建“{parsed.searchText}”</span>
+                <span className="flex-1 truncate">{t("editorExtra.createNamed", { name: parsed.searchText })}</span>
                 {creating && <Loader2 size={13} className="animate-spin" />}
               </button>
             )}
             {!loading && results.length === 0 && !canCreate && (
               <div className="px-3 py-6 text-center text-xs text-tx-tertiary">
-                {embedMode ? "输入标题搜索笔记，选择后可嵌入单个块或标题整节" : "输入标题搜索笔记"}
+                {embedMode ? t("editorExtra.embedFindHint") : t("editorExtra.linkFindHint")}
               </div>
             )}
           </div>
@@ -327,7 +332,7 @@ export function NoteLinkMenu({
               type="button"
               onClick={() => setView("search")}
               className="rounded p-1 hover:bg-app-hover"
-              title="返回搜索笔记"
+              title={t("editorExtra.backSearch")}
             >
               <ArrowLeft size={14} />
             </button>
@@ -349,7 +354,7 @@ export function NoteLinkMenu({
                     setBlockSearch(event.target.value);
                     setSelectedIndex(0);
                   }}
-                  placeholder="筛选标题或块内容…"
+                  placeholder={t("editorExtra.filterBlocks")}
                   className="w-full rounded-md border border-app-border bg-app-surface py-1 pl-7 pr-2 text-xs outline-none focus:border-accent-primary"
                 />
               </div>
@@ -365,7 +370,7 @@ export function NoteLinkMenu({
                       blockCategory === cat ? "bg-app-surface text-accent-primary font-medium" : "text-tx-tertiary hover:text-tx-primary",
                     )}
                   >
-                    {cat === "all" ? "全部" : cat === "heading" ? "标题" : "正文"}
+                    {cat === "all" ? t("editorExtra.all") : cat === "heading" ? t("editorExtra.heading") : t("editorExtra.body")}
                   </button>
                 ))}
               </div>
@@ -374,7 +379,7 @@ export function NoteLinkMenu({
               <input
                 value={alias}
                 onChange={(event) => setAlias(event.target.value)}
-                placeholder="固定别名（可选，留空则随标题自动更新）"
+                placeholder={t("editorExtra.fixedAlias")}
                 className="w-full rounded-md border border-app-border bg-app-surface px-2 py-1 text-xs outline-none focus:border-accent-primary"
               />
             )}
@@ -391,7 +396,7 @@ export function NoteLinkMenu({
             >
               {embedMode ? <Layers size={14} className="shrink-0" /> : <FileText size={14} className="shrink-0" />}
               <span className="flex-1 truncate">
-                {embedMode ? "嵌入整篇笔记摘要卡片" : "引用整篇笔记"}
+                {embedMode ? t("editorExtra.embedWhole") : t("editorExtra.linkWhole")}
               </span>
             </button>
             {filteredBlocks.map((block, index) => {
@@ -410,13 +415,13 @@ export function NoteLinkMenu({
                   <Icon size={13} className="mt-0.5 shrink-0" />
                   <span className="min-w-0 flex-1">
                     <span className={cn("block truncate text-xs", isHeading && "font-medium")}>
-                      {block.plainText || "空块"}
+                      {block.plainText || t("editorExtra.emptyBlock")}
                     </span>
                     <span className="mt-0.5 flex items-center gap-1.5 text-[10px] text-tx-tertiary">
-                      <span>{BLOCK_TYPE_LABELS[block.blockType] || block.blockType}</span>
+                      <span>{BLOCK_TYPE_LABEL_KEYS[block.blockType] ? t(`editorExtra.${BLOCK_TYPE_LABEL_KEYS[block.blockType]}`) : block.blockType}</span>
                       {embedMode && isHeading && (
                         <span className="rounded bg-accent-primary/10 px-1 py-0.2 text-[9px] text-accent-primary">
-                          嵌入整节
+                          {t("editorExtra.embedSection")}
                         </span>
                       )}
                     </span>
@@ -425,7 +430,7 @@ export function NoteLinkMenu({
               );
             })}
             {!blocksLoading && filteredBlocks.length === 0 && blocks.length > 0 && (
-              <div className="px-3 py-4 text-center text-xs text-tx-tertiary">没有匹配的块</div>
+              <div className="px-3 py-4 text-center text-xs text-tx-tertiary">{t("editorExtra.noBlocks")}</div>
             )}
           </div>
         </>

@@ -2,6 +2,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import i18n from "@/i18n";
 import NoteSplitDialog from "../NoteSplitDialog";
 import type { Note, Notebook } from "@/types";
 
@@ -108,7 +109,8 @@ describe("NoteSplitDialog", () => {
   let host: HTMLDivElement;
   let root: Root;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     vi.useFakeTimers();
     vi.clearAllMocks();
     mocks.getNote.mockResolvedValue(note);
@@ -141,6 +143,16 @@ describe("NoteSplitDialog", () => {
       await vi.advanceTimersByTimeAsync(180);
     });
   }
+
+  it("localizes app controls without changing the note or split payload", async () => {
+    await i18n.changeLanguage("en");
+    await renderDialog(note);
+    expect(document.body.textContent).toContain("Split note by heading");
+    expect(document.body.textContent).toContain("Heading level");
+    expect(document.body.textContent).toContain("Alpha");
+    expect(document.body.textContent).toContain("Split 3 selected notes");
+    expect(mocks.splitMarkdownNote).not.toHaveBeenCalled();
+  });
 
   it("submits only checked Markdown section indexes", async () => {
     await renderDialog(note);

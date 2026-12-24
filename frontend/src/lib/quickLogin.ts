@@ -35,6 +35,7 @@
  */
 
 import { Capacitor } from "@capacitor/core";
+import i18next from "i18next";
 
 // 用 dynamic import 加载插件，避免 Web 构建时把原生插件硬塞进首屏 chunk。
 // 但同时插件包必须列在 dependencies，否则 Vite 解析不到模块。
@@ -229,10 +230,10 @@ export async function enableQuickLogin(params: {
   // 启用流程也要求一次认证（防止"借用别人的手机偷偷开"），允许设备 PIN 兜底
   try {
     await bio.BiometricAuth.authenticate({
-      reason: "启用快速登录",
-      cancelTitle: "取消",
-      androidTitle: "启用快速登录",
-      androidSubtitle: "请验证你的指纹 / 人脸 / 锁屏密码",
+      reason: i18next.t("platformUi.enableFeature", { feature: i18next.t("platformUi.quickLogin") }),
+      cancelTitle: i18next.t("common.cancel"),
+      androidTitle: i18next.t("platformUi.enableFeature", { feature: i18next.t("platformUi.quickLogin") }),
+      androidSubtitle: i18next.t("platformUi.unlockPrompt"),
       androidConfirmationRequired: false,
       allowDeviceCredential: true,
     });
@@ -345,10 +346,10 @@ export async function attemptQuickLogin(): Promise<QuickLoginAttemptResult> {
 
   try {
     await bio.BiometricAuth.authenticate({
-      reason: "解锁 Nowen Note",
-      cancelTitle: "改用密码登录",
-      androidTitle: "Nowen Note 快速登录",
-      androidSubtitle: "请验证你的指纹 / 人脸 / 锁屏密码",
+      reason: `Nowen Note · ${i18next.t("platformUi.quickLogin")}`,
+      cancelTitle: i18next.t("platformUi.passwordLogin"),
+      androidTitle: `Nowen Note · ${i18next.t("platformUi.quickLogin")}`,
+      androidSubtitle: i18next.t("platformUi.unlockPrompt"),
       androidConfirmationRequired: false,
       allowDeviceCredential: true,
     });

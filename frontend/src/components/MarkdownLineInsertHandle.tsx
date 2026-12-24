@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { EditorView } from "@codemirror/view";
 import { Plus } from "lucide-react";
@@ -87,6 +88,7 @@ export default function MarkdownLineInsertHandle({
   enabled,
   suppressed = false,
 }: MarkdownLineInsertHandleProps) {
+  const { t } = useTranslation();
   const [pos, setPos] = useState<HandlePosition | null>(null);
   const hoveredLineRef = useRef<number | null>(null);
   const pointerOnHandleRef = useRef(false);
@@ -215,8 +217,8 @@ export default function MarkdownLineInsertHandle({
     <button
       type="button"
       data-testid="markdown-line-plus"
-      aria-label="点击快速插入内容"
-      title="点击快速插入内容（输入 / 也可触发）"
+      aria-label={t("editorExtra.quickInsert")}
+      title={t("editorExtra.quickInsertTip")}
       className="nowen-line-plus-btn absolute left-0 top-0 z-20"
       style={{ transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` }}
       onMouseEnter={() => { pointerOnHandleRef.current = true; }}

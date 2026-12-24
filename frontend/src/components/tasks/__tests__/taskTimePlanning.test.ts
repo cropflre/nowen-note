@@ -55,5 +55,8 @@ describe("task time planning helpers", () => {
     expect(minutesBetween(start, end)).toBe(90);
     expect(formatMinutes(90, true)).toBe("1 小时 30 分钟");
     expect(formatMinutes(90, false)).toBe("1h 30m");
+    expect(formatMinutes(90, "zh-TW")).toContain("小時");
+    expect(formatMinutes(90, "ja")).toContain("時間");
+    expect(formatMinutes(90, "ko")).toContain("시간");
   });
 });

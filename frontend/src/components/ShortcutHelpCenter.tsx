@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
+import { useTranslation } from "react-i18next";
+import { shortcutCommandText, shortcutCategoryText, shortcutSurfaceText } from "@/components/shortcuts/shortcutI18n";
 import { AlertTriangle, Search, Sparkles, X } from "lucide-react";
 import {
-  SHORTCUT_CATEGORY_LABELS,
   SHORTCUT_COMMANDS,
   detectShortcutPlatform,
   detectShortcutSurface,
@@ -40,6 +41,7 @@ export const OPEN_SHORTCUT_HELP_EVENT = "nowen:open-shortcut-help";
 type HelpCategoryFilter = "all" | ShortcutCategory;
 
 export default function ShortcutHelpCenter() {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<HelpCategoryFilter>("all");
@@ -163,14 +165,16 @@ export default function ShortcutHelpCenter() {
       if (!needle) return true;
       const chordText = formatShortcutForCommand(command.id, platform, surface);
       return [
-        command.label,
-        command.description,
-        SHORTCUT_CATEGORY_LABELS[command.category],
-        ...(command.secondaryCategories ?? []).map((category) => SHORTCUT_CATEGORY_LABELS[category]),
+        shortcutCommandText(t, command.id, "label"),
+          command.id,
+          ...(command.tooltipAliases ?? []),
+        shortcutCommandText(t, command.id, "description"),
+        shortcutCategoryText(t, command.category),
+        ...(command.secondaryCategories ?? []).map((category) => shortcutCategoryText(t, category)),
         chordText,
       ].join(" ").toLowerCase().includes(needle);
     });
-  }, [allAvailableCommands, platform, query, surface]);
+  }, [allAvailableCommands, platform, query, surface, t]);
 
   const groups = useMemo(
     () => SHORTCUT_CATEGORY_ORDER
@@ -191,15 +195,15 @@ export default function ShortcutHelpCenter() {
   }, [shortcutRevision]);
   const liveTokenSet = useMemo(() => new Set(liveTokens), [liveTokens]);
   const platformLabel = formatPlatformDisplayName(platform);
-  const surfaceLabel = surface === "desktop" ? "桌面端" : "Web 端";
+  const surfaceLabel = shortcutSurfaceText(t, surface);
 
   const filterTabs: Array<{ id: HelpCategoryFilter; label: string; count: number }> = [
-    { id: "all", label: "全部", count: allAvailableCommands.length },
+    { id: "all", label: t("shortcutUi.ui.all"), count: allAvailableCommands.length },
     ...SHORTCUT_CATEGORY_ORDER
       .filter((category) => (categoryCounts.get(category) ?? 0) > 0)
       .map((category) => ({
         id: category as HelpCategoryFilter,
-        label: SHORTCUT_CATEGORY_LABELS[category],
+        label: shortcutCategoryText(t, category),
         count: categoryCounts.get(category) ?? 0,
       })),
   ];
@@ -234,14 +238,14 @@ export default function ShortcutHelpCenter() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 id="shortcut-help-title" className="text-base font-bold tracking-tight text-tx-primary">
-                    键盘快捷键
+                    {t("shortcutUi.ui.helpTitle")}
                   </h2>
                   <span className="rounded-full border border-app-border bg-app-surface px-2.5 py-0.5 text-[11px] font-medium text-tx-secondary">
                     {platformLabel} · {surfaceLabel}
                   </span>
                 </div>
                 <p className="mt-0.5 text-xs text-tx-tertiary">
-                  轻敲组合键实时点亮对应招式，或输入关键词快速定位
+                  {t("shortcutUi.ui.helpSubtitle")}
                 </p>
               </div>
 
@@ -249,7 +253,7 @@ export default function ShortcutHelpCenter() {
               <div className="hidden items-center gap-2 rounded-xl border border-app-border bg-app-surface px-3 py-1.5 sm:flex">
                 {liveTokens.length > 0 ? (
                   <>
-                    <span className="text-[11px] font-medium text-accent-primary">正在按下</span>
+                    <span className="text-[11px] font-medium text-accent-primary">{t("shortcutUi.ui.pressed")}</span>
                     <div className="flex items-center gap-1 pb-[2px]">
                       {liveTokens.map((token, index) => (
                         <Keycap key={`${token}-${index}`} size="sm" variant="active" pressed>
@@ -261,7 +265,7 @@ export default function ShortcutHelpCenter() {
                 ) : (
                   <span className="inline-flex items-center gap-1.5 text-[11px] text-tx-tertiary">
                     <Sparkles size={12} className="text-amber-500" />
-                    按住 {platform === "macos" ? "⌘" : "Ctrl"} 试试点亮键帽
+                    {t("shortcutUi.ui.tryModifier", { key: platform === "macos" ? "⌘" : "Ctrl" })}
                   </span>
                 )}
               </div>
@@ -270,7 +274,7 @@ export default function ShortcutHelpCenter() {
                 type="button"
                 onClick={() => setOpen(false)}
                 className="nowen-press rounded-xl p-2 text-tx-secondary hover:bg-app-hover hover:text-tx-primary"
-                aria-label="关闭快捷键帮助"
+                aria-label={t("shortcutUi.ui.closeHelp")}
               >
                 <X size={18} />
               </button>
@@ -284,7 +288,7 @@ export default function ShortcutHelpCenter() {
                   ref={inputRef}
                   value={query}
                   onChange={(event: ChangeEvent<HTMLInputElement>) => setQuery(event.target.value)}
-                  placeholder="搜索命令、分类或组合键…"
+                  placeholder={t("shortcutUi.ui.helpSearch")}
                   className="min-w-0 flex-1 bg-transparent text-sm text-tx-primary outline-none placeholder:text-tx-tertiary"
                   spellCheck={false}
                 />
@@ -293,14 +297,14 @@ export default function ShortcutHelpCenter() {
                     type="button"
                     onClick={() => setQuery("")}
                     className="rounded-md p-0.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
-                    aria-label="清空搜索"
+                    aria-label={t("shortcutUi.ui.clearSearch")}
                   >
                     <X size={14} />
                   </button>
                 )}
               </label>
 
-              <div role="tablist" aria-label="帮助中心分类筛选" className="flex flex-wrap items-center gap-1.5">
+              <div role="tablist" aria-label={t("shortcutUi.ui.helpFilter")} className="flex flex-wrap items-center gap-1.5">
                 {filterTabs.map((tab) => {
                   const isActive = activeCategory === tab.id;
                   return (
@@ -335,7 +339,7 @@ export default function ShortcutHelpCenter() {
             {conflicts.length > 0 && (
               <div className="mx-5 mt-4 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-700 dark:text-amber-300">
                 <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-                <span>检测到 {conflicts.length} 组快捷键冲突，请在合并前修复注册表。</span>
+                <span>{t("shortcutUi.ui.helpConflicts", { count: conflicts.length })}</span>
               </div>
             )}
 
@@ -345,10 +349,10 @@ export default function ShortcutHelpCenter() {
                 <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-app-border bg-app-surface/40 px-6 py-12 text-center">
                   <div className="mb-3 flex items-center gap-1.5 opacity-80">
                     <Keycap variant="modifier">?</Keycap>
-                    <Keycap variant="ghost">没找到</Keycap>
+                    <Keycap variant="ghost">{t("shortcutUi.ui.helpNoResult")}</Keycap>
                   </div>
-                  <p className="text-sm font-medium text-tx-primary">键盘上好像还没有这招</p>
-                  <p className="mt-1 text-xs text-tx-tertiary">试试别的关键词，或者切回全部快捷键</p>
+                  <p className="text-sm font-medium text-tx-primary">{t("shortcutUi.ui.helpEmpty")}</p>
+                  <p className="mt-1 text-xs text-tx-tertiary">{t("shortcutUi.ui.helpTry")}</p>
                   <button
                     type="button"
                     onClick={() => {
@@ -357,7 +361,7 @@ export default function ShortcutHelpCenter() {
                     }}
                     className="nowen-press mt-4 rounded-xl border border-app-border bg-app-elevated px-3.5 py-1.5 text-xs font-medium text-tx-primary hover:bg-app-hover"
                   >
-                    显示全部快捷键
+                    {t("shortcutUi.ui.helpShowAll")}
                   </button>
                 </div>
               ) : (
@@ -366,15 +370,15 @@ export default function ShortcutHelpCenter() {
                     const meta = SHORTCUT_CATEGORY_META[group.category];
                     const CategoryIcon = meta.icon;
                     return (
-                      <section key={group.category} aria-label={meta.label}>
+                      <section key={group.category} aria-label={shortcutCategoryText(t, group.category)}>
                         <div className="mb-2.5 flex items-center gap-2">
                           <span className={cn("inline-flex h-6 w-6 items-center justify-center rounded-lg", meta.badgeClass)}>
                             <CategoryIcon size={13} />
                           </span>
                           <h3 className="text-xs font-semibold tracking-wide text-tx-primary">
-                            {meta.label}
+                            {shortcutCategoryText(t, group.category)}
                           </h3>
-                          <span className="text-[11px] text-tx-tertiary">· {meta.tagline}</span>
+                          <span className="text-[11px] text-tx-tertiary">· {shortcutCategoryText(t, group.category, "tagline")}</span>
                         </div>
 
                         <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
@@ -407,10 +411,10 @@ export default function ShortcutHelpCenter() {
                               >
                                 <div className="min-w-0 flex-1">
                                   <div className="truncate text-sm font-medium text-tx-primary">
-                                    {command.label}
+                                    {shortcutCommandText(t, command.id, "label")}
                                   </div>
                                   <div className="mt-0.5 truncate text-[11px] text-tx-tertiary">
-                                    {command.description}
+                                    {shortcutCommandText(t, command.id, "description")}
                                   </div>
                                 </div>
                                 <ShortcutChordCaps
@@ -435,7 +439,7 @@ export default function ShortcutHelpCenter() {
 
             {/* Footer */}
             <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-app-border bg-app-surface/60 px-5 py-3 text-[11px] text-tx-tertiary">
-              <span>工具栏悬停提示与当前运行端使用同一套键位</span>
+              <span>{t("shortcutUi.ui.helpFooter")}</span>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
@@ -444,7 +448,7 @@ export default function ShortcutHelpCenter() {
                 <Keycap size="sm" variant="modifier" interactive>
                   Esc
                 </Keycap>
-                <span>关闭</span>
+                <span>{t("common.close")}</span>
               </button>
             </footer>
           </motion.section>

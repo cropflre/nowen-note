@@ -34,6 +34,7 @@ import {
 } from "@/lib/editorSplitMirror";
 
 export default function EditorSplitView() {
+  const { t } = useTranslation();
   const { state } = useApp();
   const actions = useAppActions();
   const { prefs } = useUserPreferences();
@@ -188,7 +189,7 @@ export default function EditorSplitView() {
         <div
           role="separator"
           aria-orientation={split.direction === "down" ? "horizontal" : "vertical"}
-          title={split.direction === "down" ? "上下拖动调整分屏" : "左右拖动调整分屏"}
+          title={split.direction === "down" ? t("coreUiI18n.splitVertical") : t("coreUiI18n.splitHorizontal")}
           onMouseDown={startResize}
           className={cn(
             "group relative shrink-0 bg-app-border hover:bg-accent-primary/30 active:bg-accent-primary/40",

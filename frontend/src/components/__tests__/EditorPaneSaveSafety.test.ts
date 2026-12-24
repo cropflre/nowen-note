@@ -285,7 +285,7 @@ describe("EditorPane save safety", () => {
     const indicator = sourceBetween(indicatorSource, "function SyncIndicator(", "</button>");
     // lastSyncedAt is the last local save; on Android it is not a cloud sync time.
     expect(indicator).toMatch(
-      /displayStatus === "idle" && \(\s*lastSyncedAt\s*\?\s*<>\{android \? "已保存到本机" : t\('editor\.synced'\)\}/,
+      /displayStatus === "idle" && \(\s*lastSyncedAt\s*\?\s*<>\{android \? t\("coreUiI18n\.savedOnDevice"\) : t\('editor\.synced'\)\}/,
     );
   });
 });

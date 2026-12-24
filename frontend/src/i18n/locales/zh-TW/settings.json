@@ -1,0 +1,1697 @@
+{
+  "skinUi": {
+    "default": {
+      "name": "Nowen 預設",
+      "description": "清新現代，保持 Nowen 跨平台的統一視覺。"
+    },
+    "macos": {
+      "name": "macOS",
+      "description": "Apple 設計語言，系統藍、圓角與毛玻璃層次。"
+    },
+    "paper": {
+      "name": "紙張閱讀",
+      "description": "暖紙色覆蓋整個工作台，適合長時間閱讀與整理。"
+    },
+    "minimal": {
+      "name": "極簡寫作",
+      "description": "黑白灰低干擾介面，把注意力留給內容。"
+    },
+    "eye-care": {
+      "name": "夜間護眼",
+      "description": "低對比綠灰色系，淺色和深色皆柔和舒適。"
+    },
+    "developer": {
+      "name": "開發文件",
+      "description": "科技藍與程式碼優先的工作台，適合 API、方案和工程筆記。"
+    },
+    "magazine": {
+      "name": "雜誌排版",
+      "description": "暖白、墨色與出版紅，強調內容層次和閱讀氛圍。"
+    }
+  },
+  "authorStoryUi": {
+    "fallback": "作者感言原文目前提供簡體中文和英語。"
+  },
+  "shortcutUi": {
+    "commands": {
+      "new-note": {
+        "label": "新增筆記",
+        "description": "建立一篇新筆記"
+      },
+      "open-settings": {
+        "label": "開啟設定",
+        "description": "開啟應用程式設定"
+      },
+      "global-search": {
+        "label": "搜尋筆記",
+        "description": "在桌面端開啟全域搜尋"
+      },
+      "command-palette": {
+        "label": "命令面板",
+        "description": "開啟搜尋與工作台命令面板；編輯器內 Ctrl/Cmd+K 保留給連結"
+      },
+      "shortcut-help": {
+        "label": "鍵盤快捷鍵",
+        "description": "開啟快捷鍵說明中心"
+      },
+      "toggle-editor-fullscreen": {
+        "label": "進入/退出編輯器全螢幕",
+        "description": "暫時隱藏或恢復外側導覽"
+      },
+      "split-right": {
+        "label": "在右側分割畫面",
+        "description": "在右側開啟參考編輯區"
+      },
+      "split-down": {
+        "label": "在下方分割畫面",
+        "description": "在下方開啟參考編輯區"
+      },
+      "close-split": {
+        "label": "關閉分割畫面",
+        "description": "關閉目前的副編輯區"
+      },
+      "navigate-back": {
+        "label": "返回上一篇筆記",
+        "description": "回到瀏覽記錄中上一篇已開啟的筆記"
+      },
+      "navigate-forward": {
+        "label": "前進到下一篇筆記",
+        "description": "前進至瀏覽記錄中下一篇已開啟的筆記"
+      },
+      "undo": {
+        "label": "復原",
+        "description": "復原上一步編輯"
+      },
+      "redo": {
+        "label": "重做",
+        "description": "恢復上一步復原"
+      },
+      "paragraph": {
+        "label": "內文",
+        "description": "切換為一般內文段落"
+      },
+      "bold": {
+        "label": "粗體",
+        "description": "切換粗體"
+      },
+      "italic": {
+        "label": "斜體",
+        "description": "切換斜體"
+      },
+      "underline": {
+        "label": "底線",
+        "description": "切換底線"
+      },
+      "strikethrough": {
+        "label": "刪除線",
+        "description": "切換刪除線"
+      },
+      "inline-code": {
+        "label": "行內程式碼",
+        "description": "切換行內程式碼樣式"
+      },
+      "text-color": {
+        "label": "文字色彩",
+        "description": "切換選取文字最近使用的色彩"
+      },
+      "highlight": {
+        "label": "文字背景色（醒目提示）",
+        "description": "切換選取文字最近使用的背景色"
+      },
+      "link": {
+        "label": "插入連結",
+        "description": "為選取文字插入或編輯連結"
+      },
+      "clear-format": {
+        "label": "清除格式",
+        "description": "移除選取文字的行內樣式"
+      },
+      "align-left": {
+        "label": "靠左對齊",
+        "description": "所選段落或標題靠左對齊"
+      },
+      "align-center": {
+        "label": "置中對齊",
+        "description": "所選段落或標題置中對齊"
+      },
+      "tab-spaces": {
+        "label": "插入 4 個空格",
+        "description": "內文按 Tab 插入 4 個空格，Shift+Tab 刪除；選取文字時縮排段落"
+      },
+      "editor-search": {
+        "label": "目前筆記搜尋與取代",
+        "description": "在目前筆記中搜尋或取代"
+      },
+      "bullet-list": {
+        "label": "項目符號清單",
+        "description": "切換項目符號清單"
+      },
+      "ordered-list": {
+        "label": "編號清單",
+        "description": "切換編號清單"
+      },
+      "task-list": {
+        "label": "待辦清單",
+        "description": "切換待辦清單"
+      },
+      "blockquote": {
+        "label": "引用",
+        "description": "切換引用區塊"
+      },
+      "code-block": {
+        "label": "程式碼區塊",
+        "description": "切換程式碼區塊"
+      },
+      "heading": {
+        "label": "標題 {{level}}",
+        "description": "切換為第 {{level}} 級標題"
+      }
+    },
+    "categories": {
+      "global": {
+        "label": "全域",
+        "tagline": "隨叫隨到的全域招式"
+      },
+      "navigation": {
+        "label": "導覽與版面配置",
+        "tagline": "分割畫面與視野自由切換"
+      },
+      "rich-text": {
+        "label": "富文字編輯",
+        "tagline": "富文字排版順手一擊"
+      },
+      "markdown": {
+        "label": "Markdown 編輯",
+        "tagline": "純文字寫作快速語法"
+      },
+      "desktop": {
+        "label": "桌面端",
+        "tagline": "桌面端專屬快捷通道"
+      }
+    },
+    "ui": {
+      "title": "快捷鍵",
+      "desktop": "桌面端",
+      "web": "Web 端",
+      "mobile": "行動端",
+      "all": "全部",
+      "customized": "已自訂",
+      "customizedCount": "已自訂 {{count}} 項",
+      "subtitle": "點一下鍵帽就能直接錄製新招式。設定僅儲存在本機，並依平台獨立隔離。",
+      "search": "搜尋命令、分類或按鍵（如 Ctrl+B）…",
+      "clearSearch": "清空搜尋",
+      "export": "匯出",
+      "import": "匯入",
+      "resetAll": "全部預設",
+      "filter": "快捷鍵分類篩選",
+      "dismiss": "關閉提示",
+      "runtime": "Electron 原生選單仍可點擊，可自訂命令的鍵盤觸發已統一由應用程式註冊表管理，修改後立即生效、無需重新啟動。",
+      "itemCount": "{{count}} 項",
+      "noDefault": "無預設按鍵",
+      "reserved": "系統保留",
+      "modified": "已修改",
+      "defaultLabel": "原預設：{{binding}}",
+      "listening": "正在聆聽按鍵… 按 Esc 取消",
+      "unbound": "未綁定",
+      "clickRecord": "點擊直接錄製新快捷鍵",
+      "reservedTitle": "系統保留快捷鍵",
+      "cancel": "取消",
+      "record": "錄製",
+      "clearBinding": "清除按鍵",
+      "clearAria": "清除 {{command}} 快捷鍵",
+      "restore": "恢復預設",
+      "restoreAria": "恢復 {{command}} 預設快捷鍵",
+      "noResult": "無結果",
+      "noMatch": "找不到符合的快捷鍵",
+      "tryAgain": "換個關鍵字，或切回全部分類看看吧",
+      "resetFilter": "重設篩選",
+      "conflictTitle": "這個按鍵已被使用囉",
+      "conflictDesc": "準備分配給「{{command}}」的組合鍵與以下命令衝突：",
+      "resolve": "解除舊綁定並套用",
+      "resetTitle": "恢復全部預設按鍵？",
+      "resetDesc": "這會清除你在 {{platform}} 上自訂的 {{count}} 項快捷鍵，恢復為原廠預設設定。",
+      "keep": "先留著",
+      "confirmReset": "確認恢復預設",
+      "saved": "啪嗒！已設為 {{binding}}，立即在本機生效。",
+      "needModifier": "還需要一個修飾鍵喔，請試試搭配 {{keys}} 一起按。",
+      "lockedConflict": "該組合鍵與無法修改的系統命令衝突，換一個順手的按鍵吧。",
+      "exported": "已打包匯出本機快捷鍵設定 JSON。",
+      "imported": "匯入成功，已載入 {{count}} 項自訂快捷鍵！",
+      "importFailed": "快捷鍵設定匯入失敗",
+      "alreadyDefault": "目前已是原廠預設按鍵啦，無需重設。",
+      "resetDone": "已將 {{platform}} 的全部快捷鍵恢復為原廠手感。",
+      "cleared": "已清除「{{command}}」的快捷鍵。",
+      "restored": "「{{command}}」已恢復預設按鍵。",
+      "emblem": "點一下試試機械鍵帽手感",
+      "helpTitle": "鍵盤快捷鍵",
+      "helpSubtitle": "輕敲組合鍵即時點亮對應招式，或輸入關鍵字快速定位",
+      "pressed": "正在按下",
+      "tryModifier": "按住 {{key}} 試試點亮鍵帽",
+      "closeHelp": "關閉快捷鍵說明",
+      "helpSearch": "搜尋命令、分類或組合鍵…",
+      "helpFilter": "說明中心分類篩選",
+      "helpConflicts": "偵測到 {{count}} 組快捷鍵衝突，請在合併前修復註冊表。",
+      "helpNoResult": "找不到",
+      "helpEmpty": "鍵盤上好像還沒有這招",
+      "helpTry": "試試別的關鍵字，或切回全部快捷鍵",
+      "helpShowAll": "顯示全部快捷鍵",
+      "helpFooter": "工具列停留提示與目前執行端使用同一套按鍵"
+    },
+    "errors": {
+      "invalidJson": "快捷鍵設定不是有效的 JSON",
+      "invalidFormat": "快捷鍵設定格式無效",
+      "invalidVersion": "不支援的快捷鍵設定版本",
+      "missingPlatforms": "快捷鍵設定缺少 platforms",
+      "unknownPlatform": "未知平台：{{value}}",
+      "invalidPlatform": "{{value}} 平台設定格式無效",
+      "unknownCommand": "未知命令：{{value}}",
+      "notCustomizable": "命令無法自訂：{{value}}",
+      "singleChord": "{{value}} 目前只支援一個組合鍵",
+      "invalidChord": "{{value}} 包含無效組合鍵",
+      "missingPrimary": "組合鍵缺少主按鍵",
+      "needCtrlAlt": "快捷鍵必須包含 Ctrl/Cmd 或 Alt，避免影響一般輸入和 IME",
+      "reservedKey": "該按鍵由瀏覽器或開發者工具保留",
+      "altF4": "Alt+F4 為系統關閉視窗快捷鍵",
+      "basicReserved": "複製、貼上、剪下、全選和復原等平台基本快捷鍵無法覆寫",
+      "devTools": "該組合鍵通常由瀏覽器開發者工具保留",
+      "systemReserved": "重新整理、關閉分頁或結束應用程式的系統快捷鍵無法覆寫"
+    }
+  },
+  "settings": {
+    "plugins": "外掛",
+    "pluginsUnavailable": "外掛功能完善中，暫不可用",
+    "title": "設定",
+    "appearance": "外觀設定",
+    "ai": "AI 助手",
+    "security": "帳號安全",
+    "tokens": "連線 AI 助手",
+    "users": "使用者管理",
+    "workspaces": "工作區管理",
+    "dataManagement": "資料管理",
+    "siteIdentity": "站點標識",
+    "siteIdentityDesc": "自定義你的工作台名稱和瀏覽器標籤頁圖示",
+    "siteIdentityAdminOnly": "僅管理員可修改站點標識",
+    "panelLoadFailed": "該面板載入失敗",
+    "panelLoadFailedHint": "可以嘗試切換到其它選項卡，或重新開啟設定。詳情見控制檯。",
+    "siteIcon": "站點圖示",
+    "upload": "上傳",
+    "remove": "移除",
+    "siteName": "站點名稱",
+    "siteNamePlaceholder": "例如: Admin 的知識庫",
+    "siteIdentityLoading": "正在載入站點設定…",
+    "shareBanner": "分享頁頂部橫幅",
+    "shareBannerHint": "管理員統一設定，適用於所有分享頁。圖片預設不顯示，儲存更改後訪客重新整理即可看到。",
+    "shareBannerEnabled": "顯示橫幅",
+    "shareBannerPreview": "橫幅預覽",
+    "shareBannerChooseImage": "選擇圖片並裁切",
+    "shareBannerLoading": "讀取圖片中…",
+    "shareBannerRemove": "刪除橫幅圖片",
+    "shareBannerCrop_horizontal": "左右位置",
+    "shareBannerCrop_vertical": "上下位置",
+    "shareBannerCropHint": "請將主體放在畫面中間，手機上會自動裁切兩側。應用裁切後，再點選「儲存更改」。",
+    "shareBannerCancelCrop": "取消裁切",
+    "shareBannerApplyCrop": "應用裁切",
+    "shareBannerInvalidImage": "無法處理這張圖片，請選擇有效的 PNG、JPEG 或 WebP 圖片。",
+    "shareBannerTooLarge": "原始圖片不能超過 10MB，請選擇較小的圖片。",
+    "sharePageWidth": "分享頁寬度",
+    "sharePageWidthHint": "適用於所有分享頁。窄屏自動適配；儲存後訪客重新整理頁面即可生效。",
+    "sharePageWidth_standard": "標準",
+    "sharePageWidth_wide": "寬屏",
+    "sharePageWidth_full": "全寬",
+    "knowledgeTreeDisplaySize": "知識樹文字與圖示大小",
+    "knowledgeTreeDisplaySizeHint": "調整樹形和逐層目錄中的文字、圖示與行高。僅本裝置生效。",
+    "knowledgeTreeDisplaySize_default": "預設",
+    "knowledgeTreeDisplaySize_large": "大",
+    "knowledgeTreeDisplaySize_extra-large": "特大",
+    "shareFooterText": "分享頁底部標識",
+    "shareFooterTextHint": "用於所有分享頁，最多 100 個字元。留空顯示「透過 Nowen Note 分享」。",
+    "saveChanges": "儲存更改",
+    "saveSuccess": "儲存成功",
+    "saveFailed": "儲存失敗，請重試",
+    "iconTooLarge": "圖示檔案不能超過 1MB",
+    "appearanceTheme": "外觀與主題",
+    "appearanceThemeDesc": "自定義你的視覺語言、閱讀排版與介面密度",
+    "readingStudioTitle": "閱讀與排版",
+    "readingStudioDesc": "調節字型、字號與段落密度，下方實時預覽排版效果",
+    "livePreviewLabel": "實時排版預覽",
+    "interfaceDisplayTitle": "介面顯示與可讀性",
+    "siteIdentityScopeBadge": "全站配置",
+    "unsavedChangesHint": "有未儲存的站點更改",
+    "journalPrivacyTitle": "日記隱私",
+    "journalPrivacyDesc": "複用“個人日記”根目錄的現有密碼、解鎖令牌和自動鎖定能力，不建立第二套日記密碼。",
+    "journalPrivacyProtected": "已啟用隱私鎖",
+    "journalPrivacyUnprotected": "未設定日記密碼",
+    "journalPrivacyManage": "管理密碼",
+    "journalPrivacySetPassword": "設定密碼",
+    "journalPrivacyPreparing": "正在整理並保護日記…",
+    "journalLockOnEntry": "每次進入日記重新解鎖",
+    "journalLockOnEntryDesc": "開啟後離開日記再進入時會重新要求密碼；同一次日記會話內切換日期不會重複驗證。",
+    "themeMode": "主題模式",
+    "themeModeDesc": "選擇淺色、深色或跟隨系統",
+    "sidebarTextStyle": "導航與筆記列表文字",
+    "sidebarTextStyleDesc": "清晰版為當前樣式；經典版還原舊版的緊湊字號與對比度。僅本裝置生效，不影響編輯器正文。",
+    "sidebarTextReadable": "清晰版",
+    "sidebarTextClassic": "經典版",
+    "editorFont": "編輯器字型",
+    "editorFontDesc": "選擇內建字型或匯入自定義字型包",
+    "codeBlockCollapseMode_expanded": "始終展開",
+    "codeBlockCollapseMode_long": "長程式碼收合",
+    "codeBlockCollapseMode_collapsed": "始終收合",
+    "remoteImagePasteMode_localize": "自動另存為附件",
+    "remoteImagePasteMode_ask": "每次詢問",
+    "remoteImagePasteMode_keep-remote": "保留原始連結",
+    "remoteImagePasteAskTitle": "檢測到 {{count}} 張外部圖片",
+    "remoteImagePasteAskDesc": "是否將圖片另存為當前筆記的附件？儲存失敗的圖片會保留原連結。",
+    "remoteImagePasteSave": "另存為附件",
+    "remoteImagePasteKeep": "保留原連結",
+    "remoteImagePasteProgress": "正在儲存外部圖片 {{done}}/{{total}}…",
+    "remoteImagePasteResult": "{{saved}} 張已另存為附件，{{failed}} 張保留原連結",
+    "readingDensity": "閱讀密度",
+    "readingDensityDesc": "調節正文段落和列表項的縱向間距，緊湊模式更省空間（僅本裝置生效）。",
+    "densityCozy": "寬鬆",
+    "densityCompact": "緊湊",
+    "editorFontSize": "編輯器預設字號",
+    "editorFontSizeDesc": "影響富文字正文、Markdown 原始碼和預覽，僅改變顯示，不修改筆記內容。",
+    "fontSizeDefault": "預設",
+    "builtinFonts": "內建字型",
+    "importedFonts": "已匯入字型",
+    "deleteFont": "刪除字型",
+    "importFont": "匯入字型包",
+    "importFontHint": "支援 OTF / OTC / TTC / TTF / WOFF2 · 可批次選擇",
+    "fontPreviewEn": "The quick brown fox jumps over the lazy dog.",
+    "fontPreviewZh": "我能吞下玻璃而不傷身體。0123456789",
+    "sidebarWidth": "側邊欄寬度",
+    "sidebarWidthDesc": "260px · 標準",
+    "standard": "標準",
+    "fontUploadSuccess": "成功匯入 {{count}} 個字型",
+    "fontUploadFailed": "上傳失敗",
+    "interDefault": "Inter (預設)",
+    "download": "下載客戶端",
+    "versionCompare": {
+      "title": "版本資訊",
+      "reloadTitle": "重新拉取",
+      "checking": "檢查中",
+      "recheck": "重新檢查",
+      "currentClient": "當前客戶端",
+      "server": "服務端",
+      "refreshRequired": "需重新整理",
+      "matched": "匹配",
+      "latestRelease": "最新發布",
+      "unavailable": "不可用",
+      "upgradeAvailable": "可升級",
+      "releaseChannel": "釋出渠道",
+      "downloadPage": "前往下載頁",
+      "portableHint": "免安裝版不支援自動更新，請下載新版本 portable.exe 替換當前檔案。",
+      "checkDesktopUpdate": "檢查桌面端更新",
+      "updaterChecking": "正在檢查更新…",
+      "updaterLatest": "已是最新版本",
+      "updaterAvailable": "發現新版本 v{{version}}，準備下載",
+      "updaterDownloading": "正在下載{{progress}}",
+      "updaterDownloaded": "新版本 v{{version}} 已下載，將在下次重啟時安裝",
+      "updaterError": "更新失敗：{{message}}",
+      "zoomImage": "點選放大",
+      "closeEsc": "關閉 (Esc)",
+      "latest": "最新",
+      "unknown": "未知"
+    },
+    "hideDesktopMenuBar": "隱藏桌面端選單欄",
+    "hideDesktopMenuBarDesc": "僅 Windows/Linux 生效；隱藏後可按 Alt 臨時顯示選單欄，快捷鍵仍然可用。",
+    "disableWebUi": "關閉網頁端頁面",
+    "disableWebUiDesc": "開啟後伺服器只保留 API；瀏覽器存取網頁端會顯示禁用提示。桌面客戶端使用本機介面連線 API，不受影響。",
+    "shortcuts": "快捷鍵",
+    "preferences": "使用偏好",
+    "cheer": "點一下為 Nowen 加油",
+    "syncWithAccount": "啟用同步後儲存至帳號"
+  },
+  "securitySettings": {
+    "folderPassword": {
+      "unlockHint": "輸入密碼後可在本次工作階段查看此資料夾。",
+      "length": "密碼長度需為 4–64 個字元",
+      "unlockFailed": "解鎖失敗",
+      "saveFailed": "儲存密碼失敗",
+      "removeConfirm": "確定取消此資料夾的密碼保護嗎？取消後，擁有檢視權限的成員無需密碼即可存取。",
+      "removeFailed": "取消密碼失敗",
+      "unlockTitle": "解鎖「{{title}}」",
+      "changeTitle": "修改資料夾密碼",
+      "setTitle": "設定資料夾密碼",
+      "changeHint": "可修改或取消此資料夾及其全部子內容的密碼保護。",
+      "setHint": "密碼將保護此資料夾及其全部子內容。",
+      "password": "密碼",
+      "newPassword": "新密碼",
+      "showPassword": "顯示密碼",
+      "hidePassword": "隱藏密碼",
+      "warning": "密碼無法找回。忘記密碼後將無法進入此資料夾，請務必妥善保管。",
+      "placeholder": "4–64 個字元",
+      "acknowledge": "我已知悉：密碼遺忘後無法找回",
+      "remove": "取消密碼",
+      "unlock": "解鎖"
+    },
+    "overview": {
+      "tap": "點一下小盾牌",
+      "title": "安全小管家",
+      "subtitle": "密碼、兩步驟驗證、私密鎖與登入裝置都在這裡統一守護 ✨",
+      "tip1": "小盾牌正在認真站崗，你的筆記和帳號都安安心心 🛡️",
+      "tip2": "啟用兩步驟驗證並定期檢查登入裝置，安全感滿滿 ✨",
+      "tip3": "修改密碼後，其他分頁會自動同步更新登入狀態喔 🔑",
+      "profile": "個人資料與密碼",
+      "twoFactor": "兩步驟驗證",
+      "folderLock": "資料夾鎖",
+      "journalLock": "日記隱私鎖",
+      "devices": "登入裝置",
+      "managedDesktop": "此 desktop 帳號由本機自動登入憑證託管，無法在此修改密碼或使用者名稱；自動登入不是應用程式密碼鎖。如需復原本機帳號，請先確認「資料管理 → 本機資料位置」，再使用「復原本機自動登入」。",
+      "managedAccount": "目前帳號：desktop · ID {{id}}"
+    },
+    "strength": {
+      "weak": "再多加幾位更穩妥",
+      "strong": "超穩固 🛡️",
+      "medium": "不錯喔 ✨"
+    },
+    "status": {
+      "enabled": "已開啟",
+      "disabled": "未開啟",
+      "deviceCount": "{{count}} 台裝置"
+    },
+    "folderLock": {
+      "lockedAllToast": "已鎖定所有密碼資料夾",
+      "title": "密碼資料夾自動鎖定",
+      "unlockedCount": "{{count}} 個已解鎖",
+      "allLocked": "全部已上鎖",
+      "description": "此設定隨帳號同步，Web、桌面端與手機端使用相同策略。伺服器解鎖權杖仍保留 12 小時的絕對有效期限。",
+      "idleLabel": "閒置多久後自動鎖定",
+      "idleHint": "滑鼠、鍵盤、觸控和捲動會重新計時；持續編輯時不會突然鎖定。",
+      "backgroundLabel": "切換至背景後自動鎖定",
+      "backgroundHint": "頁面隱藏、桌面視窗失去焦點或手機應用程式進入背景超過 {{minutes}} 分鐘後鎖定。",
+      "sessionCount": "目前工作階段已解鎖 {{count}} 個密碼資料夾",
+      "syncHint": "立即鎖定會同步通知同一帳號已開啟的其他 Web 分頁和桌面視窗。",
+      "lockNow": "立即全部鎖定",
+      "idle0": "不依閒置時間鎖定",
+      "idle5": "閒置 5 分鐘",
+      "idle15": "閒置 15 分鐘（建議）",
+      "idle30": "閒置 30 分鐘",
+      "idle60": "閒置 1 小時"
+    },
+    "journalPrivacy": {
+      "rootMissing": "無法建立個人日記根目錄",
+      "rootTitle": "個人日記",
+      "prepareFailed": "準備日記隱私設定失敗",
+      "enabledToast": "日記隱私鎖已啟用",
+      "disabledToast": "日記隱私鎖已關閉",
+      "sessionUnlocked": "目前工作階段已解鎖"
+    },
+    "title": "帳號與安全",
+    "description": "修改帳號資料或密碼需驗證當前密碼",
+    "currentPassword": "當前密碼",
+    "currentPasswordPlaceholder": "輸入當前密碼以驗證身份",
+    "newUsername": "新使用者名稱 (可選)",
+    "newUsernamePlaceholder": "留空則不修改",
+    "email": "郵箱",
+    "emailPlaceholder": "例如：admin@example.com",
+    "displayName": "暱稱",
+    "displayNamePlaceholder": "顯示給其他成員的暱稱",
+    "newPassword": "新密碼 (可選)",
+    "newPasswordPlaceholder": "至少6位，留空則不修改",
+    "confirmPassword": "確認新密碼",
+    "confirmPasswordPlaceholder": "再次輸入新密碼",
+    "passwordMismatch": "兩次輸入的密碼不一致",
+    "currentPasswordRequired": "必須提供當前密碼",
+    "noChanges": "請填寫要修改的帳號資料或新密碼",
+    "emailInvalid": "郵箱格式不正確",
+    "passwordTooShort": "新密碼長度不能少於6位",
+    "passwordNotMatch": "兩次輸入的新密碼不一致",
+    "updateFailed": "更新失敗",
+    "saveButton": "儲存安全設定",
+    "successMessage": "修改成功，請重新登入...",
+    "profileUpdated": "帳號資料已更新",
+    "twoFactor": {
+      "title": "兩步驗證 (2FA)",
+      "descriptionDisabled": "啟用後每次登入需要額外輸入 Authenticator 生成的 6 位動態碼",
+      "descriptionEnabled": "已啟用，登入時需要輸入 Authenticator 動態碼",
+      "enableButton": "啟用兩步驗證",
+      "disableButton": "關閉兩步驗證",
+      "enabledAt": "啟用於 {{date}}",
+      "recoveryRemaining": "剩餘恢復碼：{{count}} 個",
+      "setupTitle": "繫結 Authenticator",
+      "setupHint": "使用 Google Authenticator、Microsoft Authenticator、1Password 等 App 掃描下方二維碼",
+      "cannotScan": "無法掃碼？",
+      "copySecret": "複製金鑰",
+      "showSecret": "顯示金鑰",
+      "hideSecret": "隱藏金鑰",
+      "secretCopied": "金鑰已複製",
+      "uriCopied": "URI 已複製",
+      "advancedSettings": "高階設定",
+      "manualSecret": "金鑰（可手動輸入）",
+      "otpauthUri": "otpauth URI",
+      "activateLabel": "輸入 App 生成的 6 位數字",
+      "activateButton": "確認啟用",
+      "cancelButton": "取消",
+      "recoveryCodesTitle": "請儲存這些恢復碼（僅顯示一次）",
+      "recoveryCodesHint": "若 Authenticator 丟失，每個恢復碼可代替動態碼登入一次。請離線儲存。",
+      "copyCodes": "複製全部",
+      "downloadCodes": "下載為 .txt",
+      "copied": "已複製",
+      "regenerateCodes": "重新生成恢復碼",
+      "regenerateHint": "重新生成會立即作廢所有舊的恢復碼",
+      "disableTitle": "關閉兩步驗證",
+      "disableHint": "請輸入當前的 6 位動態碼或一次性恢復碼以確認",
+      "disablePasswordPrompt": "請輸入登入密碼以確認關閉兩步驗證",
+      "codeInvalid": "驗證碼錯誤",
+      "enableSuccess": "兩步驗證已啟用",
+      "disableSuccess": "兩步驗證已關閉"
+    },
+    "sessions": {
+      "title": "活躍會話",
+      "description": "你在各裝置上的登入會話；若看到陌生裝置請立即下線",
+      "current": "當前裝置",
+      "unknownUa": "來源未知",
+      "unknownIp": "來源未知",
+      "lastSeen": "最近活躍 {{time}}",
+      "from": "來自 {{ip}}",
+      "revokeButton": "下線",
+      "revokeOthers": "一鍵下線其他端",
+      "revokeOthersConfirm": "確定要把其他 {{count}} 個會話全部下線嗎？",
+      "empty": "暫無活躍會話",
+      "refresh": "重新整理"
+    },
+    "demoLocked": "體驗帳號不允許修改帳號密碼、使用者名稱或啟用兩步驗證。如需完整體驗，請註冊個人帳號。"
+  },
+  "userManagement": {
+    "title": "使用者管理",
+    "description": "管理工作台內的所有使用者帳號",
+    "total": "共 {{count}} 位使用者",
+    "createUser": "新增使用者",
+    "create": "建立",
+    "edit": "編輯",
+    "editUser": "編輯使用者 @{{name}}",
+    "resetPassword": "重置密碼",
+    "resetPasswordFor": "重置 @{{name}} 的密碼",
+    "confirmReset": "確認重置",
+    "delete": "刪除使用者",
+    "disable": "禁用帳號",
+    "enable": "啟用帳號",
+    "enabled": "已啟用",
+    "disabled": "已禁用",
+    "deleteConfirm": "確定要刪除使用者「{{name}}」嗎？此操作不可撤銷。",
+    "deleteSuccess": "已刪除使用者",
+    "deleteFailed": "刪除失敗",
+    "deleteTitle": "刪除使用者 {{name}}",
+    "deleteLoadingSummary": "正在統計該使用者的資料量…",
+    "deleteSummaryHint": "該使用者名稱下的資產概覽：",
+    "summaryNotebooks": "筆記本",
+    "summaryNotes": "筆記",
+    "summaryTags": "標籤",
+    "summaryTasks": "任務",
+    "summaryDiaries": "動態",
+    "summaryShares": "分享連結",
+    "summaryOwnedWorkspaces": "擁有的工作區",
+    "summaryMemberships": "加入的工作區",
+    "deleteModeCascade": "刪除使用者及其全部資料",
+    "deleteModeCascadeDesc": "不可逆操作，該使用者名稱下的筆記、工作區、任務等都會被永久清除。",
+    "deleteModeTransfer": "先把資料轉移給另一位使用者，再刪除帳號",
+    "deleteModeTransferDesc": "推薦：員工離職/帳號合併場景。筆記本、筆記、標籤、任務、說說、分享連結、以及該使用者擁有的工作區都會歸入所選使用者名稱下。",
+    "deleteSelectReceiver": "-- 選擇接收人 --",
+    "deleteNeedReceiver": "請選擇一位資料接收人",
+    "deleteConfirmCascade": "確認刪除並清空資料",
+    "deleteConfirmTransfer": "轉移並刪除",
+    "deleteTransferSuccess": "使用者「{{name}}」的資料已轉移並完成刪除",
+    "roleAdmin": "管理員",
+    "createSuccess": "建立成功",
+    "createFailed": "建立失敗",
+    "updateSuccess": "已更新",
+    "updateFailed": "更新失敗",
+    "loadFailed": "載入使用者列表失敗",
+    "passwordResetSuccess": "密碼已重置",
+    "passwordTooShort": "密碼長度不能少於 6 位",
+    "passwordMismatch": "兩次輸入的密碼不一致",
+    "searchPlaceholder": "搜尋使用者名稱 / 暱稱 / 郵箱",
+    "filterRoleAll": "全部角色",
+    "filterStatusAll": "全部狀態",
+    "roleUser": "普通使用者",
+    "statusActive": "正常",
+    "statusDisabled": "已禁用",
+    "noResult": "沒有匹配的使用者",
+    "you": "(你)",
+    "sudoTitle": "二次密碼驗證",
+    "sudoDesc": "該操作為高風險操作，請輸入您當前的登入密碼以繼續。",
+    "sudoPasswordLabel": "當前密碼",
+    "sudoConfirm": "確認",
+    "sudoCancel": "取消",
+    "sudoWrongPassword": "密碼錯誤，請重試",
+    "sudoRateLimited": "請求過於頻繁，請稍後再試",
+    "colUser": "使用者",
+    "colRole": "角色",
+    "colStatus": "狀態",
+    "colNotes": "筆記數",
+    "colLastLogin": "最近登入",
+    "colActions": "操作",
+    "openRegistration": "允許公開註冊",
+    "openRegistrationDesc": "關閉後新使用者將無法在登入頁自助註冊帳號",
+    "registrationOpened": "已開啟公開註冊",
+    "registrationClosed": "已關閉公開註冊",
+    "fieldUsername": "使用者名稱",
+    "fieldDisplayName": "暱稱",
+    "fieldEmail": "郵箱",
+    "fieldPassword": "密碼",
+    "fieldConfirmPassword": "確認密碼",
+    "fieldRole": "角色",
+    "fieldPersonalFeatures": "個人空間功能",
+    "fieldPersonalExportEnabled": "允許匯出筆記本",
+    "fieldPersonalExportEnabledDesc": "關閉後，該使用者將無法從個人空間匯出筆記本或全量筆記（不影響工作區匯出；管理員帳號不受此開關約束）。",
+    "fieldPersonalImportEnabled": "允許匯入筆記到個人空間",
+    "fieldPersonalImportEnabledDesc": "關閉後，該使用者將無法把筆記匯入到個人空間（不影響工作區匯入；管理員帳號不受此開關約束）。"
+  },
+  "stats": {
+    "title": "統計",
+    "subtitle": "概覽任務執行與習慣打卡表現",
+    "summaryHint": "統計頁包含總覽、任務統計和習慣統計。",
+    "refresh": "重新整理",
+    "loading": "正在載入統計...",
+    "loadFailed": "載入統計失敗",
+    "tabs": {
+      "overview": "概覽",
+      "tasks": "任務統計",
+      "habits": "習慣統計"
+    },
+    "overview": {
+      "totalTasks": "任務總數",
+      "taskCompletion": "完成率 {{percent}}%",
+      "pendingTasks": "待完成任務",
+      "overdueTasks": "逾期 {{count}} 項",
+      "activeHabits": "活躍習慣",
+      "archivedHabits": "歸檔 {{count}} 個",
+      "currentHabitStreak": "當前連續打卡",
+      "totalCheckins": "累計打卡 {{count}} 次",
+      "recentTaskActivity": "最近任務動態",
+      "recentTaskActivityDesc": "按建立 / 完成時間追蹤任務活動",
+      "recentHabitActivity": "最近打卡動態",
+      "recentHabitActivityDesc": "檢視最近一次次打卡的日期與備註"
+    },
+    "task": {
+      "total": "全部任務",
+      "completed": "已完成 {{count}} 項",
+      "completionRate": "完成率",
+      "pending": "待完成 {{count}} 項",
+      "overdue": "逾期任務",
+      "today": "今天到期 {{count}} 項",
+      "projectCoverage": "專案歸類率",
+      "projectCoverageHint": "{{count}} 項已歸類到專案",
+      "statusBreakdown": "狀態分佈",
+      "projectBreakdown": "專案分佈",
+      "projectAssigned": "已歸類專案",
+      "completedAt": "完成時間",
+      "recordCreated": "任務建立",
+      "recordCompleted": "任務完成",
+      "trendTitle": "近 12 周任務趨勢",
+      "trendDesc": "左側為建立數，右側為完成數",
+      "trendLegend": "建立 {{created}} · 完成 {{completed}}",
+      "heatmapTitle": "年度完成熱力圖",
+      "heatmapDesc": "按天檢視任務完成密度",
+      "empty": "暫無可統計的任務",
+      "noRecords": "暫無任務記錄",
+      "tabs": {
+        "overview": "概覽",
+        "details": "任務詳情",
+        "records": "任務記錄",
+        "trends": "任務趨勢",
+        "heatmap": "年度熱力圖"
+      }
+    },
+    "habit": {
+      "habitCount": "習慣總數",
+      "activeArchived": "活躍 {{active}} · 歸檔 {{archived}}",
+      "currentStreak": "連續打卡",
+      "checkinDays": "累計打卡 {{count}} 天",
+      "successRate": "有效打卡率",
+      "totalCheckins": "累計打卡 {{count}} 次",
+      "todayCheckins": "今日打卡",
+      "todayCheckinsHint": "已有 {{count}} 個活躍習慣打卡",
+      "statusBreakdown": "打卡狀態分佈",
+      "archivedVisibility": "歸檔與歷史",
+      "archivedHint1": "活躍、已歸檔、全部三種列表可隨時切換。",
+      "archivedHint2": "歸檔後的習慣仍保留打卡記錄，可在統計頁繼續檢視。",
+      "archivedHint3": "確認不再需要的習慣可直接刪除。",
+      "emptyNote": "無備註",
+      "noLogs": "暫無打卡日誌",
+      "noActiveHabits": "暫無活躍習慣",
+      "noCheckin": "未打卡",
+      "monthTitle": "本月打卡分佈",
+      "tabs": {
+        "overview": "概覽",
+        "log": "打卡日誌",
+        "week": "周檢視",
+        "month": "月檢視",
+        "year": "年檢視"
+      }
+    }
+  },
+  "about": {
+    "title": "關於",
+    "appName": "Nowen Note",
+    "slogan": "資料完全屬於你的 AI 私有化知識庫與全能工作台",
+    "heroBadge": "開源 · 自託管 · 永不被繫結",
+    "trustOwned": "資料 100% 自主掌控",
+    "trustOffline": "全端離線隨時可寫",
+    "trustAiEco": "AI 原生 & 擴充套件生態",
+    "starOnGithub": "去 GitHub 點顆 Star",
+    "shareApp": "推薦給朋友",
+    "shareCopied": "安利文案已複製！",
+    "shareText": "推薦一款寶藏開源私有化筆記 Nowen Note：支援 Markdown/富文字/Word/PPT/心智圖、本機知識庫 AI 問答與 MCP、Docker/NAS 一鍵部署，資料完全掌握在自己手裡！官網：https://nowen.cn/  GitHub：https://github.com/cropflre/nowen-note",
+    "version": "版本",
+    "description": "Nowen Note 不只是一個筆記軟體，而是專為你打造、可長期執行在個人 NAS 或伺服器上的私有知識基礎設施——把寫作、任務、每日記錄、AI 知識庫與團隊協作融於一體。",
+    "features": "為什麼越來越多極客與團隊選擇 Nowen",
+    "featuresSubtitle": "拒絕格式綁架與訂閱焦慮，在一套開源工作台裡搞定知識沉澱與行動閉環",
+    "featureEditorTitle": "全能多模態創作",
+    "featureEditor": "Markdown、富文字、Word、PPT 與心智圖一棵樹統一管理",
+    "featureAITitle": "懂你知識庫的 AI",
+    "featureAI": "本機索引 RAG 精準問答，原生 MCP 接入 Claude / Cursor 等助手",
+    "featureSelfHostTitle": "資料 100% 屬於你",
+    "featureSelfHost": "Docker / 綠聯 / 飛牛 NAS 一鍵部署，支援 S3、R2 與自動加密備份",
+    "featureSyncTitle": "離線可寫 · 全端同步",
+    "featureSync": "Web / 桌面端 / Android 完整離線工作區，斷網照常記錄，聯網自動合併",
+    "featureClipperTitle": "採集、日記與行動閉環",
+    "featureClipper": "瀏覽器一鍵剪藏、每日說說與樹形任務看板，讓靈感直接落地",
+    "featureMindMapTitle": "開放外掛與零程式碼應用",
+    "featureMindMap": "個人靈動工作台、外掛擴充套件中心，甚至一句話讓 AI 生成專屬應用",
+    "storySectionTitle": "透明演進與背後的故事",
+    "communitySectionTitle": "加入 Nowen 玩家社群",
+    "communitySectionSubtitle": "獲取版本搶先體驗、NAS 部署實戰攻略，與作者和數千位同好直接交流",
+    "copyQqNumber": "複製群號",
+    "copiedQqNumber": "已複製群號",
+    "openSource": "開源透明 · 共同演進",
+    "openSourceDesc": "全部程式碼公開可審計，歡迎 Star、提 Issue 或提交 PR 一起共建",
+    "github": "GitHub 倉庫",
+    "website": "Nowen 官網",
+    "officialX": "官方 X",
+    "microsoftStoreDownload": "微軟商店下載",
+    "appFilingNumber": "APP 備案號",
+    "license": "MIT License",
+    "sponsor": "請作者喝杯咖啡，支援持續開源",
+    "sponsorDesc": "無廣告、無會員牆、無資料變現。如果 Nowen Note 幫你省下了時間，歡迎給作者一點續航動力 ☕",
+    "sponsorAction": "展開讚賞碼",
+    "sponsorCollapse": "收起讚賞碼",
+    "sponsorMethod": "選擇讚賞方式",
+    "sponsorWechat": "微信",
+    "sponsorAlipay": "支付寶",
+    "sponsorWechatTip": "微信掃一掃 · 支援作者買鍵盤 / 修 Bug",
+    "sponsorAlipayTip": "支付寶掃一掃 · 感謝支援 Nowen Note",
+    "madeWith": "用 ❤️ 與開源精神持續打磨 · Nowen Lab",
+    "changelog": "更新日誌",
+    "changelogDesc": "檢視本版新功能與歷次打磨記錄",
+    "viewChangelog": "檢視更新",
+    "authorStory": "作者感言",
+    "authorStoryDesc": "一個 NAS 玩家的自救之路 · 為什麼要做 Nowen",
+    "authorStoryAction": "閱讀故事",
+    "authorStoryLoadFailed": "作者感言載入失敗",
+    "authorStoryViewOnGithub": "在 GitHub 閱讀",
+    "businessPartnerships": "商業合作",
+    "businessPartnershipsDesc": "私有化定製、生態合作與品牌聯動",
+    "feedback": "意見與 Bug 反饋",
+    "feedbackDesc": "遇到問題或有好點子？發郵件直達開發者",
+    "feedbackAction": "傳送郵件",
+    "feedbackQqGroup": "加入 QQ 群反饋",
+    "feedbackQqGroupDesc": "掃碼加入 nowen 開發交流群，問題響應更快",
+    "feedbackQqGroupNumber": "QQ群：{{number}}",
+    "communityQrTitle": "Nowen 開源實驗室",
+    "communityQrDesc": "掃碼關注公眾號，第一時間獲取版本更新與玩法教程"
+  },
+  "whatsNew": {
+    "title": "更新日誌",
+    "currentVersion": "當前版本",
+    "newBadge": "本次更新",
+    "empty": "暫無更新記錄",
+    "loadFailed": "更新日誌載入失敗",
+    "viewOnGithub": "在 GitHub 檢視所有版本",
+    "viewAll": "檢視完整歷史",
+    "gotIt": "我知道了"
+  },
+  "versions": {
+    "title": "版本歷史",
+    "countLabel": "{{count}} 個版本",
+    "clear": "清空歷史",
+    "clearConfirmTitle": "確認清空",
+    "clearEmpty": "暫無版本可清空",
+    "clearSuccess": "已清空 {{count}} 個版本",
+    "clearFailed": "清空版本歷史失敗",
+    "empty": "暫無版本歷史",
+    "emptyHint": "編輯儲存後會自動記錄",
+    "noTitle": "無標題",
+    "loadFailed": "載入失敗",
+    "emptyContent": "（空內容）",
+    "selectHint": "選擇一個版本檢視內容",
+    "versionLabel": "版本 {{version}}",
+    "restore": "恢復此版本",
+    "restoreConfirm": "確認恢復",
+    "cancel": "取消",
+    "typeEdit": "編輯",
+    "typeRestore": "恢復",
+    "typeComment": "評論",
+    "typeGuestEdit": "訪客編輯",
+    "justNow": "剛剛",
+    "minutesAgo": "{{n}}分鐘前",
+    "hoursAgo": "{{n}}小時前",
+    "daysAgo": "{{n}}天前"
+  },
+  "tokens": {
+    "developerTitle": "開發者存取權杖",
+    "resource": {
+      "subtitle": "為 MCP、CLI 和自動化助理建立獨立令牌，並限制其可存取的筆記本。",
+      "banner": "筆記本限制由伺服器強制驗證，即使直接呼叫 API，也無法存取未授權的筆記本。",
+      "emptyHint": "建議為每個助理另外建立一個僅限指定筆記本的令牌。",
+      "label": "資源範圍",
+      "editAction": "授權",
+      "editTitle": "編輯資源範圍 · {{name}}",
+      "updated": "資源授權已更新",
+      "restricted": "限定筆記本",
+      "unrestricted": "所有可存取資源",
+      "recommended": "建議用於 MCP 與自動化助理",
+      "legacy": "相容舊令牌的行為",
+      "allowlist": "筆記本允許清單",
+      "selected": "已選 {{n}}",
+      "noNotebooks": "沒有可授權的筆記本",
+      "read": "唯讀",
+      "write": "讀寫",
+      "includesChildren": "包含子筆記本",
+      "autoIncludeChildren": "自動包含子筆記本",
+      "emptyAllowlist": "允許清單為空，所有筆記本存取都會遭到拒絕。",
+      "notebooksLoadFail": "無法載入筆記本清單",
+      "saveFail": "儲存失敗",
+      "placeholder": "例如：投資助理 MCP",
+      "copyTitle": "儲存令牌 · {{name}}",
+      "saved": "我已儲存"
+    },
+    "scopeLabels": {
+      "diary_publish": "發布個人貼文及上傳媒體",
+      "diary_read": "讀取日記",
+      "diary_write": "管理個人日記",
+      "tasks_read": "讀取個人任務",
+      "tasks_write": "建立、更新和刪除個人任務",
+      "automations_read": "讀取個人自動化工作流程",
+      "automations_write": "管理個人自動化工作流程",
+      "finance_read": "讀取個人財務與資產",
+      "finance_write": "記帳及管理個人財務與資產",
+      "notes_read": "讀取筆記",
+      "notes_write": "寫入筆記",
+      "notebooks_read": "讀取筆記本",
+      "notebooks_write": "管理筆記本",
+      "attachments_write": "寫入附件",
+      "tags_read": "讀取標籤",
+      "tags_write": "管理標籤",
+      "export_import": "匯入匯出"
+    },
+    "title": "個人存取令牌",
+    "subtitle": "為第三方應用（如書籤同步、命令列工具）建立專屬存取令牌，可隨時單獨吊銷，無需更換密碼。",
+    "banner": "令牌等同於密碼：明文僅在建立時顯示一次，請立即妥善儲存。若懷疑洩漏，立刻吊銷並重新增立即可。",
+    "createAction": "建立令牌",
+    "loading": "載入中...",
+    "loadFail": "載入失敗",
+    "revoke": "吊銷",
+    "revokeConfirmTitle": "確定吊銷此令牌？",
+    "revokeConfirmDesc": "使用該令牌的所有應用（含「{{name}}」）將立即失去存取許可權。此操作不可撤銷。",
+    "revokeSuccess": "令牌「{{name}}」已吊銷",
+    "revokeFail": "吊銷失敗",
+    "delete": "刪除",
+    "deleting": "刪除中...",
+    "deleteConfirmTitle": "刪除已吊銷的令牌？",
+    "deleteConfirmDesc": "將永久刪除「{{name}}」及其授權配置和使用統計，審計日誌仍保留。此操作無法恢復。",
+    "deleteSuccess": "令牌「{{name}}」已刪除",
+    "deleteFail": "刪除令牌失敗",
+    "neverExpires": "永不過期",
+    "timeJustNow": "剛剛",
+    "timeMinAgo": "{{n}} 分鐘前",
+    "timeHourAgo": "{{n}} 小時前",
+    "timeDayAgo": "{{n}} 天前",
+    "empty": {
+      "title": "還沒有存取令牌",
+      "desc": "建立一個令牌即可讓第三方應用（如書籤首頁同步、CLI 工具）安全存取您的筆記，無需透露密碼。",
+      "cta": "立即建立"
+    },
+    "status": {
+      "active": "可用",
+      "expired": "已過期",
+      "revoked": "已吊銷"
+    },
+    "row": {
+      "created": "建立",
+      "expires": "過期",
+      "lastUsed": "最近使用",
+      "revokedAt": "吊銷於"
+    },
+    "create": {
+      "title": "建立存取令牌",
+      "subtitle": "明文令牌只會顯示這一次，請在視窗關閉前完成複製。",
+      "nameLabel": "名稱",
+      "namePlaceholder": "例如：NOWEN 書籤同步",
+      "nameHint": "用於您日後識別此令牌的用途，不會洩漏給第三方。",
+      "scopesLabel": "許可權範圍",
+      "selectAll": "全選",
+      "clearAll": "清空",
+      "expiresLabel": "過期時間",
+      "daysPreset": "{{n}} 天",
+      "neverExpiresHint": "永不過期的令牌請妥善保管，建議至少選擇一個有限期。",
+      "errName": "請填寫令牌名稱",
+      "errScopes": "請至少選擇一個許可權範圍",
+      "submit": "建立令牌",
+      "fail": "建立失敗"
+    },
+    "created": {
+      "title": "令牌已建立",
+      "warning": "這是您唯一一次能看到完整令牌的機會。",
+      "warningDesc": "關閉此視窗後，明文將永久無法再次檢視。請立即複製並妥善儲存。",
+      "tokenLabel": "您的存取令牌",
+      "tokenHint": "點選輸入框可全選，或直接點「複製」按鈕。",
+      "copy": "複製",
+      "copied": "已複製",
+      "copyFail": "複製失敗，請手動選中複製",
+      "closeConfirmTitle": "確定要關閉嗎？",
+      "closeConfirmDesc": "此令牌的明文將永久無法再次檢視。請確認您已妥善儲存。",
+      "closeAnyway": "我已儲存，關閉",
+      "done": "完成"
+    },
+    "usage": {
+      "title": "使用概覽",
+      "subtitle": "彙總你所有令牌的呼叫情況",
+      "daysLabel": "{{n}} 天",
+      "loading": "載入統計...",
+      "loadFail": "統計載入失敗",
+      "callsUnit": "次呼叫",
+      "compareHint": "對比上一個 {{n}} 天週期",
+      "chartAria": "每日令牌呼叫量柱狀圖",
+      "topTitle": "活躍令牌排行",
+      "empty": "過去 {{n}} 天還沒有任何令牌呼叫。讓你的應用開始幹活吧 ✨"
+    }
+  },
+  "shortcutsSettings": {
+    "title": "快捷鍵",
+    "subtitle": "點選可編輯鍵位即可錄製新組合鍵；配置按平臺儲存在本機，修改後即時生效。",
+    "surfaceDesktop": "桌面端",
+    "surfaceWeb": "Web 端",
+    "openCheatSheet": "速查表",
+    "export": "匯出",
+    "import": "匯入",
+    "resetAll": "全部預設",
+    "statAll": "全部命令",
+    "statCustomizable": "可自定義",
+    "statModified": "已修改",
+    "searchPlaceholder": "搜尋命令、說明或鍵位（如 ⌘B、對齊、標題）…",
+    "clearSearch": "清空搜尋",
+    "categoryAll": "全部",
+    "recordingBanner": "正在為「{{label}}」錄製快捷鍵 — 請按下包含 Ctrl/Cmd 或 Alt 的組合鍵，按 Esc 取消",
+    "cancelRecording": "取消錄製",
+    "pressKeys": "請按組合鍵…",
+    "record": "錄製",
+    "cancel": "取消",
+    "clearBinding": "清空繫結",
+    "restoreDefault": "恢復預設",
+    "unbound": "未繫結",
+    "clickToBind": "點選繫結",
+    "noDefaultKey": "無預設鍵位",
+    "notAssigned": "未設鍵位",
+    "defaultPrefix": "預設",
+    "modifiedBadge": "已修改",
+    "clearedBadge": "已清空",
+    "markdownSharedBadge": "Markdown 通用",
+    "systemReserved": "系統保留",
+    "itemCount": "{{count}} 項",
+    "emptyTitle": "沒有匹配的快捷鍵命令",
+    "emptyHint": "試試更換關鍵詞，或重置當前的分類與狀態篩選。",
+    "resetFilters": "重置篩選",
+    "footerNote": "快捷鍵僅儲存在本機並按系統平臺隔離，修改後即時生效，無需重啟。",
+    "footerNoteDesktop": "Electron 原生選單仍可點選，可自定義命令的鍵盤觸發已統一交給應用登錄檔，修改後無需重啟。",
+    "savedNotice": "快捷鍵已儲存，僅應用於當前裝置和平臺。",
+    "clearedNotice": "已清空「{{label}}」的快捷鍵繫結。",
+    "restoredOneNotice": "已恢復「{{label}}」的預設快捷鍵。",
+    "restoredAllNotice": "已恢復 {{platform}} 平臺的全部預設快捷鍵。",
+    "importedNotice": "已匯入 {{count}} 項快捷鍵配置。",
+    "importFailed": "快捷鍵配置匯入失敗",
+    "incompleteChord": "請按下包含 Ctrl/Cmd、Alt 或 Shift 的完整組合鍵。",
+    "lockedConflictError": "該組合鍵與不可修改的系統命令衝突，請選擇其他鍵位。",
+    "closeNotice": "關閉提示",
+    "conflictTitle": "快捷鍵衝突",
+    "conflictDesc": "該組合鍵已被以下命令佔用：",
+    "conflictLockedHint": "包含不可修改的系統保留命令，無法直接覆蓋，請改用其他組合鍵。",
+    "conflictWillUnbind": "將被解除繫結",
+    "conflictApply": "解除舊繫結並應用",
+    "resetAllTitle": "恢復全部預設快捷鍵？",
+    "resetAllDesc": "將清除 {{platform}} 平臺上已自定義的 {{count}} 項快捷鍵配置，並恢復為系統預設鍵位。",
+    "resetAllConfirm": "確認恢復",
+    "categories": {
+      "global": "全域性",
+      "navigation": "導航與佈局",
+      "rich-text": "富文字編輯",
+      "markdown": "Markdown 編輯",
+      "desktop": "桌面端"
+    },
+    "cheatSheet": {
+      "title": "鍵盤快捷鍵",
+      "subtitle": "當前顯示 {{platform}} · {{surface}} 生效鍵位",
+      "closeLabel": "關閉快捷鍵幫助",
+      "conflictWarning": "檢測到 {{count}} 組快捷鍵衝突，請在快捷鍵設定中檢查繫結。",
+      "empty": "沒有匹配的快捷鍵",
+      "footerHint": "工具欄懸停提示與當前執行端使用同一套鍵位",
+      "escToClose": "Esc 關閉"
+    },
+    "validation": {
+      "missingPrimary": "組合鍵缺少主按鍵",
+      "missingModifier": "快捷鍵必須包含 Ctrl/Cmd 或 Alt，避免影響普通輸入和 IME",
+      "browserReservedKey": "該按鍵由瀏覽器或開發者工具保留",
+      "altF4Reserved": "Alt+F4 為系統關閉視窗快捷鍵",
+      "clipboardReserved": "複製、貼上、剪下、全選和撤銷等平臺基礎快捷鍵不可覆蓋",
+      "devToolsReserved": "該組合鍵通常由瀏覽器開發者工具保留",
+      "windowSystemReserved": "重新整理、關閉標籤頁或退出應用的系統快捷鍵不可覆蓋"
+    },
+    "commands": {
+      "new-note": {
+        "label": "新增筆記",
+        "description": "建立一篇新筆記"
+      },
+      "open-settings": {
+        "label": "開啟設定",
+        "description": "開啟應用設定"
+      },
+      "global-search": {
+        "label": "搜尋筆記",
+        "description": "在桌面端開啟全域性搜尋入口"
+      },
+      "command-palette": {
+        "label": "命令面板",
+        "description": "開啟搜尋與工作台命令面板；編輯器內 Ctrl/Cmd+K 保留給連結"
+      },
+      "shortcut-help": {
+        "label": "鍵盤快捷鍵",
+        "description": "開啟快捷鍵幫助中心"
+      },
+      "toggle-editor-fullscreen": {
+        "label": "進入/退出編輯器全屏",
+        "description": "臨時隱藏或恢復外側導航"
+      },
+      "split-right": {
+        "label": "在右側分屏",
+        "description": "在右側開啟參考編輯區"
+      },
+      "split-down": {
+        "label": "在下方分屏",
+        "description": "在下方開啟參考編輯區"
+      },
+      "close-split": {
+        "label": "關閉分屏",
+        "description": "關閉當前副編輯區"
+      },
+      "navigate-back": {
+        "label": "返回上一篇筆記",
+        "description": "在筆記跳轉歷史中回退到上一篇開啟的筆記"
+      },
+      "navigate-forward": {
+        "label": "前進到下一篇筆記",
+        "description": "在筆記跳轉歷史中前進到下一篇筆記"
+      },
+      "undo": {
+        "label": "撤銷",
+        "description": "撤銷上一步編輯"
+      },
+      "redo": {
+        "label": "重做",
+        "description": "恢復上一步撤銷"
+      },
+      "heading-1": {
+        "label": "標題 1",
+        "description": "切換為 1 級標題"
+      },
+      "heading-2": {
+        "label": "標題 2",
+        "description": "切換為 2 級標題"
+      },
+      "heading-3": {
+        "label": "標題 3",
+        "description": "切換為 3 級標題"
+      },
+      "heading-4": {
+        "label": "標題 4",
+        "description": "切換為 4 級標題"
+      },
+      "heading-5": {
+        "label": "標題 5",
+        "description": "切換為 5 級標題"
+      },
+      "heading-6": {
+        "label": "標題 6",
+        "description": "切換為 6 級標題"
+      },
+      "paragraph": {
+        "label": "正文",
+        "description": "切換為普通正文段落"
+      },
+      "bold": {
+        "label": "加粗",
+        "description": "切換粗體"
+      },
+      "italic": {
+        "label": "斜體",
+        "description": "切換斜體"
+      },
+      "underline": {
+        "label": "下劃線",
+        "description": "切換下劃線"
+      },
+      "strikethrough": {
+        "label": "刪除線",
+        "description": "切換刪除線"
+      },
+      "inline-code": {
+        "label": "行內程式碼",
+        "description": "切換行內程式碼樣式"
+      },
+      "text-color": {
+        "label": "文字顏色",
+        "description": "為選中文字切換最近使用的文字顏色"
+      },
+      "highlight": {
+        "label": "文字背景色（高亮）",
+        "description": "為選中文字切換最近使用的背景高亮色"
+      },
+      "link": {
+        "label": "插入連結",
+        "description": "為選中文字插入或編輯連結"
+      },
+      "clear-format": {
+        "label": "清除格式",
+        "description": "移除選中文字的行內樣式"
+      },
+      "align-left": {
+        "label": "左對齊",
+        "description": "所選段落或標題靠左對齊"
+      },
+      "align-center": {
+        "label": "居中對齊",
+        "description": "所選段落或標題居中對齊"
+      },
+      "tab-spaces": {
+        "label": "插入 4 個空格",
+        "description": "正文按 Tab 插入 4 個空格，Shift+Tab 刪除；選中文字時縮排段落"
+      },
+      "editor-search": {
+        "label": "當前筆記搜尋與替換",
+        "description": "在當前筆記中搜尋或替換"
+      },
+      "bullet-list": {
+        "label": "無序列表",
+        "description": "切換無序列表"
+      },
+      "ordered-list": {
+        "label": "有序列表",
+        "description": "切換有序列表"
+      },
+      "task-list": {
+        "label": "任務列表",
+        "description": "切換任務列表"
+      },
+      "blockquote": {
+        "label": "引用",
+        "description": "切換引用塊"
+      },
+      "code-block": {
+        "label": "程式碼塊",
+        "description": "切換程式碼塊"
+      }
+    }
+  },
+  "preferences": {
+    "presets": {
+      "title": "側欄預設",
+      "hint": "只改變側欄顯示哪些入口，不改順序，也不刪除資料；隱藏的功能仍可從搜尋、連結和通知開啟。",
+      "current": "目前：{{name}}",
+      "undo": "復原切換",
+      "custom": {
+        "name": "自訂"
+      },
+      "minimal": {
+        "name": "極簡筆記",
+        "description": "只留筆記、收藏和回收站"
+      },
+      "knowledge": {
+        "name": "知識管理",
+        "description": "加上檔案、心智圖和 AI 問答"
+      },
+      "office": {
+        "name": "辦公協作",
+        "description": "加上待辦事項、議題、檔案、分享和通知"
+      },
+      "personal": {
+        "name": "個人生活",
+        "description": "加上每日記錄、待辦事項和財務"
+      },
+      "full": {
+        "name": "全部功能",
+        "description": "顯示全部 15 個入口"
+      }
+    },
+    "codeAndProtection": "程式碼區塊與保護",
+    "toolbarAndEditing": "工具列與編輯體驗",
+    "title": "使用偏好",
+    "description": "常用設定放在首頁，其餘按場景分類，修改後立即生效。",
+    "searchPlaceholder": "搜尋設定，例如：標籤頁、程式碼塊",
+    "searchLabel": "搜尋使用偏好",
+    "clearSearch": "清除搜尋",
+    "resultsLabel": "搜尋結果",
+    "resultCount": "找到 {{count}} 項設定",
+    "noResults": "沒有找到與「{{query}}」相關的設定",
+    "back": "使用偏好",
+    "backLabel": "返回使用偏好",
+    "common": "常用",
+    "more": "更多設定",
+    "moreOptions": "更多選項",
+    "editingMoreSummary": "程式碼塊換行與收合、開啟筆記時鎖定",
+    "manage": "管理",
+    "goTo": "前往",
+    "saveFailed": "儲存失敗，已恢復原設定",
+    "saveFailedReason": "儲存失敗，已恢復原設定：{{reason}}",
+    "syncOffHint": "當前未開啟同步：標有「帳號同步」的設定先儲存在本機，開啟同步後隨帳號儲存。",
+    "localModeHint": "僅此裝置模式：所有偏好只儲存在這臺裝置上。",
+    "scope": {
+      "account": "帳號同步",
+      "accountHint": "儲存到帳號，在登入同一帳號的裝置間同步",
+      "device": "僅本裝置",
+      "deviceHint": "只儲存在當前裝置，不隨帳號同步",
+      "admin": "管理員",
+      "adminHint": "伺服器設定，對所有成員生效，僅管理員可以修改"
+    },
+    "categories": {
+      "navigation": {
+        "title": "導航與模組",
+        "summary": "已顯示 {{visible}}/{{total}} 個導航模組",
+        "description": "選擇側欄顯示哪些入口並調整順序。隱藏不會刪除資料，透過連結仍可直接開啟。"
+      },
+      "editing": {
+        "title": "編輯與閱讀",
+        "summary": "Markdown、圖片貼上、大綱和程式碼塊",
+        "description": "筆記的開啟方式和編輯習慣。只改變顯示與預設行為，不修改筆記內容。"
+      },
+      "layout": {
+        "title": "介面與佈局",
+        "summary": "側欄入口、筆記列表、時區和本裝置佈局",
+        "description": "調整介面元素。「此裝置」中的選項只作用於當前裝置。"
+      },
+      "advanced": {
+        "title": "高階選項",
+        "summary": "日記隱私和管理員設定",
+        "description": "這些設定已移到更合適的位置，選擇後直接前往。"
+      }
+    },
+    "sections": {
+      "navigationModules": "導航模組",
+      "navigationHint": "拖動或使用上下箭頭調整順序",
+      "taskCenter": "任務中心模組",
+      "taskCenterSummary": "已顯示 {{visible}}/{{total}}",
+      "taskCenterDescription": "任務列表始終保留，其餘模組可按需隱藏。",
+      "general": "通用",
+      "thisDeviceMobile": "此裝置 · 手機佈局",
+      "thisDeviceDesktop": "此裝置 · 桌面佈局",
+      "privacy": "隱私",
+      "admin": "管理員"
+    },
+    "navigation": {
+      "moveUp": "上移「{{name}}」",
+      "moveDown": "下移「{{name}}」",
+      "dragHandle": "拖動以調整「{{name}}」的位置"
+    },
+    "items": {
+      "enableNoteTabs": {
+        "title": "筆記標籤頁",
+        "description": "在編輯區頂部用標籤頁切換已開啟的筆記。",
+        "keywords": "標籤 多標籤 切換 tab tabs"
+      },
+      "markdownDefaultViewMode": {
+        "title": "Markdown 預設開啟方式",
+        "description": "開啟 Markdown 筆記時使用原始碼、預覽或分屏。",
+        "keywords": "md 原始碼 預覽 分屏 檢視 編輯器"
+      },
+      "remoteImagePasteMode": {
+        "title": "貼上外部圖片",
+        "description": "另存為附件可避免外鏈失效；轉存失敗時保留原連結。",
+        "keywords": "圖片 外鏈 連結 附件 貼上 複製 網頁"
+      },
+      "outlineDefaultOpen": {
+        "title": "預設顯示大綱",
+        "description": "開啟筆記時自動展開右側大綱，仍可隨時收起。",
+        "keywords": "大綱 目錄 標題 toc"
+      },
+      "codeBlockWordWrap": {
+        "title": "程式碼塊自動換行",
+        "description": "關閉後保留原始行，長行可左右滑動檢視。隻影響顯示。",
+        "keywords": "程式碼 換行 code wrap"
+      },
+      "codeBlockCollapseMode": {
+        "title": "程式碼塊預設展示",
+        "description": "「長程式碼收合」會收合 20 行及以上的程式碼塊。隻影響顯示。",
+        "keywords": "程式碼 收合 展開 code fold"
+      },
+      "lockOnOpen": {
+        "title": "開啟筆記時鎖定",
+        "description": "已有筆記以只讀方式開啟，解鎖後才能編輯；新增的筆記首次開啟可直接編輯。",
+        "keywords": "鎖定 只讀 解鎖 防誤改 lock readonly"
+      },
+      "showTemplateManagement": {
+        "title": "模板管理入口",
+        "description": "在側欄顯示模板管理，關閉後可隨時重新開啟。",
+        "keywords": "模板 template"
+      },
+      "noteTitleAsAppTitle": {
+        "title": "視窗標題顯示筆記名",
+        "description": "瀏覽器標籤頁和桌面視窗顯示「筆記標題 - 站點名」。",
+        "keywords": "視窗 標題 瀏覽器 標籤頁 title"
+      },
+      "showNoteListDividers": {
+        "title": "筆記列表分割線",
+        "description": "在相鄰筆記之間顯示細線，長列表更容易區分。",
+        "keywords": "分割線 分隔線 列表 divider"
+      },
+      "timeZone": {
+        "title": "應用時區",
+        "description": "統一日記、筆記、任務和日程的時間展示與日期範圍；「跟隨系統」自動同步裝置時區。",
+        "keywords": "時區 timezone time zone tz utc gmt 時間 日期 本機",
+        "autoLabel": "跟隨系統",
+        "currentPreview": "當前時間：{{time}}（{{zone}} · {{offset}}）",
+        "resetToSystem": "恢復跟隨系統",
+        "appearanceAction": "更改時區"
+      },
+      "mobileRailHidden": {
+        "title": "隱藏快捷欄",
+        "description": "開啟目錄時隱藏左側快捷圖示，讓目錄鋪滿螢幕。",
+        "keywords": "手機 移動端 快捷欄 圖示 rail"
+      },
+      "mobileKnowledgeTreeMode": {
+        "title": "樹形目錄",
+        "description": "關閉時優先顯示最近文件，並逐層瀏覽全部內容。",
+        "keywords": "手機 移動端 目錄 樹 知識樹"
+      },
+      "mobileKnowledgeTreeCompact": {
+        "title": "目錄緊湊模式",
+        "description": "保持小字號，並加大行距和按鈕間距，減少誤觸。",
+        "keywords": "手機 移動端 緊湊 行距 誤觸"
+      },
+      "desktopKnowledgeTreeMode": {
+        "title": "快捷瀏覽",
+        "description": "側欄提供「最近 / 全部」入口；關閉時使用可拖拽整理的樹形目錄。",
+        "keywords": "桌面 電腦 目錄 最近 全部 樹"
+      },
+      "desktopHideMenuBar": {
+        "keywords": "選單 選單欄 alt windows linux"
+      },
+      "navigation": {
+        "keywords": "側欄 導航 入口 模組 隱藏 排序 拖拽"
+      },
+      "taskCenter": {
+        "keywords": "任務 待辦 模組 隱藏"
+      },
+      "journalPrivacy": {
+        "description": "日記密碼，以及進入日記時是否重新解鎖",
+        "keywords": "日記 密碼 隱私 鎖 解鎖"
+      },
+      "aiMemoryArchive": {
+        "description": "為整個伺服器開啟或關閉 AI 對話歸檔",
+        "keywords": "AI 對話 歸檔 記憶 ChatGPT 豆包 瀏覽器擴充套件"
+      },
+      "webUi": {
+        "title": "網頁端存取",
+        "description": "關閉瀏覽器存取網頁端，伺服器只保留 API",
+        "keywords": "網頁 網頁端 瀏覽器 API 存取 關閉"
+      },
+      "mobileLiteMode": {
+        "title": "手機端精簡模式",
+        "description": "使用底部操作欄與極簡介面，減少高頻操作層級，僅對當前手機生效。",
+        "keywords": "精簡 簡潔 極簡 底部 導航 選單 手機 移動 lite simple bottom bar"
+      }
+    }
+  },
+  "ecosystem": {
+    "tab": "弄文生態",
+    "bannerBadge": "弄文開源家族 · All Self-Hosted",
+    "bannerTitle": "不止筆記，一套陪你長期相伴的私有數字生活矩陣",
+    "bannerDesc": "從知識庫、私有影庫、小說漫畫書庫到個人導航頁與微信端輕體驗——同樣剋制好用的工程質感，資料依然完全握在自己手裡。",
+    "openSourceTag": "GitHub 開源",
+    "visitSite": "官網主頁",
+    "githubRepo": "GitHub 倉庫",
+    "copyMiniProgram": "複製小程式名",
+    "copiedMiniProgram": "已複製，去微信搜一搜貼上",
+    "miniProgramSearchLabel": "微信搜一搜",
+    "miniProgramHint": "微信掃一掃或長按識別小程式碼，也可複製名稱到微信搜一搜直達",
+    "miniProgramScanAlt": "NOWEN弄文微信小程式碼",
+    "miniProgramZoomHint": "點選放大",
+    "aboutPromoTitle": "探索弄文生態家族（影視 · 閱讀 · 書籤 · 小程式）",
+    "aboutPromoDesc": "同源作者打造的私有影庫、漫畫小說書庫、極簡導航中心與微信小程式，一併收入囊中",
+    "aboutPromoAction": "去逛逛生態",
+    "products": {
+      "video": {
+        "name": "弄文影視",
+        "subName": "Nowen Video",
+        "badge": "家庭媒體中心",
+        "desc": "輕量級家庭媒體伺服器（Go + React + SQLite），支援 TMDb / 豆瓣自動刮削、劇集識別與 HLS 硬體轉碼，Docker 一鍵擁有順滑私人影庫。",
+        "tags": "Go + React|TMDb / 豆瓣刮削|HLS 硬體轉碼|Docker 一鍵部署"
+      },
+      "reader": {
+        "name": "弄文閱讀",
+        "subName": "NowenReader",
+        "badge": "漫畫與小說書庫",
+        "desc": "開源自託管的漫畫與小說書庫，支援飛牛 fnOS 與 Docker 部署，自動掃描入庫、按目錄標籤找書，電腦讀到哪手機接著讀。",
+        "tags": "漫畫 & 小說|跨端續讀進度|fnOS / Docker"
+      },
+      "bookmark": {
+        "name": "弄文書籤",
+        "subName": "NOWEN",
+        "badge": "導航中心 & 監控",
+        "desc": "極簡風格個人導航中心，集書籤管理與實時硬體監控於一體，深空美學與玻璃擬態設計，一眼掌控常用入口與裝置狀態。",
+        "tags": "書籤導航|硬體實時監控|深空玻璃擬態"
+      },
+      "miniprogram": {
+        "name": "NOWEN弄文",
+        "subName": "微信小程式",
+        "badge": "微信輕體驗",
+        "desc": "開啟微信即可隨手使用的輕量入口，與弄文生態理念一脈相承；點一下右側按鈕複製名字，去微信搜一搜即可找到。",
+        "tags": "微信小程式|即開即用|輕量隨行"
+      }
+    }
+  },
+  "diagnostics": {
+    "tab": "診斷",
+    "checking": "正在檢查…",
+    "loadFailed": "檢查沒有完成，請重新檢查",
+    "summaryOk": "沒有發現問題",
+    "summaryProblems": "有 {{count}} 項需要留意",
+    "refresh": "重新檢查",
+    "adminTitle": "伺服器（僅管理員可見）",
+    "syncRequested": "已開始同步，結果會在幾秒後更新",
+    "actionFailed": "操作沒有成功，請稍後再試",
+    "checkRateLimited": "剛檢查過，請一分鐘後再試",
+    "status": {
+      "ok": "正常",
+      "attention": "注意",
+      "error": "異常",
+      "unknown": "未知"
+    },
+    "items": {
+      "version": "版本",
+      "login": "登入狀態",
+      "server": "伺服器連線",
+      "localDatabase": "本機資料",
+      "pending": "待推送的修改",
+      "attachments": "附件",
+      "conflicts": "未處理的衝突",
+      "lastSync": "上次同步",
+      "databaseCheck": "資料庫檢查",
+      "dataDir": "資料目錄剩餘空間",
+      "attachmentStorage": "附件儲存",
+      "backup": "最近一次備份"
+    },
+    "actions": {
+      "syncNow": "立即同步",
+      "retryAttachments": "重試附件",
+      "relogin": "重新登入",
+      "openConflicts": "開啟衝突中心",
+      "runDatabaseCheck": "開始檢查"
+    },
+    "report": {
+      "open": "匯出診斷報告",
+      "title": "診斷報告預覽",
+      "privacy": "只包含版本、狀態、數量和時間，不含筆記正文、標題、檔名、信箱、密碼、權杖和伺服器位址。",
+      "save": "儲存檔案",
+      "copy": "複製內容",
+      "saved": "已儲存 {{name}}",
+      "saveFailed": "儲存失敗，可以改用「複製內容」"
+    },
+    "messages": {
+      "versionOk": "用戶端 {{client}}，伺服器 {{server}}",
+      "versionClientOnly": "用戶端 {{client}}，暫時取不到伺服器版本",
+      "versionMismatch": "用戶端 {{client}}，伺服器 {{server}}，版本相差較大，建議升級到相同版本",
+      "loginOk": "登入有效",
+      "loginExpired": "登入已過期。重新登入後會繼續同步，本機的修改不會遺失",
+      "loginLocal": "目前只使用本機，沒有登入伺服器",
+      "loginUnknown": "連不上伺服器，暫時無法確認",
+      "serverOk": "連線正常，回應用時 {{ms}} 毫秒",
+      "serverSlow": "能連上，但回應較慢（{{ms}} 毫秒）",
+      "serverNotConfigured": "沒有設定同步伺服器，筆記只儲存在這台裝置",
+      "deviceOffline": "這台裝置沒有連接網路。修改會先儲存在本機，連網後再同步",
+      "serverBadResponse": "能連上，但回傳的內容不對（狀態碼 {{status}}）。請檢查伺服器位址或反向代理",
+      "serverTimeout": "伺服器沒有在規定時間內回應。可能正在重新啟動或負載過高",
+      "serverUnreachable": "裝置有網路，但連不上伺服器。請確認伺服器正在執行、位址沒有變更",
+      "localDatabaseOk": "可以正常開啟，佔用 {{size}}",
+      "localDatabaseOkNoSize": "可以正常開啟",
+      "localDatabaseError": "本機資料庫無法開啟。請不要清除應用程式資料，先匯出診斷報告",
+      "browserCacheUnavailable": "瀏覽器沒有提供離線快取，斷網時看不到筆記。無痕模式或關閉網站資料時會這樣",
+      "notAvailable": "暫時讀取不到",
+      "pendingNone": "全部已推送",
+      "pendingSome": "還有 {{count}} 處修改等待推送",
+      "pendingPaused": "同步已關閉，{{count}} 處修改儲存在本機，重新開啟後會推送",
+      "attachmentsNone": "沒有等待或失敗的附件",
+      "attachmentsWaiting": "等待上傳 {{upload}} 個，等待下載 {{download}} 個",
+      "attachmentsFailed": "{{failed}} 個附件傳輸失敗，另有 {{upload}} 個等待上傳、{{download}} 個等待下載",
+      "conflictsNone": "沒有衝突",
+      "conflictsSome": "{{count}} 處衝突需要你選擇保留哪個版本",
+      "syncOff": "同步已關閉",
+      "syncFailed": "最近一次同步沒有完成：{{reason}}。上次成功是 {{time}}",
+      "syncFailedNever": "同步還沒有成功過：{{reason}}",
+      "lastSyncAt": "上次成功同步：{{time}}",
+      "webLive": "網頁直接讀寫伺服器，不需要另外同步",
+      "neverSynced": "還沒有完成過同步",
+      "databaseCheckIdle": "點「開始檢查」掃描一遍資料庫，資料較多時需要一些時間",
+      "databaseCheckOk": "資料庫完好，檢查用時 {{ms}} 毫秒",
+      "databaseCheckCorrupt": "資料庫可能已損壞。請先停止寫入並備份，再從最近的備份還原",
+      "databaseCheckIncomplete": "檢查沒有完成，請稍後再試",
+      "dataDirOk": "剩餘 {{size}}",
+      "dataDirLow": "只剩 {{size}}，請盡快清理，空間用盡後將無法儲存",
+      "attachmentStorageOk": "讀寫正常",
+      "attachmentStorageError": "附件儲存不能讀寫，上傳會失敗。請檢查磁碟權限或物件儲存設定",
+      "backupOk": "上次備份成功：{{time}}",
+      "backupStale": "上次成功是 {{time}}，已經超過預定的備份時間",
+      "backupNever": "還沒有備份過，建議在「資料管理」裡開啟自動備份",
+      "backupFailed": "最近一次備份失敗：{{time}}"
+    },
+    "reasons": {
+      "NETWORK_UNAVAILABLE": "網路不通",
+      "SERVER_ERROR": "伺服器出錯",
+      "AUTH_EXPIRED": "登入已過期",
+      "VERSION_CONFLICT": "兩邊都改過同一內容",
+      "ACCESS_REVOKED": "工作區的存取權限已被收回",
+      "SCOPE_FORBIDDEN": "沒有寫入權限",
+      "DATA_STRUCTURE": "兩邊的目錄結構對不上",
+      "VALIDATION_FAILED": "內容校驗沒有通過",
+      "PUSH_FAILED": "有修改沒有推送成功",
+      "UNKNOWN": "未知原因"
+    }
+  },
+  "logs": {
+    "tab": "執行日誌",
+    "title": "執行日誌與排查中心",
+    "privacyNotice": "日誌已自動脫敏，不記錄筆記正文、密碼與存取令牌。",
+    "userScopeHint": "當前僅展示你的個人日誌記錄",
+    "tabs": {
+      "errors": "報錯日誌",
+      "operations": "操作日誌",
+      "client": "客戶端報錯"
+    },
+    "scope": {
+      "mine": "僅看我的",
+      "all": "全站日誌",
+      "system": "僅系統執行日誌"
+    },
+    "stats": {
+      "todayErrors": "今日報錯",
+      "totalErrors": "累計報錯",
+      "todayOperations": "今日操作",
+      "clientErrors": "本機客戶端報錯"
+    },
+    "filters": {
+      "searchPlaceholder": "搜尋錯誤資訊、Request ID、介面路徑、動作或模組…",
+      "allLevels": "全部級別",
+      "allSources": "全部來源",
+      "allCategories": "全部分類",
+      "refresh": "重新整理",
+      "exportJson": "匯出診斷包",
+      "copySummary": "複製摘要",
+      "copied": "已複製",
+      "cleanup": "清理日誌",
+      "clearClient": "清空本機快取"
+    },
+    "levels": {
+      "fatal": "致命",
+      "error": "錯誤",
+      "warn": "警告",
+      "info": "資訊"
+    },
+    "sources": {
+      "http": "服務端介面",
+      "server_console": "服務端控制檯",
+      "client": "客戶端上報",
+      "system": "系統執行",
+      "api_error": "介面請求失敗",
+      "window_error": "頁面指令碼異常",
+      "unhandled_rejection": "未捕獲非同步錯誤",
+      "react_boundary": "介面渲染異常"
+    },
+    "categories": {
+      "auth": "認證安全",
+      "note": "筆記",
+      "note_transfer": "空間遷移",
+      "notebook": "筆記本",
+      "notebook_publication": "知識站釋出",
+      "tag": "標籤",
+      "task": "任務",
+      "share": "分享",
+      "ai": "AI 助手",
+      "plugin": "擴充套件外掛",
+      "system": "系統設定"
+    },
+    "item": {
+      "requestId": "請求 ID",
+      "route": "介面路徑",
+      "status": "狀態碼",
+      "module": "模組",
+      "actor": "使用者",
+      "systemActor": "系統",
+      "target": "目標",
+      "ip": "來源 IP",
+      "userAgent": "裝置資訊",
+      "details": "詳細上下文",
+      "copyEntry": "複製單條",
+      "expand": "展開詳情",
+      "collapse": "收起詳情",
+      "reportToServer": "同步到服務端",
+      "reported": "已上報"
+    },
+    "empty": {
+      "errors": "暫無報錯日誌，系統執行狀態良好",
+      "operations": "暫無符合條件的操作日誌",
+      "client": "當前裝置暫無前端異常記錄",
+      "localOnlyHint": "當前處於純本機離線模式，僅展示本機客戶端報錯日誌。"
+    },
+    "pagination": {
+      "showing": "第 {{from}}-{{to}} 條，共 {{total}} 條",
+      "prev": "上一頁",
+      "next": "下一頁"
+    },
+    "cleanupDialog": {
+      "title": "清理歷史日誌",
+      "description": "將清理服務端資料庫中指定範圍的舊日誌，此操作不可撤銷。",
+      "targetLabel": "清理物件",
+      "targetAll": "全部（報錯 + 操作日誌）",
+      "targetErrors": "僅報錯日誌",
+      "targetOperations": "僅操作日誌",
+      "retentionLabel": "保留策略",
+      "keep7": "保留最近 7 天",
+      "keep30": "保留最近 30 天",
+      "keep90": "保留最近 90 天",
+      "clearAll": "清空全部記錄",
+      "confirm": "確認清理",
+      "cancel": "取消",
+      "done": "已清理 {{errors}} 條報錯日誌、{{operations}} 條操作日誌"
+    },
+    "feedback": {
+      "loadFailed": "載入日誌失敗：{{message}}",
+      "exportSuccess": "脫敏診斷日誌包已匯出",
+      "exportFailed": "匯出日誌失敗：{{message}}",
+      "copySuccess": "診斷摘要已複製到剪貼簿",
+      "copyFailed": "複製失敗，請檢查剪貼簿許可權",
+      "cleanupFailed": "清理日誌失敗：{{message}}",
+      "clientCleared": "已清空本機客戶端報錯記錄",
+      "reportSuccess": "已將該客戶端報錯同步到你的服務端報錯日誌",
+      "reportFailed": "上報失敗：{{message}}"
+    }
+  }
+}

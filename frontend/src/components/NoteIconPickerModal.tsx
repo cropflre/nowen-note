@@ -23,58 +23,33 @@ interface NoteIconPickerModalProps {
   onSaved?: () => void;
 }
 
-function getCopy(language: string) {
-  language = language.toLowerCase();
-  return language.startsWith("zh") ? {
-    title: "设置笔记图标",
-    subtitle: "选择 emoji，或粘贴一个自定义短图标。",
-    common: "常用",
-    allIcons: "全部图标",
-    searchPlaceholder: "搜索图标或分类，如：猫、文件夹、开发…",
-    noIcons: "没有匹配的图标",
-    custom: "自定义图标",
-    importedImage: "从思源笔记导入的图片图标",
-    importedImageHint: "可直接保留，也可以选择 emoji 或输入新图标进行替换。",
-    placeholder: "例如：📝",
-    remove: "移除图标",
-    cancel: "取消",
-    save: "保存",
-    saving: "保存中…",
-    success: "笔记图标已更新",
-    failed: "更新笔记图标失败",
-    locked: "笔记已锁定，无法修改图标",
-    invalid: `图标最多 ${MAX_ICON_CODE_POINTS} 个字符，且不能包含换行`,
-  } : {
-    title: "Set note icon",
-    subtitle: "Choose an emoji or paste a short custom icon.",
-    common: "Common",
-    allIcons: "All icons",
-    searchPlaceholder: "Search icons or categories, e.g. cat, folder, dev…",
-    noIcons: "No matching icons",
-    custom: "Custom icon",
-    importedImage: "Image icon imported from SiYuan",
-    importedImageHint: "Keep it as-is, or replace it with an emoji or another short icon.",
-    placeholder: "For example: 📝",
-    remove: "Remove icon",
-    cancel: "Cancel",
-    save: "Save",
-    saving: "Saving…",
-    success: "Note icon updated",
-    failed: "Failed to update note icon",
-    locked: "This note is locked and its icon cannot be changed",
-    invalid: `The icon must be at most ${MAX_ICON_CODE_POINTS} characters without line breaks`,
-  };
-}
-
 export default function NoteIconPickerModal({
   noteId,
   locked = false,
   onClose,
   onSaved,
 }: NoteIconPickerModalProps) {
-  const { i18n } = useTranslation();
-  const language = i18n.resolvedLanguage || i18n.language;
-  const copy = useMemo(() => getCopy(language), [language]);
+  const { t } = useTranslation();
+  const copy = {
+    title: t("editorExtra.iconTitle"),
+    subtitle: t("editorExtra.iconSubtitle"),
+    common: t("editorExtra.iconCommon"),
+    allIcons: t("editorExtra.iconAll"),
+    searchPlaceholder: t("editorExtra.iconSearch"),
+    noIcons: t("editorExtra.iconNone"),
+    custom: t("editorExtra.iconCustom"),
+    importedImage: t("editorExtra.iconImported"),
+    importedImageHint: t("editorExtra.iconImportedHint"),
+    placeholder: t("editorExtra.iconExample"),
+    remove: t("editorExtra.iconRemove"),
+    saving: t("editorExtra.iconSaving"),
+    success: t("editorExtra.iconSuccess"),
+    failed: t("editorExtra.iconFailed"),
+    locked: t("editorExtra.iconLocked"),
+    cancel: t("common.cancel"),
+    save: t("common.save"),
+    invalid: t("editorExtra.iconInvalid", { count: MAX_ICON_CODE_POINTS }),
+  };
   const inputRef = useRef<HTMLInputElement>(null);
   const iconScrollRef = useRef<HTMLDivElement>(null);
   const [iconQuery, setIconQuery] = useState("");

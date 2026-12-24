@@ -26,7 +26,8 @@ export function FontFamilyPopover({ editor, compact = false }: FontFamilyPopover
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const isEnglish = !(i18n.resolvedLanguage || i18n.language || "zh").toLowerCase().startsWith("zh");
   const currentFamily: string | null = editor.getAttributes("textStyle")?.fontFamily || null;
-  const displayName = formatFontFamilyDisplayName(currentFamily, { isEnglish, customFonts });
+  const formatPresetLabel = (preset: typeof FONT_FAMILY_PRESETS[number]) => t(`editorExtra.font_${preset.key}`, { defaultValue: isEnglish ? preset.labelEn : preset.label });
+  const displayName = formatFontFamilyDisplayName(currentFamily, { isEnglish, customFonts, formatPresetLabel });
 
   useEffect(() => {
     if (!open) return;
@@ -148,7 +149,7 @@ export function FontFamilyPopover({ editor, compact = false }: FontFamilyPopover
           </div>
           <div className="flex flex-col gap-0.5">
             {FONT_FAMILY_PRESETS.map((preset) => {
-              const label = isEnglish ? preset.labelEn : preset.label;
+              const label = formatPresetLabel(preset);
               const isSelected = normalizedCurrent === preset.value.toLowerCase();
               return (
                 <button

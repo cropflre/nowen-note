@@ -28,7 +28,7 @@ export default function RenameContextNoteModal({
 }: RenameContextNoteModalProps) {
   const { state } = useApp();
   const actions = useAppActions();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [title, setTitle] = useState(initialTitle);
@@ -36,26 +36,15 @@ export default function RenameContextNoteModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const isZh = (i18n.resolvedLanguage || i18n.language || "").toLowerCase().startsWith("zh");
-  const copy = isZh
-    ? {
-        title: "重命名笔记",
-        placeholder: "输入新的笔记标题",
-        empty: "笔记标题不能为空",
-        locked: "笔记已锁定，无法重命名",
-        success: "笔记已重命名",
-        failed: "重命名失败",
-        save: "保存",
-      }
-    : {
-        title: "Rename note",
-        placeholder: "Enter a new note title",
-        empty: "Note title cannot be empty",
-        locked: "This note is locked and cannot be renamed",
-        success: "Note renamed",
-        failed: "Failed to rename note",
-        save: "Save",
-      };
+  const copy = {
+    title: t("editorExtra.renameTitle"),
+    placeholder: t("editorExtra.renamePlaceholder"),
+    empty: t("editorExtra.renameEmpty"),
+    locked: t("editorExtra.renameLocked"),
+    success: t("editorExtra.renameSuccess"),
+    failed: t("editorExtra.renameError"),
+    save: t("editorExtra.save"),
+  };
 
   useEffect(() => {
     if (!noteId) {

@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { translatePlatformMessage } from "@/lib/platformUiMessages";
+import { useTranslation } from "react-i18next";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, KeyRound, Loader2, ShieldCheck } from "lucide-react";
 import { getDeviceId } from "@/lib/deviceId";
 import { setServerUrl } from "@/lib/api";
@@ -28,6 +30,7 @@ function finishLoginNavigation(): void {
 }
 
 export default function TwoFactorLoginChallengeCenter() {
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [challenge, setChallenge] = useState<TwoFactorLoginChallenge | null>(() =>
     readTwoFactorLoginChallenge(),
@@ -36,37 +39,19 @@ export default function TwoFactorLoginChallengeCenter() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const isZh = useMemo(() => {
-    if (typeof navigator === "undefined") return true;
-    return navigator.language.toLowerCase().startsWith("zh");
-  }, []);
-
-  const copy = isZh ? {
-    title: "完成二步验证",
-    prompt: "请输入身份验证器中的 6 位验证码，或使用一次性恢复码。",
-    account: "正在登录",
-    codeLabel: "验证码或恢复码",
+  const copy = {
+    title: t("platformUi.twoTitle"),
+    prompt: t("platformUi.twoPrompt"),
+    account: t("platformUi.twoAccount"),
+    codeLabel: t("platformUi.twoLabel"),
+    verify: t("platformUi.twoVerify"),
+    back: t("platformUi.twoBack"),
+    required: t("platformUi.twoRequired"),
+    invalid: t("platformUi.twoInvalid"),
+    expired: t("platformUi.twoExpired"),
+    failed: t("platformUi.twoFailed"),
+    secure: t("platformUi.twoSecure"),
     codePlaceholder: "123456 / xxxxx-xxxxx",
-    verify: "验证并登录",
-    back: "返回账号密码登录",
-    required: "请输入验证码或恢复码",
-    invalid: "验证码或恢复码不正确，请重试",
-    expired: "登录验证已过期，请重新输入账号密码",
-    failed: "验证失败，请稍后重试",
-    secure: "验证码不会被保存",
-  } : {
-    title: "Complete two-factor authentication",
-    prompt: "Enter the 6-digit code from your authenticator, or use a recovery code.",
-    account: "Signing in as",
-    codeLabel: "Code or recovery code",
-    codePlaceholder: "123456 / xxxxx-xxxxx",
-    verify: "Verify and sign in",
-    back: "Back to password sign-in",
-    required: "Enter a verification or recovery code",
-    invalid: "That code is invalid. Try again.",
-    expired: "This sign-in challenge expired. Enter your password again.",
-    failed: "Verification failed. Please try again.",
-    secure: "Your verification code is never stored",
   };
 
   const refreshChallenge = useCallback(() => {
@@ -123,14 +108,14 @@ export default function TwoFactorLoginChallengeCenter() {
     const current = readTwoFactorLoginChallenge();
     if (!current || !challenge || current.ticket !== challenge.ticket) {
       clearTwoFactorLoginChallenge();
-      setError(copy.expired);
+      setError("登录验证已过期，请重新输入账号密码");
       void reloadApp();
       return;
     }
 
     const normalizedCode = code.trim();
     if (!normalizedCode) {
-      setError(copy.required);
+      setError("请输入验证码或恢复码");
       inputRef.current?.focus();
       return;
     }
@@ -157,22 +142,22 @@ export default function TwoFactorLoginChallengeCenter() {
       if (!response.ok) {
         if (data?.code === "TFA_TICKET_EXPIRED" || data?.code === "TFA_NOT_ENABLED") {
           clearTwoFactorLoginChallenge();
-          setError(copy.expired);
+          setError("登录验证已过期，请重新输入账号密码");
           window.setTimeout(() => { void reloadApp(); }, 300);
           return;
         }
         if (data?.code === "TFA_INVALID_CODE") {
-          setError(copy.invalid);
+          setError("验证码或恢复码不正确，请重试");
           setCode("");
           window.setTimeout(() => inputRef.current?.focus(), 0);
           return;
         }
-        setError(data?.error || copy.failed);
+        setError(data?.error || "验证失败，请稍后重试");
         return;
       }
 
       if (!data?.token || !data?.user) {
-        setError(copy.failed);
+        setError("验证失败，请稍后重试");
         return;
       }
 
@@ -186,7 +171,7 @@ export default function TwoFactorLoginChallengeCenter() {
       clearTwoFactorLoginChallenge();
       finishLoginNavigation();
     } catch (requestError: any) {
-      setError(requestError?.message || copy.failed);
+      setError(requestError?.message || "验证失败，请稍后重试");
     } finally {
       setLoading(false);
     }
@@ -251,7 +236,7 @@ export default function TwoFactorLoginChallengeCenter() {
           {error && (
             <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-400">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{error}</span>
+              <span>{translatePlatformMessage(t, error)}</span>
             </div>
           )}
 

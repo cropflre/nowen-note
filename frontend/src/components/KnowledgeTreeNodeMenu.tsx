@@ -160,12 +160,12 @@ function createChildren(t: TFunction, excelEnabled = true): ContextMenuItem[] {
 function importChildren(t: TFunction): ContextMenuItem[] {
   return [
     { id: "import_markdown", label: "Markdown", icon: <FileCode size={14} className="text-emerald-500" /> },
-    { id: "import_markdown_zip", label: "Markdown + 附件（ZIP）", icon: <FileArchive size={14} className="text-amber-500" /> },
-    { id: "import_word", label: "Word 文档", icon: <FileType2 size={14} className="text-violet-500" /> },
+    { id: "import_markdown_zip", label: t("noteList.exportAsMarkdownZip"), icon: <FileArchive size={14} className="text-amber-500" /> },
+    { id: "import_word", label: t("note.contextMenu.wordDocument"), icon: <FileType2 size={14} className="text-violet-500" /> },
     { id: "import_html", label: t("htmlNoteFormat.import.submenu"), icon: <FileCode size={14} className="text-rose-500" /> },
-    { id: "import_ppt", label: "PPTX 演示文稿", icon: <Presentation size={14} className="text-orange-500" /> },
-    { id: "import_sheet", label: "表格（XLSX / CSV）", icon: <FileSpreadsheet size={14} className="text-emerald-600" /> },
-    { id: "import_url", label: "公众号文章", icon: <Link2 size={14} className="text-sky-500" /> },
+    { id: "import_ppt", label: t("knowledgeTreeMenu.importPpt"), icon: <Presentation size={14} className="text-orange-500" /> },
+    { id: "import_sheet", label: t("knowledgeTreeMenu.importSheet"), icon: <FileSpreadsheet size={14} className="text-emerald-600" /> },
+    { id: "import_url", label: t("knowledgeTreeMenu.importWechat"), icon: <Link2 size={14} className="text-sky-500" /> },
   ];
 }
 
@@ -185,11 +185,11 @@ export function buildKnowledgeTreeNodeMenuItems(
 
   if (node.resourceType === "mindmap") {
     return [
-      { id: "open", label: "打开脑图", icon: <BrainCircuit size={14} /> },
-      ...((!node.sharedRootId || capabilities.canReshare) ? [{ id: "share_mindmap", label: t("common.share", "分享"), icon: <Share2 size={14} /> }] : []),
-      ...(capabilities.canEdit ? [{ id: "rename", label: "重命名", icon: <Pencil size={14} /> }] : []),
-      ...(capabilities.canMove && !node.sharedRootId ? [{ id: "move", label: "移动", icon: <FolderInput size={14} /> }] : []),
-      ...(capabilities.canDelete ? [{ id: "delete", label: "移到回收站", icon: <Trash2 size={14} />, danger: true }] : []),
+      { id: "open", label: t("knowledgeTreeMenu.openMindmap"), icon: <BrainCircuit size={14} /> },
+      ...((!node.sharedRootId || capabilities.canReshare) ? [{ id: "share_mindmap", label: t("common.share"), icon: <Share2 size={14} /> }] : []),
+      ...(capabilities.canEdit ? [{ id: "rename", label: t("common.rename"), icon: <Pencil size={14} /> }] : []),
+      ...(capabilities.canMove && !node.sharedRootId ? [{ id: "move", label: t("noteList.moveButton"), icon: <FolderInput size={14} /> }] : []),
+      ...(capabilities.canDelete ? [{ id: "delete", label: t("noteList.moveToTrash"), icon: <Trash2 size={14} />, danger: true }] : []),
     ];
   }
 
@@ -323,21 +323,21 @@ export function buildKnowledgeTreeNodeMenuItems(
   // 1. 创建与引入（高频入口，与顶部 + 菜单能力对齐）
   if (capabilities.canCreate) {
     items.push(
-      { id: "create", label: "新建", icon: <Plus size={14} />, children: createChildren(t, excelEnabled) },
-      { id: "import", label: "导入", icon: <Upload size={14} />, children: importChildren(t) },
+      { id: "create", label: t("note.contextMenu.create"), icon: <Plus size={14} />, children: createChildren(t, excelEnabled) },
+      { id: "import", label: t("knowledgeTreeMenu.import"), icon: <Upload size={14} />, children: importChildren(t) },
     );
   }
 
   // 2. 日常整理（高频基础操作直出）
   const organize: ContextMenuItem[] = [];
   if (capabilities.canEdit) {
-    organize.push({ id: "rename", label: "重命名", icon: <Pencil size={14} /> });
+    organize.push({ id: "rename", label: t("common.rename"), icon: <Pencil size={14} /> });
   }
   if (capabilities.canMove && !node.sharedRootId) {
-    organize.push({ id: "move", label: "移动", icon: <FolderInput size={14} /> });
+    organize.push({ id: "move", label: t("noteList.moveButton"), icon: <FolderInput size={14} /> });
   }
   if (isNotebook && isOwned && capabilities.canManageMembers && capabilities.canDownload && !node.isPasswordProtected) {
-    organize.push({ id: "transfer_folder", label: "跨空间复制与移动", icon: <ArrowLeftRight size={14} /> });
+    organize.push({ id: "transfer_folder", label: t("knowledgeTreeMenu.transferFolder"), icon: <ArrowLeftRight size={14} /> });
   }
   if (organize.length) {
     if (items.length) items.push(separator("sep-organize"));
@@ -347,20 +347,20 @@ export function buildKnowledgeTreeNodeMenuItems(
   // 3. 协作与更多设置（核心协作直出；低频安全/外观/搜索/导出收纳入“更多设置”）
   const collaborate: ContextMenuItem[] = [];
   if (isNotebook && (capabilities.canReshare || capabilities.canManageMembers)) {
-    collaborate.push({ id: "share", label: "分享与发布", icon: <Link2 size={14} /> });
+    collaborate.push({ id: "share", label: t("knowledgeTreeMenu.sharePublish"), icon: <Link2 size={14} /> });
   }
   if (capabilities.canManageMembers) {
-    collaborate.push({ id: "permissions", label: "成员与权限", icon: <ShieldCheck size={14} /> });
+    collaborate.push({ id: "permissions", label: t("note.contextMenu.permissions"), icon: <ShieldCheck size={14} /> });
   }
 
   const advanced: ContextMenuItem[] = [];
   if (isNotebook && capabilities.canEdit) {
-    advanced.push({ id: "change_icon", label: "修改图标", icon: <Smile size={14} /> });
+    advanced.push({ id: "change_icon", label: t("knowledgeTreeMenu.changeIcon"), icon: <Smile size={14} /> });
   }
   if (isNotebook && capabilities.canManageMembers) {
     advanced.push({
       id: "folder_password",
-      label: node.isPasswordProtected === 1 ? "修改密码" : "设置密码",
+      label: node.isPasswordProtected === 1 ? t("knowledgeTreeMenu.changePassword") : t("knowledgeTreeMenu.setPassword"),
       icon: <LockKeyhole size={14} />,
     });
   }
@@ -371,27 +371,27 @@ export function buildKnowledgeTreeNodeMenuItems(
     if (!searchExclusionStatus) {
       advanced.push({
         id: "search_scope_loading",
-        label: "正在读取搜索范围…",
+        label: t("knowledgeTreeMenu.searchScopeLoading"),
         icon: <Search size={14} />,
         disabled: true,
       });
     } else if (searchExclusionStatus.kind === "direct") {
       advanced.push({
         id: "search_include",
-        label: "重新纳入全局搜索",
+        label: t("knowledgeTreeMenu.searchInclude"),
         icon: <Search size={14} />,
       });
     } else if (searchExclusionStatus.kind === "inherited") {
       advanced.push({
         id: "search_scope_inherited",
-        label: "已被上级目录排除",
+        label: t("knowledgeTreeMenu.searchInherited"),
         icon: <SearchX size={14} />,
         disabled: true,
       });
     } else {
       advanced.push({
         id: "search_exclude",
-        label: "从全局搜索中排除",
+        label: t("knowledgeTreeMenu.searchExclude"),
         icon: <SearchX size={14} />,
       });
     }
@@ -399,13 +399,13 @@ export function buildKnowledgeTreeNodeMenuItems(
 
   if (capabilities.canDownload && isNotebook) {
     if (advanced.length) advanced.push(separator("sep-advanced-export"));
-    advanced.push({ id: "export_folder", label: "导出目录为 Markdown", icon: <Download size={14} /> });
+    advanced.push({ id: "export_folder", label: t("knowledgeTreeMenu.exportFolder"), icon: <Download size={14} /> });
   }
 
   if (advanced.length) {
     collaborate.push({
       id: "folder_more_menu",
-      label: "更多设置",
+      label: t("knowledgeTreeMenu.moreSettings"),
       icon: <SlidersHorizontal size={14} />,
       children: advanced,
     });
@@ -421,7 +421,7 @@ export function buildKnowledgeTreeNodeMenuItems(
     if (items.length) items.push(separator("sep-delete"));
     items.push({
       id: "delete",
-      label: "移到回收站",
+      label: t("noteList.moveToTrash"),
       icon: <Trash2 size={14} />,
       danger: true,
     });
@@ -679,12 +679,12 @@ export default function KnowledgeTreeNodeMenu({
   };
 
   const getNotebook = async (): Promise<Notebook> => {
-    if (!node || node.resourceType !== "notebook") throw new Error("该节点不是目录");
+    if (!node || node.resourceType !== "notebook") throw new Error(t("knowledgeTreeMenu.notFolder"));
     const cached = state.notebooks.find((candidate) => candidate.id === node.resourceId);
     if (cached) return cached;
     const rows = await api.getNotebooks();
     const found = rows.find((candidate) => candidate.id === node.resourceId);
-    if (!found) throw new Error("目录资源不存在");
+    if (!found) throw new Error(t("knowledgeTreeMenu.folderMissing"));
     return found;
   };
 
@@ -710,7 +710,7 @@ export default function KnowledgeTreeNodeMenu({
     await onReload();
     actions.refreshNotes();
     actions.refreshNotebooks();
-    toast.success("副本已创建");
+    toast.success(t("noteList.copyCreated"));
   };
 
   const convertFormat = async (requestedTarget?: NoteFormatConversionTarget) => {
@@ -726,15 +726,15 @@ export default function KnowledgeTreeNodeMenu({
       toast.warning(t("htmlNoteFormat.encryptedBlocks"));
       return;
     }
-    const targetLabel = targetFormat === "markdown" ? "Markdown" : "富文本";
+    const targetLabel = targetFormat === "markdown" ? "Markdown" : t("knowledgeTreeMenu.richText");
     const accepted = await confirm(toHtml ? {
       title: t("htmlNoteFormat.convertToHtmlTitle"),
       description: t("htmlNoteFormat.convertToHtmlDesc"),
       confirmText: t("htmlNoteFormat.convertToHtmlConfirm"),
     } : {
-      title: `转换为${targetLabel}？`,
-      description: "笔记会在原位置切换编辑器。复杂排版在两种格式之间转换时可能略有差异。",
-      confirmText: "转换",
+      title: t("note.format.convertTitle", { target: targetLabel }),
+      description: t("knowledgeTreeMenu.convertDesc"),
+      confirmText: t("note.format.convertConfirm"),
     });
     if (!accepted) return;
 
@@ -770,32 +770,32 @@ export default function KnowledgeTreeNodeMenu({
     window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", {
       detail: { reason: "note-format-converted", noteId: current.id },
     }));
-    toast.success(toHtml ? t("htmlNoteFormat.convertedToHtml") : `已转换为${targetLabel}`);
+    toast.success(toHtml ? t("htmlNoteFormat.convertedToHtml") : t("noteList.converted", { target: targetLabel }));
   };
 
   const saveAsTemplate = async () => {
     if (!node || node.resourceType !== "note") return;
     const current = note || await api.getNote(node.resourceId);
     const name = await prompt({
-      title: "保存为模板",
-      description: "模板会保存当前笔记内容和本地附件的独立快照。",
+      title: t("note.contextMenu.saveAsTemplate"),
+      description: t("noteList.templateSnapshot"),
       defaultValue: current.title || node.title,
-      confirmText: "保存",
+      confirmText: t("common.save"),
       validate: (value) => {
         const length = value.trim().length;
-        if (length === 0) return "模板名称不能为空";
-        return length > 200 ? "模板名称不能超过 200 个字符" : null;
+        if (length === 0) return t("noteList.templateNameRequired");
+        return length > 200 ? t("noteList.templateNameTooLong") : null;
       },
     });
     if (name == null) return;
     await noteTemplatesApi.createFromNote(current.id, name.trim());
-    toast.success("已保存为模板");
+    toast.success(t("noteList.templateSaved"));
   };
 
   const exportFolder = async () => {
     if (!node || node.resourceType !== "notebook") return;
     const { ids, names } = descendantNotebookResources(node, nodes);
-    const toastId = toast.info(`正在导出“${node.title}”…`, 0);
+    const toastId = toast.info(t("knowledgeTreeMenu.exporting", { title: node.title }), 0);
     try {
       const ok = await exportNotebook({
         notebookId: node.resourceId,
@@ -804,7 +804,7 @@ export default function KnowledgeTreeNodeMenu({
         descendantNotebookNames: names,
       });
       toast.dismiss(toastId);
-      ok ? toast.success("导出完成") : toast.error("导出失败");
+      ok ? toast.success(t("export.exportComplete")) : toast.error(t("knowledgeTreeMenu.exportFailed"));
     } catch (error: any) {
       toast.dismiss(toastId);
       throw error;
@@ -814,16 +814,16 @@ export default function KnowledgeTreeNodeMenu({
   const exportNote = async (actionId: string) => {
     if (!node || node.resourceType !== "note") return;
     const noteId = node.resourceId;
-    const toastId = toast.info(`正在导出“${node.title}”…`, 0);
+    const toastId = toast.info(t("knowledgeTreeMenu.exporting", { title: node.title }), 0);
     try {
       if (actionId === "export_note_md" || actionId === "export_note_md_zip") {
         const ok = await exportSingleNote(noteId, {
           forceZip: actionId === "export_note_md_zip",
         });
-        if (!ok) throw new Error("导出失败");
+        if (!ok) throw new Error(t("knowledgeTreeMenu.exportFailed"));
       } else if (actionId === "export_note_pdf") {
         const result = await exportSingleNoteAsPDF(noteId);
-        if (!result.ok && result.mode !== "canceled") throw new Error((result as { error?: string }).error || "导出失败");
+        if (!result.ok && result.mode !== "canceled") throw new Error((result as { error?: string }).error || t("knowledgeTreeMenu.exportFailed"));
       } else if (actionId === "export_note_png" || actionId === "export_note_jpg") {
         const fresh = await api.getNote(noteId);
         const ok = await exportNoteAsImage({
@@ -834,12 +834,12 @@ export default function KnowledgeTreeNodeMenu({
           contentFormat: fresh.contentFormat,
           updatedAt: fresh.updatedAt,
         }, { format: actionId.endsWith("png") ? "png" : "jpg" });
-        if (!ok) throw new Error("导出失败");
+        if (!ok) throw new Error(t("knowledgeTreeMenu.exportFailed"));
       } else if (actionId === "export_note_word") {
         const fresh = await api.getNote(noteId);
         const { exportNoteAsDocx, downloadDocxBlob } = await import("@/lib/wordNoteService");
-        const blob = await exportNoteAsDocx(fresh.content || "", fresh.title || "未命名笔记", undefined, fresh.id);
-        await downloadDocxBlob(blob, fresh.title || "未命名笔记");
+        const blob = await exportNoteAsDocx(fresh.content || "", fresh.title || t("common.untitledNote"), undefined, fresh.id);
+        await downloadDocxBlob(blob, fresh.title || t("common.untitledNote"));
       } else if (actionId === "export_note_html") {
         if (!(await exportSingleNoteAsHtml(noteId))) {
           toast.dismiss(toastId);
@@ -852,10 +852,10 @@ export default function KnowledgeTreeNodeMenu({
           import("@/lib/pptNoteService"),
         ]);
         const deck = parsePptDeckJson(fresh.content, fresh.title);
-        await exportPptDeckToFile(deck, fresh.title || "演示文稿");
+        await exportPptDeckToFile(deck, fresh.title || t("knowledgeTreeMenu.untitledPresentation"));
       }
       toast.dismiss(toastId);
-      toast.success("导出完成");
+      toast.success(t("export.exportComplete"));
     } catch (error) {
       toast.dismiss(toastId);
       throw error;
@@ -948,14 +948,14 @@ export default function KnowledgeTreeNodeMenu({
           if (node.resourceType === "notebook") {
             await excludeNotebookFromSearch(node.resourceId);
             setSearchExclusionStatus({ kind: "direct", sourceNotebookId: node.resourceId });
-            toast.success(`“${node.title}”已从全局搜索中排除`);
+            toast.success(t("knowledgeTreeMenu.searchExcluded", { title: node.title }));
           }
           break;
         case "search_include":
           if (node.resourceType === "notebook") {
             await includeNotebookInSearch(node.resourceId);
             await refreshSearchExclusionStatus();
-            toast.success(`“${node.title}”已重新纳入全局搜索`);
+            toast.success(t("knowledgeTreeMenu.searchIncluded", { title: node.title }));
           }
           break;
         case "change_icon": {
@@ -975,7 +975,7 @@ export default function KnowledgeTreeNodeMenu({
       }
     } catch (error: any) {
       console.error("Knowledge tree context menu action failed:", error);
-      toast.error(error?.message || "操作失败");
+      toast.error(error?.message || t("common.operationFailed"));
       actions.refreshNotes();
       actions.refreshNotebooks();
     }
@@ -1046,9 +1046,9 @@ export default function KnowledgeTreeNodeMenu({
                 actions.updateNotebook({ id: iconPicker.notebook.id, icon: emoji });
                 setIconPicker(null);
                 await onReload();
-                toast.success("图标已更新");
+                toast.success(t("knowledgeTreeMenu.iconUpdated"));
               } catch (error: any) {
-                toast.error(error?.message || "修改图标失败");
+                toast.error(error?.message || t("knowledgeTreeMenu.iconFailed"));
               }
             })();
           }}

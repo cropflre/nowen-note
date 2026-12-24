@@ -50,15 +50,15 @@ export default function JournalPrivacySettingsCard() {
       }
       next = await api.journals.ensurePrivacyRoot();
       setStatus(next);
-      if (!next.rootNodeId) throw new Error("无法创建个人日记根目录");
+      if (!next.rootNodeId) throw new Error(t("securitySettings.journalPrivacy.rootMissing"));
       setPasswordNode({
         id: next.rootNodeId,
-        title: next.title || "个人日记",
+        title: next.title || t("securitySettings.journalPrivacy.rootTitle"),
         isPasswordProtected: next.isPasswordProtected ? 1 : 0,
       });
     } catch (caughtError: unknown) {
       const error = caughtError as Error & { code?: string };
-      toast.error(error?.message || "准备日记隐私设置失败");
+      toast.error(error?.message || t("securitySettings.journalPrivacy.prepareFailed"));
     } finally {
       setPreparing(false);
     }
@@ -70,7 +70,7 @@ export default function JournalPrivacySettingsCard() {
       setPref("journalLockOnEntry", false);
     }
     await load();
-    toast.success(protectedNow ? "日记隐私锁已启用" : "日记隐私锁已关闭");
+    toast.success(protectedNow ? t("securitySettings.journalPrivacy.enabledToast") : t("securitySettings.journalPrivacy.disabledToast"));
   };
 
   const protectedNow = status?.isPasswordProtected === true;
@@ -128,7 +128,7 @@ export default function JournalPrivacySettingsCard() {
                     {protectedNow ? t("settings.journalPrivacyProtected") : t("settings.journalPrivacyUnprotected")}
                   </span>
                   {protectedNow && status?.unlocked && (
-                    <span className="rounded-full bg-app-hover px-2 py-0.5 text-[11px] text-tx-tertiary">当前会话已解锁</span>
+                    <span className="rounded-full bg-app-hover px-2 py-0.5 text-[11px] text-tx-tertiary">{t("securitySettings.journalPrivacy.sessionUnlocked")}</span>
                   )}
                 </>
               )}

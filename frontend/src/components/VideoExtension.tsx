@@ -1,3 +1,4 @@
+import { useAttachmentTranslator } from "@/lib/attachmentI18n";
 /**
  * VideoExtension —— Tiptap 视频节点（链接接入版）
  * ----------------------------------------------------------------------------
@@ -234,6 +235,7 @@ export function shouldStopVideoNodeEvent({ event }: { event: Event }): boolean {
 }
 
 const VideoNodeView: React.FC<ReactNodeViewProps> = ({ node, selected, deleteNode }) => {
+  const t = useAttachmentTranslator();
   const src: string = node.attrs.src || "";
   const platform: VideoPlatform = node.attrs.platform || "unknown";
   const kind: VideoKind = node.attrs.kind || "iframe";
@@ -287,7 +289,7 @@ const VideoNodeView: React.FC<ReactNodeViewProps> = ({ node, selected, deleteNod
             }}
             style={displayStyle.video}
           >
-            您的浏览器不支持 video 标签。
+            {t("attachmentUi.videoUnsupported")}
           </video>
           {(hovered || selected) && (
             <div
@@ -298,10 +300,10 @@ const VideoNodeView: React.FC<ReactNodeViewProps> = ({ node, selected, deleteNod
               <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {filename}
               </span>
-              <button type="button" onClick={copyLink} style={videoToolbarButtonStyle}>复制</button>
-              <button type="button" onClick={() => window.open(openUrl, "_blank", "noopener,noreferrer")} style={videoToolbarButtonStyle}>打开</button>
-              <a href={downloadUrl} download={filename} style={videoToolbarButtonStyle}>下载</a>
-              <button type="button" onClick={deleteNode} style={videoToolbarDangerButtonStyle}>删除</button>
+              <button type="button" onClick={copyLink} style={videoToolbarButtonStyle}>{t("attachmentUi.copy")}</button>
+              <button type="button" onClick={() => window.open(openUrl, "_blank", "noopener,noreferrer")} style={videoToolbarButtonStyle}>{t("attachmentUi.open")}</button>
+              <a href={downloadUrl} download={filename} style={videoToolbarButtonStyle}>{t("attachmentUi.download")}</a>
+              <button type="button" onClick={deleteNode} style={videoToolbarDangerButtonStyle}>{t("attachmentUi.delete")}</button>
             </div>
           )}
         </>
@@ -325,7 +327,7 @@ const VideoNodeView: React.FC<ReactNodeViewProps> = ({ node, selected, deleteNod
                 cursor: "pointer",
                 background: "transparent",
               }}
-              title="单击选中，再次单击播放"
+              title={t("attachmentUi.selectThenPlay")}
             />
           )}
         </div>

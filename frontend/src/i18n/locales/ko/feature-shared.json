@@ -1,0 +1,26 @@
+{
+  "finance": {
+    "category": {
+      "asset": {
+        "collection": "수집품"
+      }
+    },
+    "subscriptions": {
+      "due": {
+        "today": "오늘 마감"
+      }
+    }
+  },
+  "novelStudio": {
+    "title": "노벨 스튜디오",
+    "writer": {
+      "adjust": "조정"
+    },
+    "state": {
+      "location": "위치"
+    },
+    "project": {
+      "export": "JSON 내보내기"
+    }
+  }
+}

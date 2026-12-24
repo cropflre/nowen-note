@@ -67,10 +67,10 @@ function timeText(iso: string): string {
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
-function dateLabel(dateKey: string, chinese: boolean): string {
+function dateLabel(dateKey: string, locale: string): string {
   const [year, month, day] = dateKey.split("-").map(Number);
   const date = new Date(year, month - 1, day);
-  return new Intl.DateTimeFormat(chinese ? "zh-CN" : undefined, {
+  return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
     weekday: "short",
@@ -78,8 +78,8 @@ function dateLabel(dateKey: string, chinese: boolean): string {
 }
 
 export function TaskTimePlanner({ onTaskMutated, initiallyExpanded = false, standalone = false }: TaskTimePlannerProps) {
-  const { i18n } = useTranslation();
-  const chinese = i18n.language.toLowerCase().startsWith("zh");
+  const { t, i18n } = useTranslation();
+  const displayLocale = i18n.resolvedLanguage || i18n.language;
   const [expanded, setExpanded] = useState(() => {
     if (initiallyExpanded || standalone) return true;
     try {
@@ -100,63 +100,35 @@ export function TaskTimePlanner({ onTaskMutated, initiallyExpanded = false, stan
   const [editStartTime, setEditStartTime] = useState("");
   const [editDurationMinutes, setEditDurationMinutes] = useState(30);
 
-  const labels = useMemo(() => chinese ? {
-    title: "时间规划",
-    subtitle: "把任务放进日程，不修改截止时间",
-    today: "今天",
-    task: "选择任务",
-    chooseTask: "选择一个未完成任务…",
-    estimate: "预估时长",
-    clearEstimate: "清除预估",
-    start: "开始时间",
-    duration: "时间块",
-    add: "加入日程",
-    scheduled: "已安排",
-    capacity: "日容量",
-    conflicts: "时间冲突",
-    noBlocks: "这一天还没有安排时间块",
-    noTasks: "当前空间没有可安排的未完成任务",
-    loadFailed: "加载时间规划失败",
-    saveFailed: "保存时间规划失败",
-    estimateFailed: "更新预估时长失败",
-    deleteFailed: "删除时间块失败",
-    edit: "调整",
-    cancel: "取消",
-    save: "保存",
-    delete: "删除",
-    completed: "已完成",
-    overCapacity: "当天安排已超过 8 小时容量",
-    conflictHint: "存在重叠时间块，请调整安排",
-    refresh: "刷新",
-  } : {
-    title: "Time planning",
-    subtitle: "Schedule tasks without changing their deadlines",
-    today: "Today",
-    task: "Task",
-    chooseTask: "Choose an unfinished task…",
-    estimate: "Estimate",
-    clearEstimate: "Clear estimate",
-    start: "Start",
-    duration: "Time block",
-    add: "Schedule",
-    scheduled: "Scheduled",
-    capacity: "Daily capacity",
-    conflicts: "Conflicts",
-    noBlocks: "No time blocks scheduled for this day",
-    noTasks: "No unfinished tasks are available in this space",
-    loadFailed: "Failed to load time planning",
-    saveFailed: "Failed to save time planning",
-    estimateFailed: "Failed to update estimate",
-    deleteFailed: "Failed to delete time block",
-    edit: "Adjust",
-    cancel: "Cancel",
-    save: "Save",
-    delete: "Delete",
-    completed: "Completed",
-    overCapacity: "This day exceeds the 8-hour planning capacity",
-    conflictHint: "Some time blocks overlap",
-    refresh: "Refresh",
-  }, [chinese]);
+  const labels = useMemo(() => ({
+    title: t("tasks.timePlanning"),
+    subtitle: t("taskUiAudit.taskTimePlanner_subtitle"),
+    today: t("noteList.recentGroupToday"),
+    task: t("taskUiAudit.taskTimePlanner_task"),
+    chooseTask: t("taskUiAudit.taskTimePlanner_chooseTask"),
+    estimate: t("taskUiAudit.taskTimePlanner_estimate"),
+    clearEstimate: t("taskUiAudit.taskTimePlanner_clearEstimate"),
+    start: t("taskUiAudit.taskTimePlanner_start"),
+    duration: t("taskUiAudit.taskTimePlanner_duration"),
+    add: t("taskUiAudit.taskTimePlanner_add"),
+    scheduled: t("taskUiAudit.taskTimePlanner_scheduled"),
+    capacity: t("taskUiAudit.taskTimePlanner_capacity"),
+    conflicts: t("taskUiAudit.taskTimePlanner_conflicts"),
+    noBlocks: t("taskUiAudit.taskTimePlanner_noBlocks"),
+    noTasks: t("taskUiAudit.taskTimePlanner_noTasks"),
+    loadFailed: t("taskUiAudit.taskTimePlanner_loadFailed"),
+    saveFailed: t("taskUiAudit.taskTimePlanner_saveFailed"),
+    estimateFailed: t("taskUiAudit.taskTimePlanner_estimateFailed"),
+    deleteFailed: t("taskUiAudit.taskTimePlanner_deleteFailed"),
+    edit: t("novelStudio.writer.adjust"),
+    cancel: t("taskTransfer.cancel"),
+    save: t("common.save"),
+    delete: t("pptEditor.delete"),
+    completed: t("taskTransfer.completed"),
+    overCapacity: t("taskUiAudit.taskTimePlanner_overCapacity"),
+    conflictHint: t("taskUiAudit.taskTimePlanner_conflictHint"),
+    refresh: t("mindMapCardI18n.refresh"),
+  }), [t]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -306,7 +278,7 @@ export function TaskTimePlanner({ onTaskMutated, initiallyExpanded = false, stan
           <span className="min-w-0">
             <span className="flex items-center gap-2">
               <span className="text-sm font-semibold text-tx-primary">{labels.title}</span>
-              <span className="text-[10px] text-tx-tertiary">{dateLabel(dateKey, chinese)}</span>
+              <span className="text-[10px] text-tx-tertiary">{dateLabel(dateKey, i18n.resolvedLanguage || i18n.language)}</span>
             </span>
             <span className="hidden truncate text-[11px] text-tx-tertiary sm:block">{labels.subtitle}</span>
           </span>
@@ -319,7 +291,7 @@ export function TaskTimePlanner({ onTaskMutated, initiallyExpanded = false, stan
               ? "bg-red-500/10 text-red-500"
               : "bg-app-elevated text-tx-secondary",
           )}>
-            {labels.capacity} {formatMinutes(totalMinutes, chinese)} / 8h
+            {labels.capacity} {formatMinutes(totalMinutes, displayLocale)} / {formatMinutes(480, displayLocale)}
           </span>
           {conflictIds.size > 0 && (
             <span className="flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-1 text-amber-600 dark:text-amber-400">
@@ -410,7 +382,7 @@ export function TaskTimePlanner({ onTaskMutated, initiallyExpanded = false, stan
                               : "border-app-border text-tx-secondary hover:border-accent-primary/40",
                           )}
                         >
-                          {formatMinutes(minutes, chinese)}
+                          {formatMinutes(minutes, displayLocale)}
                         </button>
                       ))}
                     </div>
@@ -434,7 +406,7 @@ export function TaskTimePlanner({ onTaskMutated, initiallyExpanded = false, stan
                         className="w-full rounded-lg border border-app-border bg-app-surface px-3 py-2 text-sm text-tx-primary outline-none focus:border-accent-primary"
                       >
                         {[15, 30, 45, 60, 90, 120, 180, 240].map((minutes) => (
-                          <option key={minutes} value={minutes}>{formatMinutes(minutes, chinese)}</option>
+                          <option key={minutes} value={minutes}>{formatMinutes(minutes, displayLocale)}</option>
                         ))}
                       </select>
                     </label>
@@ -458,8 +430,8 @@ export function TaskTimePlanner({ onTaskMutated, initiallyExpanded = false, stan
                     <div>
                       <h3 className="text-sm font-semibold text-tx-primary">{labels.scheduled}</h3>
                       <p className="text-[10px] text-tx-tertiary">
-                        {formatMinutes(totalMinutes, chinese)} · {blocks.length} {chinese ? "个时间块" : "blocks"}
-                        {occupied !== totalMinutes ? ` · ${chinese ? "实际占用" : "occupied"} ${formatMinutes(occupied, chinese)}` : ""}
+                        {formatMinutes(totalMinutes, displayLocale)} · {blocks.length} {t("editorTaskAudit.taskTimePlanner1")}
+                        {occupied !== totalMinutes ? ` · ${t("taskUiAudit.occupied")} ${formatMinutes(occupied, displayLocale)}` : ""}
                       </p>
                     </div>
                     <div className="w-32">
@@ -510,7 +482,7 @@ export function TaskTimePlanner({ onTaskMutated, initiallyExpanded = false, stan
                             <label>
                               <span className="mb-1 block text-[10px] text-tx-tertiary">{labels.duration}</span>
                               <select value={editDurationMinutes} onChange={(event) => setEditDurationMinutes(Number(event.target.value))} className="w-full rounded-md border border-app-border bg-app-bg px-2 py-1.5 text-xs text-tx-primary outline-none">
-                                {[15, 30, 45, 60, 90, 120, 180, 240].map((minutes) => <option key={minutes} value={minutes}>{formatMinutes(minutes, chinese)}</option>)}
+                                {[15, 30, 45, 60, 90, 120, 180, 240].map((minutes) => <option key={minutes} value={minutes}>{formatMinutes(minutes, displayLocale)}</option>)}
                               </select>
                             </label>
                             <div className="flex justify-end gap-1">
@@ -522,12 +494,12 @@ export function TaskTimePlanner({ onTaskMutated, initiallyExpanded = false, stan
                           <div className="flex items-start gap-3">
                             <div className="w-[92px] shrink-0">
                               <div className="text-sm font-semibold text-tx-primary">{timeText(block.startAt)}</div>
-                              <div className="text-[10px] text-tx-tertiary">{timeText(block.endAt)} · {formatMinutes(duration, chinese)}</div>
+                              <div className="text-[10px] text-tx-tertiary">{timeText(block.endAt)} · {formatMinutes(duration, displayLocale)}</div>
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className={cn("truncate text-sm text-tx-primary", block.isCompleted ? "line-through" : "")}>{block.taskTitle}</div>
                               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] text-tx-tertiary">
-                                {block.estimatedMinutes ? <span>{labels.estimate} {formatMinutes(block.estimatedMinutes, chinese)}</span> : null}
+                                {block.estimatedMinutes ? <span>{labels.estimate} {formatMinutes(block.estimatedMinutes, displayLocale)}</span> : null}
                                 {block.isCompleted ? <span>{labels.completed}</span> : null}
                                 {conflicted ? <span className="text-amber-600 dark:text-amber-400">{labels.conflicts}</span> : null}
                               </div>

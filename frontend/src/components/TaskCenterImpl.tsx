@@ -1393,7 +1393,7 @@ export default function TaskCenter() {
               )}
             >
               <CheckCircle2 size={15} className="text-sky-500 dark:text-sky-400" />
-              <span className="flex-1 text-left">指派给我</span>
+              <span className="flex-1 text-left">{t("editorTaskAudit.taskCenterImpl1")}</span>
             </button>
           )}
 
@@ -2378,7 +2378,7 @@ export default function TaskCenter() {
                       >
                         {dragOver?.id === item.node.id && dragId !== item.node.id && dragOver.position === "inside" && (
                           <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 z-20 rounded-md bg-accent-primary px-2 py-0.5 text-[11px] font-medium text-white shadow-sm">
-                            松手成为子任务
+                            {t("editorTaskAudit.taskCenterImpl2")}
                           </span>
                         )}
                         {selectMode && (
@@ -2428,7 +2428,7 @@ export default function TaskCenter() {
                       >
                         {dragOver?.id === task.id && dragId !== task.id && dragOver.position === "inside" && (
                           <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 z-20 rounded-md bg-accent-primary px-2 py-0.5 text-[11px] font-medium text-white shadow-sm">
-                            松手成为子任务
+                            {t("editorTaskAudit.taskCenterImpl2")}
                           </span>
                         )}
                         {selectMode && (

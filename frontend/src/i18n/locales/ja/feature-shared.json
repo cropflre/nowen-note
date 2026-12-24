@@ -1,0 +1,26 @@
+{
+  "finance": {
+    "category": {
+      "asset": {
+        "collection": "コレクション品"
+      }
+    },
+    "subscriptions": {
+      "due": {
+        "today": "今日の期限があります"
+      }
+    }
+  },
+  "novelStudio": {
+    "title": "Novel Studio",
+    "writer": {
+      "adjust": "調整"
+    },
+    "state": {
+      "location": "位置"
+    },
+    "project": {
+      "export": "JSONでエクスポート"
+    }
+  }
+}

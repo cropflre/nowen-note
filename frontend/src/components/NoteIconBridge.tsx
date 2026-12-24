@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SmilePlus } from "lucide-react";
@@ -222,15 +223,9 @@ function findContextMenuRoot(): HTMLElement | null {
     .find((element) => element.style.position === "fixed" && element.style.zIndex === "100") || null;
 }
 
-function getMenuCopy(): { menu: string; locked: string } {
-  const language = (localStorage.getItem("i18nextLng") || navigator.language || "").toLowerCase();
-  return language.startsWith("zh")
-    ? { menu: "设置图标", locked: "笔记已锁定，无法修改图标" }
-    : { menu: "Set icon", locked: "This note is locked and its icon cannot be changed" };
-}
-
 export default function NoteIconBridge() {
-  const copy = useMemo(() => getMenuCopy(), []);
+  const { t } = useTranslation();
+  const copy = useMemo(() => ({ menu: t("editorExtra.iconMenu"), locked: t("editorExtra.iconLocked") }), [t]);
   const [menuHost, setMenuHost] = useState<HTMLElement | null>(null);
   const [menuNoteId, setMenuNoteId] = useState<string | null>(null);
   const [menuLocked, setMenuLocked] = useState(false);

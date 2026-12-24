@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
   Check,
@@ -50,106 +51,11 @@ function optionClass(active: boolean, disabled = false): string {
   );
 }
 
-function languageCopy() {
-  const lang = (document.documentElement.lang || navigator.language || "en").toLowerCase();
-  const zh = lang.startsWith("zh");
-  return zh ? {
-    title: "导出笔记图片",
-    subtitle: "基于最终阅读预览生成，保留 Markdown、代码块、表格和图片样式。",
-    format: "图片格式",
-    destination: "保存方式",
-    layout: "超长内容",
-    theme: "导出主题",
-    png: "PNG",
-    pngHint: "默认推荐，清晰无损",
-    jpg: "JPEG",
-    jpgHint: "体积更小，可调质量",
-    svg: "SVG",
-    svgHint: "高级矢量格式",
-    gallery: "保存到相册",
-    galleryHint: "Pictures/Nowen Note",
-    files: "保存到系统文件",
-    filesHint: "打开系统文件选择器",
-    share: "分享到其他 App",
-    shareHint: "微信、QQ、邮件等",
-    download: "下载文件",
-    downloadHint: "保存到浏览器下载目录",
-    auto: "自动",
-    autoHint: "长内容自动分页，避免空白图",
-    long: "长图",
-    longHint: "安全范围内生成一张长图",
-    pages: "分页图片",
-    pagesHint: "按内容块拆成多张图片",
-    current: "跟随当前",
-    light: "浅色",
-    dark: "深色",
-    quality: "JPEG 质量",
-    export: "开始导出",
-    exportAgain: "重新导出",
-    cancel: "取消",
-    close: "关闭",
-    open: "打开结果",
-    copyPath: "复制位置",
-    pdf: "改为导出 PDF",
-    pdfHint: "超长文档也可以使用分页 PDF。",
-    resultTitle: "导出完成",
-    savedAt: "保存位置",
-    pagesCount: "生成文件",
-    warnings: "导出提示",
-    failedAssets: "加载失败的图片/资源",
-    canceled: "已取消保存",
-    failed: "导出失败",
-  } : {
-    title: "Export note as image",
-    subtitle: "Rendered from the final reading preview with Markdown, code, tables and image styling preserved.",
-    format: "Format",
-    destination: "Destination",
-    layout: "Long content",
-    theme: "Theme",
-    png: "PNG",
-    pngHint: "Recommended, lossless",
-    jpg: "JPEG",
-    jpgHint: "Smaller file with quality control",
-    svg: "SVG",
-    svgHint: "Advanced vector format",
-    gallery: "Save to gallery",
-    galleryHint: "Pictures/Nowen Note",
-    files: "Save to Files",
-    filesHint: "Open the system file picker",
-    share: "Share to another app",
-    shareHint: "Messages, mail and more",
-    download: "Download",
-    downloadHint: "Use the browser download folder",
-    auto: "Auto",
-    autoHint: "Paginate when needed to avoid blank canvases",
-    long: "Long image",
-    longHint: "One image when within safe limits",
-    pages: "Paged images",
-    pagesHint: "Split on nearby content blocks",
-    current: "Current",
-    light: "Light",
-    dark: "Dark",
-    quality: "JPEG quality",
-    export: "Export",
-    exportAgain: "Export again",
-    cancel: "Cancel",
-    close: "Close",
-    open: "Open result",
-    copyPath: "Copy location",
-    pdf: "Export PDF instead",
-    pdfHint: "Paged PDF is also available for very long notes.",
-    resultTitle: "Export complete",
-    savedAt: "Saved to",
-    pagesCount: "Files",
-    warnings: "Export notes",
-    failedAssets: "Images/resources that failed to load",
-    canceled: "Save canceled",
-    failed: "Export failed",
-  };
-}
+const COPY_KEYS = ["title","subtitle","format","destination","layout","theme","png","pngHint","jpg","jpgHint","svg","svgHint","gallery","galleryHint","files","filesHint","share","shareHint","download","downloadHint","auto","autoHint","long","longHint","pages","pagesHint","current","light","dark","quality","export","exportAgain","cancel","close","open","copyPath","pdf","pdfHint","resultTitle","savedAt","pagesCount","warnings","failedAssets","canceled","failed"] as const;
+function useLanguageCopy() { const { t } = useTranslation(); return Object.fromEntries(COPY_KEYS.map(key => [key,t(`noteImageExportUi.${key}`)])) as Record<(typeof COPY_KEYS)[number], string>; }
 
 export default function NoteImageExportCenter() {
-  const copy = useMemo(languageCopy, []);
+  const copy = useLanguageCopy();
   const android = isAndroidNative();
   const harmony = isHarmonyNative();
   const defaultDestination = harmony ? "files" : android ? "gallery" : "download";

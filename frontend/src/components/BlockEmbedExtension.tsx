@@ -25,14 +25,14 @@ const LazyMarkdownPreview = React.lazy(() =>
 );
 
 const EMBED_BLOCK_TYPE_LABELS: Record<string, string> = {
-  heading: "章节",
-  paragraph: "段落",
-  listItem: "列表",
-  taskItem: "待办",
-  blockquote: "引用",
-  codeBlock: "代码块",
-  table: "表格",
-  mathBlock: "公式",
+  heading: "section",
+  paragraph: "paragraph",
+  listItem: "listItem",
+  taskItem: "taskItem",
+  blockquote: "quote",
+  codeBlock: "codeBlock",
+  table: "table",
+  mathBlock: "formula",
 };
 
 /** 整篇笔记的摘要卡片（不带 #blk:）。 */
@@ -148,19 +148,19 @@ function BlockEmbedCard({ href, onResolved }: { href: string; onResolved?: (titl
         className="flex w-full items-center gap-2 rounded-lg border border-dashed border-app-border bg-app-hover/30 px-3 py-2 text-left text-xs text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
       >
         <ExternalLink size={13} className="shrink-0" />
-        <span>嵌入层级已达上限，点击前往源笔记查看</span>
+        <span>{t("editorExtra.embedDepth")}</span>
       </button>
     );
   }
-  if (state.loading) return <div className="flex items-center gap-2 rounded-r-xl border-l-[3px] border-accent-primary/40 bg-app-hover/25 p-3 text-xs text-tx-tertiary"><Loader2 size={14} className="animate-spin" />加载嵌入块…</div>;
-  if (state.error || !state.data?.block) return <div className="flex items-center gap-2 rounded-r-xl border-l-[3px] border-amber-500/60 bg-amber-500/5 p-3 text-xs text-amber-600 dark:text-amber-400"><AlertTriangle size={14} />源块已删除或无权访问</div>;
+  if (state.loading) return <div className="flex items-center gap-2 rounded-r-xl border-l-[3px] border-accent-primary/40 bg-app-hover/25 p-3 text-xs text-tx-tertiary"><Loader2 size={14} className="animate-spin" />{t("editorExtra.embedLoading")}</div>;
+  if (state.error || !state.data?.block) return <div className="flex items-center gap-2 rounded-r-xl border-l-[3px] border-amber-500/60 bg-amber-500/5 p-3 text-xs text-amber-600 dark:text-amber-400"><AlertTriangle size={14} />{t("editorExtra.embedMissing")}</div>;
 
   const embed = state.data.embed as
     | { markdown?: string; scope?: "block" | "section"; headingLevel?: number; truncated?: boolean; isEncrypted?: boolean }
     | undefined;
   const scopeLabel = embed?.scope === "section"
-    ? "章节"
-    : (EMBED_BLOCK_TYPE_LABELS[state.data.block.blockType] || state.data.block.blockType);
+    ? t("editorExtra.section")
+    : (EMBED_BLOCK_TYPE_LABELS[state.data.block.blockType] ? t(`editorExtra.${EMBED_BLOCK_TYPE_LABELS[state.data.block.blockType]}`) : state.data.block.blockType);
   const richMarkdown = !embed?.isEncrypted && typeof embed?.markdown === "string" && embed.markdown.trim().length > 0
     ? embed.markdown
     : null;
@@ -177,8 +177,8 @@ function BlockEmbedCard({ href, onResolved }: { href: string; onResolved?: (titl
           data-testid="block-embed-toggle"
           onClick={(e) => { e.stopPropagation(); setCollapsed((v) => !v); }}
           className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
-          title={collapsed ? "展开嵌入内容" : "收起嵌入内容"}
-          aria-label={collapsed ? "展开嵌入内容" : "收起嵌入内容"}
+          title={collapsed ? t("editorExtra.expandEmbed") : t("editorExtra.collapseEmbed")}
+          aria-label={collapsed ? t("editorExtra.expandEmbed") : t("editorExtra.collapseEmbed")}
         >
           {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
         </button>
@@ -194,11 +194,11 @@ function BlockEmbedCard({ href, onResolved }: { href: string; onResolved?: (titl
           data-testid="block-embed-open-source"
           onClick={(e) => { e.stopPropagation(); openInternalNoteLink(href); }}
           className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-tx-tertiary transition-colors hover:bg-app-hover hover:text-accent-primary"
-          title="跳转到源笔记位置"
-          aria-label="跳转到源笔记位置"
+          title={t("editorExtra.jumpSource")}
+          aria-label={t("editorExtra.jumpSource")}
         >
           <ExternalLink size={12} />
-          <span className="hidden sm:inline">打开源块</span>
+          <span className="hidden sm:inline">{t("editorExtra.openSource")}</span>
         </button>
       </div>
 
@@ -207,11 +207,11 @@ function BlockEmbedCard({ href, onResolved }: { href: string; onResolved?: (titl
           {embed?.isEncrypted ? (
             <div className="flex items-center gap-2 py-1 text-xs text-tx-tertiary">
               <Lock size={13} className="shrink-0 text-amber-500" />
-              <span>此块为加密内容，请点击右上角「打开源块」前往源笔记解锁查看。</span>
+              <span>{t("editorExtra.encryptedEmbed")}</span>
             </div>
           ) : richMarkdown ? (
             <BlockEmbedDepthContext.Provider value={embedDepth + 1}>
-              <Suspense fallback={<div className="whitespace-pre-wrap text-sm leading-6 text-tx-primary">{state.data.block.plainText || "空块"}</div>}>
+              <Suspense fallback={<div className="whitespace-pre-wrap text-sm leading-6 text-tx-primary">{state.data.block.plainText || t("editorExtra.emptyBlock")}</div>}>
                 <LazyMarkdownPreview
                   markdown={richMarkdown}
                   noteId={state.data.note?.id}
@@ -222,12 +222,12 @@ function BlockEmbedCard({ href, onResolved }: { href: string; onResolved?: (titl
             </BlockEmbedDepthContext.Provider>
           ) : (
             <div className="whitespace-pre-wrap text-sm leading-6 text-tx-primary">
-              {state.data.block.plainText || "空块"}
+              {state.data.block.plainText || t("editorExtra.emptyBlock")}
             </div>
           )}
           {embed?.truncated && (
             <div className="mt-2 border-t border-app-border/40 pt-1.5 text-[11px] text-tx-tertiary">
-              内容较长已截断，可点击右上角前往源笔记查看完整章节。
+              {t("editorExtra.truncatedEmbed")}
             </div>
           )}
         </div>
@@ -279,6 +279,7 @@ function NoteCardActions({ editor, getPos, deleteNode, href, title }: NoteCardAc
 }
 
 function BlockEmbedNodeView({ node, selected, editor, getPos, deleteNode }: NodeViewProps) {
+  const { t } = useTranslation();
   const {
     lazyEnabled,
     requiresInteraction,
@@ -318,8 +319,8 @@ function BlockEmbedNodeView({ node, selected, editor, getPos, deleteNode }: Node
           onClick={(event) => { event.preventDefault(); event.stopPropagation(); requestRender(); }}
           className="flex min-h-24 w-full flex-col items-center justify-center gap-1 rounded-xl border border-app-border bg-app-hover/30 p-3 text-xs text-tx-tertiary"
         >
-          <span>嵌入{mindMapId ? "思维导图" : "块"}暂未加载</span>
-          <span>{requiresInteraction ? "点击加载预览" : "滚动到附近后自动加载"}</span>
+          <span>{mindMapId ? t("editorExtra.deferredMindMap") : t("editorExtra.deferredBlock")}</span>
+          <span>{requiresInteraction ? t("editorExtra.loadPreview") : t("editorExtra.loadOnScroll")}</span>
         </button>
       )}
       {noteCard && editor?.isEditable && (

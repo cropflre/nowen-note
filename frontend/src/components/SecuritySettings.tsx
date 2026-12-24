@@ -35,11 +35,11 @@ import {
 } from "@/components/ui/confirm";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
 
-const SHIELD_BOOP_LINES = [
-  "小盾牌正在认真站岗，你的笔记和账号都安安心心 🛡️",
-  "开启两步验证 + 定期检查登录设备，安全感直接拉满 ✨",
-  "改完密码后，其他标签页会自动同步刷新登录态哦 🔑",
-];
+const SHIELD_BOOP_KEYS = [
+  "securitySettings.overview.tip1",
+  "securitySettings.overview.tip2",
+  "securitySettings.overview.tip3",
+] as const;
 
 /**
  * 顶层组件：组合账号/密码修改 + 2FA + 私密锁 + 会话管理四个区块。
@@ -150,8 +150,8 @@ export default function SecuritySettings() {
             type="button"
             whileHover={{ rotate: [0, -10, 10, -4, 0], scale: 1.08 }}
             whileTap={{ scale: 0.92 }}
-            onClick={() => setBoopIndex((prev) => (prev === null ? 0 : (prev + 1) % SHIELD_BOOP_LINES.length))}
-            title="点一下小盾牌"
+            onClick={() => setBoopIndex((prev) => (prev === null ? 0 : (prev + 1) % SHIELD_BOOP_KEYS.length))}
+            title={t("securitySettings.overview.tap")} aria-label={t("securitySettings.overview.tap")}
             className="relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 via-pink-500 to-indigo-500 text-white shadow-md shadow-rose-500/20"
           >
             <ShieldCheck size={21} />
@@ -161,7 +161,7 @@ export default function SecuritySettings() {
           </motion.button>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-bold text-tx-primary">安全小管家</span>
+              <span className="text-sm font-bold text-tx-primary">{t("securitySettings.overview.title")}</span>
               {currentUsername && (
                 <span className="inline-flex items-center rounded-full border border-rose-500/20 bg-rose-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-rose-600 dark:text-rose-300">
                   @{currentUsername}
@@ -170,8 +170,8 @@ export default function SecuritySettings() {
             </div>
             <p className="mt-0.5 text-xs text-tx-secondary">
               {boopIndex !== null
-                ? SHIELD_BOOP_LINES[boopIndex]
-                : "密码、两步验证、私密锁与登录设备都在这里统一守护 ✨"}
+                ? t(SHIELD_BOOP_KEYS[boopIndex])
+                : t("securitySettings.overview.subtitle")}
             </p>
           </div>
         </div>
@@ -183,14 +183,14 @@ export default function SecuritySettings() {
                 onClick={() => scrollToSection("security-password")}
                 className="rounded-full border border-app-border/75 bg-app-surface/85 px-3 py-1 text-[11px] font-medium text-tx-secondary transition-all hover:border-rose-400/40 hover:text-rose-600 active:scale-95 dark:hover:text-rose-300"
               >
-                资料与密码
+                {t("securitySettings.overview.profile")}
               </button>
               <button
                 type="button"
                 onClick={() => scrollToSection("security-2fa")}
                 className="rounded-full border border-app-border/75 bg-app-surface/85 px-3 py-1 text-[11px] font-medium text-tx-secondary transition-all hover:border-violet-400/40 hover:text-violet-600 active:scale-95 dark:hover:text-violet-300"
               >
-                两步验证
+                {t("securitySettings.overview.twoFactor")}
               </button>
             </>
           )}
@@ -199,21 +199,21 @@ export default function SecuritySettings() {
             onClick={() => scrollToSection("security-folder-lock")}
             className="rounded-full border border-app-border/75 bg-app-surface/85 px-3 py-1 text-[11px] font-medium text-tx-secondary transition-all hover:border-amber-400/40 hover:text-amber-600 active:scale-95 dark:hover:text-amber-300"
           >
-            文件夹锁
+            {t("securitySettings.overview.folderLock")}
           </button>
           <button
             type="button"
             onClick={() => scrollToSection("security-journal-privacy")}
             className="rounded-full border border-app-border/75 bg-app-surface/85 px-3 py-1 text-[11px] font-medium text-tx-secondary transition-all hover:border-emerald-400/40 hover:text-emerald-600 active:scale-95 dark:hover:text-emerald-300"
           >
-            日记隐私锁
+            {t("securitySettings.overview.journalLock")}
           </button>
           <button
             type="button"
             onClick={() => scrollToSection("security-sessions")}
             className="rounded-full border border-app-border/75 bg-app-surface/85 px-3 py-1 text-[11px] font-medium text-tx-secondary transition-all hover:border-sky-400/40 hover:text-sky-600 active:scale-95 dark:hover:text-sky-300"
           >
-            登录设备
+            {t("securitySettings.overview.devices")}
           </button>
         </div>
       </motion.div>
@@ -233,8 +233,8 @@ export default function SecuritySettings() {
         <div className="flex max-w-2xl items-start gap-3 rounded-2xl border border-amber-400/40 bg-amber-500/[0.08] px-4 py-3 text-xs leading-5 text-amber-800 dark:text-amber-200">
           <Lock className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500" />
           <div>
-            此 desktop 账号由本机自动登录凭据托管，不能在这里修改密码或用户名；自动登录不是应用密码锁。如需恢复本地账号，请先核对「数据管理 → 本地数据位置」，再使用「恢复本地自动登录」。
-            {currentUserId && <div className="mt-1 break-all font-mono text-xs">当前账号：desktop · ID {currentUserId}</div>}
+            {t("securitySettings.overview.managedDesktop")}
+            {currentUserId && <div className="mt-1 break-all font-mono text-xs">{t("securitySettings.overview.managedAccount", { id: currentUserId })}</div>}
           </div>
         </div>
       )}
@@ -296,10 +296,10 @@ function PasswordSection() {
   const passwordStrength = !newPassword
     ? null
     : newPassword.length < 6
-      ? { label: "再多加几位更稳妥", cls: "bg-rose-500/12 text-rose-600 dark:text-rose-300" }
+      ? { label: t("securitySettings.strength.weak"), cls: "bg-rose-500/12 text-rose-600 dark:text-rose-300" }
       : newPassword.length >= 10 && /[A-Za-z]/.test(newPassword) && /\d/.test(newPassword)
-        ? { label: "超稳固 🛡️", cls: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300" }
-        : { label: "不错哦 ✨", cls: "bg-sky-500/12 text-sky-600 dark:text-sky-300" };
+        ? { label: t("securitySettings.strength.strong"), cls: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300" }
+        : { label: t("securitySettings.strength.medium"), cls: "bg-sky-500/12 text-sky-600 dark:text-sky-300" };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -751,7 +751,7 @@ function TwoFactorSection() {
                     <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
                   </span>
                 )}
-                {status?.enabled ? "已开启" : "未开启"}
+                {status?.enabled ? t("securitySettings.status.enabled") : t("securitySettings.status.disabled")}
               </span>
             )}
           </div>
@@ -1122,7 +1122,7 @@ function SessionsSection() {
               <h3 className="text-base font-bold tracking-tight text-tx-primary">{t("securitySettings.sessions.title")}</h3>
               {!loading && (
                 <span className="inline-flex items-center rounded-full bg-sky-500/12 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-sky-700 dark:text-sky-300">
-                  {sessions.length} 台设备
+                  {t("securitySettings.status.deviceCount", { count: sessions.length })}
                 </span>
               )}
             </div>

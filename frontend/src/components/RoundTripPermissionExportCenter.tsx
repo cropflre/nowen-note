@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import appI18n from "@/i18n";
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ShieldCheck, UsersRound, X } from "lucide-react";
@@ -9,6 +11,7 @@ import {
 } from "@/lib/roundTripPermissionExport";
 
 function ExportDialog({ request }: { request: RoundTripPermissionExportRequest }) {
+  useTranslation();
   const [includePermissions, setIncludePermissions] = useState(false);
   const finish = (value: boolean) => resolveRoundTripPermissionExport(request.id, value);
 
@@ -19,13 +22,13 @@ function ExportDialog({ request }: { request: RoundTripPermissionExportRequest }
           <div className="flex min-w-0 items-start gap-2.5">
             <ShieldCheck size={20} className="mt-0.5 shrink-0 text-violet-600" />
             <div>
-              <h2 className="font-semibold text-zinc-900 dark:text-zinc-100">导出 Nowen 无损包</h2>
+              <h2 className="font-semibold text-zinc-900 dark:text-zinc-100">{appI18n.t("importShareUi.exportTitle")}</h2>
               <p className="mt-0.5 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
-                权限数据默认不导出。只有需要跨实例恢复团队成员时才应开启。
+                {appI18n.t("importShareUi.exportHint")}
               </p>
             </div>
           </div>
-          <button type="button" onClick={() => finish(false)} className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900" aria-label="按默认方式导出">
+          <button type="button" onClick={() => finish(false)} className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900" aria-label={appI18n.t("importShareUi.defaultExport")}>
             <X size={18} />
           </button>
         </header>
@@ -40,22 +43,22 @@ function ExportDialog({ request }: { request: RoundTripPermissionExportRequest }
             />
             <span className="min-w-0">
               <span className="flex items-center gap-1.5 text-sm font-semibold text-violet-900 dark:text-violet-200">
-                <UsersRound size={15} /> 包含成员与权限
+                <UsersRound size={15} /> {appI18n.t("importShareUi.includePermissions")}
               </span>
               <span className="mt-1 block text-xs leading-5 text-violet-700/80 dark:text-violet-300/80">
-                包中会加入成员用户名、显示名、邮箱、工作区角色及本次导出范围内的目录直接授权。不会包含密码、令牌、OAuth 或系统管理员身份。
+                {appI18n.t("importShareUi.exportContents")}
               </span>
             </span>
           </label>
           <p className="mt-3 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
-            即使包含权限，目标实例导入时仍默认关闭恢复，并要求逐个确认来源账号到现有目标账号的映射。
+            {appI18n.t("importShareUi.exportMappingHint")}
           </p>
         </div>
 
         <footer className="flex justify-end gap-2 border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
-          <Button variant="outline" onClick={() => finish(false)}>不含权限导出</Button>
+          <Button variant="outline" onClick={() => finish(false)}>{appI18n.t("importShareUi.withoutPermissions")}</Button>
           <Button onClick={() => finish(includePermissions)}>
-            {includePermissions ? "包含权限并导出" : "继续导出"}
+            {includePermissions ? appI18n.t("importShareUi.withPermissions") : appI18n.t("importShareUi.continueExport")}
           </Button>
         </footer>
       </div>

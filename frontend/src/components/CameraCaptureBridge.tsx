@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAttachmentTranslator } from "@/lib/attachmentI18n";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Camera,
@@ -36,6 +37,7 @@ function replaceInputFiles(input: HTMLInputElement, file: File): boolean {
 }
 
 export default function CameraCaptureBridge() {
+  const t = useAttachmentTranslator();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<CaptureState>("idle");
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -193,8 +195,8 @@ export default function CameraCaptureBridge() {
       releaseStream();
       setError({
         code: "capture-failed",
-        title: "拍照失败",
-        message: captureError instanceof Error ? captureError.message : "无法读取当前摄像头画面，请重试。",
+        title: "attachmentUi.cameraFailed",
+        message: captureError instanceof Error ? captureError.message : "attachmentUi.cameraReadFailed",
       });
       setState("error");
     }
@@ -207,8 +209,8 @@ export default function CameraCaptureBridge() {
     if (!delivered) {
       setError({
         code: "capture-failed",
-        title: "无法提交照片",
-        message: "当前浏览器无法把拍摄结果交给编辑器，请改用“选择图片文件”。",
+        title: "attachmentUi.cameraSubmitFailed",
+        message: "attachmentUi.cameraFallback",
       });
       setState("error");
       return;
@@ -250,10 +252,18 @@ export default function CameraCaptureBridge() {
     if (next?.deviceId) void startCamera(next.deviceId);
   }, [activeDeviceId, devices, startCamera]);
 
-  const deviceLabel = useMemo(() => {
-    if (!activeDeviceId) return "摄像头";
-    return devices.find((device) => device.deviceId === activeDeviceId)?.label || "摄像头";
-  }, [activeDeviceId, devices]);
+  const deviceLabel = devices.find((device) => device.deviceId === activeDeviceId)?.label || t("attachmentUi.camera");
+
+  const cameraErrorKeys: Partial<Record<CameraCaptureErrorInfo["code"], string>> = {
+    "permission-denied": "cameraPermission", "not-found": "cameraNotFound",
+    "not-readable": "cameraNotReadable", overconstrained: "cameraConstraint",
+    unsupported: "cameraUnsupported", unknown: "cameraUnknown",
+  };
+  const errorKey = error && cameraErrorKeys[error.code];
+  const errorTitle = errorKey ? t("attachmentUi." + errorKey + "Title")
+    : error?.title.startsWith("attachmentUi.") ? t(error.title) : error?.title;
+  const errorMessage = errorKey ? t("attachmentUi." + errorKey + "Message")
+    : error?.message.startsWith("attachmentUi.") ? t(error.message) : error?.message;
 
   if (!open || typeof document === "undefined") return null;
 
@@ -262,17 +272,17 @@ export default function CameraCaptureBridge() {
       className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="拍照"
+      aria-label={t("attachmentUi.takePhoto")}
     >
       <div className="flex max-h-[94vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-950 text-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
           <div className="min-w-0">
-            <div className="text-sm font-semibold">拍照</div>
+            <div className="text-sm font-semibold">{t("attachmentUi.takePhoto")}</div>
             <div className="truncate text-xs text-white/55">{deviceLabel}</div>
           </div>
           <button
             type="button"
-            aria-label="关闭摄像头"
+            aria-label={t("attachmentUi.closeCamera")}
             onClick={() => resetCapture(true)}
             className="flex h-9 w-9 items-center justify-center rounded-lg text-white/75 hover:bg-white/10 hover:text-white"
           >
@@ -284,7 +294,7 @@ export default function CameraCaptureBridge() {
           {(state === "starting" || state === "idle") && (
             <div className="flex flex-col items-center gap-3 text-white/70">
               <Loader2 size={28} className="animate-spin" />
-              <span className="text-sm">正在打开摄像头…</span>
+              <span className="text-sm">{t("attachmentUi.openingCamera")}</span>
             </div>
           )}
 
@@ -299,7 +309,7 @@ export default function CameraCaptureBridge() {
           )}
 
           {state === "captured" && capturedUrl && (
-            <img src={capturedUrl} alt="拍照预览" className="h-full max-h-[68vh] w-full object-contain" />
+            <img src={capturedUrl} alt={t("attachmentUi.capturePreview")} className="h-full max-h-[68vh] w-full object-contain" />
           )}
 
           {state === "error" && error && (
@@ -307,8 +317,8 @@ export default function CameraCaptureBridge() {
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/10">
                 <Camera size={22} />
               </div>
-              <div className="text-base font-semibold">{error.title}</div>
-              <div className="text-sm leading-6 text-white/60">{error.message}</div>
+              <div className="text-base font-semibold">{errorTitle}</div>
+              <div className="text-sm leading-6 text-white/60">{errorMessage}</div>
             </div>
           )}
         </div>
@@ -322,21 +332,21 @@ export default function CameraCaptureBridge() {
                 disabled={devices.length < 2}
                 className="flex h-10 items-center gap-2 rounded-xl bg-white/10 px-4 text-sm disabled:cursor-not-allowed disabled:opacity-35 hover:bg-white/15"
               >
-                <RefreshCw size={16} /> 切换摄像头
+                <RefreshCw size={16} /> {t("attachmentUi.switchCamera")}
               </button>
               <button
                 type="button"
                 onClick={() => void capture()}
                 className="flex h-12 items-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-black active:scale-95"
               >
-                <Camera size={18} /> 拍照
+                <Camera size={18} /> {t("attachmentUi.takePhoto")}
               </button>
               <button
                 type="button"
                 onClick={chooseFileFallback}
                 className="flex h-10 items-center gap-2 rounded-xl bg-white/10 px-4 text-sm hover:bg-white/15"
               >
-                <FolderOpen size={16} /> 选择图片文件
+                <FolderOpen size={16} /> {t("attachmentUi.chooseImage")}
               </button>
             </>
           )}
@@ -348,14 +358,14 @@ export default function CameraCaptureBridge() {
                 onClick={() => void startCamera(activeDeviceId || undefined)}
                 className="flex h-10 items-center gap-2 rounded-xl bg-white/10 px-4 text-sm hover:bg-white/15"
               >
-                <RotateCcw size={16} /> 重拍
+                <RotateCcw size={16} /> {t("attachmentUi.retake")}
               </button>
               <button
                 type="button"
                 onClick={confirm}
                 className="flex h-11 items-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-black active:scale-[0.98]"
               >
-                <Check size={17} /> 使用照片
+                <Check size={17} /> {t("attachmentUi.usePhoto")}
               </button>
             </>
           )}
@@ -367,14 +377,14 @@ export default function CameraCaptureBridge() {
                 onClick={() => void startCamera(activeDeviceId || undefined)}
                 className="flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-black"
               >
-                <RotateCcw size={16} /> 重试
+                <RotateCcw size={16} /> {t("attachmentUi.retry")}
               </button>
               <button
                 type="button"
                 onClick={chooseFileFallback}
                 className="flex h-10 items-center gap-2 rounded-xl bg-white/10 px-4 text-sm hover:bg-white/15"
               >
-                <FolderOpen size={16} /> 选择图片文件
+                <FolderOpen size={16} /> {t("attachmentUi.chooseImage")}
               </button>
             </>
           )}

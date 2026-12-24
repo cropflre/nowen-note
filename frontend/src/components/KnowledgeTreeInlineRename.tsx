@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Loader2, X } from "lucide-react";
 import type { KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
@@ -12,6 +13,7 @@ export interface KnowledgeTreeInlineRenameProps {
 
 /** 模板已经创建成功，取消命名只退出编辑，不删除该文档。 */
 export default function KnowledgeTreeInlineRename({ node, onSaved, onCancel }: KnowledgeTreeInlineRenameProps) {
+  const { t } = useTranslation();
   const { state } = useApp();
   const actions = useAppActions();
   const activeNoteRef = useRef(state.activeNote);
@@ -35,7 +37,7 @@ export default function KnowledgeTreeInlineRename({ node, onSaved, onCancel }: K
     if (savingRef.current) return;
     const normalized = title.trim();
     if (!normalized) {
-      setError("名称不能为空");
+      setError(t("editorExtra.emptyName"));
       inputRef.current?.focus();
       return;
     }
@@ -66,7 +68,7 @@ export default function KnowledgeTreeInlineRename({ node, onSaved, onCancel }: K
       }));
       onSaved(metadata.title);
     } catch (requestError: unknown) {
-      setError(requestError instanceof Error ? requestError.message : "重命名失败，请重试");
+      setError(requestError instanceof Error ? requestError.message : t("editorExtra.renameFailed"));
       requestAnimationFrame(() => inputRef.current?.focus());
     } finally {
       savingRef.current = false;
@@ -91,17 +93,17 @@ export default function KnowledgeTreeInlineRename({ node, onSaved, onCancel }: K
             }
           }}
           className="min-w-0 flex-1 rounded border border-accent-primary/60 bg-app-bg px-1.5 py-1 text-xs text-tx-primary outline-none focus:border-accent-primary"
-          aria-label="文档名称"
+          aria-label={t("editorExtra.documentName")}
           aria-invalid={Boolean(error)}
         />
         <button type="button" disabled={saving} onMouseDown={(event) => event.preventDefault()} onClick={() => void save()}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-accent-primary hover:bg-accent-primary/10 disabled:opacity-50"
-          title="确认重命名" aria-label="确认重命名">
+          title={t("editorExtra.confirmRename")} aria-label={t("editorExtra.confirmRename")}>
           {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
         </button>
         <button type="button" disabled={saving} onMouseDown={(event) => event.preventDefault()} onClick={onCancel}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-tx-tertiary hover:bg-app-hover disabled:opacity-50"
-          title="取消重命名，保留文档" aria-label="取消重命名">
+          title={t("editorExtra.cancelRenameKeep")} aria-label={t("editorExtra.cancelRename")}>
           <X size={13} />
         </button>
       </div>

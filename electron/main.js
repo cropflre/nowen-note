@@ -9,7 +9,8 @@ const { pathToFileURL } = require("node:url");
 
 const { buildMenu, applyFormatState } = require("./menu");
 const { createTray, updateTrayMenu, destroyTray, markQuitting, getIsQuitting } = require("./tray");
-const { resolveSystemLocale, normalizeLocale, isChineseLocale } = require("./locale");
+const { resolveSystemLocale, normalizeLocale } = require("./locale");
+const { nativeLabels } = require("./native-labels");
 const { initAutoUpdater, checkForUpdatesManually, setUpdaterContext } = require("./updater");
 const { isMicrosoftStorePackage } = require("./storeChannel");
 const { initLogger, getLogDir } = require("./logger");
@@ -92,7 +93,7 @@ function openQuickNotePopup(explicitApiBaseUrl) {
     return Promise.resolve({ ok: false, error: "QUICK_NOTE_UNAVAILABLE" });
   }
   const apiBaseUrl = resolveQuickNoteApiBaseUrl(explicitApiBaseUrl);
-  const title = isChineseLocale(getActiveLocale()) ? "快速笔记" : "Quick Note";
+  const title = nativeLabels(getActiveLocale()).quickNote;
   return quickNote.open(mainWindow, taskWidgetSurface, apiBaseUrl, title);
 }
 
@@ -2114,14 +2115,14 @@ function applyDockMenu(locale) {
       }
     }
   };
-  const zh = isChineseLocale(locale);
+  const labels = nativeLabels(locale);
   const dockMenu = Menu.buildFromTemplate([
     {
-      label: zh ? "新建笔记" : "New Note",
+      label: labels.newNote,
       click: () => focusAndSend("dock:new-note"),
     },
     {
-      label: zh ? "搜索笔记" : "Search Notes",
+      label: labels.searchNotes,
       click: () => focusAndSend("dock:search"),
     },
   ]);
@@ -2157,7 +2158,7 @@ function registerAppIpc() {
     if (event.senderFrame !== event.sender.mainFrame || !mainWindow || getIsQuitting()) {
       return { ok: false, error: "TASK_WIDGET_UNAVAILABLE" };
     }
-    return taskWidget.open(mainWindow, taskWidgetSurface, apiBaseUrl, isChineseLocale(getActiveLocale()) ? "桌面待办" : "Desktop tasks");
+    return taskWidget.open(mainWindow, taskWidgetSurface, apiBaseUrl, nativeLabels(getActiveLocale()).desktopTasks);
   });
   ipcMain.handle("task-widget:state", (event) => taskWidget.getState(event));
   ipcMain.handle("task-widget:set-always-on-top", (event, enabled) => taskWidget.setAlwaysOnTop(event, enabled));
@@ -2545,7 +2546,7 @@ function registerAppIpc() {
       fetchFile: (url, options) => event.sender.session.fetch(url, options),
       choose: (filePath) => {
         if (owner.isDestroyed() || owner.webContents.mainFrame !== frame) return false;
-        return chooseApplication(filePath, options => dialog.showOpenDialog(owner, options), isChineseLocale(getActiveLocale()), signal);
+        return chooseApplication(filePath, options => dialog.showOpenDialog(owner, options), getActiveLocale(), signal);
       },
     });
   });

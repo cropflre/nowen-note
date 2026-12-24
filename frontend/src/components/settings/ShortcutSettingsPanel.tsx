@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { useTranslation } from "react-i18next";
+import { shortcutCommandText, shortcutCategoryText, shortcutSurfaceText, shortcutErrorText } from "@/components/shortcuts/shortcutI18n";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -15,7 +17,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  SHORTCUT_CATEGORY_LABELS,
   SHORTCUT_COMMANDS,
   detectShortcutPlatform,
   detectShortcutSurface,
@@ -68,6 +69,7 @@ interface PendingBinding {
 type CategoryFilter = "all" | "customized" | ShortcutCategory;
 
 export default function ShortcutSettingsPanel() {
+  const { t, i18n } = useTranslation();
   const platform = detectShortcutPlatform();
   const surface = detectShortcutSurface();
   const [query, setQuery] = useState("");
@@ -79,6 +81,7 @@ export default function ShortcutSettingsPanel() {
   const [confirmResetAll, setConfirmResetAll] = useState(false);
   const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [revision, setRevision] = useState(0);
+  useEffect(() => setMessage(null), [i18n.resolvedLanguage]);
   const importRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const savedTimerRef = useRef<number | null>(null);
@@ -146,13 +149,15 @@ export default function ShortcutSettingsPanel() {
         const current = getShortcutChords(command.id, platform, surface)[0];
         const chordText = current ? formatShortcutChord(current, platform) : "";
         return [
-          command.label,
-          command.description,
-          SHORTCUT_CATEGORY_LABELS[command.category],
+          shortcutCommandText(t, command.id, "label"),
+          command.id,
+          ...(command.tooltipAliases ?? []),
+          shortcutCommandText(t, command.id, "description"),
+          shortcutCategoryText(t, command.category),
           chordText,
         ].join(" ").toLowerCase().includes(needle);
       });
-  }, [activeCategory, platform, query, revision, surface, surfaceCommands]);
+  }, [activeCategory, platform, query, revision, surface, surfaceCommands, t]);
 
   const groups = useMemo(
     () => SHORTCUT_CATEGORY_ORDER
@@ -188,9 +193,9 @@ export default function ShortcutSettingsPanel() {
     triggerSavedPop(commandId);
     setMessage({
       kind: "success",
-      text: `啪嗒！已设为 ${formatShortcutChord(chord, platform)}，即刻在本机生效。`,
+      text: t("shortcutUi.ui.saved", { binding: formatShortcutChord(chord, platform) }),
     });
-  }, [platform, triggerSavedPop]);
+  }, [platform, triggerSavedPop, t]);
 
   useEffect(() => {
     if (!recordingId) {
@@ -220,14 +225,14 @@ export default function ShortcutSettingsPanel() {
       if (!chord) {
         setMessage({
           kind: "error",
-          text: `还需要一个修饰键哦，请试试搭配 ${platform === "macos" ? "⌘ / ⌥ / ⇧" : "Ctrl / Alt / Shift"} 一起按。`,
+          text: t("shortcutUi.ui.needModifier", { keys: platform === "macos" ? "⌘ / ⌥ / ⇧" : "Ctrl / Alt / Shift" }),
         });
         return;
       }
 
       const invalidReason = validateShortcutChord(chord, platform, surface, recordingId);
       if (invalidReason) {
-        setMessage({ kind: "error", text: invalidReason });
+        setMessage({ kind: "error", text: shortcutErrorText(t, invalidReason) });
         return;
       }
 
@@ -256,13 +261,13 @@ export default function ShortcutSettingsPanel() {
       window.removeEventListener("keyup", onKeyUp, true);
       window.removeEventListener("blur", onWindowBlur);
     };
-  }, [applyBinding, platform, recordingId, surface]);
+  }, [applyBinding, platform, recordingId, surface, t]);
 
   const resolveConflictsAndApply = () => {
     if (!pending) return;
     const locked = pending.conflicts.filter((conflict) => !conflict.customizable);
     if (locked.length > 0) {
-      setMessage({ kind: "error", text: "该组合键与不可修改的系统命令冲突，换一个顺手的键位吧。" });
+      setMessage({ kind: "error", text: t("shortcutUi.ui.lockedConflict") });
       setPending(null);
       return;
     }
@@ -280,7 +285,7 @@ export default function ShortcutSettingsPanel() {
     anchor.download = `nowen-shortcuts-${new Date().toISOString().slice(0, 10)}.json`;
     anchor.click();
     URL.revokeObjectURL(url);
-    setMessage({ kind: "success", text: "已打包导出本机快捷键配置 JSON。" });
+    setMessage({ kind: "success", text: t("shortcutUi.ui.exported") });
   };
 
   const importConfig = async (file: File) => {
@@ -296,9 +301,9 @@ export default function ShortcutSettingsPanel() {
           validateShortcutChord(chord, importPlatform, surface, commandId)
         ),
       });
-      setMessage({ kind: "success", text: `导入成功，已装入 ${count} 项自定义快捷键！` });
+      setMessage({ kind: "success", text: t("shortcutUi.ui.imported", { count }) });
     } catch (error) {
-      setMessage({ kind: "error", text: error instanceof Error ? error.message : "快捷键配置导入失败" });
+      setMessage({ kind: "error", text: error instanceof Error ? shortcutErrorText(t, error.message) : t("shortcutUi.ui.importFailed") });
     } finally {
       if (importRef.current) importRef.current.value = "";
     }
@@ -306,7 +311,7 @@ export default function ShortcutSettingsPanel() {
 
   const handleResetAllClick = () => {
     if (customizedCount === 0) {
-      setMessage({ kind: "success", text: "当前已经是原厂默认键位啦，无需重置。" });
+      setMessage({ kind: "success", text: t("shortcutUi.ui.alreadyDefault") });
       return;
     }
     setConfirmResetAll(true);
@@ -316,27 +321,27 @@ export default function ShortcutSettingsPanel() {
     resetAllShortcutOverrides(platform);
     setConfirmResetAll(false);
     setRecordingId(null);
-    setMessage({ kind: "success", text: `已将 ${platformLabel} 的全部快捷键恢复为原厂手感。` });
+    setMessage({ kind: "success", text: t("shortcutUi.ui.resetDone", { platform: platformLabel }) });
   };
 
   const platformLabel = formatPlatformDisplayName(platform);
-  const surfaceLabel = surface === "desktop" ? "桌面端" : "Web 端";
+  const surfaceLabel = shortcutSurfaceText(t, surface);
 
   const filterTabs: Array<{ id: CategoryFilter; label: string; count: number }> = [
-    { id: "all", label: "全部", count: surfaceCommands.length },
-    ...(customizedCount > 0 ? [{ id: "customized" as const, label: "已定制", count: customizedCount }] : []),
+    { id: "all", label: t("shortcutUi.ui.all"), count: surfaceCommands.length },
+    ...(customizedCount > 0 ? [{ id: "customized" as const, label: t("shortcutUi.ui.customized"), count: customizedCount }] : []),
     ...SHORTCUT_CATEGORY_ORDER
       .filter((category) => (categoryCounts.get(category) ?? 0) > 0)
       .map((category) => ({
         id: category as CategoryFilter,
-        label: SHORTCUT_CATEGORY_LABELS[category],
+        label: shortcutCategoryText(t, category),
         count: categoryCounts.get(category) ?? 0,
       })),
   ];
 
   const liveModifierChoices: readonly string[] = ["Mod", "Alt", "Shift"];
   const pendingCommandLabel = pending
-    ? SHORTCUT_COMMANDS.find((command) => command.id === pending.commandId)?.label ?? pending.commandId
+    ? shortcutCommandText(t, pending.commandId, "label")
     : "";
 
   return (
@@ -347,7 +352,7 @@ export default function ShortcutSettingsPanel() {
           <PlayfulKeycapEmblem platform={platform} />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-lg font-bold tracking-tight text-tx-primary">快捷键</h3>
+              <h3 className="text-lg font-bold tracking-tight text-tx-primary">{t("shortcutUi.ui.title")}</h3>
               <span className="inline-flex items-center rounded-full border border-app-border bg-app-surface px-2.5 py-0.5 text-[11px] font-medium text-tx-secondary">
                 {platformLabel} · {surfaceLabel}
               </span>
@@ -362,13 +367,13 @@ export default function ShortcutSettingsPanel() {
                     className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300"
                   >
                     <Sparkles size={11} />
-                    已自定义 {customizedCount} 项
+                    {t("shortcutUi.ui.customizedCount", { count: customizedCount })}
                   </motion.span>
                 )}
               </AnimatePresence>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-tx-secondary">
-              点一下键帽就能直接录制新招式。配置仅保存在本机，并按平台独立隔离。
+              {t("shortcutUi.ui.subtitle")}
             </p>
           </div>
         </div>
@@ -382,7 +387,7 @@ export default function ShortcutSettingsPanel() {
             ref={searchRef}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜命令、分类，或直接搜键位（如 Ctrl+B）…"
+            placeholder={t("shortcutUi.ui.search")}
             className="min-w-0 flex-1 bg-transparent text-sm text-tx-primary outline-none placeholder:text-tx-tertiary"
             spellCheck={false}
           />
@@ -391,7 +396,7 @@ export default function ShortcutSettingsPanel() {
               type="button"
               onClick={() => setQuery("")}
               className="rounded-md p-0.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
-              aria-label="清空搜索"
+              aria-label={t("shortcutUi.ui.clearSearch")}
             >
               <X size={14} />
             </button>
@@ -409,7 +414,7 @@ export default function ShortcutSettingsPanel() {
             className="nowen-press inline-flex items-center gap-1.5 rounded-xl border border-app-border bg-app-elevated px-3 py-2 text-xs font-medium text-tx-secondary hover:border-tx-tertiary/50 hover:bg-app-hover hover:text-tx-primary"
           >
             <Download size={13} />
-            导出
+            {t("shortcutUi.ui.export")}
           </button>
           <button
             type="button"
@@ -417,7 +422,7 @@ export default function ShortcutSettingsPanel() {
             className="nowen-press inline-flex items-center gap-1.5 rounded-xl border border-app-border bg-app-elevated px-3 py-2 text-xs font-medium text-tx-secondary hover:border-tx-tertiary/50 hover:bg-app-hover hover:text-tx-primary"
           >
             <Upload size={13} />
-            导入
+            {t("shortcutUi.ui.import")}
           </button>
           <button
             type="button"
@@ -425,7 +430,7 @@ export default function ShortcutSettingsPanel() {
             className="nowen-press inline-flex items-center gap-1.5 rounded-xl border border-app-border bg-app-elevated px-3 py-2 text-xs font-medium text-tx-secondary hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
           >
             <RotateCcw size={13} />
-            全部默认
+            {t("shortcutUi.ui.resetAll")}
           </button>
           <input
             ref={importRef}
@@ -443,7 +448,7 @@ export default function ShortcutSettingsPanel() {
       {/* Spring-Animated Category Pills */}
       <div
         role="tablist"
-        aria-label="快捷键分类筛选"
+        aria-label={t("shortcutUi.ui.filter")}
         className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-app-border bg-app-surface/80 p-1.5"
       >
         {filterTabs.map((tab) => {
@@ -510,7 +515,7 @@ export default function ShortcutSettingsPanel() {
               type="button"
               onClick={() => setMessage(null)}
               className="rounded-md p-0.5 opacity-75 transition-opacity hover:opacity-100"
-              aria-label="关闭提示"
+              aria-label={t("shortcutUi.ui.dismiss")}
             >
               <X size={14} />
             </button>
@@ -522,7 +527,7 @@ export default function ShortcutSettingsPanel() {
       <div className="flex items-start gap-2 rounded-xl border border-app-border bg-app-surface/70 px-3.5 py-2.5 text-xs text-tx-secondary">
         <Info size={14} className="mt-0.5 shrink-0 text-accent-primary" />
         <span>
-          Electron 原生菜单仍可点击，可自定义命令的键盘触发已统一由应用注册表接管，改完立即生效、无需重启。
+          {t("shortcutUi.ui.runtime")}
         </span>
       </div>
 
@@ -532,21 +537,21 @@ export default function ShortcutSettingsPanel() {
           const meta = SHORTCUT_CATEGORY_META[group.category];
           const CategoryIcon = meta.icon;
           return (
-            <section key={group.category} aria-label={meta.label}>
+            <section key={group.category} aria-label={shortcutCategoryText(t, group.category)}>
               <div className="mb-2.5 flex items-center justify-between gap-2 px-0.5">
                 <div className="flex items-center gap-2">
                   <span className={cn("inline-flex h-6 w-6 items-center justify-center rounded-lg", meta.badgeClass)}>
                     <CategoryIcon size={13} />
                   </span>
                   <h4 className="text-xs font-semibold tracking-wide text-tx-primary">
-                    {meta.label}
+                    {shortcutCategoryText(t, group.category)}
                   </h4>
                   <span className="hidden text-[11px] text-tx-tertiary sm:inline">
-                    · {meta.tagline}
+                    · {shortcutCategoryText(t, group.category, "tagline")}
                   </span>
                 </div>
                 <span className="text-[11px] tabular-nums text-tx-tertiary">
-                  {group.commands.length} 项
+                  {t("shortcutUi.ui.itemCount", { count: group.commands.length })}
                 </span>
               </div>
 
@@ -557,7 +562,7 @@ export default function ShortcutSettingsPanel() {
                   const overridden = hasShortcutOverride(command.id, platform);
                   const isRecording = recordingId === command.id;
                   const isJustSaved = justSavedId === command.id;
-                  const defaultLabel = defaults[0] ? formatShortcutChord(defaults[0], platform) : "无默认键位";
+                  const defaultLabel = defaults[0] ? formatShortcutChord(defaults[0], platform) : t("shortcutUi.ui.noDefault");
 
                   return (
                     <div
@@ -575,27 +580,27 @@ export default function ShortcutSettingsPanel() {
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-semibold text-tx-primary">
-                              {command.label}
+                              {shortcutCommandText(t, command.id, "label")}
                             </span>
                             {!command.customizable && (
                               <span className="inline-flex items-center gap-1 rounded-full bg-app-surface px-2 py-0.5 text-[10px] font-medium text-tx-tertiary">
                                 <Lock size={10} />
-                                系统保留
+                                {t("shortcutUi.ui.reserved")}
                               </span>
                             )}
                             {overridden && (
                               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
                                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                已修改
+                                {t("shortcutUi.ui.modified")}
                               </span>
                             )}
                           </div>
                           <p className="mt-0.5 text-xs text-tx-secondary">
-                            {command.description}
+                            {shortcutCommandText(t, command.id, "description")}
                           </p>
                           {(overridden || !current[0]) && (
                             <p className="mt-1 text-[11px] text-tx-tertiary">
-                              原默认：{defaultLabel}
+                              {t("shortcutUi.ui.defaultLabel", { binding: defaultLabel })}
                             </p>
                           )}
                         </div>
@@ -628,14 +633,14 @@ export default function ShortcutSettingsPanel() {
                                 </div>
                               </div>
                               <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                                正在聆听按键… 按 Esc 取消
+                                {t("shortcutUi.ui.listening")}
                               </span>
                             </div>
                           ) : (
                             <ShortcutChordCaps
                               chord={current[0]}
                               platform={platform}
-                              emptyText="未绑定"
+                              emptyText={t("shortcutUi.ui.unbound")}
                               state={isJustSaved ? "saved" : "idle"}
                               pop={isJustSaved}
                               interactive
@@ -643,7 +648,7 @@ export default function ShortcutSettingsPanel() {
                                 setMessage(null);
                                 setRecordingId(command.id);
                               } : undefined}
-                              title={command.customizable ? "点击直接录制新快捷键" : "系统保留快捷键"}
+                              title={command.customizable ? t("shortcutUi.ui.clickRecord") : t("shortcutUi.ui.reservedTitle")}
                             />
                           )}
 
@@ -662,7 +667,7 @@ export default function ShortcutSettingsPanel() {
                                     : "border-app-border bg-app-surface text-tx-primary hover:border-accent-primary/50 hover:bg-app-hover",
                                 )}
                               >
-                                {isRecording ? "取消" : "录制"}
+                                {isRecording ? t("shortcutUi.ui.cancel") : t("shortcutUi.ui.record")}
                               </button>
 
                               <button
@@ -670,11 +675,11 @@ export default function ShortcutSettingsPanel() {
                                 disabled={!current[0]}
                                 onClick={() => {
                                   setShortcutOverride(command.id, platform, []);
-                                  setMessage({ kind: "success", text: `已清空「${command.label}」的快捷键。` });
+                                  setMessage({ kind: "success", text: t("shortcutUi.ui.cleared", { command: shortcutCommandText(t, command.id, "label") }) });
                                 }}
                                 className="nowen-press rounded-lg border border-app-border bg-app-surface p-1.5 text-tx-secondary hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30 dark:hover:text-red-400"
-                                title="清空键位"
-                                aria-label={`清空 ${command.label} 快捷键`}
+                                title={t("shortcutUi.ui.clearBinding")}
+                                aria-label={t("shortcutUi.ui.clearAria", { command: shortcutCommandText(t, command.id, "label") })}
                               >
                                 <Trash2 size={13} />
                               </button>
@@ -685,11 +690,11 @@ export default function ShortcutSettingsPanel() {
                                 onClick={() => {
                                   resetShortcutOverride(command.id, platform);
                                   triggerSavedPop(command.id);
-                                  setMessage({ kind: "success", text: `「${command.label}」已恢复默认键位。` });
+                                  setMessage({ kind: "success", text: t("shortcutUi.ui.restored", { command: shortcutCommandText(t, command.id, "label") }) });
                                 }}
                                 className="nowen-press rounded-lg border border-app-border bg-app-surface p-1.5 text-tx-secondary hover:border-accent-primary/50 hover:bg-app-hover hover:text-tx-primary disabled:cursor-not-allowed disabled:opacity-30"
-                                title="恢复默认"
-                                aria-label={`恢复 ${command.label} 默认快捷键`}
+                                title={t("shortcutUi.ui.restore")}
+                                aria-label={t("shortcutUi.ui.restoreAria", { command: shortcutCommandText(t, command.id, "label") })}
                               >
                                 <RotateCcw size={13} />
                               </button>
@@ -716,10 +721,10 @@ export default function ShortcutSettingsPanel() {
         >
           <div className="mb-3 flex items-center gap-1.5 opacity-80">
             <Keycap variant="modifier">?</Keycap>
-            <Keycap variant="ghost">无结果</Keycap>
+            <Keycap variant="ghost">{t("shortcutUi.ui.noResult")}</Keycap>
           </div>
-          <p className="text-sm font-medium text-tx-primary">没找到匹配的快捷键</p>
-          <p className="mt-1 text-xs text-tx-tertiary">换个关键词，或者切回全部分类看看吧</p>
+          <p className="text-sm font-medium text-tx-primary">{t("shortcutUi.ui.noMatch")}</p>
+          <p className="mt-1 text-xs text-tx-tertiary">{t("shortcutUi.ui.tryAgain")}</p>
           {(query || activeCategory !== "all") && (
             <button
               type="button"
@@ -729,7 +734,7 @@ export default function ShortcutSettingsPanel() {
               }}
               className="nowen-press mt-4 rounded-xl border border-app-border bg-app-elevated px-3.5 py-1.5 text-xs font-medium text-tx-primary hover:bg-app-hover"
             >
-              重置筛选
+              {t("shortcutUi.ui.resetFilter")}
             </button>
           )}
         </motion.div>
@@ -761,17 +766,17 @@ export default function ShortcutSettingsPanel() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <h4 id="shortcut-conflict-title" className="text-base font-semibold text-tx-primary">
-                    这个键位正被占用着呢
+                    {t("shortcutUi.ui.conflictTitle")}
                   </h4>
                   <p className="mt-1 text-xs text-tx-secondary">
-                    准备分配给「{pendingCommandLabel}」的组合键与以下命令冲突：
+                    {t("shortcutUi.ui.conflictDesc", { command: pendingCommandLabel })}
                   </p>
                   <div className="mt-3 flex items-center gap-2 rounded-xl border border-app-border bg-app-surface px-3 py-2">
                     <ShortcutChordCaps chord={pending.chord} platform={platform} state="recording" />
                   </div>
                   <ul className="mt-3 space-y-1.5 text-xs">
                     {pending.conflicts.map((conflict) => {
-                      const conflictLabel = SHORTCUT_COMMANDS.find((command) => command.id === conflict.commandId)?.label ?? conflict.commandId;
+                      const conflictLabel = shortcutCommandText(t, conflict.commandId, "label");
                       return (
                         <li
                           key={`${conflict.surface}:${conflict.commandId}`}
@@ -782,8 +787,8 @@ export default function ShortcutSettingsPanel() {
                             {conflictLabel}
                           </span>
                           <span className="text-[11px] text-tx-tertiary">
-                            {conflict.surface === "desktop" ? "桌面端" : "Web 端"}
-                            {!conflict.customizable ? " · 系统保留" : ""}
+                            {shortcutSurfaceText(t, conflict.surface)}
+                            {!conflict.customizable ? " · " + t("shortcutUi.ui.reserved") : ""}
                           </span>
                         </li>
                       );
@@ -797,7 +802,7 @@ export default function ShortcutSettingsPanel() {
                   onClick={() => setPending(null)}
                   className="nowen-press rounded-xl border border-app-border bg-app-surface px-3.5 py-2 text-xs font-medium text-tx-secondary hover:bg-app-hover hover:text-tx-primary"
                 >
-                  取消
+                  {t("shortcutUi.ui.cancel")}
                 </button>
                 <button
                   type="button"
@@ -805,7 +810,7 @@ export default function ShortcutSettingsPanel() {
                   disabled={pending.conflicts.some((conflict) => !conflict.customizable)}
                   className="nowen-press rounded-xl bg-accent-primary px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  解除旧绑定并应用
+                  {t("shortcutUi.ui.resolve")}
                 </button>
               </div>
             </motion.div>
@@ -839,10 +844,10 @@ export default function ShortcutSettingsPanel() {
                 </span>
                 <div>
                   <h4 id="shortcut-reset-title" className="text-base font-semibold text-tx-primary">
-                    恢复全部默认键位？
+                    {t("shortcutUi.ui.resetTitle")}
                   </h4>
                   <p className="mt-1 text-xs leading-relaxed text-tx-secondary">
-                    这会清空你在 {platformLabel} 上自定义的 {customizedCount} 项快捷键，恢复为原厂默认设置。
+                    {t("shortcutUi.ui.resetDesc", { platform: platformLabel, count: customizedCount })}
                   </p>
                 </div>
               </div>
@@ -852,14 +857,14 @@ export default function ShortcutSettingsPanel() {
                   onClick={() => setConfirmResetAll(false)}
                   className="nowen-press rounded-xl border border-app-border bg-app-surface px-3.5 py-2 text-xs font-medium text-tx-secondary hover:bg-app-hover hover:text-tx-primary"
                 >
-                  先留着
+                  {t("shortcutUi.ui.keep")}
                 </button>
                 <button
                   type="button"
                   onClick={confirmAndResetAll}
                   className="nowen-press rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-600"
                 >
-                  确认恢复默认
+                  {t("shortcutUi.ui.confirmReset")}
                 </button>
               </div>
             </motion.div>

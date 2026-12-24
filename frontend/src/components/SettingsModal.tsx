@@ -231,7 +231,7 @@ function VersionCompareCard() {
           <span aria-hidden className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-sky-500/12 text-sky-600 ring-1 ring-inset ring-sky-500/20 dark:text-sky-300">
             <Server size={14} />
           </span>
-          <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t("settings.versionCompare.title")}</h3>
+          <h3 data-nowen-version-heading className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t("settings.versionCompare.title")}</h3>
           <span
             aria-hidden
             className={cn(
@@ -333,7 +333,7 @@ function VersionCompareCard() {
           Portable 版本不支持 electron-updater，切换成"前往下载页"CTA，
           并显式给出原因提示，避免用户点按钮后只看到模糊的错误。 */}
       {desktop && (
-        <div className="pt-2 border-t border-zinc-200/60 dark:border-zinc-800/60 space-y-2">
+        <div data-nowen-desktop-update-host className="pt-2 border-t border-zinc-200/60 dark:border-zinc-800/60 space-y-2">
           {releaseChannel && (
             <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
               <span>{t("settings.versionCompare.releaseChannel")}</span>
@@ -686,6 +686,18 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
             >
               <Globe size={12} aria-hidden />
               {t('about.website')}
+              <ExternalLink size={11} aria-hidden />
+            </a>
+            <a
+              href="https://x.com/NowenLabs"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs text-zinc-600 hover:text-accent-primary dark:text-zinc-400 dark:hover:text-accent-primary transition-colors"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="shrink-0">
+                <path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.64 7.584H.47l8.6-9.835L0 1.154h7.594l5.243 6.932 6.064-6.933ZM17.61 20.644h2.039L6.488 3.24H4.3l13.31 17.403Z" />
+              </svg>
+              {t('about.officialX')} · @NowenLabs
               <ExternalLink size={11} aria-hidden />
             </a>
             <a
@@ -2087,7 +2099,7 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
               <McpConnectionPanel />
               {!isMobileLocalMode() && <SettingsBentoCard as="div" spotlight={false} className="!overflow-visible">
                 <details>
-                  <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-[var(--color-text-secondary)]">开发者访问令牌</summary>
+                  <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-[var(--color-text-secondary)]">{t("tokens.developerTitle")}</summary>
                   <div className="border-t border-zinc-200/60 p-4 dark:border-zinc-800/70"><TokenManagement /></div>
                 </details>
               </SettingsBentoCard>}

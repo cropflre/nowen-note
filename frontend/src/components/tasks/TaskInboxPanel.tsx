@@ -32,22 +32,22 @@ interface TaskInboxPanelProps {
   standalone?: boolean;
 }
 
-function dateText(task: TaskInboxItem, chinese: boolean): string | null {
+function dateText(task: TaskInboxItem, locale: string): string | null {
   const value = task.dueAt || task.dueDate;
   if (!value) return null;
   const date = new Date(task.dueAt || `${task.dueDate}T00:00:00`);
   if (Number.isNaN(date.getTime())) return task.dueDate;
-  return new Intl.DateTimeFormat(chinese ? "zh-CN" : undefined, {
+  return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
     ...(task.dueAt ? { hour: "2-digit", minute: "2-digit", hour12: false } : {}),
   }).format(date);
 }
 
-function capturedText(value: string, chinese: boolean): string {
+function capturedText(value: string, locale: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.RelativeTimeFormat(chinese ? "zh-CN" : undefined, { numeric: "auto" })
+  return new Intl.RelativeTimeFormat(locale, { numeric: "auto" })
     .format(Math.round((date.getTime() - Date.now()) / 3_600_000), "hour");
 }
 
@@ -60,8 +60,7 @@ function SourceIcon({ type }: { type: TaskCaptureSourceType }) {
 }
 
 export function TaskInboxPanel({ onTaskMutated, initiallyExpanded = false, standalone = false }: TaskInboxPanelProps) {
-  const { i18n } = useTranslation();
-  const chinese = i18n.language.toLowerCase().startsWith("zh");
+  const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(() => {
     if (initiallyExpanded || standalone) return true;
     try {
@@ -74,39 +73,23 @@ export function TaskInboxPanel({ onTaskMutated, initiallyExpanded = false, stand
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const labels = useMemo(() => chinese ? {
-    title: "收集箱",
-    subtitle: "先捕获，稍后再决定项目、日期和执行方式",
-    capture: "快速捕获",
-    refresh: "刷新",
-    empty: "收集箱已清空",
-    emptyHint: "在任意页面按 Ctrl/⌘ + Shift + A，或选中文本后快速创建待办。",
-    organize: "整理完成",
-    organizeHint: "移出收集箱，任务仍保留在全部任务中",
-    complete: "完成任务",
-    source: "来源",
-    loadFailed: "加载收集箱失败",
-    updateFailed: "更新收集箱失败",
-    completeFailed: "完成任务失败",
-    captured: "捕获",
-    remaining: "条待整理",
-  } : {
-    title: "Inbox",
-    subtitle: "Capture first, decide projects, dates and execution later",
-    capture: "Quick capture",
-    refresh: "Refresh",
-    empty: "Inbox zero",
-    emptyHint: "Press Ctrl/⌘ + Shift + A anywhere, or select text before capturing a task.",
-    organize: "Organized",
-    organizeHint: "Remove from Inbox; the task remains in All tasks",
-    complete: "Complete task",
-    source: "Source",
-    loadFailed: "Failed to load Inbox",
-    updateFailed: "Failed to update Inbox",
-    completeFailed: "Failed to complete task",
-    captured: "Captured",
-    remaining: "to organize",
-  }, [chinese]);
+  const labels = useMemo(() => ({
+    title: t("tasks.inbox"),
+    subtitle: t("taskUiAudit.taskInboxPanel_subtitle"),
+    capture: t("taskUiAudit.taskInboxPanel_capture"),
+    refresh: t("mindMapCardI18n.refresh"),
+    empty: t("taskUiAudit.taskInboxPanel_empty"),
+    emptyHint: t("taskUiAudit.taskInboxPanel_emptyHint"),
+    organize: t("taskUiAudit.taskInboxPanel_organize"),
+    organizeHint: t("taskUiAudit.taskInboxPanel_organizeHint"),
+    complete: t("taskUiAudit.taskInboxPanel_complete"),
+    source: t("taskUiAudit.taskInboxPanel_source"),
+    loadFailed: t("taskUiAudit.taskInboxPanel_loadFailed"),
+    updateFailed: t("taskUiAudit.taskInboxPanel_updateFailed"),
+    completeFailed: t("tasks.toast.completeFailed"),
+    captured: t("taskUiAudit.taskInboxPanel_captured"),
+    remaining: t("taskUiAudit.taskInboxPanel_remaining"),
+  }), [t]);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -252,12 +235,12 @@ export function TaskInboxPanel({ onTaskMutated, initiallyExpanded = false, stand
           ) : (
             <div className={cn("space-y-2 overflow-y-auto pr-1", initiallyExpanded || standalone ? "max-h-none" : "max-h-[300px]")}>
               {items.map((item) => {
-                const due = dateText(item, chinese);
+                const due = dateText(item, i18n.resolvedLanguage || i18n.language);
                 const sourceTitle = item.captureSourceTitle
-                  || (item.captureSourceType === "note" ? (chinese ? "笔记" : "Note")
-                    : item.captureSourceType === "diary" ? (chinese ? "说说" : "Diary")
-                      : item.captureSourceType === "selection" ? (chinese ? "选中文本" : "Selection")
-                        : (chinese ? "快速捕获" : "Quick capture"));
+                  || (item.captureSourceType === "note" ? (t("conflictCenter.entities.note"))
+                    : item.captureSourceType === "diary" ? (t("sidebar.diary"))
+                      : item.captureSourceType === "selection" ? (t("taskUiAudit.inboxSourceSelection"))
+                        : (t("taskUiAudit.inboxSourceQuickcapture")));
                 return (
                   <article key={item.id} className="group rounded-2xl border border-app-border/75 bg-app-surface/90 p-3.5 shadow-sm transition-all hover:-translate-y-[1px] hover:border-amber-500/35 hover:shadow-md">
                     <div className="flex items-start gap-3">
@@ -274,7 +257,7 @@ export function TaskInboxPanel({ onTaskMutated, initiallyExpanded = false, stand
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-tx-primary">{item.title}</h3>
-                          {item.priority === 3 && <span className="rounded-full bg-rose-500/12 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-300">{chinese ? "高优先级" : "High"}</span>}
+                          {item.priority === 3 && <span className="rounded-full bg-rose-500/12 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-300">{t("tasks.toolbar.filterHighPriority")}</span>}
                           {due && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-app-hover/85 px-2 py-0.5 text-[10px] font-medium text-tx-secondary">
                               <CalendarDays size={10} /> {due}
@@ -293,7 +276,7 @@ export function TaskInboxPanel({ onTaskMutated, initiallyExpanded = false, stand
                             <SourceIcon type={item.captureSourceType} />
                             <span className="max-w-[200px] truncate">{sourceTitle}</span>
                           </span>
-                          <span>{labels.captured} {capturedText(item.inboxAt, chinese)}</span>
+                          <span>{labels.captured} {capturedText(item.inboxAt, i18n.resolvedLanguage || i18n.language)}</span>
                         </div>
                       </div>
 

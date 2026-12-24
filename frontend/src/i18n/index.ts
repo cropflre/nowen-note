@@ -1,36 +1,17 @@
-import i18n, { type Resource } from "i18next";
+import i18n, { type Resource, type InitOptions } from "i18next";
 import { initReactI18next } from "react-i18next";
-import LanguageDetector from "i18next-browser-languagedetector";
 import {
-  appLanguages,
-  normalizeAppLanguage,
-  readDesktopSystemLocale,
-  syncDocumentLanguage,
+  appLanguages, detectRuntimeLanguage, normalizeAppLanguage, syncDocumentLanguage,
   type SupportedAppLanguage,
 } from "./locale";
 import { installLegacySettingsI18nBridge } from "./legacySettingsI18nBridge";
-import zhCN from "./locales/zh-CN.json";
-import zhTW from "./locales/zh-TW.json";
-import en from "./locales/en.json";
-import ja from "./locales/ja.json";
-import ko from "./locales/ko.json";
+import { loadLocalePart, type DeferredTranslationModule, type TranslationPart } from "./localeResources";
+import { testResources } from "./testResources";
 
-// 所有语言随应用打包，离线启动和切换语言无需请求服务器。
-const resources = {
-  "zh-CN": { translation: zhCN },
-  "zh-TW": { translation: zhTW },
-  en: { translation: en },
-  ja: { translation: ja },
-  ko: { translation: ko },
-} satisfies Record<SupportedAppLanguage, Resource[string]>;
-
-const languageDetector = new LanguageDetector();
-languageDetector.addDetector({
-  name: "desktopSystemLocale",
-  lookup() {
-    return readDesktopSystemLocale() ?? undefined;
-  },
-});
+const testing = import.meta.env.MODE === "test";
+const activeFeatures = new Set<DeferredTranslationModule>();
+const loaded = new Set<string>();
+let switchRequest = 0;
 
 function notifyDesktopLanguage(language: SupportedAppLanguage) {
   try {
@@ -39,40 +20,132 @@ function notifyDesktopLanguage(language: SupportedAppLanguage) {
       nowenDesktop?: { setLanguage?: (lang: SupportedAppLanguage) => void };
     }).nowenDesktop;
     desktop?.setLanguage?.(language);
-  } catch {
-    // Ignore when desktop bridge is unavailable.
+  } catch { /* desktop bridge optional */ }
+}
+
+function applyLanguage(language: string) {
+  notifyDesktopLanguage(syncDocumentLanguage(language));
+}
+
+const options: InitOptions = {
+  supportedLngs: Object.keys(appLanguages),
+  load: "currentOnly",
+  fallbackLng: "en",
+  interpolation: { escapeValue: false },
+  initImmediate: false,
+};
+i18n.use(initReactI18next);
+i18n.on("languageChanged", applyLanguage);
+
+async function initialResources(): Promise<void> {
+  const desired = detectRuntimeLanguage();
+  const requested = desired === "en" ? undefined : loadLocalePart(desired).then(resource => ({resource}), error => ({error}));
+  const en = await loadLocalePart("en");
+  loaded.add("en/base");
+  const resources: Resource = { en: { translation: en } };
+  let locale = desired;
+  if (desired !== "en") {
+    try {
+      const result = await requested!;
+      if ("error" in result) throw result.error;
+      resources[desired] = { translation: result.resource };
+      loaded.add(desired + "/base");
+    } catch (error) {
+      // An unavailable new web chunk must never strand the user or overwrite their choice.
+      console.warn("[i18n] initial language unavailable; using English", error);
+      locale = "en";
+    }
+  }
+  await i18n.init({ ...options, lng: locale, resources });
+  installLegacySettingsI18nBridge(i18n);
+}
+
+// Testing retains the synchronous five-language fixture contract; production waits for
+// only the active locale and English before evaluating application UI modules.
+export const appI18nReady = testing
+  ? i18n.init({ ...options, lng: detectRuntimeLanguage(), resources: testResources }).then(() => { installLegacySettingsI18nBridge(i18n); })
+  : initialResources();
+
+async function installPart(language: SupportedAppLanguage, part: TranslationPart) {
+  if (testing) return;
+  const id = language + "/" + part;
+  if (loaded.has(id)) return;
+  const resource = await loadLocalePart(language, part);
+  if (loaded.has(id)) return;
+  i18n.addResourceBundle(language, "translation", resource, true, true);
+  loaded.add(id);
+}
+
+async function installActiveFeatures(language: SupportedAppLanguage) {
+  // A feature may be opened while a locale is loading. Recheck after each await.
+  let count: number;
+  do {
+    count = activeFeatures.size;
+    await Promise.all([...activeFeatures].map(part => installPart(language, part)));
+  } while (count !== activeFeatures.size);
+}
+
+/** Atomically change the visible locale after dictionaries are available; last request wins. */
+export async function changeAppLanguage(language: string, persist = false): Promise<boolean> {
+  const request = ++switchRequest;
+  const target = normalizeAppLanguage(language);
+  await appI18nReady;
+  await installPart(target, "base");
+  await installActiveFeatures(target);
+  if (request !== switchRequest) return false;
+  await i18n.changeLanguage(target);
+  if (request !== switchRequest) return false;
+  if (persist) {
+    try { localStorage.setItem("i18nextLng", target); } catch { /* private/disabled storage */ }
+  }
+  return true;
+}
+
+/** Open only after both the active and fallback feature translations are ready. */
+export async function ensureTranslationModule(part: DeferredTranslationModule): Promise<void> {
+  await appI18nReady;
+  const previouslyActive = activeFeatures.has(part);
+  activeFeatures.add(part);
+  try {
+    await installPart("en", part);
+    let target: SupportedAppLanguage;
+    do {
+      target = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
+      await installPart(target, part);
+    } while (target !== normalizeAppLanguage(i18n.resolvedLanguage || i18n.language));
+  } catch (error) {
+    if (!previouslyActive) activeFeatures.delete(part);
+    throw error;
   }
 }
 
-i18n
-  .use(languageDetector)
-  .use(initReactI18next)
-  .init({
-    resources,
-    supportedLngs: Object.keys(appLanguages),
-    load: "currentOnly",
-    fallbackLng: "en",
-    interpolation: {
-      escapeValue: false,
-    },
-    detection: {
-      order: ["localStorage", "desktopSystemLocale", "navigator"],
-      lookupLocalStorage: "i18nextLng",
-      caches: [],
-      convertDetectedLanguage: (lng) => normalizeAppLanguage(lng),
-    },
-  });
-
-const initialLanguage = syncDocumentLanguage(i18n.resolvedLanguage || i18n.language);
-notifyDesktopLanguage(initialLanguage);
-
-i18n.on("languageChanged", (lng) => {
-  const normalized = syncDocumentLanguage(lng);
-  notifyDesktopLanguage(normalized);
-});
-
-// Release compatibility: translate only known legacy hardcoded copy inside SettingsModal.
-// The bridge is DOM-scoped and does not touch the note/editor workspace.
-installLegacySettingsI18nBridge(i18n);
+/**
+ * Normal web use: warm other packs well after interactive startup, so a later offline
+ * switch in this session works. Native installations already bundle all files locally.
+ * Never add inactive locales to i18next's store. Respect data-saving connections.
+ */
+export function warmOfflineLanguagePacks(): void {
+  if (testing || typeof window === "undefined") return;
+  const host = window as Window & { nowenDesktop?: unknown; Capacitor?: { isNativePlatform?: () => boolean }; requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number };
+  if (host.nowenDesktop || host.Capacitor?.isNativePlatform?.()) return;
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (connection?.saveData || /^(slow-2g|2g)$/.test(connection?.effectiveType || "")) return;
+  const schedule = (callback: () => void) => {
+    if (host.requestIdleCallback) host.requestIdleCallback(callback, { timeout: 5000 });
+    else window.setTimeout(callback, 1000);
+  };
+  const queue: Array<[SupportedAppLanguage, TranslationPart]> = [];
+  for (const locale of Object.keys(appLanguages) as SupportedAppLanguage[]) {
+    for (const part of ["base", "finance", "novel", "settings-details", "mcp"] as const) {
+      if (!loaded.has(locale + "/" + part)) queue.push([locale, part]);
+    }
+  }
+  function next() {
+    if (!navigator.onLine || !queue.length) return;
+    const [locale, part] = queue.shift()!;
+    void loadLocalePart(locale, part).catch(() => undefined).then(() => schedule(next));
+  }
+  window.setTimeout(() => schedule(next), 15000);
+}
 
 export default i18n;

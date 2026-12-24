@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 /**
  * Math Node：Tiptap 数学公式扩展
  *
@@ -39,6 +40,7 @@ const MathNodeView: React.FC<NodeViewProps & { displayMode: boolean }> = ({
   getPos,
   displayMode,
 }) => {
+  const { t } = useTranslation();
   const latex: string = node.attrs.latex || "";
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(latex);
@@ -133,7 +135,7 @@ const MathNodeView: React.FC<NodeViewProps & { displayMode: boolean }> = ({
             onKeyDown={handleKeyDown}
             rows={displayMode ? Math.max(2, draft.split("\n").length) : 1}
             className="math-edit-textarea w-full px-2 py-1 text-[12px] font-mono bg-transparent text-tx-primary outline-none resize-none min-w-[120px]"
-            placeholder={displayMode ? "输入 LaTeX，Cmd/Ctrl+Enter 保存，Esc 取消" : "输入 LaTeX，Enter 保存"}
+            placeholder={displayMode ? t("editorTaskAudit.mathExtensions1") : t("editorTaskAudit.mathExtensions2")}
             spellCheck={false}
           />
           <div className="math-edit-preview border-t border-bd-secondary px-2 py-1 bg-app-bg-secondary">

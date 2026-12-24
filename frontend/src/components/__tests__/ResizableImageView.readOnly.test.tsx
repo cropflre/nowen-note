@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { Editor, EditorContent } from "@tiptap/react";
@@ -8,10 +9,10 @@ import { AttachmentNoteContext } from "@/hooks/useAttachmentImageRenderSource";
 import { publishEditorEditable } from "@/lib/editorEditableStore";
 import { createResizableImageNodeView } from "../ResizableImageView";
 
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ i18n: { language: "zh-CN" } }) }));
 vi.mock("../MotionPhotoOverlay", () => ({ MotionPhotoOverlay: () => null }));
 
 it("rotates read-only images without document changes and clears temporary angles across notes and editing", async () => {
+  await i18n.changeLanguage("zh-CN");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.append(host);

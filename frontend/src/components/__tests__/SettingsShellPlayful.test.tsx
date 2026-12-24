@@ -10,6 +10,7 @@ const mock = vi.hoisted(() => ({
   updateSiteConfig: vi.fn(async () => {}),
   updateEditorFont: vi.fn(async () => {}),
   changeLanguage: vi.fn(async () => {}),
+  language: "zh-CN" as "zh-CN" | "zh-TW" | "en" | "ja" | "ko",
 }));
 
 vi.mock("@/hooks/useSiteSettings", () => ({
@@ -51,8 +52,16 @@ vi.mock("@/components/SecuritySettings", () => ({ default: () => <div data-testi
 vi.mock("@/components/TokenManagement", () => ({ default: () => <div data-testid="token-management" /> }));
 vi.mock("@/components/settings/McpConnectionPanel", () => ({ default: () => <div data-testid="mcp-connection-panel" /> }));
 import zhCNMessages from "@/i18n/locales/zh-CN.json";
+import zhTWMessages from "@/i18n/locales/zh-TW.json";
+import enMessages from "@/i18n/locales/en.json";
+import jaMessages from "@/i18n/locales/ja.json";
+import koMessages from "@/i18n/locales/ko.json";
+
+const localeMessages = { "zh-CN": zhCNMessages, "zh-TW": zhTWMessages, en: enMessages, ja: jaMessages, ko: koMessages };
 
 function lookupSettingsKey(key: string): unknown {
+  if (key === "coreUiI18n.boop") return localeMessages[mock.language].coreUiI18n.boop;
+  if (key === "tokens.developerTitle") return localeMessages[mock.language].tokens.developerTitle;
   if (key !== "settings.cheer" && !key.startsWith("ecosystem.") && !key.startsWith("settingsNav.")) return undefined;
   return key
     .split(".")
@@ -65,12 +74,13 @@ function lookupSettingsKey(key: string): unknown {
 vi.mock("react-i18next", async (importOriginal) => ({
   ...await importOriginal<typeof import("react-i18next")>(),
   useTranslation: () => ({
-    t: (key: string, opts?: { defaultValue?: string; returnObjects?: boolean }) => {
+    t: (key: string, opts?: { defaultValue?: string; returnObjects?: boolean; count?: number }) => {
       const hit = lookupSettingsKey(key);
+      if (typeof hit === "string" && opts?.count !== undefined) return hit.replace("{{count}}", String(opts.count));
       if (hit !== undefined) return hit;
       return opts?.defaultValue || key;
     },
-    i18n: { language: "zh-CN", resolvedLanguage: "zh-CN", changeLanguage: mock.changeLanguage },
+    i18n: { language: mock.language, resolvedLanguage: mock.language, changeLanguage: mock.changeLanguage },
   }),
 }));
 
@@ -87,6 +97,7 @@ describe("SettingsModal playful & tactile shell", () => {
   beforeEach(() => {
     vi.stubGlobal("__APP_VERSION__", "1.6.2");
     mock.setPref.mockClear();
+    mock.language = "zh-CN";
     vi.spyOn(api, "getMe").mockResolvedValue({ id: "u1", username: "alice", role: "user" } as never);
     vi.spyOn(api, "getFonts").mockResolvedValue([]);
     vi.spyOn(api, "getVersion").mockResolvedValue({ appVersion: "1.6.2" } as never);
@@ -193,6 +204,20 @@ describe("SettingsModal playful & tactile shell", () => {
     )!;
     await act(async () => copyMiniBtn.click());
     expect(document.body.textContent).toContain("已复制，去微信搜一搜粘贴");
+  });
+
+  it.each([
+    ["zh-CN", "开发者访问令牌"],
+    ["zh-TW", "開發者存取權杖"],
+    ["en", "Developer Access Tokens"],
+    ["ja", "開発者アクセストークン"],
+    ["ko", "개발자 액세스 토큰"],
+  ] as const)("renders the developer token details title in %s", async (language, expected) => {
+    mock.language = language;
+    await act(async () => root.render(<SettingsModal defaultTab="tokens" onClose={vi.fn()} />));
+    const summary = document.body.querySelector("details summary");
+    expect(summary?.textContent?.trim()).toBe(expected);
+    expect(summary?.parentElement?.querySelector('[data-testid="token-management"]')).toBeTruthy();
   });
 
   it("places developer access tokens under the Connect AI Agents (tokens) tab instead of security", async () => {

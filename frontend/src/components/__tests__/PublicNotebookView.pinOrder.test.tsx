@@ -3,6 +3,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 
 const getPublicInfo = vi.fn();
 const getPublicTree = vi.fn();
@@ -38,7 +39,8 @@ describe("PublicNotebookView pinned and manual order", () => {
   let host: HTMLDivElement;
   let root: Root;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);

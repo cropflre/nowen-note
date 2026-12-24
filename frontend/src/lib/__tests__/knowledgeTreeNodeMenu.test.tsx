@@ -1,4 +1,12 @@
-import { describe, expect, it } from "vitest";
+import React, { act, createRef } from "react";
+import { createRoot } from "react-dom/client";
+import { describe, expect, it, vi } from "vitest";
+import ContextMenu from "@/components/ContextMenu";
+vi.mock("@/store/AppContext", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/store/AppContext")>(),
+  useApp: () => ({ state: { notebooks: [] } }),
+  useAppActions: () => ({}),
+}));
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -114,6 +122,60 @@ describe("knowledge tree node menu", () => {
       "export_folder",
       "delete",
     ]));
+  });
+
+  it.each([
+    ["zh-CN", "新建", "导入", "跨空间复制与移动", "分享与发布", "更多设置", "从全局搜索中排除"],
+    ["zh-TW", "新增", "匯入", "跨空間複製與移動", "分享與發布", "更多設定", "從全域搜尋中排除"],
+    ["en", "New", "Import", "Copy and move across spaces", "Share and publish", "More settings", "Exclude from global search"],
+    ["ja", "新規作成", "インポート", "スペース間のコピー・移動", "共有と公開", "その他の設定", "グローバル検索から除外"],
+    ["ko", "새로 만들기", "가져오기", "공간 간 복사 및 이동", "공유 및 게시", "추가 설정", "전체 검색에서 제외"],
+  ])("renders localized folder actions and desktop/mobile submenus in %s", async (language, createLabel, importLabel, transfer, share, moreSettings, exclude) => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    await i18n.changeLanguage(language);
+    const t = i18n.getFixedT(language);
+    const folder = node({ title: "真实目录 / Real folder" });
+    const items = buildKnowledgeTreeNodeMenuItems(folder, null, { kind: "included", sourceNotebookId: null }, t);
+    const flattened = items.flatMap((item) => [item, ...(item.children || [])]);
+    expect(flattened.find(item => item.id === "search_exclude")?.label).toBe(exclude);
+    expect(flattened.find(item => item.id === "create")?.label).toBe(createLabel);
+    expect(flattened.find(item => item.id === "import")?.label).toBe(importLabel);
+    expect(flattened.find(item => item.id === "transfer_folder")?.label).toBe(transfer);
+    expect(flattened.find(item => item.id === "share")?.label).toBe(share);
+    expect(flattened.find(item => item.id === "folder_more_menu")?.label).toBe(moreSettings);
+    expect(flattened.find(item => item.id === "permissions")?.label).toBe(t("note.contextMenu.permissions"));
+    expect(flattened.find(item => item.id === "import_markdown_zip")?.label).toBe(t("noteList.exportAsMarkdownZip"));
+    expect(flattened.find(item => item.id === "import_word")?.label).toBe(t("note.contextMenu.wordDocument"));
+    expect(flattened.some(item => /^(knowledgeTreeMenu|noteList|note\.|common\.)/.test(item.label))).toBe(false);
+    if (language === "en") expect(flattened.some(item => /[\u3400-\u9fff]/u.test(item.label))).toBe(false);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const onAction = vi.fn();
+    const menuRef = createRef<HTMLDivElement>();
+    try {
+      await act(async () => root.render(<ContextMenu isOpen x={20} y={30} menuRef={menuRef} items={items} onAction={onAction} header={folder.title} />));
+      expect(host.textContent).toContain(folder.title);
+      const desktop = host.querySelector(".hidden.sm\\:block")!;
+      const mobile = host.querySelector(".sm\\:hidden")!;
+      for (const menu of [desktop, mobile]) {
+        expect(menu.textContent).toContain(transfer);
+        expect(menu.textContent).toContain(share);
+        expect(menu.textContent).toContain(moreSettings);
+      }
+      const desktopMore = [...desktop.querySelectorAll("button")].find(b => b.textContent === moreSettings)!;
+      await act(async () => desktopMore.click());
+      expect(document.querySelector("[data-context-menu-submenu]")?.textContent).toContain(exclude);
+      const mobileMore = [...mobile.querySelectorAll("button")].find(b => b.textContent === moreSettings)!;
+      await act(async () => mobileMore.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+      expect(mobile.textContent).toContain(exclude);
+      const mobileExclude = [...mobile.querySelectorAll("button")].find(b => b.textContent === exclude)!;
+      await act(async () => mobileExclude.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+      expect(onAction).toHaveBeenCalledWith("search_exclude");
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
   });
 
   it("omits cross-space transfer on protected and shared folders", () => {

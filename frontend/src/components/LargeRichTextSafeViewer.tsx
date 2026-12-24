@@ -216,6 +216,7 @@ const VirtualRichTextBlock = React.memo(function VirtualRichTextBlock({
   onHeightMeasured: (blockIndex: number, height: number) => void;
 }) {
   const rowRef = useRef<HTMLDivElement | null>(null);
+  const { t } = useTranslation();
   const [copiedCode, setCopiedCode] = useState(false);
 
   useEffect(() => {
@@ -330,7 +331,7 @@ const VirtualRichTextBlock = React.memo(function VirtualRichTextBlock({
                 className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
               >
                 {copiedCode ? <Check size={11} /> : <Copy size={11} />}
-                <span>{copiedCode ? "已复制" : "复制"}</span>
+                <span>{copiedCode ? t("editorExtra.copied") : t("editorExtra.copy")}</span>
               </button>
             </div>
             <pre className="overflow-x-auto p-3.5 font-mono text-xs leading-5 text-zinc-100">
@@ -427,7 +428,7 @@ const VirtualRichTextBlock = React.memo(function VirtualRichTextBlock({
           className="absolute right-2 top-1.5 z-10 inline-flex items-center gap-1 rounded-lg border border-app-border/80 bg-app-elevated/95 px-2 py-1 text-[11px] font-medium text-tx-secondary opacity-0 shadow-xs backdrop-blur-sm transition-all hover:border-accent-primary/50 hover:text-accent-primary group-hover:opacity-100 focus:opacity-100"
         >
           <Pencil size={11} />
-          <span>编辑本章</span>
+          <span>{t("editorExtra.editSection")}</span>
         </button>
       )}
       {renderBody()}
@@ -926,7 +927,7 @@ const LargeRichTextSafeViewer = forwardRef<
                   type="button"
                   onClick={() => setLocalSearch("")}
                   className="absolute right-1.5 rounded p-0.5 text-tx-tertiary hover:text-tx-primary"
-                  aria-label="清空搜索"
+                  aria-label={t("editorExtra.clearSearch")}
                 >
                   <X size={11} />
                 </button>

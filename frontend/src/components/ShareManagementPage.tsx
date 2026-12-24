@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   AlertTriangle,
   Check,
@@ -34,7 +36,7 @@ import ShareModal from "@/components/ShareModal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { confirm } from "@/components/ui/confirm";
-import { SHARE_UNLOCK_HINT, useFolderUnlock } from "@/hooks/useFolderUnlock";
+import { useFolderUnlock } from "@/hooks/useFolderUnlock";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
 import { api, getCurrentWorkspace, setCurrentWorkspace } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
@@ -43,19 +45,15 @@ import { MOTION_EASE, MOTION_SPRING, staggerDelay } from "@/lib/motion";
 import { notebookPublicationApi } from "@/lib/notebookPublicationApi";
 import {
   buildPublicWebUrl,
-  getPublicWebOriginSourceLabel,
   resolvePublicWebOrigin,
   type PublicWebOriginResolution,
 } from "@/lib/publicWebOrigin";
 import {
   compactShareToken,
-  formatShareDate,
   isNotebookInvite,
   normalizeShareManagementResponse,
   sharePath,
-  sharePermissionLabel,
   shareStatusMeta,
-  shareUsageText,
 } from "@/lib/shareManagement";
 import { toast } from "@/lib/toast";
 import { openCommentCenter } from "@/lib/noteCommentNavigation";
@@ -139,20 +137,36 @@ function renderShareIcon({ resourceType, permission }: ShareManagementItem) {
 
 /** 同一个目录可以同时有公开链接和邀请链接，标题相同，要能一眼分清。 */
 function DirectoryLinkTag({ item }: { item: ShareManagementItem }) {
+  const { t } = useTranslation();
   if (item.resourceType !== "notebook") return null;
   return (
     <span className="shrink-0 rounded-md bg-amber-500/12 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
-      {isNotebookInvite(item) ? "目录 · 邀请链接" : "目录 · 公开链接"}
+      {isNotebookInvite(item) ? t("shareManagementUi.directoryInvite") : t("shareManagementUi.directoryPublic")}
     </span>
   );
 }
 
-function shareProtectionLabel(item: ShareManagementItem): string {
-  if (isNotebookInvite(item)) return "登录后加入";
-  return item.hasPassword ? "已设密码" : "无密码";
+function shareProtectionLabel(t: TFunction, item: ShareManagementItem): string {
+  if (isNotebookInvite(item)) return t("shareManagementUi.joinAfterLogin");
+  return item.hasPassword ? t("shareManagementUi.passwordSet") : t("shareManagementUi.noPassword");
 }
 
+function localizedUsage(t: TFunction, item: ShareManagementItem): string | null {
+  if (item.resourceType === "notebook" && !isNotebookInvite(item)) return null;
+  const usage = `${item.viewCount} / ${item.maxViews ?? t("shareManagementUi.unlimited")}`;
+  return isNotebookInvite(item) ? t("shareManagementUi.joined", { usage }) : usage;
+}
+function localizedDate(t: TFunction, locale: string | undefined, value: string | null | undefined): string {
+  if (!value) return t("shareManagementUi.noExpiry");
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "—";
+  return new Intl.DateTimeFormat(locale || "zh-CN", {
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hour12: false,
+  }).format(date);
+}
 function StatusBadge({ status }: { status: ShareEffectiveStatus }) {
+  const { t } = useTranslation();
   const meta = shareStatusMeta(status);
   const isActive = status === "active";
   return (
@@ -168,7 +182,7 @@ function StatusBadge({ status }: { status: ShareEffectiveStatus }) {
         )}
         <span className={cn("relative inline-flex h-1.5 w-1.5 rounded-full", getStatusDotClass(status))} />
       </span>
-      {meta.label}
+      {t(`shareManagementUi.${status}`)}
     </span>
   );
 }
@@ -265,11 +279,7 @@ function PlayfulSharePortal({ onBoop }: { onBoop: () => void }) {
   );
 }
 
-const PORTAL_BOOP_LINES = [
-  "啾～纸飞机已待命，去给笔记开个传送门吧 ✈️",
-  "打开任意笔记点一下「分享」，这里就会亮起小光点 ✨",
-  "好内容就该装进漂流瓶，发给懂它的人呀 💌",
-];
+const PORTAL_BOOP_LINES = ["boop1", "boop2", "boop3"] as const;
 
 function ShareActions({ item, copied, onCopy, onEdit, items }: {
   item: ShareManagementItem;
@@ -278,6 +288,7 @@ function ShareActions({ item, copied, onCopy, onEdit, items }: {
   onEdit: () => void;
   items: { label: string; icon: React.ReactNode; onClick: () => void; danger?: boolean }[];
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0 });
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -336,29 +347,29 @@ function ShareActions({ item, copied, onCopy, onEdit, items }: {
     <div className="share-actions flex shrink-0 items-center justify-end gap-1.5">
       <button
         type="button"
-        aria-label="复制链接"
-        title={copied ? "已复制链接" : "复制链接"}
+        aria-label={t("shareManagementUi.copyLink")}
+        title={copied ? t("shareManagementUi.copiedLink") : t("shareManagementUi.copyLink")}
         onClick={onCopy}
         className={cn("share-primary-action", copied && "is-copied")}
       >
         {copied ? <Check size={14} /> : <Copy size={14} />}
-        <span className="share-action-label">{copied ? "已复制" : "复制链接"}</span>
+        <span className="share-action-label">{copied ? t("shareManagementUi.copied") : t("shareManagementUi.copyLink")}</span>
       </button>
       <button
         type="button"
-        aria-label="编辑分享"
-        title="编辑分享"
+        aria-label={t("shareManagementUi.editShare")}
+        title={t("shareManagementUi.editShare")}
         onClick={onEdit}
         className="share-primary-action"
       >
         <Pencil size={14} />
-        <span className="share-action-label">设置</span>
+        <span className="share-action-label">{t("shareManagementUi.settings")}</span>
       </button>
       <button
         ref={triggerRef}
         type="button"
-        aria-label="更多分享操作"
-        title="更多分享操作"
+        aria-label={t("shareManagementUi.moreActions")}
+        title={t("shareManagementUi.moreActions")}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -372,12 +383,12 @@ function ShareActions({ item, copied, onCopy, onEdit, items }: {
           ref={menuRef}
           id={menuId}
           role="menu"
-          aria-label={`${item.noteTitle || "分享链接"}的更多操作`}
+          aria-label={t("shareManagementUi.moreFor", { title: item.noteTitle || t("shareManagementUi.links") })}
           style={position}
           className="fixed z-[100] w-56 max-w-[calc(100vw-16px)] max-h-[min(360px,calc(100dvh-16px))] overflow-y-auto rounded-2xl border border-app-border/80 bg-app-elevated/95 p-1.5 shadow-xl backdrop-blur-xl"
         >
           <div className="mb-1 rounded-xl bg-app-hover/60 px-3 py-2 text-xs text-tx-tertiary">
-            <span>链接标识</span>
+            <span>{t("shareManagementUi.token")}</span>
             <code className="mt-0.5 block truncate font-mono text-[11px] text-tx-secondary" title={item.shareToken}>
               {compactShareToken(item.shareToken)}
             </code>
@@ -406,27 +417,27 @@ function ShareActions({ item, copied, onCopy, onEdit, items }: {
   );
 }
 
-function getOriginRiskCopy(publicOrigin: PublicWebOriginResolution) {
+function getOriginRiskCopy(t: TFunction, publicOrigin: PublicWebOriginResolution) {
   switch (publicOrigin.risk) {
     case "localhost":
       return {
-        label: "分享地址仅本机可访问",
-        message: "当前分享地址为 localhost，仅本机可访问。",
+        label: t("shareManagementUi.localLabel"),
+        message: t("shareManagementUi.localMessage"),
       };
     case "private-network":
       return {
-        label: "分享地址可能仅限内网",
-        message: "当前分享地址可能仅限局域网或 VPN 内访问，外部访客可能无法打开。",
+        label: t("shareManagementUi.privateLabel"),
+        message: t("shareManagementUi.privateMessage"),
       };
     case "protected-gateway":
       return {
-        label: "分享地址可能需要登录",
-        message: "当前分享地址可能经过登录网关，未登录访客可能无法打开。",
+        label: t("shareManagementUi.gatewayLabel"),
+        message: t("shareManagementUi.gatewayMessage"),
       };
     default:
       return {
-        label: "公开地址待验证",
-        message: "公开分享地址尚未验证，建议使用无痕窗口或未登录设备测试。",
+        label: t("shareManagementUi.verifyLabel"),
+        message: t("shareManagementUi.verifyMessage"),
       };
   }
 }
@@ -447,7 +458,8 @@ function PublicOriginRiskControl({
   const [originDraft, setOriginDraft] = useState(configuredOrigin);
   const [saving, setSaving] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const copy = getOriginRiskCopy(publicOrigin);
+  const { t } = useTranslation();
+  const copy = getOriginRiskCopy(t, publicOrigin);
 
   useEffect(() => {
     let cancelled = false;
@@ -492,10 +504,10 @@ function PublicOriginRiskControl({
     setSaving(true);
     try {
       await updatePublicWebOrigin(originDraft.trim());
-      toast.success(originDraft.trim() ? "公开分享地址已保存" : "已恢复容器环境变量或当前访问域名");
+      toast.success(originDraft.trim() ? t("shareManagementUi.originSaved") : t("shareManagementUi.originReset"));
       setOpen(false);
     } catch (error: any) {
-      toast.error(error?.message || "公开分享地址保存失败");
+      toast.error(error?.message || t("shareManagementUi.originSaveFailed"));
     } finally {
       setSaving(false);
     }
@@ -505,16 +517,16 @@ function PublicOriginRiskControl({
     if (!publicOrigin.origin) return;
     const ok = await copyText(publicOrigin.origin);
     if (ok) {
-      toast.success("公开分享地址已复制");
+      toast.success(t("shareManagementUi.originCopied"));
     } else {
-      toast.error("复制失败，请手动复制");
+      toast.error(t("shareManagementUi.copyFailed"));
     }
   };
 
   const panel = open && (
     <motion.div
       role="dialog"
-      aria-label="公开分享地址详情"
+      aria-label={t("shareManagementUi.originDetails")}
       initial={{ opacity: 0, y: -6, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.18, ease: MOTION_EASE.enter }}
@@ -530,7 +542,7 @@ function PublicOriginRiskControl({
         </div>
         <button
           type="button"
-          aria-label="关闭公开地址详情"
+          aria-label={t("shareManagementUi.closeOriginDetails")}
           onClick={() => setOpen(false)}
           className="rounded-lg p-1 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
         >
@@ -540,18 +552,18 @@ function PublicOriginRiskControl({
 
       <div className="mt-3 rounded-xl border border-app-border/60 bg-app-hover/55 p-3">
         <div className="flex items-center justify-between gap-3 text-[11px] text-tx-tertiary">
-          <span>地址来源</span>
-          <span className="font-medium text-tx-secondary">{getPublicWebOriginSourceLabel(publicOrigin.source)}</span>
+          <span>{t("shareManagementUi.originSource")}</span>
+          <span className="font-medium text-tx-secondary">{t(`shareManagementUi.origin${({ settings: "Settings", environment: "Environment", build: "Build", current: "Current", relative: "Relative" })[publicOrigin.source]}`)}</span>
         </div>
         <div className="mt-2 flex items-start gap-2">
           <code className="min-w-0 flex-1 break-all font-mono text-xs text-tx-secondary">
-            {publicOrigin.origin || "相对地址"}
+            {publicOrigin.origin || t("shareManagementUi.originRelative")}
           </code>
           {publicOrigin.origin && (
             <button
               type="button"
-              aria-label="复制公开分享地址"
-              title="复制公开分享地址"
+              aria-label={t("shareManagementUi.originCopy")}
+              title={t("shareManagementUi.originCopy")}
               onClick={() => void copyOrigin()}
               className="shrink-0 rounded-lg p-1 text-tx-tertiary transition-colors hover:bg-app-surface hover:text-tx-primary"
             >
@@ -564,7 +576,7 @@ function PublicOriginRiskControl({
       {canManage ? (
         <div className="mt-3">
           <label className="text-xs font-medium text-tx-secondary" htmlFor="share-public-origin">
-            独立公开地址
+            {t("shareManagementUi.originIndependent")}
           </label>
           <div className="mt-1.5 flex gap-2">
             <Input
@@ -579,26 +591,26 @@ function PublicOriginRiskControl({
             />
             <Button size="sm" disabled={saving} onClick={() => void saveOrigin()} className="h-9 shrink-0 rounded-xl">
               {saving && <Loader2 size={13} className="mr-1 animate-spin" />}
-              保存
+              {t("common.save")}
             </Button>
           </div>
           <p className="mt-1.5 text-[11px] leading-4 text-tx-tertiary">
-            留空后优先恢复容器 PUBLIC_WEB_ORIGIN；仍未配置时使用当前访问域名。
+            {t("shareManagementUi.originHint")}
           </p>
         </div>
       ) : canManage === false ? (
         <p className="mt-3 text-xs leading-5 text-tx-tertiary">
-          当前账号无权修改，请让管理员配置独立公开地址或 PUBLIC_WEB_ORIGIN。
+          {t("shareManagementUi.originForbidden")}
         </p>
       ) : (
         <div className="mt-3 flex items-center text-xs text-tx-tertiary">
           <Loader2 size={13} className="mr-1.5 animate-spin" />
-          正在检查配置权限…
+          {t("shareManagementUi.originChecking")}
         </div>
       )}
 
       <p className="mt-3 border-t border-app-border/70 pt-3 text-[11px] leading-4 text-tx-tertiary">
-        配置完成后，仍建议使用无痕窗口或未登录设备验证一次。
+        {t("shareManagementUi.originVerify")}
       </p>
     </motion.div>
   );
@@ -625,7 +637,7 @@ function PublicOriginRiskControl({
             aria-expanded={open}
             className="ml-auto inline-flex h-8 shrink-0 items-center rounded-xl bg-amber-500/15 px-3 text-xs font-semibold text-amber-800 transition-all hover:bg-amber-500/25 active:scale-95 dark:bg-amber-400/15 dark:text-amber-200 dark:hover:bg-amber-400/25"
           >
-            配置公开地址
+            {t("shareManagementUi.originConfigure")}
           </button>
         </motion.div>
         {panel}
@@ -650,6 +662,7 @@ function PublicOriginRiskControl({
 }
 
 export default function ShareManagementPage() {
+  const { t, i18n } = useTranslation();
   const actions = useAppActions();
   const { siteConfig, updatePublicWebOrigin } = useSiteSettings();
   const [data, setData] = useState<ShareManagementResponse | null>(null);
@@ -665,7 +678,7 @@ export default function ShareManagementPage() {
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<ShareManagementItem | null>(null);
-  const { withFolderUnlock, folderUnlockDialog } = useFolderUnlock(SHARE_UNLOCK_HINT);
+  const { withFolderUnlock, folderUnlockDialog } = useFolderUnlock(t("shareManagementUi.unlockHint"));
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [boopIndex, setBoopIndex] = useState<number | null>(null);
   const requestSequence = useRef(0);
@@ -726,7 +739,7 @@ export default function ShareManagementPage() {
     } catch (loadError: any) {
       // 自动刷新顶替了还没返回的加载时，用户仍在等结果，失败也要报错。
       if (sequence === requestSequence.current && (!background || foregroundPendingRef.current)) {
-        setError(loadError?.message || "加载分享列表失败");
+        setError(loadError?.message || t("shareManagementUi.loadFailed"));
       }
     } finally {
       if (sequence === requestSequence.current) {
@@ -735,7 +748,7 @@ export default function ShareManagementPage() {
         setRefreshing(false);
       }
     }
-  }, [order, page, password, permission, query, sort, status]);
+  }, [order, page, password, permission, query, sort, status, t]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
@@ -773,11 +786,11 @@ export default function ShareManagementPage() {
 
   const stats = data?.stats || { total: 0, active: 0, disabled: 0, expired: 0, exhausted: 0 };
   const statusTabs: { key: "all" | ShareEffectiveStatus; label: string; count: number }[] = [
-    { key: "all", label: "全部", count: stats.total },
-    { key: "active", label: "正常", count: stats.active },
-    { key: "disabled", label: "已停用", count: stats.disabled },
-    { key: "expired", label: "已过期", count: stats.expired },
-    { key: "exhausted", label: "次数耗尽", count: stats.exhausted },
+    { key: "all", label: t("shareManagementUi.all"), count: stats.total },
+    { key: "active", label: t("shareManagementUi.active"), count: stats.active },
+    { key: "disabled", label: t("shareManagementUi.disabled"), count: stats.disabled },
+    { key: "expired", label: t("shareManagementUi.expired"), count: stats.expired },
+    { key: "exhausted", label: t("shareManagementUi.exhausted"), count: stats.exhausted },
   ];
   const activeFilterCount = Number(permission !== "all") + Number(password !== "all");
   const hasFilters = Boolean(searchDraft.trim() || status !== "all" || activeFilterCount);
@@ -790,14 +803,14 @@ export default function ShareManagementPage() {
   const copyLink = async (item: ShareManagementItem) => {
     const ok = await copyText(shareUrl(item));
     if (ok) {
-      toast.success("分享链接已复制");
+      toast.success(t("shareManagementUi.shareCopied"));
       setCopiedId(item.id);
       if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
       copiedTimerRef.current = window.setTimeout(() => {
         setCopiedId((current) => (current === item.id ? null : current));
       }, 1800);
     } else {
-      toast.error("复制失败，请手动复制");
+      toast.error(t("shareManagementUi.copyFailed"));
     }
   };
 
@@ -807,7 +820,7 @@ export default function ShareManagementPage() {
       toast.success(success);
       await load(true);
     } catch (mutationError: any) {
-      toast.error(mutationError?.message || "操作失败");
+      toast.error(mutationError?.message || t("shareManagementUi.operationFailed"));
     }
   };
 
@@ -815,45 +828,45 @@ export default function ShareManagementPage() {
     const active = Boolean(item.isActive);
     if (active) {
       const accepted = await confirm({
-        title: "停用分享链接？",
-        description: "访客将立即无法访问正文、评论和附件，但分享记录仍会保留。",
+        title: t("shareManagementUi.disableConfirm"),
+        description: t("shareManagementUi.disableDescription"),
         danger: true,
       });
       if (!accepted) return;
     }
     await mutate(
       () => api.updateShare(item.id, { isActive: active ? 0 : 1 }),
-      active ? "分享已停用" : "分享已启用",
+      active ? t("shareManagementUi.shareDisabled") : t("shareManagementUi.shareEnabled"),
     );
   };
 
   const rotateShare = async (item: ShareManagementItem) => {
     const accepted = await confirm({
-      title: "轮换分享链接？",
-      description: "旧链接和已签发的密码访问令牌会立即失效，访问会话数同时清零。",
+      title: t("shareManagementUi.rotateConfirm"),
+      description: t("shareManagementUi.rotateDescription"),
       danger: true,
     });
     if (!accepted) return;
-    await mutate(() => api.updateShare(item.id, { rotateToken: true }), "已生成新的分享链接");
+    await mutate(() => api.updateShare(item.id, { rotateToken: true }), t("shareManagementUi.rotateDone"));
   };
 
   const resetViews = async (item: ShareManagementItem) => {
     const accepted = await confirm({
-      title: "重置访问会话数？",
-      description: "当前访问会话数将清零，访客可重新占用访问名额。",
+      title: t("shareManagementUi.resetViewsConfirm"),
+      description: t("shareManagementUi.resetViewsDescription"),
     });
     if (!accepted) return;
-    await mutate(() => api.updateShare(item.id, { resetViews: true }), "访问会话数已重置");
+    await mutate(() => api.updateShare(item.id, { resetViews: true }), t("shareManagementUi.resetViewsDone"));
   };
 
   const removeShare = async (item: ShareManagementItem) => {
     const accepted = await confirm({
-      title: "删除分享链接？",
-      description: "链接、评论访问和附件签名将立即失效，此操作不可撤销。",
+      title: t("shareManagementUi.deleteConfirm"),
+      description: t("shareManagementUi.deleteDescription"),
       danger: true,
     });
     if (!accepted) return;
-    await mutate(() => api.deleteShare(item.id), "分享已删除");
+    await mutate(() => api.deleteShare(item.id), t("shareManagementUi.deleteDone"));
   };
 
   const closeDirectoryLink = async (item: ShareManagementItem) => {
@@ -861,17 +874,15 @@ export default function ShareManagementPage() {
     if (!notebookId) return;
     const invite = isNotebookInvite(item);
     const accepted = await confirm({
-      title: invite ? "关闭邀请链接？" : "关闭公开访问？",
-      description: `${invite
-        ? "仅通过该链接加入的成员会被移除，直接添加的协作者不受影响。"
-        : "公开链接、附件签名和通过公开发布加入的成员会立即失效。"}重新开启时会生成新链接。`,
-      confirmText: "关闭链接",
+      title: invite ? t("shareManagementUi.closeInviteConfirm") : t("shareManagementUi.closePublicConfirm"),
+      description: invite ? t("shareManagementUi.closeInviteDesc") : t("shareManagementUi.closePublicDesc"),
+      confirmText: t("shareManagementUi.closeLink"),
       danger: true,
     });
     if (!accepted) return;
     await mutate(
       () => invite ? api.deleteNotebookShareLink(notebookId) : notebookPublicationApi.revokePublication(notebookId),
-      invite ? "邀请链接已关闭" : "公开访问已关闭",
+      invite ? t("shareManagementUi.inviteClosed") : t("shareManagementUi.publicClosed"),
     );
   };
 
@@ -898,7 +909,7 @@ export default function ShareManagementPage() {
       return;
     }
     if (item.noteMissing || item.noteIsTrashed) {
-      toast.warning(item.noteMissing ? "原内容已不存在" : "原内容位于回收站中");
+      toast.warning(item.noteMissing ? t("shareManagementUi.contentMissing") : t("shareManagementUi.contentTrashed"));
       return;
     }
     if (item.resourceType === "mindmap" && item.mindmapId) {
@@ -914,7 +925,7 @@ export default function ShareManagementPage() {
       actions.setViewMode("all");
       actions.setMobileView("editor");
     } catch (openError: any) {
-      toast.error(openError?.message || "无法打开原笔记");
+      toast.error(openError?.message || t("shareManagementUi.cannotOpen"));
     }
   };
 
@@ -925,17 +936,17 @@ export default function ShareManagementPage() {
       onCopy={() => void copyLink(item)}
       onEdit={() => setEditing(item)}
       items={[
-        { label: "打开分享", icon: <ExternalLink size={15} />, onClick: () => { window.open(shareUrl(item), "_blank", "noopener,noreferrer"); } },
+        { label: t("shareManagementUi.openShare"), icon: <ExternalLink size={15} />, onClick: () => { window.open(shareUrl(item), "_blank", "noopener,noreferrer"); } },
         // 目录链接关闭后不能恢复，也没有访问计数，因此没有停用/启用、重置和轮换。
         ...(item.resourceType === "notebook" ? [
-          { label: "打开原目录", icon: <Folder size={15} />, onClick: () => openDirectory(item) },
-          { label: "关闭链接", icon: <PowerOff size={15} />, danger: true, onClick: () => void closeDirectoryLink(item) },
+          { label: t("shareManagementUi.openDirectory"), icon: <Folder size={15} />, onClick: () => openDirectory(item) },
+          { label: t("shareManagementUi.closeLink"), icon: <PowerOff size={15} />, danger: true, onClick: () => void closeDirectoryLink(item) },
         ] : [
-          { label: "打开原笔记", icon: <FileText size={15} />, onClick: () => void openNote(item) },
-          { label: item.isActive ? "停用分享" : "启用分享", icon: item.isActive ? <PowerOff size={15} /> : <Power size={15} />, onClick: () => void toggleShare(item) },
-          { label: "重置访问次数", icon: <RefreshCw size={15} />, onClick: () => void resetViews(item) },
-          { label: "轮换链接", icon: <RotateCcw size={15} />, onClick: () => void rotateShare(item) },
-          { label: "删除分享", icon: <Trash2 size={15} />, danger: true, onClick: () => void removeShare(item) },
+          { label: t("shareManagementUi.openNote"), icon: <FileText size={15} />, onClick: () => void openNote(item) },
+          { label: item.isActive ? t("shareManagementUi.disableShare") : t("shareManagementUi.enableShare"), icon: item.isActive ? <PowerOff size={15} /> : <Power size={15} />, onClick: () => void toggleShare(item) },
+          { label: t("shareManagementUi.resetViews"), icon: <RefreshCw size={15} />, onClick: () => void resetViews(item) },
+          { label: t("shareManagementUi.rotateLink"), icon: <RotateCcw size={15} />, onClick: () => void rotateShare(item) },
+          { label: t("shareManagementUi.deleteShare"), icon: <Trash2 size={15} />, danger: true, onClick: () => void removeShare(item) },
         ]),
       ]}
     />
@@ -945,10 +956,10 @@ export default function ShareManagementPage() {
   const showHeaderRisk = publicOrigin.risk !== "none" && !showLocalhostBanner;
 
   const headerSubtitle = stats.total === 0
-    ? "把得意之作装进分享传送门，一键分享给朋友或团队 ✨"
+    ? t("shareManagementUi.headerEmpty")
     : stats.active > 0
-      ? `当前有 ${stats.active} 道传送门正在营业，随时加密、续期或收回 ✨`
-      : "所有分享传送门都在休息中，随时可以一键重新开启 🎈";
+      ? t("shareManagementUi.headerActive", { count: stats.active })
+      : t("shareManagementUi.headerInactive");
 
   return (
     <div className="share-management relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-app-bg">
@@ -987,9 +998,9 @@ export default function ShareManagementPage() {
             </motion.div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-bold tracking-tight text-tx-primary">分享管理</h1>
+                <h1 className="text-xl font-bold tracking-tight text-tx-primary">{t("shareManagementUi.heading")}</h1>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/20 bg-sky-500/10 px-2.5 py-0.5 text-xs font-medium text-sky-700 tabular-nums dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300">
-                  共 {stats.total} 条
+                  {t("shareManagementUi.total", { count: stats.total })}
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-tx-secondary">{headerSubtitle}</p>
@@ -1013,7 +1024,7 @@ export default function ShareManagementPage() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-app-border/80 bg-app-elevated/80 px-3 text-xs font-medium text-tx-secondary shadow-xs backdrop-blur-sm transition-colors hover:border-accent-primary/35 hover:bg-app-surface hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
             >
               <MessageSquareText size={14} className="text-sky-500 dark:text-sky-400" />
-              评论管理
+              {t("shareManagementUi.comments")}
             </motion.button>
             <motion.button
               type="button"
@@ -1028,7 +1039,7 @@ export default function ShareManagementPage() {
               ) : (
                 <RefreshCw size={14} className="transition-transform duration-300 group-hover:rotate-180" />
               )}
-              刷新
+              {t("shareManagementUi.refresh")}
             </motion.button>
           </div>
         </motion.header>
@@ -1051,7 +1062,7 @@ export default function ShareManagementPage() {
         >
           <div
             role="group"
-            aria-label="按状态筛选"
+            aria-label={t("shareManagementUi.filterStatus")}
             className="flex items-center gap-1 overflow-x-auto border-b border-app-border/70 bg-app-bg/35 p-1.5"
           >
             {statusTabs.map((tab) => {
@@ -1097,16 +1108,16 @@ export default function ShareManagementPage() {
             <label className="share-search-field relative min-w-[180px] flex-1">
               <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-tx-tertiary" />
               <Input
-                aria-label="搜索分享"
+                aria-label={t("shareManagementUi.search")}
                 value={searchDraft}
                 onChange={(event) => setSearchDraft(event.target.value)}
-                placeholder="搜索标题、目录或链接标识..."
+                placeholder={t("shareManagementUi.searchPlaceholder")}
                 className="h-10 rounded-xl border-app-border/70 bg-app-surface/85 pl-9 pr-8 text-sm shadow-none transition-all focus-visible:border-accent-primary/50 focus-visible:bg-app-surface"
               />
               {searchDraft && (
                 <button
                   type="button"
-                  aria-label="清除搜索输入"
+                  aria-label={t("shareManagementUi.clearSearchInput")}
                   onClick={() => { setSearchDraft(""); setQuery(""); setPage(1); }}
                   className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
                 >
@@ -1125,13 +1136,13 @@ export default function ShareManagementPage() {
                   ? "border-accent-primary/35 bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15"
                   : "border-app-border/70 bg-app-surface/75 text-tx-secondary hover:bg-app-surface hover:text-tx-primary",
               )}
-              aria-label="筛选分享"
+              aria-label={t("shareManagementUi.filterShares")}
               aria-expanded={filtersOpen}
               aria-controls={filtersOpen ? filterId : undefined}
               onClick={() => setFiltersOpen((value) => !value)}
             >
               <SlidersHorizontal size={14} />
-              筛选
+              {t("shareManagementUi.filter")}
               {activeFilterCount > 0 && (
                 <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-primary px-1 text-[10px] font-semibold text-white">
                   {activeFilterCount}
@@ -1140,7 +1151,7 @@ export default function ShareManagementPage() {
             </Button>
 
             <select
-              aria-label="分享排序"
+              aria-label={t("shareManagementUi.sort")}
               value={`${sort}:${order}`}
               onChange={(event) => {
                 const [field, direction] = event.target.value.split(":");
@@ -1150,14 +1161,14 @@ export default function ShareManagementPage() {
               }}
               className="h-10 max-w-full cursor-pointer rounded-xl border border-app-border/70 bg-app-surface/85 px-3 text-xs font-medium text-tx-secondary transition-colors hover:border-accent-primary/35 hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
             >
-              <option value="updatedAt:desc">最近更新 ↓</option>
-              <option value="updatedAt:asc">最早更新 ↑</option>
-              <option value="createdAt:desc">最新创建 ↓</option>
-              <option value="createdAt:asc">最早创建 ↑</option>
-              <option value="expiresAt:asc">即将到期 ↑</option>
-              <option value="expiresAt:desc">最晚到期 ↓</option>
-              <option value="noteTitle:asc">标题 A → Z</option>
-              <option value="noteTitle:desc">标题 Z → A</option>
+              <option value="updatedAt:desc">{t("shareManagementUi.updatedDesc")}</option>
+              <option value="updatedAt:asc">{t("shareManagementUi.updatedAsc")}</option>
+              <option value="createdAt:desc">{t("shareManagementUi.createdDesc")}</option>
+              <option value="createdAt:asc">{t("shareManagementUi.createdAsc")}</option>
+              <option value="expiresAt:asc">{t("shareManagementUi.expiresAsc")}</option>
+              <option value="expiresAt:desc">{t("shareManagementUi.expiresDesc")}</option>
+              <option value="noteTitle:asc">{t("shareManagementUi.titleAsc")}</option>
+              <option value="noteTitle:desc">{t("shareManagementUi.titleDesc")}</option>
             </select>
           </div>
 
@@ -1165,7 +1176,7 @@ export default function ShareManagementPage() {
             <div
               id={filterId}
               role="group"
-              aria-label="分享筛选条件"
+              aria-label={t("shareManagementUi.filterConditions")}
               onKeyDown={(event) => {
                 if (event.key === "Escape") {
                   event.stopPropagation();
@@ -1176,31 +1187,31 @@ export default function ShareManagementPage() {
               className="flex flex-wrap items-end gap-3 border-t border-app-border/70 bg-app-bg/45 p-3"
             >
               <label className="min-w-[150px] flex-1 text-xs font-medium text-tx-secondary">
-                权限
+                {t("shareManagementUi.permissions")}
                 <select
-                  aria-label="按权限筛选"
+                  aria-label={t("shareManagementUi.filterPermission")}
                   value={permission}
                   onChange={(event) => { setPage(1); setPermission(event.target.value as typeof permission); }}
                   className="mt-1.5 block h-9 w-full cursor-pointer rounded-xl border border-app-border/80 bg-app-surface px-3 text-sm text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
                 >
-                  <option value="all">全部权限</option>
-                  <option value="view">仅查看</option>
-                  <option value="comment">可评论</option>
-                  <option value="edit">访客可编辑</option>
-                  <option value="edit_auth">登录后可编辑</option>
+                  <option value="all">{t("shareManagementUi.allPermissions")}</option>
+                  <option value="view">{t("shareManagementUi.view")}</option>
+                  <option value="comment">{t("shareManagementUi.comment")}</option>
+                  <option value="edit">{t("shareManagementUi.edit")}</option>
+                  <option value="edit_auth">{t("shareManagementUi.edit_auth")}</option>
                 </select>
               </label>
               <label className="min-w-[150px] flex-1 text-xs font-medium text-tx-secondary">
-                密码保护
+                {t("shareManagementUi.passwordProtection")}
                 <select
-                  aria-label="按密码筛选"
+                  aria-label={t("shareManagementUi.filterPassword")}
                   value={password}
                   onChange={(event) => { setPage(1); setPassword(event.target.value as PasswordFilter); }}
                   className="mt-1.5 block h-9 w-full cursor-pointer rounded-xl border border-app-border/80 bg-app-surface px-3 text-sm text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
                 >
-                  <option value="all">全部密码状态</option>
-                  <option value="yes">已设密码</option>
-                  <option value="no">无密码</option>
+                  <option value="all">{t("shareManagementUi.allPasswords")}</option>
+                  <option value="yes">{t("shareManagementUi.passwordSet")}</option>
+                  <option value="no">{t("shareManagementUi.noPassword")}</option>
                 </select>
               </label>
               <Button
@@ -1209,7 +1220,7 @@ export default function ShareManagementPage() {
                 className="h-9 rounded-xl px-3 text-xs"
                 onClick={() => { setFiltersOpen(false); filterButtonRef.current?.focus(); }}
               >
-                收起筛选
+                {t("shareManagementUi.collapseFilters")}
               </Button>
             </div>
           )}
@@ -1219,44 +1230,44 @@ export default function ShareManagementPage() {
               {searchDraft.trim() && (
                 <button
                   type="button"
-                  aria-label="清空搜索"
+                  aria-label={t("shareManagementUi.clearSearch")}
                   onClick={() => { setSearchDraft(""); setQuery(""); setPage(1); }}
                   className="share-filter-chip"
                 >
-                  <span className="max-w-48 truncate">搜索：{searchDraft.trim()}</span>
+                  <span className="max-w-48 truncate">{t("shareManagementUi.searchChip", { query: searchDraft.trim() })}</span>
                   <X size={12} />
                 </button>
               )}
               {status !== "all" && (
                 <button
                   type="button"
-                  aria-label="清除状态筛选"
+                  aria-label={t("shareManagementUi.clearStatus")}
                   onClick={() => { setStatus("all"); setPage(1); }}
                   className="share-filter-chip"
                 >
-                  {shareStatusMeta(status).label}
+                  {t(`shareManagementUi.${status}`)}
                   <X size={12} />
                 </button>
               )}
               {permission !== "all" && (
                 <button
                   type="button"
-                  aria-label="移除权限筛选"
+                  aria-label={t("shareManagementUi.clearPermission")}
                   onClick={() => { setPermission("all"); setPage(1); }}
                   className="share-filter-chip"
                 >
-                  {sharePermissionLabel(permission)}
+                  {t(`shareManagementUi.${permission}`)}
                   <X size={12} />
                 </button>
               )}
               {password !== "all" && (
                 <button
                   type="button"
-                  aria-label="移除密码筛选"
+                  aria-label={t("shareManagementUi.clearPassword")}
                   onClick={() => { setPassword("all"); setPage(1); }}
                   className="share-filter-chip"
                 >
-                  {password === "yes" ? "已设密码" : "无密码"}
+                  {password === "yes" ? t("shareManagementUi.passwordSet") : t("shareManagementUi.noPassword")}
                   <X size={12} />
                 </button>
               )}
@@ -1265,7 +1276,7 @@ export default function ShareManagementPage() {
                 onClick={resetFilters}
                 className="h-8 rounded-xl px-2.5 text-xs font-medium text-tx-secondary transition-colors hover:bg-app-hover hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
               >
-                清空筛选
+                {t("shareManagementUi.clearFilters")}
               </button>
             </div>
           )}
@@ -1273,7 +1284,7 @@ export default function ShareManagementPage() {
 
         {/* 主内容区域 */}
         {loading ? (
-          <div className="space-y-3" aria-label="正在加载分享链接">
+          <div className="space-y-3" aria-label={t("shareManagementUi.loading")}>
             {[0, 1, 2].map((index) => (
               <div
                 key={index}
@@ -1307,7 +1318,7 @@ export default function ShareManagementPage() {
             <p className="text-sm font-medium text-rose-700 dark:text-rose-300">{error}</p>
             <Button className="mt-4 rounded-xl" variant="outline" onClick={() => void load()}>
               <RefreshCw size={14} className="mr-1.5" />
-              重试
+              {t("builtinModules.retry")}
             </Button>
           </motion.div>
         ) : !data?.items?.length ? (
@@ -1320,11 +1331,11 @@ export default function ShareManagementPage() {
             <PlayfulSharePortal
               onBoop={() => setBoopIndex((prev) => (prev === null ? 0 : (prev + 1) % PORTAL_BOOP_LINES.length))}
             />
-            <h2 className="text-base font-semibold text-tx-primary">还没有符合条件的分享链接</h2>
+            <h2 className="text-base font-semibold text-tx-primary">{t("shareManagementUi.empty")}</h2>
             <p className="mt-1.5 max-w-md text-xs leading-5 text-tx-secondary">
               {boopIndex !== null
-                ? PORTAL_BOOP_LINES[boopIndex]
-                : "打开任意笔记或目录并点击“分享”，创建后的链接会统一显示在这里。"}
+                ? t(`shareManagementUi.${PORTAL_BOOP_LINES[boopIndex]}`)
+                : t("shareManagementUi.emptyDescription")}
             </p>
             {hasFilters && (
               <Button
@@ -1334,7 +1345,7 @@ export default function ShareManagementPage() {
                 onClick={resetFilters}
               >
                 <RotateCcw size={13} className="mr-1.5" />
-                重置全部筛选
+                {t("shareManagementUi.resetFilters")}
               </Button>
             )}
           </motion.div>
@@ -1342,7 +1353,7 @@ export default function ShareManagementPage() {
           <>
             {/* 宽容器桌面表格视图 */}
             <div className="share-management-table overflow-hidden rounded-2xl border border-app-border/80 bg-app-elevated/80 shadow-sm backdrop-blur-sm">
-              <table className="w-full table-fixed text-left text-sm" aria-label="分享链接">
+              <table className="w-full table-fixed text-left text-sm" aria-label={t("shareManagementUi.links")}>
                 <colgroup>
                   <col />
                   <col className="w-24" />
@@ -1353,18 +1364,18 @@ export default function ShareManagementPage() {
                 </colgroup>
                 <thead className="border-b border-app-border/75 bg-app-bg/50 text-xs text-tx-secondary">
                   <tr>
-                    <th className="px-4 py-3 font-medium">分享内容</th>
-                    <th className="px-2 py-3 font-medium">状态</th>
-                    <th className="px-3 py-3 font-medium">权限 / 保护</th>
-                    <th className="px-2 py-3 font-medium">访问</th>
-                    <th className="px-3 py-3 font-medium">到期</th>
-                    <th className="px-4 py-3 text-right font-medium">操作</th>
+                    <th className="px-4 py-3 font-medium">{t("shareManagementUi.content")}</th>
+                    <th className="px-2 py-3 font-medium">{t("shareManagementUi.status")}</th>
+                    <th className="px-3 py-3 font-medium">{t("shareManagementUi.permissionProtection")}</th>
+                    <th className="px-2 py-3 font-medium">{t("shareManagementUi.access")}</th>
+                    <th className="px-3 py-3 font-medium">{t("shareManagementUi.expires")}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t("shareManagementUi.actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-app-border/65">
                   {data.items.map((item, index) => {
                     const palette = pickSharePalette(item.id);
-                    const locationLabel = `${item.workspaceName || "个人空间"}${item.notebookName ? ` / ${item.notebookName}` : ""}`;
+                    const locationLabel = `${item.workspaceName || t("shareManagementUi.personal")}${item.notebookName ? ` / ${item.notebookName}` : ""}`;
                     const viewPercent = item.maxViews && item.maxViews > 0
                       ? Math.min(100, Math.round((item.viewCount / item.maxViews) * 100))
                       : null;
@@ -1390,11 +1401,11 @@ export default function ShareManagementPage() {
                             <div className="min-w-0 flex-1">
                               <div className="flex min-w-0 items-center gap-1.5">
                                 <button
-                                  title={item.noteTitle || "原笔记已删除"}
+                                  title={item.noteTitle || t("shareManagementUi.noteDeleted")}
                                   className="block min-w-0 truncate rounded text-left font-semibold text-tx-primary transition-colors hover:text-accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
                                   onClick={() => void openNote(item)}
                                 >
-                                  {item.noteTitle || "原笔记已删除"}
+                                  {item.noteTitle || t("shareManagementUi.noteDeleted")}
                                 </button>
                                 <DirectoryLinkTag item={item} />
                               </div>
@@ -1412,13 +1423,13 @@ export default function ShareManagementPage() {
                           <StatusBadge status={item.effectiveStatus} />
                           {(item.noteMissing || item.noteIsTrashed) && (
                             <p className="mt-1 text-[11px] font-medium text-accent-danger">
-                              {item.noteMissing ? "原笔记缺失" : "位于回收站"}
+                              {item.noteMissing ? t("shareManagementUi.noteMissing") : t("shareManagementUi.trashed")}
                             </p>
                           )}
                         </td>
                         <td className="px-3 py-2.5">
                           <p className="truncate text-xs font-medium text-tx-secondary">
-                            {sharePermissionLabel(item.permission)}
+                            {t(`shareManagementUi.${item.permission}`)}
                           </p>
                           <p className={cn(
                             "mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]",
@@ -1427,11 +1438,11 @@ export default function ShareManagementPage() {
                               : "bg-app-hover/80 text-tx-tertiary",
                           )}>
                             {item.hasPassword && <KeyRound size={11} />}
-                            {shareProtectionLabel(item)}
+                            {shareProtectionLabel(t, item)}
                           </p>
                         </td>
                         <td className="px-2 py-2.5 text-xs tabular-nums text-tx-secondary">
-                          <div className="font-medium">{shareUsageText(item) ?? "不统计"}</div>
+                          <div className="font-medium">{localizedUsage(t, item) ?? t("shareManagementUi.notCounted")}</div>
                           {viewPercent !== null && (
                             <div className="mt-1.5 h-1.5 w-16 overflow-hidden rounded-full bg-app-hover">
                               <div
@@ -1444,7 +1455,7 @@ export default function ShareManagementPage() {
                         <td className="px-3 py-2.5 text-xs tabular-nums text-tx-secondary">
                           <span className="inline-flex items-center gap-1">
                             <Clock size={12} className="text-tx-tertiary" />
-                            <time dateTime={item.expiresAt || undefined}>{formatShareDate(item.expiresAt)}</time>
+                            <time dateTime={item.expiresAt || undefined}>{localizedDate(t, i18n.resolvedLanguage, item.expiresAt)}</time>
                           </span>
                         </td>
                         <td className="px-4 py-2.5">{renderActions(item)}</td>
@@ -1459,7 +1470,7 @@ export default function ShareManagementPage() {
             <div className="share-management-cards space-y-3">
               {data.items.map((item, index) => {
                 const palette = pickSharePalette(item.id);
-                const locationLabel = `${item.workspaceName || "个人空间"}${item.notebookName ? ` / ${item.notebookName}` : ""}`;
+                const locationLabel = `${item.workspaceName || t("shareManagementUi.personal")}${item.notebookName ? ` / ${item.notebookName}` : ""}`;
                 const viewPercent = item.maxViews && item.maxViews > 0
                   ? Math.min(100, Math.round((item.viewCount / item.maxViews) * 100))
                   : null;
@@ -1494,11 +1505,11 @@ export default function ShareManagementPage() {
                         <div className="min-w-0">
                           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                             <button
-                              title={item.noteTitle || "原笔记已删除"}
+                              title={item.noteTitle || t("shareManagementUi.noteDeleted")}
                               className="block max-w-full truncate rounded text-left text-[15px] font-semibold text-tx-primary transition-colors hover:text-accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
                               onClick={() => void openNote(item)}
                             >
-                              {item.noteTitle || "原笔记已删除"}
+                              {item.noteTitle || t("shareManagementUi.noteDeleted")}
                             </button>
                             <DirectoryLinkTag item={item} />
                           </div>
@@ -1515,7 +1526,7 @@ export default function ShareManagementPage() {
                     <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
                       <span className="inline-flex items-center gap-1 rounded-full bg-app-hover/80 px-2.5 py-1 font-medium text-tx-secondary">
                         <ShieldCheck size={12} className="text-sky-500 dark:text-sky-400" />
-                        {sharePermissionLabel(item.permission)}
+                        {t(`shareManagementUi.${item.permission}`)}
                       </span>
                       <span
                         className={cn(
@@ -1526,11 +1537,11 @@ export default function ShareManagementPage() {
                         )}
                       >
                         {item.hasPassword && <KeyRound size={12} />}
-                        {shareProtectionLabel(item)}
+                        {shareProtectionLabel(t, item)}
                       </span>
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-app-hover/70 px-2.5 py-1 text-tx-secondary tabular-nums">
                         <Eye size={12} className="text-tx-tertiary" />
-                        <span>{isNotebookInvite(item) ? shareUsageText(item) : `访问 ${shareUsageText(item) ?? "不统计"}`}</span>
+                        <span>{isNotebookInvite(item) ? localizedUsage(t, item) : t("shareManagementUi.usage", { usage: localizedUsage(t, item) ?? t("shareManagementUi.notCounted") })}</span>
                         {viewPercent !== null && (
                           <span className="ml-0.5 inline-block h-1.5 w-10 overflow-hidden rounded-full bg-app-border/70">
                             <span
@@ -1542,13 +1553,13 @@ export default function ShareManagementPage() {
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-full bg-app-hover/60 px-2.5 py-1 text-tx-tertiary tabular-nums">
                         <Clock size={12} />
-                        到期：{formatShareDate(item.expiresAt)}
+                        {t("shareManagementUi.expiry", { date: localizedDate(t, i18n.resolvedLanguage, item.expiresAt) })}
                       </span>
                     </div>
 
                     {(item.noteMissing || item.noteIsTrashed) && (
                       <p className="mt-2.5 rounded-xl bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-accent-danger">
-                        {item.noteMissing ? "原笔记已不存在，但仍可停用或删除此分享。" : "原笔记位于回收站中。"}
+                        {item.noteMissing ? t("shareManagementUi.missingDescription") : t("shareManagementUi.trashDescription")}
                       </p>
                     )}
 
@@ -1573,7 +1584,7 @@ export default function ShareManagementPage() {
         {!loading && !error && (data?.total || 0) > 0 && (
           <footer className="flex flex-col gap-2 rounded-2xl border border-app-border/60 bg-app-elevated/55 px-4 py-2.5 text-xs text-tx-secondary sm:flex-row sm:items-center sm:justify-between">
             <span className="tabular-nums">
-              共 {data?.total || 0} 条{pageCount > 1 && `，第 ${page} / ${pageCount} 页`}
+              {t("shareManagementUi.total", { count: data?.total || 0 })}{pageCount > 1 && t("shareManagementUi.page", { page, pageCount })}
             </span>
             {pageCount > 1 && (
               <div className="flex gap-2">
@@ -1584,7 +1595,7 @@ export default function ShareManagementPage() {
                   disabled={page <= 1}
                   onClick={() => setPage((value) => Math.max(1, value - 1))}
                 >
-                  上一页
+                  {t("shareManagementUi.previous")}
                 </Button>
                 <Button
                   variant="outline"
@@ -1593,7 +1604,7 @@ export default function ShareManagementPage() {
                   disabled={page >= pageCount}
                   onClick={() => setPage((value) => Math.min(pageCount, value + 1))}
                 >
-                  下一页
+                  {t("shareManagementUi.next")}
                 </Button>
               </div>
             )}
@@ -1611,7 +1622,7 @@ export default function ShareManagementPage() {
         <ShareModal
           resourceType={editing.resourceType === "mindmap" ? "mindmap" : "note"}
           noteId={(editing.resourceType === "mindmap" ? editing.mindmapId : editing.noteId) || ""}
-          noteTitle={editing.noteTitle || (editing.resourceType === "mindmap" ? "原导图已删除" : "原笔记已删除")}
+          noteTitle={editing.noteTitle || (editing.resourceType === "mindmap" ? t("shareManagementUi.mapDeleted") : t("shareManagementUi.noteDeleted"))}
           initialShareId={editing.id}
           onClose={() => { setEditing(null); void load(true); }}
         />

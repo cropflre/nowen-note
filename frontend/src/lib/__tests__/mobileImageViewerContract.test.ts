@@ -20,10 +20,10 @@ describe("mobile image viewer contract", () => {
     expect(viewer).toContain("releasePointerCapture");
     expect(viewer).toContain("navigateGallery");
     expect(viewer).toContain("rotateClockwise");
-    expect(viewer).toContain("复原缩放、旋转和位置");
+    expect(viewer).toContain("fullscreenViewerUi.resetTitle");
     expect(viewer).toContain("canEdit?: boolean");
     expect(viewer).toContain("onEdit?:");
-    expect(viewer).toContain('aria-label="编辑图片"');
+    expect(viewer).toContain('aria-label={t("fullscreenViewerUi.edit")}');
   });
 
   it("uses explicit React viewer entry points instead of a DOM observer bridge", () => {

@@ -749,7 +749,7 @@ export default function DataManager() {
           const failedNotes = imported.stats?.failedNotes ?? Math.max(0, parsedNotes - createdNotes);
           if (!imported.success || createdNotes <= 0 || createdNotes !== imported.count || failedNotes > 0) {
             throw new Error(
-              `已成功解析 ${parsedNotes} 篇思源文档，但 ${createdNotes} 篇写入成功，${failedNotes} 篇失败`,
+              t("dataManager.advancedCopy.siyuanPartial", { parsed: parsedNotes, created: createdNotes, failed: failedNotes }),
             );
           }
           setImportProgress({
@@ -1066,7 +1066,7 @@ export default function DataManager() {
             tone="danger"
             icon={<AlertTriangle size={15} />}
             title={t('dataManager.dangerZone')}
-            subtitle="清空所有笔记与附件并恢复初始状态"
+            subtitle={t("dataManager.advancedCopy.resetSubtitle")}
           >
             <p className="mb-3 text-xs leading-relaxed text-tx-secondary">
               {t('dataManager.dangerDescription')}
@@ -1407,28 +1407,28 @@ export default function DataManager() {
                         <Loader2 size={15} className="shrink-0 animate-spin text-violet-500" />
                       )}
                       <span className="truncate">
-                        {nowenExportProgress.phase === "preparing" && "正在扫描笔记与目录结构…"}
+                        {nowenExportProgress.phase === "preparing" && t("dataManager.advancedCopy.exportPreparing")}
                         {nowenExportProgress.phase === "attachments" && (
                           nowenExportProgress.total
-                            ? `正在读取附件 (${nowenExportProgress.current ?? 0}/${nowenExportProgress.total})…`
-                            : "正在读取附件…"
+                            ? t("dataManager.advancedCopy.exportReadingCount", { current: nowenExportProgress.current ?? 0, total: nowenExportProgress.total })
+                            : t("dataManager.advancedCopy.exportReading")
                         )}
                         {nowenExportProgress.phase === "packing" && (
                           nowenExportProgress.total
-                            ? `正在打包笔记 (${nowenExportProgress.current ?? 0}/${nowenExportProgress.total})…`
-                            : "正在打包笔记…"
+                            ? t("dataManager.advancedCopy.exportPackingCount", { current: nowenExportProgress.current ?? 0, total: nowenExportProgress.total })
+                            : t("dataManager.advancedCopy.exportPacking")
                         )}
-                        {nowenExportProgress.phase === "compressing" && "正在压缩 Nowen 数据包…"}
+                        {nowenExportProgress.phase === "compressing" && t("dataManager.advancedCopy.exportCompressing")}
                         {nowenExportProgress.phase === "downloading" && (
                           nowenExportProgress.loadedBytes && nowenExportProgress.totalBytes
-                            ? `正在下载数据包 (${fmtBytes(nowenExportProgress.loadedBytes)} / ${fmtBytes(nowenExportProgress.totalBytes)})…`
+                            ? t("dataManager.advancedCopy.exportDownloadSize", { size: `${fmtBytes(nowenExportProgress.loadedBytes)} / ${fmtBytes(nowenExportProgress.totalBytes)}` })
                             : nowenExportProgress.loadedBytes
-                              ? `正在下载数据包 (${fmtBytes(nowenExportProgress.loadedBytes)})…`
-                              : "正在下载数据包…"
+                              ? t("dataManager.advancedCopy.exportDownloadSize", { size: fmtBytes(nowenExportProgress.loadedBytes) })
+                              : t("dataManager.advancedCopy.exportDownload")
                         )}
                         {nowenExportProgress.phase === "done" && (
                           nowenExportProgress.stats
-                            ? `导出完成：${nowenExportProgress.stats.notes} 篇笔记，${nowenExportProgress.stats.attachments} 个附件`
+                            ? t("dataManager.advancedCopy.exportDone", { notes: nowenExportProgress.stats.notes, attachments: nowenExportProgress.stats.attachments })
                             : t('note.nowenPackageSuccess')
                         )}
                         {nowenExportProgress.phase === "error" && (nowenExportProgress.message || t('note.nowenPackageFailed'))}
@@ -1873,16 +1873,16 @@ export default function DataManager() {
                               <p className="text-[11px] mt-1.5 leading-relaxed">
                                 {zipMetaHint.kind === "matched" ? (
                                   <span className="text-emerald-600 dark:text-emerald-400">
-                                    ✓ 已根据备份元数据自动选中原笔记本：
+                                    {t("dataManager.advancedCopy.zipMatched")}{" "}
                                     <span className="font-semibold">{zipMetaHint.notebookName}</span>
                                   </span>
                                 ) : (
                                   <span className="text-amber-600 dark:text-amber-400">
-                                    ⓘ 备份来自其他实例或工作区
+                                    {t("dataManager.advancedCopy.zipOther")}
                                     {zipMetaHint.rootNotebookName ? (
-                                      <>（原笔记本：<span className="font-semibold">{zipMetaHint.rootNotebookName}</span>）</>
+                                      <> {t("dataManager.advancedCopy.zipRoot", { name: zipMetaHint.rootNotebookName })}</>
                                     ) : null}
-                                    ；当前空间未找到同 id 的笔记本，可手动选择目标或保持「自动创建」。
+                                    {t("dataManager.advancedCopy.zipMissing")}
                                   </span>
                                 )}
                               </p>
@@ -2163,25 +2163,25 @@ export default function DataManager() {
                           <span className="truncate">
                             {nowenImportProgress.phase === "uploading" && (
                               nowenImportProgress.loadedBytes && nowenImportProgress.totalBytes
-                                ? `${nowenImportProgress.stage === "dryRun" ? "正在上传数据包预检" : "正在上传数据包"} (${fmtBytes(nowenImportProgress.loadedBytes)} / ${fmtBytes(nowenImportProgress.totalBytes)})…`
-                                : nowenImportProgress.stage === "dryRun" ? "正在上传数据包预检…" : "正在上传数据包…"
+                                ? `${nowenImportProgress.stage === "dryRun" ? t("dataManager.advancedCopy.uploadPreview") : t("dataManager.advancedCopy.uploadPackage")} (${fmtBytes(nowenImportProgress.loadedBytes)} / ${fmtBytes(nowenImportProgress.totalBytes)})…`
+                                : `${nowenImportProgress.stage === "dryRun" ? t("dataManager.advancedCopy.uploadPreview") : t("dataManager.advancedCopy.uploadPackage")}…`
                             )}
-                            {nowenImportProgress.phase === "analyzing" && "正在解析并校验数据包内容…"}
-                            {nowenImportProgress.phase === "parsing" && "正在解压并解析目录结构…"}
+                            {nowenImportProgress.phase === "analyzing" && t("dataManager.advancedCopy.importAnalyzing")}
+                            {nowenImportProgress.phase === "parsing" && t("dataManager.advancedCopy.importParsing")}
                             {nowenImportProgress.phase === "attachments" && (
                               nowenImportProgress.total
-                                ? `正在写入附件 (${nowenImportProgress.current ?? 0}/${nowenImportProgress.total})…`
-                                : "正在写入附件…"
+                                ? t("dataManager.advancedCopy.importWritingCount", { current: nowenImportProgress.current ?? 0, total: nowenImportProgress.total })
+                                : t("dataManager.advancedCopy.importWriting")
                             )}
                             {nowenImportProgress.phase === "importing" && (
                               nowenImportProgress.total
-                                ? `正在导入笔记 (${nowenImportProgress.current ?? 0}/${nowenImportProgress.total})…`
-                                : "正在导入笔记…"
+                                ? t("dataManager.advancedCopy.importNoteCount", { current: nowenImportProgress.current ?? 0, total: nowenImportProgress.total })
+                                : t("dataManager.advancedCopy.importNotes")
                             )}
-                            {nowenImportProgress.phase === "finalizing" && "正在建立索引与完成收尾…"}
+                            {nowenImportProgress.phase === "finalizing" && t("dataManager.advancedCopy.importFinalizing")}
                             {nowenImportProgress.phase === "done" && (
                               nowenImportProgress.counts
-                                ? `导入完成：${nowenImportProgress.counts.notes ?? 0} 篇笔记，${nowenImportProgress.counts.attachments ?? 0} 个附件`
+                                ? t("dataManager.advancedCopy.importDone", { notes: nowenImportProgress.counts.notes ?? 0, attachments: nowenImportProgress.counts.attachments ?? 0 })
                                 : t('note.nowenPackageImportSuccess')
                             )}
                             {nowenImportProgress.phase === "error" && (nowenImportProgress.message || t('note.nowenPackageImportFailed'))}
@@ -2421,11 +2421,11 @@ export function DataFileSection() {
       const data = await api.dataFile.getInfo();
       setInfo(data);
     } catch (err: any) {
-      setInfoError(err.message || "加载失败");
+      setInfoError(err.message || t("dataManager.advancedCopy.loadFailed"));
     } finally {
       setLoadingInfo(false);
     }
-  }, []);
+  }, [t]);
 
   const loadStorageStatus = useCallback(async () => {
     setStorageStatusLoading(true);
@@ -2447,14 +2447,14 @@ export function DataFileSection() {
 
   const askStorageSudoPassword = useCallback(
     () => promptDialog({
-      title: "管理员验证",
-      description: "保存或测试对象存储配置需要输入当前管理员密码。",
+      title: t("dataManager.advancedCopy.adminVerify"),
+      description: t("dataManager.advancedCopy.adminVerifyDesc"),
       type: "password",
-      confirmText: "继续",
-      cancelText: "取消",
-      placeholder: "当前密码",
+      confirmText: t("dataManager.advancedCopy.continue"),
+      cancelText: t("common.cancel"),
+      placeholder: t("dataManager.backup.sudoPasswordLabel"),
     }),
-    [],
+    [t],
   );
 
   const handleSaveStorageConfig = async (testAfterSave = false) => {
@@ -2493,16 +2493,16 @@ export function DataFileSection() {
         );
         if (tested?.result.ok) {
           setStorageSudoToken(tested.sudoToken);
-          setStorageConfigMsg({ type: "ok", text: "配置已保存，连接测试通过。" });
+          setStorageConfigMsg({ type: "ok", text: t("dataManager.advancedCopy.storageSavedTested") });
         } else if (tested) {
           setStorageSudoToken(tested.sudoToken);
-          setStorageConfigMsg({ type: "err", text: tested.result.error || "连接测试失败" });
+          setStorageConfigMsg({ type: "err", text: tested.result.error || t("dataManager.advancedCopy.testFailed") });
         }
       } else {
-        setStorageConfigMsg({ type: "ok", text: "配置已保存。" });
+        setStorageConfigMsg({ type: "ok", text: t("dataManager.advancedCopy.storageSaved") });
       }
     } catch (err: any) {
-      setStorageConfigMsg({ type: "err", text: err?.message || "保存失败" });
+      setStorageConfigMsg({ type: "err", text: err?.message || t("dataManager.advancedCopy.saveFailed") });
     } finally {
       setStorageConfigBusy(false);
     }
@@ -2511,9 +2511,9 @@ export function DataFileSection() {
   const handleResetStorageConfig = async () => {
     if (!storageConfig) return;
     const ok = await confirmDialog({
-      title: "恢复附件存储默认来源",
-      description: "这会删除保存在数据库里的对象存储配置。之后系统会重新使用环境变量配置；如果没有环境变量，则回到本地附件存储。",
-      confirmText: "恢复默认来源",
+      title: t("dataManager.advancedCopy.resetStorageTitle"),
+      description: t("dataManager.advancedCopy.resetStorageDesc"),
+      confirmText: t("dataManager.advancedCopy.resetStorage"),
       danger: true,
     });
     if (!ok) return;
@@ -2531,9 +2531,9 @@ export function DataFileSection() {
       setStorageConfig(deleted.result);
       setStorageSecret("");
       await loadStorageStatus();
-      setStorageConfigMsg({ type: "ok", text: "已恢复默认来源。当前会使用环境变量配置；未配置环境变量时使用本地存储。" });
+      setStorageConfigMsg({ type: "ok", text: t("dataManager.advancedCopy.resetStorageSuccess") });
     } catch (err: any) {
-      setStorageConfigMsg({ type: "err", text: err?.message || "恢复默认来源失败" });
+      setStorageConfigMsg({ type: "err", text: err?.message || t("dataManager.advancedCopy.resetStorageFailed") });
     } finally {
       setStorageConfigBusy(false);
     }
@@ -2545,7 +2545,7 @@ export function DataFileSection() {
     try {
       setRemoteCheck(await api.attachmentsAdmin.checkRemoteStorage(50));
     } catch (err: any) {
-      setRemoteCheckError(err?.message || "远端检查失败");
+      setRemoteCheckError(err?.message || t("dataManager.advancedCopy.remoteCheckFailed"));
     } finally {
       setRemoteCheckLoading(false);
     }
@@ -2889,15 +2889,15 @@ export function DataFileSection() {
       : storageStatus.storage.driver === "r2"
         ? "Cloudflare R2"
         : storageStatus.storage.driver === "s3"
-          ? "对象存储"
-          : "本地存储"
+          ? t("dataManager.advancedCopy.objectStorage")
+          : t("dataManager.advancedCopy.localStorage")
     : "";
 
   const storageSummarySubtitle = storageStatus
     ? storageStatus.storage.driver === "s3"
-      ? `${storageStatus.storage.bucket || "S3"}${storageStatus.storage.customDomain ? ` · ${storageStatus.storage.customDomain}` : ""} · ${storageStatus.db.rows} 个附件 (${fmtBytes(storageStatus.db.bytes)})`
-      : `${storageStatus.db.rows} 个附件 · ${fmtBytes(storageStatus.db.bytes)}（可切换对象存储）`
-    : "正在读取附件存储状态...";
+      ? t("dataManager.advancedCopy.storageS3Summary", { bucket: storageStatus.storage.bucket || "S3", domain: storageStatus.storage.customDomain ? ` · ${storageStatus.storage.customDomain}` : "", n: storageStatus.db.rows, size: fmtBytes(storageStatus.db.bytes) })
+      : t("dataManager.advancedCopy.storageLocalSummary", { n: storageStatus.db.rows, size: fmtBytes(storageStatus.db.bytes) })
+    : t("dataManager.advancedCopy.storageLoading");
 
   return (
     <section className="space-y-3">
@@ -2906,7 +2906,7 @@ export function DataFileSection() {
         <CollapsibleCard
           icon={<ServerCog size={15} />}
           iconClassName="bg-sky-500/12 text-sky-600 ring-sky-500/20 dark:text-sky-300"
-          title="附件存储"
+          title={t("dataManager.advancedCopy.storageTitle")}
           subtitle={storageSummarySubtitle}
           badge={
             storageStatus ? (
@@ -2939,17 +2939,17 @@ export function DataFileSection() {
                 )}
                 {storageStatus.storage.driver === "s3" && storageStatus.storage.customDomain && (
                   <span className="inline-flex max-w-full items-center gap-1 rounded-lg border border-sky-500/25 bg-sky-500/[0.06] px-2 py-1 font-mono text-sky-700 dark:text-sky-300">
-                    <span className="font-sans text-sky-600/80 dark:text-sky-400/80">自定义域名</span>
+                    <span className="font-sans text-sky-600/80 dark:text-sky-400/80">{t("dataManager.advancedCopy.customDomain")}</span>
                     <span className="truncate">{storageStatus.storage.customDomain}</span>
                   </span>
                 )}
                 <span className="inline-flex items-center gap-1 rounded-lg border border-app-border/70 bg-app-elevated px-2 py-1 font-mono tabular-nums text-tx-primary">
-                  <span className="font-sans text-tx-tertiary">数据库附件</span>
-                  {storageStatus.db.rows} 个 · {fmtBytes(storageStatus.db.bytes)}
+                  <span className="font-sans text-tx-tertiary">{t("dataManager.advancedCopy.dbAttachments")}</span>
+                  {t("dataManager.advancedCopy.quantitySize", { n: storageStatus.db.rows, size: fmtBytes(storageStatus.db.bytes) })}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-lg border border-app-border/70 bg-app-elevated px-2 py-1 font-mono tabular-nums text-tx-primary">
-                  <span className="font-sans text-tx-tertiary">本地文件</span>
-                  {storageStatus.local.files} 个 · {fmtBytes(storageStatus.local.bytes)}
+                  <span className="font-sans text-tx-tertiary">{t("dataManager.advancedCopy.localFiles")}</span>
+                  {t("dataManager.advancedCopy.quantitySize", { n: storageStatus.local.files, size: fmtBytes(storageStatus.local.bytes) })}
                 </span>
                 <div className="ml-auto flex items-center gap-1">
                   <button
@@ -2959,7 +2959,7 @@ export function DataFileSection() {
                     className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-tx-secondary transition-colors hover:bg-app-hover hover:text-sky-600 disabled:opacity-50 dark:hover:text-sky-300"
                   >
                     <RefreshCw size={12} className={storageStatusLoading ? "animate-spin" : ""} />
-                    刷新
+                    {t("dataManager.dataFile.refresh")}
                   </button>
                   <button
                     type="button"
@@ -2967,7 +2967,7 @@ export function DataFileSection() {
                     aria-expanded={storageDetailsOpen}
                     className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-tx-secondary transition-colors hover:bg-app-hover hover:text-tx-primary"
                   >
-                    路径与体检
+                    {t("dataManager.advancedCopy.pathsAndHealth")}
                     <ChevronDown size={12} className={`transition-transform duration-200 ${storageDetailsOpen ? "rotate-180" : ""}`} />
                   </button>
                 </div>
@@ -2997,12 +2997,12 @@ export function DataFileSection() {
                         </div>
                       )}
                       <div>
-                        <span className="text-tx-tertiary">本地目录：</span>
+                        <span className="text-tx-tertiary">{t("dataManager.advancedCopy.localDir")}</span>
                         <span className="font-mono break-all text-tx-primary">{storageStatus.local.dir}</span>
                       </div>
                       {storageStatus.migrationCommand && (
                         <div className="pt-1.5 border-t border-app-border/60">
-                          <div className="text-tx-tertiary mb-1">迁移检查</div>
+                          <div className="text-tx-tertiary mb-1">{t("dataManager.advancedCopy.migrationCheck")}</div>
                           <code className="block rounded-lg bg-app-surface px-2 py-1 font-mono text-[11px] text-tx-primary overflow-x-auto">
                             {storageStatus.migrationCommand}
                           </code>
@@ -3012,8 +3012,8 @@ export function DataFileSection() {
                         <div className="pt-1.5 border-t border-app-border/60 space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
-                              <div className="font-medium text-tx-primary">远端对象检查</div>
-                              <div className="text-tx-tertiary">默认抽样检查 50 个数据库附件路径</div>
+                              <div className="font-medium text-tx-primary">{t("dataManager.advancedCopy.remoteObjectCheck")}</div>
+                              <div className="text-tx-tertiary">{t("dataManager.advancedCopy.remoteSample")}</div>
                             </div>
                             <button
                               type="button"
@@ -3022,7 +3022,7 @@ export function DataFileSection() {
                               className="inline-flex items-center gap-1 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition-all hover:bg-sky-500/15 active:scale-95 disabled:opacity-50 dark:text-sky-300"
                             >
                               {remoteCheckLoading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-                              检查远端
+                              {t("dataManager.advancedCopy.checkRemote")}
                             </button>
                           </div>
                           {remoteCheckError && (
@@ -3036,16 +3036,16 @@ export function DataFileSection() {
                               : "bg-amber-500/10 text-amber-700 dark:text-amber-300"
                               }`}>
                               <div>
-                                已检查 {remoteCheck.checked}/{remoteCheck.total} 个，存在 {remoteCheck.exists} 个，缺失 {remoteCheck.missing.length} 个，错误 {remoteCheck.errors.length} 个
+                                {t("dataManager.advancedCopy.remoteSummary", { checked: remoteCheck.checked, total: remoteCheck.total, exists: remoteCheck.exists, missing: remoteCheck.missing.length, errors: remoteCheck.errors.length })}
                               </div>
                               {remoteCheck.missing.slice(0, 5).map((x) => (
                                 <div key={`missing-${x.path}`} className="mt-1 font-mono break-all">
-                                  缺失: {x.path}
+                                  {t("dataManager.advancedCopy.remoteMissing", { path: x.path })}
                                 </div>
                               ))}
                               {remoteCheck.errors.slice(0, 5).map((x) => (
                                 <div key={`error-${x.path}`} className="mt-1 font-mono break-all">
-                                  错误: {x.path} {x.status ? `(${x.status})` : ""} {x.error}
+                                  {t("dataManager.advancedCopy.remoteError", { path: x.path, status: x.status ? `(${x.status})` : "", error: x.error })}
                                 </div>
                               ))}
                             </div>
@@ -3062,9 +3062,9 @@ export function DataFileSection() {
                 <div className="space-y-3 rounded-xl border border-app-border/70 bg-app-elevated/90 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-tx-primary">对象存储配置</span>
+                      <span className="text-xs font-semibold text-tx-primary">{t("dataManager.advancedCopy.storageConfig")}</span>
                       <span className="rounded-full bg-app-surface px-2 py-0.5 text-[10px] font-medium text-tx-tertiary ring-1 ring-app-border/60">
-                        来源：{storageConfig.source === "settings" ? "系统设置" : storageConfig.source === "env" ? "环境变量" : "默认本地"}
+                        {t("dataManager.advancedCopy.storageSource", { source: storageConfig.source === "settings" ? t("dataManager.advancedCopy.sourceSettings") : storageConfig.source === "env" ? t("dataManager.advancedCopy.sourceEnv") : t("dataManager.advancedCopy.sourceLocal") })}
                       </span>
                     </div>
                     <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-app-border/80 bg-app-surface px-2.5 py-1 text-[11px] font-semibold text-tx-primary transition-colors hover:border-sky-400/50">
@@ -3074,14 +3074,14 @@ export function DataFileSection() {
                         onChange={(e) => setStorageConfig((s) => s ? { ...s, enabled: e.target.checked } : s)}
                         className="h-3.5 w-3.5 accent-sky-600"
                       />
-                      启用
+                      {t("dataManager.advancedCopy.enable")}
                     </label>
                   </div>
 
                   {/* 基础连接参数 */}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <label className="block space-y-1">
-                      <span className="block text-[10px] font-medium text-tx-tertiary">Endpoint（S3 接口地址）</span>
+                      <span className="block text-[10px] font-medium text-tx-tertiary">{t("dataManager.advancedCopy.endpointLabel")}</span>
                       <input
                         value={storageConfig.endpoint}
                         onChange={(e) => setStorageConfig((s) => s ? { ...s, endpoint: e.target.value } : s)}
@@ -3090,7 +3090,7 @@ export function DataFileSection() {
                       />
                     </label>
                     <label className="block space-y-1">
-                      <span className="block text-[10px] font-medium text-tx-tertiary">Bucket（存储桶）</span>
+                      <span className="block text-[10px] font-medium text-tx-tertiary">{t("dataManager.advancedCopy.bucketLabel")}</span>
                       <input
                         value={storageConfig.bucket}
                         onChange={(e) => setStorageConfig((s) => s ? { ...s, bucket: e.target.value } : s)}
@@ -3099,7 +3099,7 @@ export function DataFileSection() {
                       />
                     </label>
                     <label className="block space-y-1">
-                      <span className="block text-[10px] font-medium text-tx-tertiary">Region（区域）</span>
+                      <span className="block text-[10px] font-medium text-tx-tertiary">{t("dataManager.advancedCopy.regionLabel")}</span>
                       <input
                         value={storageConfig.region}
                         onChange={(e) => setStorageConfig((s) => s ? { ...s, region: e.target.value } : s)}
@@ -3108,7 +3108,7 @@ export function DataFileSection() {
                       />
                     </label>
                     <label className="block space-y-1">
-                      <span className="block text-[10px] font-medium text-tx-tertiary">Prefix（目录前缀，选填）</span>
+                      <span className="block text-[10px] font-medium text-tx-tertiary">{t("dataManager.advancedCopy.prefixLabel")}</span>
                       <input
                         value={storageConfig.prefix}
                         onChange={(e) => setStorageConfig((s) => s ? { ...s, prefix: e.target.value } : s)}
@@ -3131,23 +3131,23 @@ export function DataFileSection() {
                         value={storageSecret}
                         onChange={(e) => setStorageSecret(e.target.value)}
                         type="password"
-                        placeholder={storageConfig.secretAccessKeySet ? "Secret 已保存，留空不修改" : "Secret Access Key"}
+                        placeholder={storageConfig.secretAccessKeySet ? t("dataManager.advancedCopy.secretSaved") : "Secret Access Key"}
                         className="w-full rounded-xl border border-app-border/80 bg-app-surface px-2.5 py-1.5 text-xs text-tx-primary outline-none transition-colors focus:border-sky-400"
                       />
                     </label>
                     <div className="sm:col-span-2 space-y-1">
-                      <span className="block text-[10px] font-medium text-tx-tertiary">S3 自定义域名（选填 · 仅直链使用）</span>
+                      <span className="block text-[10px] font-medium text-tx-tertiary">{t("dataManager.advancedCopy.domainLabel")}</span>
                       <input
                         value={storageConfig.customDomain || ""}
                         onChange={(e) => setStorageConfig((s) => s ? { ...s, customDomain: e.target.value } : s)}
                         disabled={storageConfigBusy}
-                        aria-label="S3 自定义域名"
+                        aria-label={t("dataManager.advancedCopy.domainAria")}
                         aria-describedby="s3-custom-domain-help"
-                        placeholder="自定义域名（可选，如 https://cdn.example.com）"
+                        placeholder={t("dataManager.advancedCopy.domainPlaceholder")}
                         className="w-full rounded-xl border border-app-border/80 bg-app-surface px-2.5 py-1.5 text-xs text-tx-primary outline-none transition-colors focus:border-sky-400"
                       />
                       <p id="s3-custom-domain-help" className="text-[11px] text-tx-tertiary">
-                        填了直链就走自定义域名（不拼 Bucket），留空走 Endpoint；服务端上传/读写仍走 Endpoint。
+                        {t("dataManager.advancedCopy.domainHelp")}
                       </p>
                     </div>
                   </div>
@@ -3166,10 +3166,10 @@ export function DataFileSection() {
                               onChange={(e) => setStorageConfig((s) => s ? { ...s, directDownload: e.target.checked } : s)}
                               className="h-3.5 w-3.5 accent-sky-600"
                             />
-                            使用 S3 直链下载附件
+                            {t("dataManager.advancedCopy.directDownload")}
                           </label>
                           <p id="s3-direct-download-help" className="pl-5 text-[11px] text-tx-tertiary">
-                            鉴权后直接跳 S3 下载，省服务器流量。
+                            {t("dataManager.advancedCopy.directDownloadHelp")}
                           </p>
                         </div>
 
@@ -3183,10 +3183,10 @@ export function DataFileSection() {
                               onChange={(e) => setStorageConfig((s) => s ? { ...s, directPreview: e.target.checked } : s)}
                               className="h-3.5 w-3.5 accent-sky-600"
                             />
-                            使用 S3 直链预览附件
+                            {t("dataManager.advancedCopy.directPreview")}
                           </label>
                           <p id="s3-direct-preview-help" className="pl-5 text-[11px] text-tx-tertiary">
-                            图片、音视频与 PDF 直读 S3；禁下载或需转码仍走服务器。
+                            {t("dataManager.advancedCopy.directPreviewHelp")}
                           </p>
                         </div>
 
@@ -3201,10 +3201,10 @@ export function DataFileSection() {
                                 onChange={(e) => setStorageConfig((s) => s ? { ...s, customDomainPublic: e.target.checked } : s)}
                                 className="h-3.5 w-3.5 accent-sky-600"
                               />
-                              自定义域名为公开 / CDN 域名（不附带 S3 签名）
+                              {t("dataManager.advancedCopy.domainPublic")}
                             </label>
                             <p id="s3-custom-domain-public-help" className="pl-5 text-[11px] text-tx-tertiary">
-                              缤纷云 CDN / Cloudflare R2 请勾选；私有桶 CNAME 保持不勾选。
+                              {t("dataManager.advancedCopy.domainPublicHelp")}
                             </p>
                           </div>
                         )}
@@ -3213,12 +3213,12 @@ export function DataFileSection() {
                       <details className="pt-1 text-[11px] text-tx-tertiary">
                         <summary className="inline-flex cursor-pointer select-none items-center gap-1 font-medium text-tx-secondary hover:text-sky-600 dark:hover:text-sky-300">
                           <HelpCircle size={12} />
-                          直链小贴士（CORS / 有效期 / 规则）
+                          {t("dataManager.advancedCopy.directTips")}
                         </summary>
                         <ul className="mt-1.5 list-disc space-y-1 pl-4 leading-relaxed">
-                          <li>两项均勾选可同时分流预览与下载；浏览器跨域读取 PDF 等需在桶中配置 CORS。</li>
-                          <li>默认使用 60 秒 SigV4 临时签名（无需公开桶），已签发链接在 60 秒内有效、撤销分享不会提前收回。</li>
-                          <li>勾选「公开 / CDN 域名」后输出干净直链，不再受 60 秒签名保护，且可能无法覆盖下载文件名；若为 MinIO 反代需带桶名，可填 <code className="font-mono">https://host/bucket</code>。</li>
+                          <li>{t("dataManager.advancedCopy.directTipCors")}</li>
+                          <li>{t("dataManager.advancedCopy.directTipExpiry")}</li>
+                          <li>{t("dataManager.advancedCopy.directTipPublic", { example: "https://host/bucket" })}</li>
                         </ul>
                       </details>
                     </div>
@@ -3241,7 +3241,7 @@ export function DataFileSection() {
                       className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-all hover:shadow-sm active:scale-95 disabled:opacity-50"
                     >
                       {storageConfigBusy ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
-                      保存配置
+                      {t("dataManager.advancedCopy.saveConfig")}
                     </button>
                     <button
                       type="button"
@@ -3250,7 +3250,7 @@ export function DataFileSection() {
                       className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-700 transition-all hover:bg-sky-500/15 active:scale-95 disabled:opacity-50 dark:text-sky-300"
                     >
                       {storageConfigBusy ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-                      保存并测试
+                      {t("dataManager.advancedCopy.saveAndTest")}
                     </button>
                     {storageConfig.source === "settings" && (
                       <button
@@ -3260,7 +3260,7 @@ export function DataFileSection() {
                         className="inline-flex items-center gap-1.5 rounded-xl border border-app-border/80 bg-app-surface px-3 py-1.5 text-xs font-medium text-tx-secondary transition-all hover:bg-app-hover hover:text-tx-primary active:scale-95 disabled:opacity-50"
                       >
                         {storageConfigBusy ? <Loader2 size={12} className="animate-spin" /> : <Eraser size={12} />}
-                        恢复默认来源
+                        {t("dataManager.advancedCopy.resetStorage")}
                       </button>
                     )}
                   </div>
@@ -3269,7 +3269,7 @@ export function DataFileSection() {
             </div>
           ) : (
             <div className="rounded-xl border border-app-border/70 bg-app-elevated/70 p-3 text-xs text-tx-secondary">
-              正在读取附件存储状态...
+              {t("dataManager.advancedCopy.storageLoading")}
             </div>
           )}
         </CollapsibleCard>
@@ -3282,13 +3282,13 @@ export function DataFileSection() {
         title={t("dataManager.dataFile.usageSectionTitle")}
         subtitle={
           info
-            ? `我的 ${fmtBytes(info.user.totalBytes)} · 数据库 ${fmtBytes(info.dbFile.total)}`
-            : "查看笔记、附件与数据库体积明细"
+            ? t("dataManager.advancedCopy.usageSummary", { mine: fmtBytes(info.user.totalBytes), database: fmtBytes(info.dbFile.total) })
+            : t("dataManager.advancedCopy.usageHint")
         }
         badge={
           info ? (
             <span className="rounded-full bg-app-elevated px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-tx-secondary ring-1 ring-app-border/70">
-              {info.system.noteCount} 篇
+              {t("dataManager.advancedCopy.noteCount", { n: info.system.noteCount })}
             </span>
           ) : undefined
         }
@@ -3391,14 +3391,14 @@ export function DataFileSection() {
         icon={<Wrench size={15} />}
         iconClassName="bg-indigo-500/12 text-indigo-600 ring-indigo-500/20 dark:text-indigo-300"
         title={t("dataManager.dataFile.title")}
-        subtitle="附件体检、孤儿清理、压缩数据库与 .data 原始库导入导出"
+        subtitle={t("dataManager.advancedCopy.maintenanceSummary")}
       >
         <div className="space-y-4">
           <div
             role="note"
             className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-[11px] leading-5 text-amber-800 dark:text-amber-300"
           >
-            自托管提示：SQLite（WAL）目录请保留在本机磁盘或 Docker 本地卷，勿直接挂载到网络盘；异地容灾请用自动备份或 `.data` 导出。
+            {t("dataManager.advancedCopy.selfHostHint")}
           </div>
 
           {/* 维护工具 */}

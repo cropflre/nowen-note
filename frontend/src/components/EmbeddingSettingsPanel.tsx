@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
@@ -77,157 +78,80 @@ const EMPTY_DRAFT: EmbeddingDraft = {
 
 const MODEL_SUGGESTIONS = ["text-embedding-3-small", "text-embedding-v3", "bge-m3"];
 
-function getCopy() {
-  const language = (localStorage.getItem("i18nextLng") || navigator.language || "").toLowerCase();
-  if (!language.startsWith("zh")) {
-    return {
-      title: "Vector search (Embedding)",
-      description: "Choose where embedding credentials come from, while keeping the embedding model independent from chat models.",
-      enabled: "Configured",
-      disabled: "Keyword fallback",
-      sourceLabel: "Embedding service",
-      chatTitle: "Follow current chat",
-      chatDescription: "Use the active chat profile URL and key.",
-      profileTitle: "Saved AI profile",
-      profileDescription: "Fix embedding to one saved profile. Chat profile switches will not affect it.",
-      customTitle: "Custom credentials",
-      customDescription: "Use a dedicated URL and key that are separate from saved profiles.",
-      selectProfile: "Select an AI profile",
-      noProfiles: "No saved AI profiles",
-      missingProfile: "Deleted profile",
-      profileRequired: "Select an AI profile before saving.",
-      profileMissingWarning: "The saved AI profile used by Embedding no longer exists. Select another profile or credential source.",
-      profileSummary: "Embedding reads this profile's provider, URL and key dynamically. Its chat model is not used.",
-      embeddingUrl: "Embedding API URL",
-      embeddingKey: "Embedding API key",
-      embeddingModel: "Embedding model",
-      urlPlaceholder: "For example: https://api.openai.com/v1",
-      keyPlaceholder: "Enter a dedicated embedding API key",
-      savedKey: "Dedicated key saved (leave empty to keep it)",
-      modelPlaceholder: "For example: text-embedding-3-small",
-      examples: "Common examples; use a model supported by your provider:",
-      discoverModels: "Refresh models",
-      discoveringModels: "Refreshing…",
-      testModel: "Test embedding model",
-      testingModel: "Testing…",
-      discoveredModels: "Discovered models",
-      recommended: "recommended",
-      noEmbeddingModels: "No likely embedding models were found. You can still enter a model name manually.",
-      modelsFound: (count: number, recommended: number) => `Found ${count} candidate models (${recommended} recommended).`,
-      testSucceeded: (dimension: number, durationMs: number) => `Embedding test passed: ${dimension} dimensions · ${durationMs} ms.`,
-      modelRequired: "Enter an embedding model before testing.",
-      discoverFailed: "Failed to refresh embedding models",
-      testFailed: "Embedding model test failed",
-      advanced: "Advanced settings",
-      indexTimeout: "Index request timeout (seconds)",
-      indexTimeoutHint: "30–600 seconds, default 30. Applies to background note and attachment indexing. For a slow local model, try 120 or 300 seconds. Search keeps its 30-second limit; the model test uses 15 seconds. After saving, retry failed jobs below without rebuilding the index.",
-      invalidTimeout: "Enter a whole number from 30 to 600 seconds.",
-      save: "Save embedding settings",
-      rebuild: "Rebuild vector index",
-      refresh: "Refresh status",
-      saving: "Saving…",
-      rebuilding: "Rebuilding…",
-      saved: "Embedding settings saved.",
-      disabledSaved: "Embedding model cleared. Knowledge-base search will use keyword fallback.",
-      configurationChanged: "Settings saved. The embedding service or model changed; rebuild the vector index.",
-      rebuildConfirm: "Rebuild all note and attachment vectors now? This may consume API quota.",
-      rebuildQueued: "Vector rebuild queued. Indexing continues in the background.",
-      loadFailed: "Failed to load embedding settings",
-      saveFailed: "Failed to save embedding settings",
-      rebuildFailed: "Failed to rebuild the vector index",
-      notes: "Notes",
-      attachments: "Attachments",
-      queue: "Queue",
-      vectorEngine: "Vector engine",
-      ready: "Ready",
-      unavailable: "Unavailable",
-      pending: "pending",
-      processing: "processing",
-      failed: "failed",
-      dimension: "dimensions",
-      notConfigured: "Configure a valid embedding service and model before rebuilding the index.",
-      statusLoading: "Loading index status…",
-      backgroundHint: "Search indexing runs in the background and does not modify note contents.",
-      initializing: "Awaiting first index",
-      extensionFailure: "Extension load failed",
-      initializingHint: "The extension is loaded. The first successful index initializes the vector table; pending jobs may run now.",
-      extensionFailureHint: "The sqlite-vec extension failed to load. Check the server logs or native module installation.",
-      retried: (count: number) => `Queued ${count} failed jobs without clearing existing vectors.`,
-    };
-  }
+function getCopy(t: ReturnType<typeof useTranslation>["t"]) {
   return {
-    title: "向量检索（Embedding）",
-    description: "选择 Embedding 服务凭据来源，Embedding 模型继续独立配置，不会误用聊天模型。",
-    enabled: "已配置",
-    disabled: "关键词降级",
-    sourceLabel: "Embedding 服务",
-    chatTitle: "跟随当前对话配置",
-    chatDescription: "使用当前激活 AI 配置的地址与密钥。",
-    profileTitle: "选择已有 AI 配置",
-    profileDescription: "固定引用一个已保存 Profile，切换聊天配置不会影响 Embedding。",
-    customTitle: "独立自定义配置",
-    customDescription: "单独填写 Embedding 地址与密钥，不引用已保存 Profile。",
-    selectProfile: "请选择 AI 配置",
-    noProfiles: "暂无已保存 AI 配置",
-    missingProfile: "配置已删除",
-    profileRequired: "请先选择一个 AI 配置再保存。",
-    profileMissingWarning: "Embedding 绑定的 AI 配置已被删除，请重新选择 Profile 或切换凭据来源。",
-    profileSummary: "Embedding 会动态读取该 Profile 的服务商、地址与密钥，不会使用其中的聊天模型。",
-    embeddingUrl: "Embedding API 地址",
-    embeddingKey: "Embedding API Key",
-    embeddingModel: "Embedding 模型",
-    urlPlaceholder: "例如：https://api.openai.com/v1",
-    keyPlaceholder: "请输入独立 Embedding API Key",
-    savedKey: "已保存独立密钥（留空不修改）",
-    modelPlaceholder: "例如：text-embedding-3-small",
-    examples: "常用示例，请以服务商实际支持的模型为准：",
-    discoverModels: "刷新模型列表",
-    discoveringModels: "正在刷新…",
-    testModel: "测试 Embedding 模型",
-    testingModel: "正在测试…",
-    discoveredModels: "发现的模型",
-    recommended: "推荐",
-    noEmbeddingModels: "未发现疑似 Embedding 模型，仍可手动填写模型名称。",
-    modelsFound: (count: number, recommended: number) => `发现 ${count} 个候选模型，其中 ${recommended} 个推荐。`,
-    testSucceeded: (dimension: number, durationMs: number) => `Embedding 测试成功：${dimension} 维 · ${durationMs} 毫秒。`,
-    modelRequired: "请先填写要测试的 Embedding 模型。",
-    discoverFailed: "刷新 Embedding 模型失败",
-    testFailed: "Embedding 模型测试失败",
-    advanced: "高级设置",
-    indexTimeout: "索引请求超时（秒）",
-    indexTimeoutHint: "范围 30～600 秒，默认 30 秒，仅用于笔记和附件的后台索引。本地模型较慢时可设为 120 或 300 秒。在线搜索仍限时 30 秒，模型测试限时 15 秒。保存后可在下方重试失败任务，无需重建索引。",
-    invalidTimeout: "请输入 30～600 秒之间的整数。",
-    save: "保存 Embedding 配置",
-    rebuild: "重建向量索引",
-    refresh: "刷新状态",
-    saving: "正在保存…",
-    rebuilding: "正在重建…",
-    saved: "Embedding 配置已保存。",
-    disabledSaved: "已清空 Embedding 模型，知识库将自动降级为关键词检索。",
-    configurationChanged: "配置已保存。Embedding 服务或模型发生变化，请重建向量索引。",
-    rebuildConfirm: "确定重建全部笔记和附件的向量索引吗？此操作可能消耗 API 配额。",
-    rebuildQueued: "已提交向量重建任务，后台将持续处理。",
-    loadFailed: "Embedding 配置加载失败",
-    saveFailed: "Embedding 配置保存失败",
-    rebuildFailed: "向量索引重建失败",
-    notes: "笔记",
-    attachments: "附件",
-    queue: "任务队列",
-    vectorEngine: "向量引擎",
-    ready: "可用",
-    unavailable: "不可用",
-    pending: "待处理",
-    processing: "处理中",
-    failed: "失败",
-    dimension: "维",
-    notConfigured: "请先保存有效的 Embedding 服务和模型，再重建索引。",
-    statusLoading: "正在读取索引状态…",
-    backgroundHint: "后台异步建立搜索索引，不会修改原笔记内容。",
-    initializing: "等待首次向量索引",
-    extensionFailure: "扩展加载失败",
-    initializingHint: "向量扩展已加载，首个索引成功后会自动建立向量表；后台任务可以继续处理。",
-    extensionFailureHint: "sqlite-vec 扩展加载失败，请检查服务端日志或原生模块安装，不是 Embedding API 的问题。",
-    retried: (count: number) => `已重新入队 ${count} 个失败任务，已有向量索引保持不变。`,
+    title: t("embeddingSettingsI18n.title"),
+    description: t("embeddingSettingsI18n.description"),
+    enabled: t("embeddingSettingsI18n.enabled"),
+    disabled: t("embeddingSettingsI18n.disabled"),
+    sourceLabel: t("embeddingSettingsI18n.sourceLabel"),
+    chatTitle: t("embeddingSettingsI18n.chatTitle"),
+    chatDescription: t("embeddingSettingsI18n.chatDescription"),
+    profileTitle: t("embeddingSettingsI18n.profileTitle"),
+    profileDescription: t("embeddingSettingsI18n.profileDescription"),
+    customTitle: t("embeddingSettingsI18n.customTitle"),
+    customDescription: t("embeddingSettingsI18n.customDescription"),
+    selectProfile: t("embeddingSettingsI18n.selectProfile"),
+    noProfiles: t("embeddingSettingsI18n.noProfiles"),
+    missingProfile: t("embeddingSettingsI18n.missingProfile"),
+    profileRequired: t("embeddingSettingsI18n.profileRequired"),
+    profileMissingWarning: t("embeddingSettingsI18n.profileMissingWarning"),
+    profileSummary: t("embeddingSettingsI18n.profileSummary"),
+    embeddingUrl: t("embeddingSettingsI18n.embeddingUrl"),
+    embeddingKey: t("embeddingSettingsI18n.embeddingKey"),
+    embeddingModel: t("embeddingSettingsI18n.embeddingModel"),
+    urlPlaceholder: t("embeddingSettingsI18n.urlPlaceholder"),
+    keyPlaceholder: t("embeddingSettingsI18n.keyPlaceholder"),
+    savedKey: t("embeddingSettingsI18n.savedKey"),
+    modelPlaceholder: t("embeddingSettingsI18n.modelPlaceholder"),
+    examples: t("embeddingSettingsI18n.examples"),
+    discoverModels: t("embeddingSettingsI18n.discoverModels"),
+    discoveringModels: t("embeddingSettingsI18n.discoveringModels"),
+    testModel: t("embeddingSettingsI18n.testModel"),
+    testingModel: t("embeddingSettingsI18n.testingModel"),
+    discoveredModels: t("embeddingSettingsI18n.discoveredModels"),
+    recommended: t("embeddingSettingsI18n.recommended"),
+    noEmbeddingModels: t("embeddingSettingsI18n.noEmbeddingModels"),
+    modelsFound: (count: number, recommended: number) => t("embeddingSettingsI18n.modelsFound", { count, recommended }),
+    testSucceeded: (dimension: number, durationMs: number) => t("embeddingSettingsI18n.testSucceeded", { dimension, durationMs }),
+    modelRequired: t("embeddingSettingsI18n.modelRequired"),
+    discoverFailed: t("embeddingSettingsI18n.discoverFailed"),
+    testFailed: t("embeddingSettingsI18n.testFailed"),
+    advanced: t("embeddingSettingsI18n.advanced"),
+    indexTimeout: t("embeddingSettingsI18n.indexTimeout"),
+    indexTimeoutHint: t("embeddingSettingsI18n.indexTimeoutHint"),
+    invalidTimeout: t("embeddingSettingsI18n.invalidTimeout"),
+    save: t("embeddingSettingsI18n.save"),
+    rebuild: t("embeddingSettingsI18n.rebuild"),
+    refresh: t("embeddingSettingsI18n.refresh"),
+    saving: t("embeddingSettingsI18n.saving"),
+    rebuilding: t("embeddingSettingsI18n.rebuilding"),
+    saved: t("embeddingSettingsI18n.saved"),
+    disabledSaved: t("embeddingSettingsI18n.disabledSaved"),
+    configurationChanged: t("embeddingSettingsI18n.configurationChanged"),
+    rebuildConfirm: t("embeddingSettingsI18n.rebuildConfirm"),
+    rebuildQueued: t("embeddingSettingsI18n.rebuildQueued"),
+    loadFailed: t("embeddingSettingsI18n.loadFailed"),
+    saveFailed: t("embeddingSettingsI18n.saveFailed"),
+    rebuildFailed: t("embeddingSettingsI18n.rebuildFailed"),
+    notes: t("embeddingSettingsI18n.notes"),
+    attachments: t("embeddingSettingsI18n.attachments"),
+    queue: t("embeddingSettingsI18n.queue"),
+    vectorEngine: t("embeddingSettingsI18n.vectorEngine"),
+    ready: t("embeddingSettingsI18n.ready"),
+    unavailable: t("embeddingSettingsI18n.unavailable"),
+    pending: t("embeddingSettingsI18n.pending"),
+    processing: t("embeddingSettingsI18n.processing"),
+    failed: t("embeddingSettingsI18n.failed"),
+    dimension: t("embeddingSettingsI18n.dimension"),
+    notConfigured: t("embeddingSettingsI18n.notConfigured"),
+    statusLoading: t("embeddingSettingsI18n.statusLoading"),
+    backgroundHint: t("embeddingSettingsI18n.backgroundHint"),
+    initializing: t("embeddingSettingsI18n.initializing"),
+    extensionFailure: t("embeddingSettingsI18n.extensionFailure"),
+    initializingHint: t("embeddingSettingsI18n.initializingHint"),
+    extensionFailureHint: t("embeddingSettingsI18n.extensionFailureHint"),
+    retried: (count: number) => t("embeddingSettingsI18n.retried", { count }),
   };
 }
 
@@ -251,7 +175,11 @@ async function rebuildEmbeddingIndex(): Promise<void> {
 }
 
 export default function EmbeddingSettingsPanel({ showIndexControls = true }: { showIndexControls?: boolean } = {}) {
-  const copy = useMemo(getCopy, []);
+  const { t } = useTranslation();
+  const indexHelpId = useId();
+  const copy = useMemo(() => getCopy(t), [t]);
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
   const [draft, setDraft] = useState<EmbeddingDraft>(EMPTY_DRAFT);
   const [profiles, setProfiles] = useState<AIProfile[]>([]);
   const [status, setStatus] = useState<ReliableStatus | null>(null);
@@ -271,11 +199,11 @@ export default function EmbeddingSettingsPanel({ showIndexControls = true }: { s
     try {
       setStatus(await getReliableAIStatus());
     } catch (error) {
-      if (!silent) setMessage({ type: "error", text: (error as Error)?.message || copy.loadFailed });
+      if (!silent) setMessage({ type: "error", text: (error as Error)?.message || copyRef.current.loadFailed });
     } finally {
       if (!silent) setStatusLoading(false);
     }
-  }, [copy.loadFailed]);
+  }, []);
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
@@ -301,15 +229,15 @@ export default function EmbeddingSettingsPanel({ showIndexControls = true }: { s
       setDiscoveredModels([]);
       setTestResult(null);
       if (source === "profile" && profileId && !nextProfiles.some((profile) => profile.id === profileId)) {
-        setMessage({ type: "warning", text: copy.profileMissingWarning });
+        setMessage({ type: "warning", text: copyRef.current.profileMissingWarning });
       }
       await refreshStatus(true);
     } catch (error) {
-      setMessage({ type: "error", text: (error as Error)?.message || copy.loadFailed });
+      setMessage({ type: "error", text: (error as Error)?.message || copyRef.current.loadFailed });
     } finally {
       setLoading(false);
     }
-  }, [copy.loadFailed, copy.profileMissingWarning, refreshStatus]);
+  }, [refreshStatus]);
 
   useEffect(() => { void loadSettings(); }, [loadSettings]);
   useEffect(() => {
@@ -481,7 +409,7 @@ export default function EmbeddingSettingsPanel({ showIndexControls = true }: { s
   ];
 
   return (
-    <section className="rounded-2xl border border-app-border/80 bg-app-elevated/80 p-5 shadow-xs backdrop-blur-sm sm:p-6">
+    <section data-embedding-settings-native="" className="rounded-2xl border border-app-border/80 bg-app-elevated/80 p-5 shadow-xs backdrop-blur-sm sm:p-6">
       <div className="flex flex-wrap items-start gap-3.5">
         <motion.span
           whileHover={{ rotate: [0, -10, 10, 0], scale: 1.08 }}
@@ -742,11 +670,11 @@ export default function EmbeddingSettingsPanel({ showIndexControls = true }: { s
                 {index ? `${index.indexedAttachments}/${index.totalAttachments}` : "—"}
               </div>
             </div>
-            <div className="rounded-xl border border-app-border/70 bg-app-surface/75 p-3.5">
-              <div className="text-[11px] font-medium text-tx-tertiary">{copy.queue}</div>
+            <div data-embedding-index-task-card="" title={t("embeddingSettingsI18n.indexJobsHelp")} aria-label={`${t("embeddingSettingsI18n.indexJobs")} · ${t("embeddingSettingsI18n.indexJobsHelp")}`} aria-describedby={indexHelpId} className="rounded-xl border border-app-border/70 bg-app-surface/75 p-3.5">
+              <div className="text-[11px] font-medium text-tx-tertiary">{t("embeddingSettingsI18n.indexJobs")}</div>
               <div className="mt-1.5 text-xs font-semibold tabular-nums text-tx-primary">
                 {index
-                  ? `${copy.pending} ${index.pending} · ${copy.processing} ${index.processing} · ${copy.failed} ${index.failed}`
+                  ? `${t("embeddingSettingsI18n.waiting")} ${index.pending} · ${copy.processing} ${index.processing} · ${copy.failed} ${index.failed}`
                   : copy.statusLoading}
               </div>
             </div>
@@ -780,7 +708,7 @@ export default function EmbeddingSettingsPanel({ showIndexControls = true }: { s
                setMessage({ type: "success", text: copy.retried(count) });
              }}
            />}
-           {showIndexControls && <p className="mt-2 text-[11px] leading-4 text-tx-tertiary">{copy.backgroundHint}</p>}
+           {showIndexControls && <p id={indexHelpId} data-embedding-index-task-help="" className="mt-2 text-[11px] leading-4 text-tx-tertiary">{vectorState !== "ready" && (index?.pending || 0) > 0 ? t("embeddingSettingsI18n.indexJobsBlocked") : t("embeddingSettingsI18n.indexJobsHelp")}</p>}
 
           <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-app-border/70 pt-4">
             <button

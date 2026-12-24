@@ -162,6 +162,27 @@ describe("冲突中心批量处理", () => {
     document.body.innerHTML = "";
   });
 
+  it.each(["zh-CN", "zh-TW", "en", "ja", "ko"])("renders conflict actions and history in %s without changing note names", async (language) => {
+    const i18n = (await import("@/i18n")).default;
+    fetchConflictsMock.mockResolvedValue({ total: 1, items: [conflicts[0]] });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => root?.render(<ConflictCenter deviceId="synthetic-device" />));
+    await act(async () => { await i18n.changeLanguage(language); });
+    await waitFor(() => {
+      expect(host.textContent).toContain(i18n.t("conflictCenter.titleCount", { count: 1 }));
+      expect(host.textContent).toContain(i18n.t("conflictCenter.keepBoth"));
+      expect(host.textContent).toContain(i18n.t("conflictCenter.keepLocal"));
+      expect(host.textContent).toContain(i18n.t("conflictCenter.keepRemote"));
+      expect(host.textContent).toContain(i18n.t("conflictCenter.autoAll"));
+      expect(host.textContent).toContain(conflicts[0].localTitle);
+      if (language === "en" || language === "ko") expect(host.textContent?.replace(conflicts[0].localTitle, "")).not.toMatch(/[\p{Script=Han}]/u);
+    });
+    expect(resolveConflictMock).not.toHaveBeenCalled();
+    expect(forkConflictMock).not.toHaveBeenCalled();
+  });
+
   it("加密冲突不开放 JSON 手动合并，批量智能合并也保留两侧版本", async () => {
     fetchConflictsMock.mockResolvedValue({ total: 1, items: [conflicts[0]] });
     const encrypted = { id: "note-1", contentFormat: "encrypted-note-v1", content: "opaque envelope", title: "旧标题" };

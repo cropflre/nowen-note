@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -15,7 +16,7 @@ vi.mock("@/lib/toast", () => ({ toast: { error: mocks.toastError, info: mocks.to
 vi.mock("@/lib/appPathNavigation", () => ({ pushAppPathState: mocks.navigate }));
 
 import {
-  __unrestrictedPluginHostTesting as testing, getPluginSlots, matchesShortcut, pluginMenuEntries, runPluginMenuAction,
+  __unrestrictedPluginHostTesting as testing, getPluginSlots, matchesShortcut, pluginMenuEntries, runPluginMenuAction, runPluginCallback,
   syncUnrestrictedPlugins, updateHostContext, type NowenFrontendHostApi,
 } from "../unrestrictedPluginHost";
 
@@ -30,6 +31,7 @@ const imported: string[] = [];
 const dom = { type: "dom" as const, mount: () => {} };
 
 beforeEach(async () => {
+  await i18n.changeLanguage("zh-CN");
   await testing.reset();
   modules.clear();
   imported.length = 0;
@@ -45,6 +47,23 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await testing.reset();
+});
+
+it("localizes plugin callback errors across all five languages, preserving the plugin ID and original diagnostic", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    for (const [locale, action] of [["zh-CN", "快捷键命令"], ["zh-TW", "快捷鍵命令"], ["en", "shortcut command"], ["ja", "ショートカットコマンド"], ["ko", "단축키 명령"]]) {
+      await i18n.changeLanguage(locale);
+      runPluginCallback("dev.test", "快捷键命令", () => { throw new Error("original diagnostic"); });
+      await Promise.resolve();
+      const message = mocks.toastError.mock.calls.at(-1)?.[0];
+      expect(message).toContain(action);
+      expect(message).toContain("dev.test");
+      expect(message).toContain("original diagnostic");
+    }
+  } finally {
+    log.mockRestore();
+  }
 });
 
 describe("loading API V4 plugin frontends", () => {

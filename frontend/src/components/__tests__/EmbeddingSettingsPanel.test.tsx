@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 /** @vitest-environment jsdom */
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -18,7 +19,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 describe("EmbeddingSettingsPanel index timeout", () => {
   let host: HTMLDivElement;
   let root: Root;
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     vi.clearAllMocks();
     localStorage.setItem("i18nextLng", "zh-CN");
     mocks.getSettings.mockResolvedValue({ ai_embedding_model: "bge-m3" });
@@ -49,6 +51,24 @@ describe("EmbeddingSettingsPanel index timeout", () => {
     const button = [...host.querySelectorAll("button")].find((item) => item.textContent === "保存 Embedding 配置")!;
     await act(async () => button.click());
   }
+
+  it("changes all five interface languages without reloading settings or changing the unsaved deadline", async () => {
+    await act(async () => root.render(<EmbeddingSettingsPanel />));
+    await setTimeoutValue("120");
+    const requests = mocks.getSettings.mock.calls.length;
+    for (const [locale, title, jobs] of [["zh-CN", "向量检索（Embedding）", "索引任务"], ["zh-TW", "向量檢索（Embedding）", "索引任務"], ["en", "Vector search (Embedding)", "Index jobs"], ["ja", "ベクトル検索（Embedding）", "インデックスジョブ"], ["ko", "벡터 검색(Embedding)", "인덱스 작업"]]) {
+      await act(async () => { await i18n.changeLanguage(locale); });
+      expect(host.textContent).toContain(title);
+      const card = host.querySelector("[data-embedding-index-task-card]")!;
+      expect(card.textContent).toContain(jobs);
+      const help = document.getElementById(card.getAttribute("aria-describedby")!);
+      expect(help?.hasAttribute("data-embedding-index-task-help")).toBe(true);
+      expect(help?.textContent).toBeTruthy();
+      expect(host.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe("120");
+    }
+    expect(mocks.getSettings).toHaveBeenCalledTimes(requests);
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
+  });
 
   it("defaults old settings to 30s and saves a new deadline without asking for an index rebuild", async () => {
     await act(async () => root.render(<EmbeddingSettingsPanel />));

@@ -1,0 +1,26 @@
+{
+  "finance": {
+    "category": {
+      "asset": {
+        "collection": "Collectibles"
+      }
+    },
+    "subscriptions": {
+      "due": {
+        "today": "Due today"
+      }
+    }
+  },
+  "novelStudio": {
+    "title": "Novel Studio",
+    "writer": {
+      "adjust": "Adjust"
+    },
+    "state": {
+      "location": "Location"
+    },
+    "project": {
+      "export": "Export JSON"
+    }
+  }
+}

@@ -96,9 +96,9 @@ function SyncSettingsContent({ mobile }: { mobile: boolean }) {
     return () => { cancelled = true; };
   }, [reloadKey, mobile]);
 
-  if (checkingRuntime) return <p className="text-sm text-muted-foreground">正在读取同步设置…</p>;
+  if (checkingRuntime) return <p className="text-sm text-muted-foreground">{t("syncSettingsTab.loading")}</p>;
   if (browserServer) return <p className="text-sm text-muted-foreground">
-    浏览器直接操作服务器上的数据，无需另外开启同步。手机和电脑客户端连接同一服务器、登录同一账号并开启同步后，笔记就会自动保持一致。
+    {t("syncSettingsTab.browserServerHint")}
   </p>;
 
   if (legacyLite) {
@@ -120,7 +120,7 @@ function SyncSettingsContent({ mobile }: { mobile: boolean }) {
     return (
       <div className="space-y-8">
         <ServerConnectionSettings />
-        <p className="text-sm text-muted-foreground">当前版本未启用多设备同步。笔记全部保存在此设备。</p>
+        <p className="text-sm text-muted-foreground">{t("syncSettingsTab.disabledHint")}</p>
       </div>
     );
   }
@@ -138,12 +138,6 @@ function SyncSettingsContent({ mobile }: { mobile: boolean }) {
     </div>
   );
 }
-
-const MIGRATION_LABEL: Record<LiteMigrationProgress["stage"], string> = {
-  pending:"等待开始",auth_required:"需要重新登录",preparing:"准备本地数据库",
-  downloading:"下载远端数据",applying:"写入本地数据库",attachments:"下载附件",
-  verifying:"核对数据完整性",switching:"切换到本地运行时",complete:"迁移完成",failed:"迁移失败",
-};
 
 function LiteMigrationWizard({progress,previousRemoteUrl,onProgress}:{
   progress: LiteMigrationProgress | null;
@@ -168,7 +162,7 @@ function LiteMigrationWizard({progress,previousRemoteUrl,onProgress}:{
   const start = async (recover = false) => {
     if (getQueueLength() > 0) { setError(t('offlineAvailability.pendingWrites', {defaultValue:'请先完成本机待同步修改的上传，再下载到本机。原有修改会保留。'})); return; }
     const token = getAccessToken();
-    if (!token) { setError("请先重新登录远端服务器，再开始迁移。"); return; }
+    if (!token) { setError(t("syncSettingsTab.authRequired")); return; }
     const serverUrl = getServerUrl();
     setBusy(true);
     try {
@@ -185,7 +179,7 @@ function LiteMigrationWizard({progress,previousRemoteUrl,onProgress}:{
       if (result.progress?.stage === "complete") {
         sessionStorage.setItem("nowen-lite-migration-complete-this-session","1");
       }
-      if (!result.ok) setError(result.progress?.error || result.error || "迁移未能完成");
+      if (!result.ok) setError(result.progress?.error || result.error || t("syncSettingsTab.migrationFailed"));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally { setBusy(false); }
@@ -203,7 +197,7 @@ function LiteMigrationWizard({progress,previousRemoteUrl,onProgress}:{
         role="alert"
         className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-800 dark:text-amber-200"
       >
-        注意：本机已有此前从旧服务器（{previousRemoteUrl}）迁移下来的本地笔记。开始迁移前系统会自动先创建完整备份，迁移完成后两边笔记会合并并同步到当前服务器；若不想混库，可保持在线使用而不执行迁移。
+        {t("syncSettingsTab.previousServerWarning", { server: previousRemoteUrl })}
       </div>
     ) : null}
     <div className="rounded-md bg-muted/50 p-3 text-sm">
@@ -211,11 +205,11 @@ function LiteMigrationWizard({progress,previousRemoteUrl,onProgress}:{
         {stage === "complete" ? <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           : running ? <Loader2 className="h-4 w-4 animate-spin" />
             : <AlertTriangle className="h-4 w-4 text-amber-600" />}
-        <span>{MIGRATION_LABEL[stage]}</span>
+        <span>{t(`syncSettingsTab.migrationStages.${stage}`)}</span>
       </div>
       {progress ? <p className="mt-2 text-xs text-muted-foreground">
-        已下载 {progress.downloaded || 0} 项 · 已写入 {progress.applied || 0} 项
-        {stage === "attachments" ? ` · 附件完成 ${progress.attachmentsDone || 0}，剩余 ${progress.attachmentsPending || 0}` : ""}
+        {t("offlineAvailability.downloadedEntries", { downloaded: progress.downloaded || 0, applied: progress.applied || 0 })}
+        {stage === "attachments" ? ` · ${t("syncSettingsTab.attachmentProgress", { done: progress.attachmentsDone || 0, pending: progress.attachmentsPending || 0 })}` : ""}
       </p> : null}
     </div>
     {(error || progress?.error) ? <p className="text-sm text-destructive">{needsLocalAccountRecovery(error || progress?.error || '') ? t('offlineAvailability.localAccountRecoveryHint')
@@ -227,12 +221,13 @@ function LiteMigrationWizard({progress,previousRemoteUrl,onProgress}:{
       : <button type="button" disabled={running} onClick={() => { void start(); }}
           className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50">
           {running ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          {stage === "failed" || stage === "auth_required" ? "重新尝试" : "开始迁移"}
+          {stage === "failed" || stage === "auth_required" ? t("syncSettingsTab.retryMigration") : t("syncSettingsTab.startMigration")}
         </button>}
   </section>;
 }
 
 function WorkspaceScopePanel() {
+  const { t } = useTranslation();
   const [items, setItems] = useState<SyncScopeStatus[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -285,14 +280,14 @@ function WorkspaceScopePanel() {
 
   if (loading) {
     return <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <Loader2 className="h-3.5 w-3.5 animate-spin" />正在读取工作区同步状态…
+      <Loader2 className="h-3.5 w-3.5 animate-spin" />{t("syncSettingsTab.loadingWorkspace")}
     </div>;
   }
   if (items.length === 0) return null;
 
   return (
     <section className="space-y-3">
-      <h3 className="text-sm font-medium">工作区同步</h3>
+      <h3 className="text-sm font-medium">{t("syncSettingsTab.workspaceSync")}</h3>
       <div className="space-y-2">
         {items.map((scope) => (
           <div key={scope.scopeKey} className="rounded-md border p-3 text-xs">
@@ -300,7 +295,11 @@ function WorkspaceScopePanel() {
               <div>
                 <p className="font-medium">{scope.workspaceName || scope.workspaceId}</p>
                 <p className="mt-1 text-muted-foreground">
-                  {scope.role || "成员"} · 待同步 {scope.pendingMutations} · 冲突 {scope.conflictCount}
+                  {t("syncSettingsTab.workspaceSummary", {
+                    role: scope.role ? t(`workspaceMembers.roles.${scope.role}`, { defaultValue: scope.role }) : t("syncSettingsTab.member"),
+                    pending: scope.pendingMutations,
+                    conflicts: scope.conflictCount,
+                  })}
                 </p>
               </div>
               <span className={scope.accessStatus === "access_revoked"
@@ -309,26 +308,26 @@ function WorkspaceScopePanel() {
                   ? "text-amber-600"
                   : "text-emerald-600"}
               >
-                {scope.accessStatus === "access_revoked" ? "权限已撤销"
-                  : scope.accessStatus === "replan_required" ? "正在重新对账" : "同步中"}
+                {scope.accessStatus === "access_revoked" ? t("syncSettingsTab.accessRevoked")
+                  : scope.accessStatus === "replan_required" ? t("syncSettingsTab.replanning") : t("syncSettingsTab.syncing")}
               </span>
             </div>
             {scope.accessStatus === "access_revoked" ? (
               <div className="mt-3 space-y-2">
                 <p className="flex gap-2 text-muted-foreground">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                  本地副本仍完整保留，但该工作区已停止上传和下载。
+                  {t("syncSettingsTab.revokedHint")}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" disabled={busy === scope.scopeKey}
                     onClick={() => { void download(scope); }}
                     className="inline-flex items-center gap-1 rounded border px-2 py-1 hover:bg-accent disabled:opacity-50">
-                    <Download className="h-3.5 w-3.5" />导出本地副本
+                    <Download className="h-3.5 w-3.5" />{t("syncSettingsTab.exportLocal")}
                   </button>
                   <button type="button" disabled={busy === scope.scopeKey}
                     onClick={() => { void copy(scope); }}
                     className="inline-flex items-center gap-1 rounded border px-2 py-1 hover:bg-accent disabled:opacity-50">
-                    <FolderInput className="h-3.5 w-3.5" />复制到个人空间
+                    <FolderInput className="h-3.5 w-3.5" />{t("syncSettingsTab.copyPersonal")}
                   </button>
                 </div>
               </div>

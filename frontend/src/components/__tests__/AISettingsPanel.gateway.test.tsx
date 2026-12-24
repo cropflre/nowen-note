@@ -1,4 +1,5 @@
 import React, { act } from "react";
+import i18n from "@/i18n";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,9 +16,10 @@ describe("AI gateway profile editing", () => {
   let host: HTMLDivElement;
   let root: Root;
   const profile = { id: "gateway", name: "Gateway", provider: "custom", apiUrl: "https://gateway.example/v1", apiKey: "", apiKeySet: false, customHeaders: { "x-session": "****" }, model: "chat-test" };
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     localStorage.setItem("i18nextLng", "zh-CN");
+    await i18n.changeLanguage("zh-CN");
     mocks.list.mockResolvedValue({ profiles: [profile], activeProfileId: profile.id });
     mocks.available.mockImplementation(async () => { const result = await mocks.list(); return { personalProfiles: result.profiles, sharedProfiles: [], active: {scope: "personal", id: result.activeProfileId}, sharedSupported: false, isAdmin: false }; });
     mocks.update.mockResolvedValue({ profile, activeProfileId: profile.id });

@@ -5,7 +5,8 @@ import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { NOVEL_STUDIO_PLUGIN_ID, PLUGIN_CONTRIBUTIONS_CHANGED_EVENT, pluginApi } from "@/lib/pluginApi";
 import type { NovelStudioPanelProps } from "./NovelStudioPanel";
 
-const NovelStudioPanel = React.lazy(() => import("./NovelStudioPanel"));
+import { ensureTranslationModule } from "@/i18n";
+const NovelStudioPanel = React.lazy(async () => { await ensureTranslationModule("novel"); return import("./NovelStudioPanel"); });
 
 type Chapter = Pick<NovelStudioPanelProps, "note" | "editor" | "canWrite">;
 

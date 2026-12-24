@@ -62,6 +62,18 @@ describe("simple AI connection flow", () => {
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.copy).not.toHaveBeenCalled();
   });
+  it.each([
+    ["zh-CN", "MCP 服务器地址"],
+    ["zh-TW", "MCP 伺服器網址"],
+    ["en", "MCP Server URL"],
+    ["ja", "MCP サーバー URL"],
+    ["ko", "MCP 서버 URL"],
+  ])("translates the OAuth URL accessible label in %s", async (language, expected) => {
+    await i18n.changeLanguage(language);
+    await render(); await selectClient("ChatGPT");
+    expect(host.querySelector<HTMLInputElement>('input[type="url"]')?.getAttribute("aria-label")).toBe(expected);
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
   it("activates the expiry input only from its label or the input, not surrounding whitespace or help text", async () => {
     await render();
     const input = host.querySelector<HTMLInputElement>('input[inputmode="numeric"]')!;

@@ -1,3 +1,5 @@
+import { translatePlatformMessage } from "@/lib/platformUiMessages";
+import { useTranslation } from "react-i18next";
 /**
  * 启动时自动尝试快速登录
  * ============================================================================
@@ -53,6 +55,7 @@ interface Props {
 type Phase = "probing" | "authenticating" | "verifying" | "fallback";
 
 export default function QuickLoginGate({ isClientMode, onSettled }: Props) {
+  const { t } = useTranslation();
   const [phase, setPhase] = useState<Phase>("probing");
   const [username, setUsername] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string>("");
@@ -218,11 +221,11 @@ export default function QuickLoginGate({ isClientMode, onSettled }: Props) {
         {phase === "authenticating" && (
           <>
             <h2 className="text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-              正在解锁
+              {t("platformUi.unlocking")}
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
-              请验证你的指纹 / 人脸 / 锁屏密码
-              {username ? `，登录账号 ${username}` : ""}
+              {t("platformUi.unlockPrompt")}
+              {username ? t("platformUi.unlockAccount", { username }) : ""}
             </p>
           </>
         )}
@@ -230,24 +233,24 @@ export default function QuickLoginGate({ isClientMode, onSettled }: Props) {
         {phase === "verifying" && (
           <div className="mt-1 inline-flex items-center justify-center gap-2 rounded-full border border-indigo-500/20 bg-indigo-500/8 px-3.5 py-1.5 text-sm font-medium text-indigo-700 dark:text-indigo-300">
             <Loader2 className="h-4 w-4 animate-spin" />
-            正在登录…
+            {t("platformUi.signingIn")}
           </div>
         )}
 
         {phase === "fallback" && (
           <>
             <h2 className="text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-              快速登录失败
+              {t("platformUi.quickFailed")}
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
-              {errorMsg || "请使用密码登录"}
+              {errorMsg ? translatePlatformMessage(t, errorMsg) : t("platformUi.usePassword")}
             </p>
             <button
               type="button"
               onClick={() => onSettled(false)}
               className="mt-5 w-full rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 py-2.5 text-sm font-medium text-white shadow-md shadow-indigo-500/25 transition-all hover:-translate-y-[1px] hover:from-indigo-500 hover:to-violet-500 hover:shadow-lg hover:shadow-indigo-500/30 active:translate-y-[0.5px] active:scale-[0.98]"
             >
-              使用密码登录
+              {t("platformUi.passwordLogin")}
             </button>
           </>
         )}

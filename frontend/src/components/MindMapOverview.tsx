@@ -258,8 +258,7 @@ export default function MindMapOverview({
   onDelete: (id: string) => void;
   onContextMenu: (event: React.MouseEvent, map: MindMapListItem) => void;
 }) {
-  const { i18n } = useTranslation();
-  const isZh = (i18n.resolvedLanguage || i18n.language || "zh").startsWith("zh");
+  const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<MindMapOverviewFilter>("all");
   const [viewLayout, setViewLayout] = useState<"grid" | "list">("grid");
@@ -274,14 +273,19 @@ export default function MindMapOverview({
     return () => window.removeEventListener(KNOWLEDGE_TREE_PASSWORD_SESSION_CHANGED_EVENT, syncUnlocked);
   }, []);
 
+  const pathLabels = useMemo(() => ({
+    space: t("mindMapCardI18n.space"),
+    shared: t("mindMapCardI18n.shared"),
+  }), [t]);
+
   const locations = useMemo(
-    () => getMindMapCreationLocations(treeNodes, unlockedFolderIds),
-    [treeNodes, unlockedFolderIds],
+    () => getMindMapCreationLocations(treeNodes, unlockedFolderIds, pathLabels),
+    [treeNodes, unlockedFolderIds, pathLabels],
   );
   const selectedParentId = parentId && locations.some((location) => location.id === parentId) ? parentId : null;
   const rows = useMemo(
-    () => buildMindMapOverviewItems(maps, treeNodes, recentEntries, query, filter, unlockedFolderIds),
-    [maps, treeNodes, recentEntries, query, filter, unlockedFolderIds],
+    () => buildMindMapOverviewItems(maps, treeNodes, recentEntries, query, filter, unlockedFolderIds, pathLabels),
+    [maps, treeNodes, recentEntries, query, filter, unlockedFolderIds, pathLabels],
   );
 
   const filterCounts = useMemo(() => ({
@@ -291,9 +295,9 @@ export default function MindMapOverview({
   }), [maps, treeNodes, recentEntries, unlockedFolderIds]);
 
   const filterOptions: Array<{ value: MindMapOverviewFilter; label: string; icon: typeof Sparkles }> = [
-    { value: "all", label: isZh ? "全部" : "All", icon: Sparkles },
-    { value: "recent", label: isZh ? "最近使用" : "Recent", icon: Clock },
-    { value: "starred", label: isZh ? "收藏" : "Favorites", icon: Star },
+    { value: "all", label: t("mindMapCardI18n.all"), icon: Sparkles },
+    { value: "recent", label: t("mindMapCardI18n.recent"), icon: Clock },
+    { value: "starred", label: t("mindMapCardI18n.favorites"), icon: Star },
   ];
 
   const resetFilters = () => {
@@ -304,7 +308,7 @@ export default function MindMapOverview({
   return (
     <section
       className="relative h-full w-full overflow-y-auto bg-app-bg text-tx-primary"
-      aria-label={isZh ? "全部脑图" : "All mind maps"}
+      aria-label={t("mindMapCardI18n.allMaps")}
     >
       {/* 柔和思维星图渐变氛围背景 */}
       <div
@@ -329,7 +333,7 @@ export default function MindMapOverview({
             </motion.div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-xl font-semibold tracking-tight text-tx-primary">{isZh ? "全部脑图" : "All mind maps"}</h1>
+                <h1 className="text-xl font-semibold tracking-tight text-tx-primary">{t("mindMapCardI18n.allMaps")}</h1>
                 <motion.span
                   key={maps.length}
                   initial={{ scale: 0.85, opacity: 0 }}
@@ -342,9 +346,7 @@ export default function MindMapOverview({
                 </motion.span>
               </div>
               <p className="mt-0.5 text-xs text-tx-secondary">
-                {isZh
-                  ? `共 ${maps.length} 张脑图 · 与笔记共用左侧目录，随时把灵感连成星图`
-                  : `${maps.length} mind maps · Organized in the same tree as notes`}
+                {t("mindMapCardI18n.mapCount", { count: maps.length })}
               </p>
             </div>
           </div>
@@ -356,7 +358,7 @@ export default function MindMapOverview({
               htmlFor="mindmap-create-location"
             >
               <Folder size={13} className="text-amber-500 dark:text-amber-300" aria-hidden="true" />
-              <span>{isZh ? "保存到" : "Save in"}</span>
+              <span>{t("mindMapCardI18n.saveIn")}</span>
             </label>
             <select
               id="mindmap-create-location"
@@ -364,7 +366,7 @@ export default function MindMapOverview({
               onChange={(event) => setParentId(event.target.value || null)}
               className="max-w-[210px] rounded-xl border border-app-border/80 bg-app-bg/90 px-2.5 py-1.5 text-xs font-medium text-tx-primary outline-none transition-colors focus:border-accent-primary/50"
             >
-              <option value="">{isZh ? "当前空间根目录" : "Workspace root"}</option>
+              <option value="">{t("mindMapCardI18n.root")}</option>
               {locations.map((location) => <option key={location.id} value={location.id}>{location.path}</option>)}
             </select>
             <motion.button
@@ -375,7 +377,7 @@ export default function MindMapOverview({
               className="group/new inline-flex items-center gap-1.5 rounded-xl bg-accent-primary px-3.5 py-1.5 text-sm font-medium text-white shadow-sm transition-opacity hover:opacity-95"
             >
               <Plus size={16} className="transition-transform duration-200 group-hover/new:rotate-90" />
-              <span>{isZh ? "新建脑图" : "New mind map"}</span>
+              <span>{t("mindMapCardI18n.newMap")}</span>
             </motion.button>
           </div>
         </header>
@@ -387,15 +389,15 @@ export default function MindMapOverview({
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={isZh ? "搜索脑图或所在目录" : "Search mind maps or folders"}
-              aria-label={isZh ? "搜索脑图" : "Search mind maps"}
+              placeholder={t("mindMapCardI18n.searchPlaceholder")}
+              aria-label={t("mindMapCardI18n.search")}
               className="min-w-0 flex-1 bg-transparent text-sm text-tx-primary outline-none placeholder:text-tx-tertiary"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery("")}
-                aria-label={isZh ? "清空搜索" : "Clear search"}
+                aria-label={t("mindMapCardI18n.clear")}
                 className="rounded-full p-0.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
               >
                 <X size={13} />
@@ -407,7 +409,7 @@ export default function MindMapOverview({
             {/* 滑动胶囊筛选 */}
             <div
               className="inline-flex items-center gap-1 rounded-xl bg-app-bg/85 p-1 ring-1 ring-app-border/70"
-              aria-label={isZh ? "脑图筛选" : "Mind map filter"}
+              aria-label={t("mindMapCardI18n.filter")}
             >
               {filterOptions.map(({ value, label, icon: FilterIcon }) => {
                 const active = filter === value;
@@ -455,13 +457,13 @@ export default function MindMapOverview({
             <div
               className="inline-flex items-center rounded-xl bg-app-bg/85 p-1 ring-1 ring-app-border/70"
               role="group"
-              aria-label={isZh ? "切换视图" : "Switch view"}
+              aria-label={t("mindMapCardI18n.switchView")}
             >
               <button
                 type="button"
                 onClick={() => setViewLayout("grid")}
                 aria-pressed={viewLayout === "grid"}
-                aria-label={isZh ? "卡片视图" : "Card view"}
+                aria-label={t("mindMapCardI18n.cards")}
                 className={cn(
                   "rounded-lg p-1.5 transition-colors",
                   viewLayout === "grid" ? "bg-app-elevated text-accent-primary shadow-xs" : "text-tx-tertiary hover:text-tx-primary",
@@ -473,7 +475,7 @@ export default function MindMapOverview({
                 type="button"
                 onClick={() => setViewLayout("list")}
                 aria-pressed={viewLayout === "list"}
-                aria-label={isZh ? "列表视图" : "List view"}
+                aria-label={t("mindMapCardI18n.list")}
                 className={cn(
                   "rounded-lg p-1.5 transition-colors",
                   viewLayout === "list" ? "bg-app-elevated text-accent-primary shadow-xs" : "text-tx-tertiary hover:text-tx-primary",
@@ -488,7 +490,7 @@ export default function MindMapOverview({
         {/* 主内容区 */}
         {loading ? (
           <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" role="status">
-            <span className="sr-only">{isZh ? "加载中…" : "Loading…"}</span>
+            <span className="sr-only">{t("mindMapCardI18n.loading")}</span>
             {[0, 1, 2].map((index) => (
               <div
                 key={index}
@@ -515,15 +517,15 @@ export default function MindMapOverview({
             />
             <p className="text-base font-semibold text-tx-primary">
               {maps.length === 0
-                ? (isZh ? "还没有脑图，可从左侧目录或这里新建" : "No mind maps yet. Create one here or in the tree.")
-                : (isZh ? "没有匹配的脑图" : "No matching mind maps")}
+                ? (t("mindMapCardI18n.empty"))
+                : (t("mindMapCardI18n.noMatches"))}
             </p>
             <p className="mt-1.5 max-w-md text-xs leading-relaxed text-tx-secondary">
               {maps.length === 0
                 ? boopHint
-                  ? (isZh ? "叮！小云朵晃出了一颗新点子，快点击下方按钮画下来吧～" : "Ding! A fresh spark popped out — start mapping it now!")
-                  : (isZh ? "从一个中心想法出发，自由长出分支，让复杂思路一秒变清晰。" : "Start with one central thought and watch your ideas branch out cleanly.")
-                : (isZh ? "换个关键词或者回到「全部」看看，灵感可能正躲在别的目录里～" : "Try a different keyword or switch back to All.")}
+                  ? (t("mindMapCardI18n.idea"))
+                  : (t("mindMapCardI18n.intro"))
+                : (t("mindMapCardI18n.tryAgain"))}
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
               {maps.length === 0 ? (
@@ -535,7 +537,7 @@ export default function MindMapOverview({
                   className="inline-flex items-center gap-1.5 rounded-xl bg-accent-primary px-4 py-2 text-sm font-medium text-white shadow-sm"
                 >
                   <Plus size={16} />
-                  <span>{isZh ? "创建第一张脑图" : "Create first mind map"}</span>
+                  <span>{t("mindMapCardI18n.first")}</span>
                 </motion.button>
               ) : (
                 <button
@@ -544,7 +546,7 @@ export default function MindMapOverview({
                   className="inline-flex items-center gap-1.5 rounded-xl border border-app-border bg-app-elevated px-3.5 py-1.5 text-xs font-medium text-tx-primary shadow-xs transition-all hover:border-accent-primary/40 hover:text-accent-primary"
                 >
                   <RotateCcw size={13} />
-                  <span>{isZh ? "查看全部脑图" : "Show all mind maps"}</span>
+                  <span>{t("mindMapCardI18n.showAll")}</span>
                 </button>
               )}
             </div>
@@ -568,7 +570,7 @@ export default function MindMapOverview({
                       type="button"
                       whileTap={{ scale: 0.85 }}
                       onClick={() => onToggleStar(map.id)}
-                      aria-label={map.starred ? (isZh ? "取消收藏" : "Remove favorite") : (isZh ? "收藏" : "Favorite")}
+                      aria-label={map.starred ? (t("mindMapCardI18n.unfavorite")) : (t("mindMapCardI18n.favorite"))}
                       className={cn(
                         "flex h-7 w-7 items-center justify-center rounded-lg border border-app-border/70 bg-app-elevated/90 backdrop-blur-sm transition-all hover:border-amber-400/50 hover:text-amber-500",
                         map.starred ? "text-amber-400 opacity-100" : "text-tx-tertiary opacity-80 group-hover:opacity-100",
@@ -580,11 +582,11 @@ export default function MindMapOverview({
                       type="button"
                       whileTap={{ scale: 0.85 }}
                       onClick={() => {
-                        if (window.confirm(isZh ? `将“${map.title}”移入回收站？` : `Move “${map.title}” to Trash?`)) {
+                        if (window.confirm(t("mindMapCardI18n.trashConfirm", { title: map.title }))) {
                           onDelete(map.id);
                         }
                       }}
-                      aria-label={isZh ? "删除脑图" : "Delete mind map"}
+                      aria-label={t("mindMapCardI18n.deleteMap")}
                       className="flex h-7 w-7 items-center justify-center rounded-lg border border-app-border/70 bg-app-elevated/90 text-tx-tertiary opacity-0 backdrop-blur-sm transition-all hover:border-accent-danger/40 hover:bg-accent-danger/10 hover:text-accent-danger focus:opacity-100 group-hover:opacity-100"
                     >
                       <Trash2 size={14} />
@@ -632,7 +634,7 @@ export default function MindMapOverview({
                       <div className="mt-4 flex items-center justify-between border-t border-app-border/50 pt-2.5 text-[11px] text-tx-tertiary">
                         <span className="tabular-nums">{formatAppDate(map.updatedAt)}</span>
                         <span className="inline-flex items-center gap-0.5 font-medium text-accent-primary opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100">
-                          <span>{isZh ? "进入画布" : "Open"}</span>
+                          <span>{t("mindMapCardI18n.open")}</span>
                           <ArrowUpRight size={13} />
                         </span>
                       </div>
@@ -674,7 +676,7 @@ export default function MindMapOverview({
                   <button
                     type="button"
                     onClick={() => onToggleStar(map.id)}
-                    aria-label={map.starred ? (isZh ? "取消收藏" : "Remove favorite") : (isZh ? "收藏" : "Favorite")}
+                    aria-label={map.starred ? (t("mindMapCardI18n.unfavorite")) : (t("mindMapCardI18n.favorite"))}
                     className="rounded-xl p-2 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-amber-500"
                   >
                     <Star size={16} className={map.starred ? "fill-amber-400 text-amber-400" : ""} />
@@ -682,11 +684,11 @@ export default function MindMapOverview({
                   <button
                     type="button"
                     onClick={() => {
-                      if (window.confirm(isZh ? `将“${map.title}”移入回收站？` : `Move “${map.title}” to Trash?`)) {
+                      if (window.confirm(t("mindMapCardI18n.trashConfirm", { title: map.title }))) {
                         onDelete(map.id);
                       }
                     }}
-                    aria-label={isZh ? "删除脑图" : "Delete mind map"}
+                    aria-label={t("mindMapCardI18n.deleteMap")}
                     className="rounded-xl p-2 text-tx-tertiary transition-colors hover:bg-accent-danger/10 hover:text-accent-danger"
                   >
                     <Trash2 size={16} />

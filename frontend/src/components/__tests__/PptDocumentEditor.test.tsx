@@ -1,6 +1,8 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
+import { PPT_LAYOUTS, PPT_THEMES, createSlide, serializePptDeckJson } from "@/office";
 import PptDocumentEditor from "@/components/PptDocumentEditor";
 import type { Note } from "@/types";
 
@@ -65,8 +67,9 @@ describe("PptDocumentEditor 无障碍幻灯片编辑器", () => {
   let host: HTMLDivElement;
   let root: Root;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear();
+    await i18n.changeLanguage("zh-CN");
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -75,6 +78,56 @@ describe("PptDocumentEditor 无障碍幻灯片编辑器", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     host.remove();
+  });
+
+  it("localizes editor, outline, layouts, themes, and full-screen presentation in all five languages without changing document content", async () => {
+    const onUpdate = vi.fn();
+    const onLocalUpdate = vi.fn();
+    const editor = React.createRef<React.ComponentRef<typeof PptDocumentEditor>>();
+    const slide = createSlide("title-body", { title: "真实中文原稿", bullets: ["内容不应改变"], notes: "原始备注" });
+    const note = makePptNote({
+      title: "真实演示文稿",
+      content: serializePptDeckJson({ version: 1, aspectRatio: "16:9", theme: "classic-light", slides: [slide] }),
+    });
+    await act(async () => root.render(<PptDocumentEditor note={note} ref={editor} onUpdate={onUpdate} onLocalUpdate={onLocalUpdate} editable />));
+    const initialSnapshot = editor.current?.getSnapshot?.();
+    expect(initialSnapshot).toBeDefined();
+    for (const locale of ["zh-CN", "zh-TW", "en", "ja", "ko"]) {
+      await act(async () => { await i18n.changeLanguage(locale); });
+      const t = i18n.getFixedT(locale);
+      const label = (key: string) => t(`pptEditor.${key}`);
+      for (const key of ["toolbar", "documentTitle", "chooseTheme", "chooseLayout", "slideList", "slideTitle"]) {
+        expect(host.querySelector(`[aria-label="${label(key)}"]`), key).not.toBeNull();
+      }
+      expect(host.querySelector<HTMLInputElement>(`input[aria-label="${label("documentTitle")}"]`)?.value).toBe(note.title);
+      expect(host.querySelector<HTMLInputElement>(`input[aria-label="${label("slideTitle")}"]`)?.value).toBe(slide.title);
+      const themes = host.querySelector<HTMLSelectElement>(`[aria-label="${label("chooseTheme")}"]`)!;
+      for (const theme of Object.values(PPT_THEMES)) {
+        expect([...themes.options].find(o => o.value === theme.id)?.textContent).toBe(label(`themes.${theme.id}`));
+      }
+      const layouts = host.querySelector<HTMLSelectElement>(`[aria-label="${label("chooseLayout")}"]`)!;
+      for (const layout of PPT_LAYOUTS) {
+        expect([...layouts.options].find(o => o.value === layout.id)?.textContent).toBe(label(`layouts.${layout.id}`));
+      }
+      const click = async (key: string) => {
+        const b = [...host.querySelectorAll("button")].find(x => x.textContent?.trim() === label(key))!;
+        expect(b, key).toBeTruthy();
+        await act(async () => b.click());
+      };
+      await click("outlineGenerate");
+      expect(host.querySelector<HTMLTextAreaElement>(`[aria-label="${label("pasteOutline")}"]`)?.placeholder).toBe(label("outlinePlaceholder"));
+      await act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="${label("closeOutline")}"]`)!.click());
+      await click("speakerNotes");
+      expect(host.querySelector<HTMLTextAreaElement>("#ppt-speaker-notes")?.value).toBe(slide.notes);
+      await click("speakerNotes");
+      await click("present");
+      expect(document.querySelector(`[aria-label="${label("fullscreen")}"]`)?.textContent).toContain(slide.title);
+      expect(document.querySelector(`[aria-label="${label("presentControls")}"]`)?.textContent).toContain(label("next"));
+      await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${label("exitAria")}"]`)!.click());
+      expect(editor.current?.getSnapshot?.()).toEqual(initialSnapshot);
+    }
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(onLocalUpdate).not.toHaveBeenCalled();
   });
 
   it("DCC-004: a stale PPT refresh preserves a pending title edit", async () => {

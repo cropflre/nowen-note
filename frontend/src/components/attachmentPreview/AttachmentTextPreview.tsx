@@ -1,3 +1,4 @@
+import { useAttachmentTranslator } from "@/lib/attachmentI18n";
 // 附件文本预览：所有附件只读，Markdown 视图复用笔记的 MarkdownPreview / KaTeX，HTML 视图使用隔离沙箱 iframe 渲染。
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -110,6 +111,7 @@ function parseCsv(text: string, delim: string): string[][] {
 }
 
 export default function AttachmentTextPreview({ url, filename, mimeType, size, heightClass }: Props) {
+  const t = useAttachmentTranslator();
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(true);
   const [errMsg, setErrMsg] = useState("");
@@ -164,27 +166,27 @@ export default function AttachmentTextPreview({ url, filename, mimeType, size, h
     const ok = await copyText(text);
     if (ok) {
       setCopied(true);
-      toast.success("已复制到剪贴板");
+      toast.success(t("attachmentUi.copiedClipboard"));
       setTimeout(() => setCopied(false), 1500);
     } else {
-      toast.error("复制失败");
+      toast.error(t("attachmentUi.copyFailed"));
     }
   }, [text]);
 
   const minH = heightClass ?? "min-h-[400px]";
   if (loading) {
     return <div className={cn("relative w-full flex items-center justify-center text-tx-tertiary", minH)}>
-      <Loader2 size={16} className="animate-spin mr-2" />正在加载 {filename}…
+      <Loader2 size={16} className="animate-spin mr-2" />{t("attachmentUi.loadingFilename", { name: filename })}
     </div>;
   }
   if (errMsg) {
     return <div className={cn("relative w-full flex flex-col items-center justify-center gap-2 text-tx-tertiary px-6 text-center", minH)}>
       <AlertTriangle size={20} className="text-amber-500" />
-      <div className="text-xs">无法加载预览</div>
+      <div className="text-xs">{t("attachmentUi.previewFailed")}</div>
       <div className="text-[10px] text-tx-tertiary/70 max-w-full break-all">{errMsg}</div>
       <a href={url} download={filename}
         className="mt-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] bg-app-surface border border-app-border hover:bg-app-hover text-tx-primary">
-        <Download size={11} />下载原文件
+        <Download size={11} />{t("attachmentUi.downloadOriginal")}
       </a>
     </div>;
   }
@@ -193,27 +195,27 @@ export default function AttachmentTextPreview({ url, filename, mimeType, size, h
     <div className="flex items-center justify-between px-3 py-1.5 border-b border-app-border bg-app-surface text-[11px]">
       <div className="flex items-center gap-2 text-tx-tertiary min-w-0">
         {langBadge && <span className="px-1.5 py-0.5 rounded bg-app-hover text-tx-secondary uppercase text-[10px] font-mono">{langBadge}</span>}
-        {truncated && <span className="text-amber-500" title={`原文件 ${(size / 1024 / 1024).toFixed(1)} MB，仅预览前 ${headBytes / 1024} KB`}>
-          已截断（仅显示前 {headBytes / 1024}KB）
+        {truncated && <span className="text-amber-500" title={t("attachmentUi.originalSize", { mb: (size / 1024 / 1024).toFixed(1), kb: headBytes / 1024 })}>
+          {t("attachmentUi.truncated", { kb: headBytes / 1024 })}
         </span>}
       </div>
       <div className="flex items-center gap-1 shrink-0">
-        {hasRichView && <div className="inline-flex items-center rounded border border-app-border overflow-hidden" role="tablist" aria-label={mode === "html" ? "HTML 显示模式" : "Markdown 显示模式"}>
+        {hasRichView && <div className="inline-flex items-center rounded border border-app-border overflow-hidden" role="tablist" aria-label={mode === "html" ? t("attachmentUi.htmlMode") : t("attachmentUi.markdownMode")}>
           <button type="button" role="tab" aria-selected={richView === "rendered"} onClick={() => setRichView("rendered")}
-            className={cn("px-2 py-0.5 inline-flex items-center gap-1 transition-colors", richView === "rendered" ? "bg-accent-primary/15 text-accent-primary" : "text-tx-secondary hover:bg-app-hover")} title="渲染视图">
-            <Eye size={11} />视图
+            className={cn("px-2 py-0.5 inline-flex items-center gap-1 transition-colors", richView === "rendered" ? "bg-accent-primary/15 text-accent-primary" : "text-tx-secondary hover:bg-app-hover")} title={t("attachmentUi.renderedView")}>
+            <Eye size={11} />{t("attachmentUi.view")}
           </button>
           <button type="button" role="tab" aria-selected={richView === "source"} onClick={() => setRichView("source")}
-            className={cn("px-2 py-0.5 inline-flex items-center gap-1 transition-colors border-l border-app-border", richView === "source" ? "bg-accent-primary/15 text-accent-primary" : "text-tx-secondary hover:bg-app-hover")} title="源代码">
-            <Code2 size={11} />源码
+            className={cn("px-2 py-0.5 inline-flex items-center gap-1 transition-colors border-l border-app-border", richView === "source" ? "bg-accent-primary/15 text-accent-primary" : "text-tx-secondary hover:bg-app-hover")} title={t("attachmentUi.sourceCode")}>
+            <Code2 size={11} />{t("attachmentUi.source")}
           </button>
         </div>}
         {(mode === "code" || mode === "json" || mode === "plain" || (hasRichView && richView === "source")) &&
-          <button type="button" onClick={() => setWrap((value) => !value)} className="px-2 py-0.5 rounded hover:bg-app-hover text-tx-secondary" title={wrap ? "切换为不折行" : "切换为自动折行"}>
-            {wrap ? "不折行" : "折行"}
+          <button type="button" onClick={() => setWrap((value) => !value)} className="px-2 py-0.5 rounded hover:bg-app-hover text-tx-secondary" title={wrap ? t("attachmentUi.disableWrap") : t("attachmentUi.enableWrap")}>
+            {wrap ? t("attachmentUi.noWrap") : t("attachmentUi.wrap")}
           </button>}
-        <button type="button" onClick={onCopy} className="px-2 py-0.5 rounded hover:bg-app-hover text-tx-secondary inline-flex items-center gap-1" title="复制全部内容">
-          {copied ? <Check size={11} className="text-green-500" /> : <Copy size={11} />}{copied ? "已复制" : "复制"}
+        <button type="button" onClick={onCopy} className="px-2 py-0.5 rounded hover:bg-app-hover text-tx-secondary inline-flex items-center gap-1" title={t("attachmentUi.copyAll")}>
+          {copied ? <Check size={11} className="text-green-500" /> : <Copy size={11} />}{copied ? t("attachmentUi.copied") : t("attachmentUi.copy")}
         </button>
       </div>
     </div>
@@ -286,7 +288,7 @@ function HtmlPane({ text, filename, minHeightClass, onShowSource }: {
         </div>
       )}
       <iframe
-        title={filename || "HTML 预览"}
+        title={filename || t("attachmentUi.htmlPreview")}
         srcDoc={preview.srcDoc}
         sandbox="allow-popups allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer"
@@ -299,8 +301,9 @@ function HtmlPane({ text, filename, minHeightClass, onShowSource }: {
 
 /** 与原生 Markdown 笔记共用同一套数学公式预处理、KaTeX 和安全渲染逻辑；附件仍保持只读。 */
 function MarkdownPane({ text }: { text: string }) {
+  const t = useAttachmentTranslator();
   return <div className="min-w-0 max-w-full overflow-x-auto [&_.math-view-block]:max-w-full [&_.math-view-block]:overflow-x-auto [&_.katex-display]:overflow-x-auto">
-    <Suspense fallback={<div className="flex items-center justify-center py-10 text-tx-tertiary text-xs"><Loader2 size={14} className="animate-spin mr-2" />加载渲染器…</div>}>
+    <Suspense fallback={<div className="flex items-center justify-center py-10 text-tx-tertiary text-xs"><Loader2 size={14} className="animate-spin mr-2" />{t("attachmentUi.renderLoading")}</div>}>
       <MarkdownPreview markdown={text} compact className="!mx-0 !max-w-none !p-4 break-words" />
     </Suspense>
   </div>;

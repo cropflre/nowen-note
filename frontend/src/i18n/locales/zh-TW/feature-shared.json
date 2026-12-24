@@ -1,0 +1,26 @@
+{
+  "finance": {
+    "category": {
+      "asset": {
+        "collection": "收藏"
+      }
+    },
+    "subscriptions": {
+      "due": {
+        "today": "今天到期"
+      }
+    }
+  },
+  "novelStudio": {
+    "title": "網文工坊",
+    "writer": {
+      "adjust": "調整"
+    },
+    "state": {
+      "location": "位置"
+    },
+    "project": {
+      "export": "匯出 JSON"
+    }
+  }
+}

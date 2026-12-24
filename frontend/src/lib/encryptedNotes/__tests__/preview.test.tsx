@@ -1,6 +1,9 @@
+import i18n from "@/i18n";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+
+await i18n.changeLanguage("zh-CN");
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { MarkdownPreview } from "@/components/MarkdownPreview";
@@ -8,7 +11,6 @@ import EncryptedBlockCard from "@/components/EncryptedBlockCard";
 import { encryptedBlockFence } from "../blockDocument";
 import { prepareMarkdownEncryptedRegionEdit } from "../blockAuthoring";
 import fixture from "./fixtures/envelope-v1.json";
-vi.mock("react-i18next", async (importOriginal) => ({ ...await importOriginal<typeof import("react-i18next")>(), useTranslation: () => ({ t: (key: string) => key }) }));
 
 it("the encrypted card has one clickable label and never exposes a copy-data action", () => {
   const host = document.createElement("div"); document.body.append(host);

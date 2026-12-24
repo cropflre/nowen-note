@@ -466,7 +466,7 @@ export default function DownloadPanel() {
               onClick={() => setActiveMirror("r2")}
               className={mirrorPill(activeMirror === "r2")}
             >
-              R2 官方下载
+              {t("coreUiI18n.r2Download")}
             </button>
             <button
               type="button"

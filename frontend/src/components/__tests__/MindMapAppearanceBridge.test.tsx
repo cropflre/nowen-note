@@ -9,6 +9,7 @@ const { getMindMap, updateMindMap } = vi.hoisted(() => ({ getMindMap: vi.fn(), u
 vi.mock("@/lib/api", () => ({ api: { getMindMap, updateMindMap } }));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn() } }));
 
+import i18n from "@/i18n";
 import MindMapAppearanceBridge from "@/components/MindMapAppearanceBridge";
 import { api } from "@/lib/api";
 import { MINDMAP_APPEARANCE_EVENT } from "@/lib/mindMapAppearance";
@@ -32,8 +33,8 @@ describe("mind map node style control", () => {
   let host: HTMLDivElement;
   let root: Root;
 
-  beforeEach(() => {
-    localStorage.setItem("i18nextLng", "zh-CN");
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     getMindMap.mockImplementation(async (id: string) => ({ id, title: "周会", data: stored[id] }));
     updateMindMap.mockReset().mockImplementation(async (id: string, payload: { data: string }) => {
       stored[id] = payload.data;

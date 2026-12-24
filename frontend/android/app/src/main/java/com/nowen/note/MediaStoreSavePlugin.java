@@ -134,7 +134,7 @@ public class MediaStoreSavePlugin extends Plugin {
             if (uri != null) {
                 try { getContext().getContentResolver().delete(uri, null, null); } catch (Exception ignored) {}
             }
-            call.reject("Failed to save image: " + error.getMessage(), error);
+            call.reject(getContext().getString(R.string.media_save_image_failed, error.getMessage()), error);
         }
     }
 
@@ -154,7 +154,7 @@ public class MediaStoreSavePlugin extends Plugin {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             startActivityForResult(call, intent, "saveFileResult");
         } catch (Exception error) {
-            call.reject("Unable to open system file picker: " + error.getMessage(), error);
+            call.reject(getContext().getString(R.string.media_picker_failed, error.getMessage()), error);
         }
     }
 
@@ -197,7 +197,7 @@ public class MediaStoreSavePlugin extends Plugin {
             result.put("displayPath", resolveDisplayName(uri, fileName));
             call.resolve(result);
         } catch (Exception error) {
-            call.reject("Failed to write selected file: " + error.getMessage(), error);
+            call.reject(getContext().getString(R.string.media_write_failed, error.getMessage()), error);
         }
     }
 
@@ -261,7 +261,7 @@ public class MediaStoreSavePlugin extends Plugin {
             shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
             ClipData clipData = new ClipData(
-                    "Nowen Note export",
+                    getContext().getString(R.string.media_share_export_label),
                     new String[] { commonMime == null ? "*/*" : commonMime },
                     new ClipData.Item(uris.get(0))
             );
@@ -270,7 +270,7 @@ public class MediaStoreSavePlugin extends Plugin {
             }
             shareIntent.setClipData(clipData);
 
-            String title = call.getString("title", "分享 Nowen Note 导出");
+            String title = call.getString("title", getContext().getString(R.string.media_share_export_title));
             getActivity().startActivity(Intent.createChooser(shareIntent, title));
 
             JSObject result = new JSObject();
@@ -278,7 +278,7 @@ public class MediaStoreSavePlugin extends Plugin {
             result.put("count", uris.size());
             call.resolve(result);
         } catch (Exception error) {
-            call.reject("Failed to share exported files: " + error.getMessage(), error);
+            call.reject(getContext().getString(R.string.media_share_failed, error.getMessage()), error);
         }
     }
 
@@ -300,7 +300,7 @@ public class MediaStoreSavePlugin extends Plugin {
             result.put("success", true);
             call.resolve(result);
         } catch (Exception error) {
-            call.reject("Unable to open exported file: " + error.getMessage(), error);
+            call.reject(getContext().getString(R.string.media_open_failed, error.getMessage()), error);
         }
     }
 
@@ -337,11 +337,11 @@ public class MediaStoreSavePlugin extends Plugin {
         output.flush();
     }
 
-    private static void rejectFileError(PluginCall call, Exception error) {
+    private void rejectFileError(PluginCall call, Exception error) {
         String message = String.valueOf(error.getMessage());
-        if (error instanceof ActivityNotFoundException) call.reject("No application can open this file", "NO_APP");
-        else if (message.contains("ENOSPC") || message.contains("No space left")) call.reject("Not enough storage space", "NO_SPACE");
-        else call.reject("File operation failed: " + error.getClass().getSimpleName(), "FILE_FAILED");
+        if (error instanceof ActivityNotFoundException) call.reject(getContext().getString(R.string.media_no_app), "NO_APP");
+        else if (message.contains("ENOSPC") || message.contains("No space left")) call.reject(getContext().getString(R.string.media_no_space), "NO_SPACE");
+        else call.reject(getContext().getString(R.string.media_file_failed, error.getClass().getSimpleName()), "FILE_FAILED");
     }
 
     /** 从路径流式复制到「下载/Nowen Note」；安卓 9 及以下改用系统的保存窗口。 */

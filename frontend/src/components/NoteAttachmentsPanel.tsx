@@ -1,3 +1,4 @@
+import { useAttachmentTranslator, type AttachmentTranslator } from "@/lib/attachmentI18n";
 /**
  * NoteAttachmentsPanel —— 本笔记的附件目录列表
  * ---------------------------------------------------------------------------
@@ -50,13 +51,13 @@ interface Props {
 
 type CategoryKey = "all" | "image" | "doc" | "video" | "audio" | "other";
 
-const CATEGORIES: { key: CategoryKey; label: string }[] = [
-  { key: "all", label: "全部" },
-  { key: "image", label: "图片" },
-  { key: "doc", label: "文档" },
-  { key: "video", label: "视频" },
-  { key: "audio", label: "音频" },
-  { key: "other", label: "其他" },
+const CATEGORIES: { key: CategoryKey; labelKey: string }[] = [
+  { key: "all", labelKey: "attachmentUi.all" },
+  { key: "image", labelKey: "attachmentUi.image" },
+  { key: "doc", labelKey: "attachmentUi.doc" },
+  { key: "video", labelKey: "attachmentUi.video" },
+  { key: "audio", labelKey: "attachmentUi.audio" },
+  { key: "other", labelKey: "attachmentUi.other" },
 ];
 
 // ---------------------------------------------------------------------------
@@ -75,7 +76,7 @@ function humanSize(bytes: number): string {
   return `${n.toFixed(n >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
-function formatTime(iso: string): string {
+function formatTime(iso: string, t: AttachmentTranslator): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
@@ -85,7 +86,7 @@ function formatTime(iso: string): string {
     d.getMonth() === now.getMonth() &&
     d.getDate() === now.getDate();
   if (sameDay) {
-    return `今天 ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    return t("attachmentUi.todayTime", { time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` });
   }
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
@@ -140,6 +141,7 @@ function iconFor(item: FileItem) {
 // ---------------------------------------------------------------------------
 
 export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Props) {
+  const t = useAttachmentTranslator();
   const [items, setItems] = useState<FileItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchInput, setSearchInput] = useState("");
@@ -160,7 +162,7 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
       .catch((err: any) => {
         if (cancelled) return;
         console.error("[NoteAttachmentsPanel] load failed:", err);
-        toast.error(err?.message || "加载笔记附件失败");
+        toast.error(err?.message || t("attachmentUi.attachmentsFailed"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -202,9 +204,9 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
       await copyText(item.url);
       setCopiedId(item.id);
       setTimeout(() => setCopiedId((cur) => (cur === item.id ? null : cur)), 1800);
-      toast.success("相对链接已复制");
+      toast.success(t("attachmentUi.relativeCopied"));
     } catch {
-      toast.error("复制失败");
+      toast.error(t("attachmentUi.copyFailed"));
     }
   };
 
@@ -240,9 +242,9 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
                 <Paperclip size={16} className="text-amber-500" />
               </div>
               <div className="min-w-0">
-                <h2 className="text-sm font-semibold text-tx-primary">附件目录</h2>
+                <h2 className="text-sm font-semibold text-tx-primary">{t("attachmentUi.attachmentDirectory")}</h2>
                 <p className="text-[11px] text-tx-tertiary truncate">
-                  {noteTitle} · 共 {items.length} 个附件
+                  {noteTitle} · {t("attachmentUi.attachmentCount", { count: items.length })}
                 </p>
               </div>
             </div>
@@ -264,7 +266,7 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
               <Input
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="搜索文件名…"
+                placeholder={t("attachmentUi.searchFilename")}
                 className="h-7 pl-7 text-xs"
               />
             </div>
@@ -286,7 +288,7 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
                       dim && !active && "opacity-50",
                     )}
                   >
-                    <span>{c.label}</span>
+                    <span>{t(c.labelKey)}</span>
                     <span
                       className={cn(
                         "text-[10px]",
@@ -312,13 +314,13 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
                 <Paperclip size={28} className="mx-auto mb-2 text-tx-tertiary/30" />
                 <p className="text-xs text-tx-tertiary">
                   {items.length === 0
-                    ? "本笔记还没有附件"
-                    : "没有匹配的附件"}
+                    ? t("attachmentUi.noAttachments")
+                    : t("attachmentUi.noMatch")}
                 </p>
                 <p className="text-[10px] text-tx-tertiary/60 mt-0.5">
                   {items.length === 0
-                    ? "粘贴图片、拖拽文件或上传文件后会自动出现在这里"
-                    : "试试调整搜索词或分类"}
+                    ? t("attachmentUi.attachmentHint")
+                    : t("attachmentUi.filterHint")}
                 </p>
               </div>
             ) : (
@@ -359,7 +361,7 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
                         <div className="text-[10px] text-tx-tertiary mt-0.5 flex items-center gap-2">
                           <span>{humanSize(item.size)}</span>
                           <span className="text-tx-tertiary/50">·</span>
-                          <span>{formatTime(item.createdAt)}</span>
+                          <span>{formatTime(item.createdAt, t)}</span>
                         </div>
                       </div>
 
@@ -373,7 +375,7 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
                           variant="ghost"
                           size="icon"
                           className="h-7 w-7"
-                          title="复制笔记内链接"
+                          title={t("attachmentUi.copyNoteLink")}
                           onClick={() => handleCopyLink(item)}
                         >
                           {copiedId === item.id ? (
@@ -386,7 +388,7 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
                           variant="ghost"
                           size="icon"
                           className="h-7 w-7"
-                          title="详情"
+                          title={t("attachmentUi.details")}
                           onClick={() => setDetailId(item.id)}
                         >
                           <ExternalLink size={13} />

@@ -76,7 +76,7 @@ export default function AttachmentPreview({
         fallback={
           <div className={cn("flex items-center justify-center text-tx-tertiary py-10", heightClass)}>
             <Loader2 size={14} className="animate-spin mr-2" />
-            正在加载 docx 预览…
+            {t("attachmentUi.docxLoading")}
           </div>
         }
       >
@@ -109,8 +109,8 @@ export default function AttachmentPreview({
   return (
     <div className="flex flex-col items-center justify-center py-10 text-tx-tertiary">
       <div className="text-accent-primary mb-2"><FileText size={20} /></div>
-      <span className="text-xs">{mimeType || "未知类型"}</span>
-      <span className="text-[10px] text-tx-tertiary/70 mt-1">该格式不支持内联预览</span>
+      <span className="text-xs">{mimeType || t("attachmentUi.unknownType")}</span>
+      <span className="text-[10px] text-tx-tertiary/70 mt-1">{t("attachmentUi.formatNoPreview")}</span>
       <AndroidFileHandOver className="mt-3" file={{ url, filename, mimeType }} />
     </div>
   );

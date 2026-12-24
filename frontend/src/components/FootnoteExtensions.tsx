@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 /**
  * Footnote 脚注扩展（Tiptap）
  *
@@ -191,6 +192,7 @@ const FootnoteDefView: React.FC<NodeViewProps> = ({
   deleteNode,
 }) => {
   const identifier: string = node.attrs.identifier || "";
+  const { t } = useTranslation();
   const content: string = node.attrs.content || "";
   const [editing, setEditing] = useState(false);
   const [draftContent, setDraftContent] = useState(content);
@@ -303,7 +305,7 @@ const FootnoteDefView: React.FC<NodeViewProps> = ({
               spellCheck={false}
             />
             <span className="font-mono">]:</span>
-            <span className="ml-auto text-[10px] opacity-70">Esc 取消 · Cmd/Ctrl+Enter 保存</span>
+            <span className="ml-auto text-[10px] opacity-70">{t("editorExtra.footnoteKeys")}</span>
           </div>
           <textarea
             ref={textareaRef}
@@ -321,7 +323,7 @@ const FootnoteDefView: React.FC<NodeViewProps> = ({
             }}
             rows={Math.max(2, draftContent.split("\n").length)}
             className="w-full text-[13px] bg-transparent text-tx-primary outline-none resize-none"
-            placeholder="脚注内容"
+            placeholder={t("editorExtra.footnoteContent")}
             spellCheck={false}
           />
         </div>
@@ -343,7 +345,7 @@ const FootnoteDefView: React.FC<NodeViewProps> = ({
           type="button"
           className="footnote-def-back"
           onClick={handleJumpBack}
-          title="跳回正文引用"
+          title={t("editorExtra.backReference")}
           tabIndex={-1}
         >
           ↩
@@ -351,9 +353,9 @@ const FootnoteDefView: React.FC<NodeViewProps> = ({
         <span className="footnote-def-index">{index || "?"}.</span>
       </span>
       <span className="footnote-def-content">
-        {content || <span className="footnote-def-empty">（点击双击编辑）</span>}
+        {content || <span className="footnote-def-empty">{t("editorExtra.emptyFootnote")}</span>}
       </span>
-      <span className="footnote-def-id" title="标识符">[^{identifier}]</span>
+      <span className="footnote-def-id" title={t("editorExtra.identifier")}>[^{identifier}]</span>
     </NodeViewWrapper>
   );
 };

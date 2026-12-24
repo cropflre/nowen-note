@@ -1,4 +1,5 @@
 import React, { act } from "react";
+import i18n from "@/i18n";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,9 +21,10 @@ const baseAvailable = { personalProfiles: [personal], sharedProfiles: [shared], 
 describe("shared AI profile settings", () => {
   let host: HTMLDivElement;
   let root: Root;
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks(); mocks.scope = "account-a";
     localStorage.setItem("i18nextLng", "zh-CN");
+    await i18n.changeLanguage("zh-CN");
     mocks.available.mockResolvedValue(baseAvailable);
     mocks.discoverModels.mockResolvedValue({ models: [] });
     mocks.shared.list.mockResolvedValue({ profiles: [managed], members: [{ id: "member-a", username: "Alice" }, { id: "member-b", username: "Bob" }] });

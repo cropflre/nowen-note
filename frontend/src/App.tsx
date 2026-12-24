@@ -1,3 +1,4 @@
+import { ensureTranslationModule } from "@/i18n";
 import { ClipperPairDialog } from "@/components/settings/DesktopClipper";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { fetchWebUiEnabled } from "@/lib/webUiAccess";
@@ -47,12 +48,15 @@ import BuiltinModuleView, { LoadOnDemand } from "@/components/BuiltinModuleView"
 import type { MindMapCenterProps } from "@/components/MindMapEditor";
 import SheetEditor from "@/components/SheetEditor";
 // 设置包含备份、同步、AI 等全部管理页面，是启动包里最大的一块，打开时才加载。
-const loadSettings = () => import("@/components/SettingsModal");
+const loadSettings = async () => {
+  await Promise.all([ensureTranslationModule("settings-details"), ensureTranslationModule("mcp")]);
+  return import("@/components/SettingsModal");
+};
 // Excel 表格（Univer）体积大，页面级懒加载。来源：cropflre/nowen-note PR #802。
 const ExcelEditor = React.lazy(() => import("@/components/ExcelEditor"));
 import SharedNoteView from "@/components/SharedNoteView";
 import NotebookShareJoinView from "@/components/NotebookShareJoinView";
-import McpOAuthConsent from "@/components/McpOAuthConsent";
+const McpOAuthConsent = React.lazy(async () => { await ensureTranslationModule("mcp"); return import("@/components/McpOAuthConsent"); });
 import LoginPage from "@/components/LoginPage";
 import QuickLoginGate from "@/components/QuickLoginGate";
 import QuickLoginEnrollDialog from "@/components/QuickLoginEnrollDialog";
@@ -250,6 +254,7 @@ function isVerifyNetworkFailure(err: any): boolean {
 }
 
 function SidebarResizeHandle() {
+  const { t } = useTranslation();
   const { state } = useApp();
   const actions = useAppActions();
   const isDragging = useRef(false);
@@ -289,7 +294,7 @@ function SidebarResizeHandle() {
       onMouseDown={handleMouseDown}
       onDoubleClick={() => actions.setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)}
       className="hidden md:flex w-1 cursor-col-resize items-center justify-center hover:bg-accent-primary/30 active:bg-accent-primary/50 transition-colors shrink-0 group"
-      title="拖拽调整侧边栏宽度 / 双击恢复默认"
+      title={t("coreUiI18n.sidebarResize")}
     >
       <div className="w-[2px] h-8 rounded-full bg-transparent group-hover:bg-accent-primary/60 transition-colors" />
     </div>
@@ -1351,7 +1356,7 @@ function AppLayout() {
             ) : isExcelView ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 <MobileTopBar />
-                <React.Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-tx-tertiary">加载 Excel 表格…</div>}>
+                <React.Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-tx-tertiary">{t("coreUiI18n.loadExcel")}</div>}>
                   <ExcelEditor
                     key={excelRoute.excelId!}
                     noteId={excelRoute.excelId!}

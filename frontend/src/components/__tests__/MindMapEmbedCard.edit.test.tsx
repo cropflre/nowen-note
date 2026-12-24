@@ -28,6 +28,7 @@ vi.mock("@/components/MindMapEditor", () => ({
   ),
 }));
 
+import i18n from "@/i18n";
 import MindMapEmbedCard from "@/components/MindMapEmbedCard";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean })
@@ -63,7 +64,8 @@ describe("MindMapEmbedCard embedded editor", () => {
   let host: HTMLDivElement;
   let root: Root;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     loadDocumentMindMap.mockReset();
     host = document.createElement("div");
     document.body.appendChild(host);
@@ -74,6 +76,20 @@ describe("MindMapEmbedCard embedded editor", () => {
     await act(async () => root.unmount());
     host.remove();
     document.body.innerHTML = "";
+  });
+
+  it("localizes the existing preview controls in all five languages without reloading the document", async () => {
+    loadDocumentMindMap.mockResolvedValue({ map: map(true), source: "cache", cachedAt: Date.now() });
+    await act(async () => root.render(<MindMapEmbedCard href={`mindmap:${MAP_ID}`} />));
+    await flushEffects();
+    const before = loadDocumentMindMap.mock.calls.length;
+    for (const [locale, label] of [["zh-CN", "文档内编辑"], ["zh-TW", "文件內編輯"], ["en", "Edit in document"], ["ja", "文書内で編集"], ["ko", "문서 내 편집"]]) {
+      await act(async () => { await i18n.changeLanguage(locale); });
+      expect(Array.from(host.querySelectorAll("button")).some((button) => button.textContent?.includes(label))).toBe(true);
+      expect(host.textContent).toContain("产品脑图");
+      expect(host.textContent).toContain("文档内编辑"); // source node, not the localized UI
+    }
+    expect(loadDocumentMindMap).toHaveBeenCalledTimes(before);
   });
 
   it("offers the native in-document editor only when the source map is editable", async () => {

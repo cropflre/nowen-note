@@ -2,7 +2,8 @@
 // 托盘图标 + 右键菜单；关闭窗口改为隐藏到托盘。
 const { Tray, Menu, nativeImage, app, BrowserWindow } = require("electron");
 const path = require("path");
-const { isChineseLocale, resolveSystemLocale } = require("./locale");
+const { resolveSystemLocale } = require("./locale");
+const { nativeLabels } = require("./native-labels");
 
 let tray = null;
 let isQuitting = false;
@@ -21,28 +22,12 @@ function buildTrayMenuTemplate(deps = {}) {
   const quickNoteEnabled = !!deps.quickNoteEnabled;
   const showModeInTray = deps.showModeInTray === true;
   const resolvedLocale = deps.locale || resolveSystemLocale({ appLocale: app?.getLocale?.() });
-  const zh = isChineseLocale(resolvedLocale);
-  const copy = zh
-    ? {
-        changeServer: "更换服务器…",
-        switchToFull: "切换到本地模式",
-        switchToLite: "切换到轻量模式…",
-        showMain: "显示主窗口",
-        newNote: "新建笔记",
-        quickNote: "新建快速笔记",
-        currentMode: `当前模式：${isLite ? (liteOnly ? "轻量发行版" : "轻量（远端）") : "本地"}`,
-        quit: "退出",
-      }
-    : {
-        changeServer: "Change Server…",
-        switchToFull: "Switch to Local Mode",
-        switchToLite: "Switch to Lite Mode…",
-        showMain: "Show Window",
-        newNote: "New Note",
-        quickNote: "New Quick Note",
-        currentMode: `Mode: ${isLite ? (liteOnly ? "Lite Edition" : "Lite (Remote)") : "Local"}`,
-        quit: "Quit",
-      };
+  const labels = nativeLabels(resolvedLocale);
+  const copy = {
+    ...labels,
+    quickNote: labels.newQuickNote,
+    currentMode: labels.mode + (isLite ? (liteOnly ? labels.liteOnly : labels.lite) : labels.local),
+  };
 
   // 模式相关项：仅当用户选择在托盘展示时渲染（默认收敛到应用菜单与设置中）
   const modeItems = isLite

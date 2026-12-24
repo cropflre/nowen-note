@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { act } from "react";
+import i18n from "@/i18n";
+import { SHORTCUT_COMMANDS } from "@/lib/shortcutRegistry";
 import { createRoot, type Root } from "react-dom/client";
 import { MotionGlobalConfig } from "framer-motion";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -14,7 +16,8 @@ MotionGlobalConfig.skipAnimations = true;
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
-beforeEach(() => {
+beforeEach(async () => {
+  await i18n.changeLanguage("zh-CN");
   Object.defineProperty(navigator, "platform", { configurable: true, value: "Win32" });
   Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 Chrome/120.0" });
   localStorage.clear();
@@ -118,5 +121,50 @@ describe("ShortcutHelpCenter playful modal UI", () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  });
+});
+
+describe("Shortcut panels five-language rendering", () => {
+  it("renders every registered command and category with an explicit translation", () => {
+    const headings = /^heading-(\d+)$/;
+    for (const lang of ["zh-CN", "zh-TW", "en", "ja", "ko"]) {
+      for (const command of SHORTCUT_COMMANDS) {
+        const heading = headings.exec(command.id);
+        const key = heading ? "heading" : command.id;
+        for (const field of ["label", "description"]) {
+          const value = i18n.getResource(lang, "translation", `shortcutUi.commands.${key}.${field}`);
+          expect(typeof value).toBe("string");
+          expect(value).not.toBe("");
+        }
+      }
+    }
+  });
+
+  it.each(["zh-CN", "zh-TW", "en", "ja", "ko"])("renders settings + help and searches translated names in %s", async (language) => {
+    await act(async () => { await i18n.changeLanguage(language); root!.render(<><ShortcutSettingsPanel /><ShortcutHelpCenter /></>); });
+    const label = i18n.t("shortcutUi.commands.bold.label");
+    expect(host!.textContent).toContain(label);
+    expect(host!.textContent).toContain(i18n.t("shortcutUi.categories.global.label"));
+    expect(host!.textContent).toContain(i18n.t("shortcutUi.ui.runtime"));
+    const search = host!.querySelector("input:not([type=file])") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, label);
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(host!.textContent).toContain(label);
+    expect(host!.textContent).not.toContain(i18n.t("shortcutUi.commands.align-center.label"));
+    await act(async () => { window.dispatchEvent(new CustomEvent(OPEN_SHORTCUT_HELP_EVENT)); });
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain(i18n.t("shortcutUi.ui.helpTitle"));
+    expect(dialog.textContent).toContain(label);
+    await act(async () => {
+      await i18n.changeLanguage("en");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(host!.textContent).toContain("Command palette");
+    expect(dialog.textContent).toContain("Keyboard shortcuts");
+    expect(host!.textContent).not.toMatch(/\p{Script=Han}/u);
+    expect(dialog.textContent).not.toMatch(/\p{Script=Han}/u);
   });
 });

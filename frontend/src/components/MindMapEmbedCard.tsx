@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
   Edit3,
@@ -86,6 +87,7 @@ function SnapshotSurface({
 }
 
 export default function MindMapEmbedCard({ href }: { href: string }) {
+  const { t } = useTranslation();
   const mapId = parseMindMapEmbedHref(href);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = useState(typeof IntersectionObserver === "undefined");
@@ -248,8 +250,8 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
     <div className="flex items-center gap-1">
       <button
         type="button"
-        aria-label="缩小导图"
-        title="缩小"
+        aria-label={t("mindMapCardI18n.zoomOutMap")}
+        title={t("mindMapCardI18n.zoomOut")}
         disabled={!snapshot}
         onClick={() => setScale((value) => Math.max(0.7, Math.round((value - 0.1) * 10) / 10))}
         className="rounded p-1 text-tx-secondary hover:bg-app-hover disabled:opacity-40"
@@ -258,8 +260,8 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
       </button>
       <button
         type="button"
-        aria-label="放大导图"
-        title="放大"
+        aria-label={t("mindMapCardI18n.zoomInMap")}
+        title={t("mindMapCardI18n.zoomIn")}
         disabled={!snapshot}
         onClick={() => setScale((value) => Math.min(1.8, Math.round((value + 0.1) * 10) / 10))}
         className="rounded p-1 text-tx-secondary hover:bg-app-hover disabled:opacity-40"
@@ -268,8 +270,8 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
       </button>
       <button
         type="button"
-        aria-label={fullscreen ? "退出导图全屏" : "全屏查看导图"}
-        title={fullscreen ? "退出全屏" : "全屏查看"}
+        aria-label={fullscreen ? t("mindMapCardI18n.exitFullscreenMap") : t("mindMapCardI18n.fullscreenMap")}
+        title={fullscreen ? t("mindMapCardI18n.exitFullscreen") : t("mindMapCardI18n.fullscreen")}
         disabled={!snapshot}
         onClick={() => setFullscreen((value) => !value)}
         className="rounded p-1 text-tx-secondary hover:bg-app-hover disabled:opacity-40"
@@ -278,8 +280,8 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
       </button>
       <button
         type="button"
-        aria-label="刷新导图"
-        title="刷新"
+        aria-label={t("mindMapCardI18n.refreshMap")}
+        title={t("mindMapCardI18n.refresh")}
         onClick={() => setRevision((value) => value + 1)}
         className="rounded p-1 text-tx-secondary hover:bg-app-hover"
       >
@@ -291,7 +293,7 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
           onClick={openEmbeddedEditor}
           className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-accent-primary hover:bg-app-hover"
         >
-          <Edit3 size={13} />文档内编辑
+          <Edit3 size={13} />{t("mindMapCardI18n.editInline")}
         </button>
       )}
       {map && (
@@ -300,26 +302,26 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
           onClick={openEditor}
           className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-accent-primary hover:bg-app-hover"
         >
-          <ExternalLink size={13} />打开编辑器
+          <ExternalLink size={13} />{t("mindMapCardI18n.openEditor")}
         </button>
       )}
     </div>
   );
 
   const body = !mapId || error
-    ? <p role="status" className="flex items-center gap-2 text-sm text-tx-tertiary"><AlertTriangle size={15} />导图不存在、所在目录未解锁或无权访问</p>
+    ? <p role="status" className="flex items-center gap-2 text-sm text-tx-tertiary"><AlertTriangle size={15} />{t("mindMapCardI18n.notFound")}</p>
     : loading || !visible
-      ? <p className="text-sm text-tx-tertiary">正在加载思维导图…</p>
+      ? <p className="text-sm text-tx-tertiary">{t("mindMapCardI18n.loadingMap")}</p>
       : snapshot
         ? (
           <>
-            <SnapshotSurface snapshot={snapshot} title={map?.title || "思维导图"} scale={scale} />
+            <SnapshotSurface snapshot={snapshot} title={map?.title || t("mindMapCardI18n.map")} scale={scale} />
             {snapshot.truncated && (
-              <p className="mt-2 text-xs text-amber-600">导图节点较多，正文仅展示前 240 个节点；打开原导图可查看完整内容。</p>
+              <p className="mt-2 text-xs text-amber-600">{t("mindMapCardI18n.largeMap")}</p>
             )}
           </>
         )
-        : <p className="text-sm text-tx-tertiary">暂无可渲染的预览内容</p>;
+        : <p className="text-sm text-tx-tertiary">{t("mindMapCardI18n.noPreview")}</p>;
 
   return (
     <>
@@ -331,25 +333,25 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
       >
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-app-border px-3 py-2">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="min-w-0 truncate text-sm font-semibold text-tx-primary">{map?.title || "思维导图"}</span>
+            <span className="min-w-0 truncate text-sm font-semibold text-tx-primary">{map?.title || t("mindMapCardI18n.map")}</span>
             {cacheState.source === "cache" && (
               <span
                 className="shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-600"
-                title={cacheState.cachedAt ? `缓存于 ${formatAppDateTime(cacheState.cachedAt)}` : "离线缓存"}
+                title={cacheState.cachedAt ? t("mindMapCardI18n.cachedAt", { date: formatAppDateTime(cacheState.cachedAt) }) : t("mindMapCardI18n.offlineCache")}
               >
-                离线快照
+                {t("mindMapCardI18n.offlineSnapshot")}
               </span>
             )}
           </div>
           {toolbar}
         </div>
-        <div className="min-h-24 max-h-[380px] overflow-auto overscroll-contain px-3 py-3" aria-label="思维导图只读预览">
+        <div className="min-h-24 max-h-[380px] overflow-auto overscroll-contain px-3 py-3" aria-label={t("mindMapCardI18n.readOnly")}>
           {body}
         </div>
         <div className="border-t border-app-border px-3 py-1.5 text-[11px] text-tx-tertiary">
           {cacheState.source === "cache"
-            ? "离线只读快照 · 联网后自动刷新 · 删除此块不会删除源文件"
-            : "引用原始导图 · SVG 只读快照 · 删除此块不会删除源文件"}
+            ? t("mindMapCardI18n.offlineInfo")
+            : t("mindMapCardI18n.onlineInfo")}
         </div>
       </div>
       {editing && mapId && typeof document !== "undefined" && createPortal(
@@ -357,14 +359,14 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
           className="fixed inset-0 z-[10030] flex items-center justify-center bg-black/45 p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="在文档中编辑思维导图"
+          aria-label={t("mindMapCardI18n.editDialog")}
           data-document-mindmap-editor-dialog="true"
         >
           <div className="h-full w-full overflow-hidden bg-app-bg shadow-2xl sm:h-[min(88vh,900px)] sm:max-w-[1500px] sm:rounded-2xl sm:border sm:border-app-border">
             <Suspense
               fallback={
                 <div className="flex h-full items-center justify-center text-sm text-tx-tertiary">
-                  正在加载思维导图编辑器…
+                  {t("mindMapCardI18n.loadingEditor")}
                 </div>
               }
             >
@@ -386,21 +388,21 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
         document.body,
       )}
       {fullscreen && snapshot && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[10020] flex flex-col bg-app-bg/95 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="思维导图全屏预览">
+        <div className="fixed inset-0 z-[10020] flex flex-col bg-app-bg/95 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={t("mindMapCardI18n.fullscreenPreview")}>
           <div className="flex items-center justify-between gap-3 border-b border-app-border bg-app-surface px-4 py-3 shadow-sm">
             <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-tx-primary">{map?.title || "思维导图"}</div>
-              <div className="text-[11px] text-tx-tertiary">只读预览 · Esc 退出</div>
+              <div className="truncate text-sm font-semibold text-tx-primary">{map?.title || t("mindMapCardI18n.map")}</div>
+              <div className="text-[11px] text-tx-tertiary">{t("mindMapCardI18n.escape")}</div>
             </div>
             <div className="flex items-center gap-2">
               {toolbar}
               <button type="button" onClick={() => setFullscreen(false)} className="rounded-lg border border-app-border px-3 py-1.5 text-xs text-tx-primary hover:bg-app-hover">
-                完成
+                {t("mindMapCardI18n.done")}
               </button>
             </div>
           </div>
           <div className="min-h-0 flex-1 p-3 sm:p-5">
-            <SnapshotSurface snapshot={snapshot} title={map?.title || "思维导图"} scale={scale} fullscreen />
+            <SnapshotSurface snapshot={snapshot} title={map?.title || t("mindMapCardI18n.map")} scale={scale} fullscreen />
           </div>
         </div>,
         document.body,

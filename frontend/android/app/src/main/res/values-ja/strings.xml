@@ -1,0 +1,36 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NowenNote</string>
+    <string name="title_activity_main">NowenNote</string>
+    <string name="share_source_other">その他のアプリ</string>
+    <string name="share_capture_failed">システム共有の内容を読み取れませんでした</string>
+    <string name="share_pending_failed">保留中のインポートを読み取れませんでした</string>
+    <string name="share_upload_failed">アップロードに失敗しました</string>
+    <string name="share_remaining_files">残りのファイル</string>
+    <string name="share_item_limit">一度に受け取れるファイルは最大 %1$d 件です</string>
+    <string name="share_unsafe_type">セキュリティ上の理由により、実行ファイルやスクリプトは非対応です</string>
+    <string name="share_file_size_limit">ファイルが 1 GB のアップロード上限を超えています</string>
+    <string name="share_temp_directory_failed">一時ディレクトリを作成できません</string>
+    <string name="share_no_readable_stream">共有元アプリが読み取り可能なデータを提供しませんでした</string>
+    <string name="share_executable_blocked">実行可能な内容が検出されたためインポートをブロックしました</string>
+    <string name="share_dangerous_type">危険なファイル形式が検出されたためインポートをブロックしました</string>
+    <string name="share_permission_denied">共有元アプリがファイルの読み取り権限を付与していません</string>
+    <string name="share_file_read_failed">ファイルの読み取りに失敗しました</string>
+    <string name="share_upload_cancelled">アップロードをキャンセルしました</string>
+    <string name="share_invalid_response">サーバーが解析できない応答を返しました（HTTP %1$d）</string>
+    <string name="share_upload_http_failed">アップロードに失敗しました（HTTP %1$d）</string>
+    <string name="share_file_missing">保留中のファイルが見つかりません</string>
+    <string name="share_file_unimportable">ファイルをインポートできません</string>
+    <string name="share_temp_file_missing">一時ファイルが見つかりません</string>
+    <string name="widget_update_failed">ホーム画面のタスクウィジェットを更新できません</string>
+    <string name="media_share_export_title">Nowen Note のエクスポートを共有</string>
+    <string name="media_share_export_label">Nowen Note のエクスポート</string>
+    <string name="media_save_image_failed">画像の保存に失敗しました：%1$s</string>
+    <string name="media_picker_failed">システムのファイル選択を開けません：%1$s</string>
+    <string name="media_write_failed">選択したファイルに書き込めませんでした：%1$s</string>
+    <string name="media_share_failed">エクスポートしたファイルの共有に失敗しました：%1$s</string>
+    <string name="media_open_failed">エクスポートしたファイルを開けません：%1$s</string>
+    <string name="media_no_app">このファイルを開けるアプリがありません</string>
+    <string name="media_no_space">保存領域が不足しています</string>
+    <string name="media_file_failed">ファイル操作に失敗しました：%1$s</string>
+</resources>

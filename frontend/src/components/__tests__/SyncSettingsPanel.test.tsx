@@ -3,6 +3,16 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SyncSettingsPanel } from "../settings/SyncSettingsPanel";
 import type { SyncSettingsResponse } from "@/lib/syncLocalApi";
+import { createInstance } from "i18next";
+import { I18nextProvider, initReactI18next } from "react-i18next";
+import zhCN from "../../i18n/locales/zh-CN.json";
+import zhTW from "../../i18n/locales/zh-TW.json";
+import en from "../../i18n/locales/en.json";
+import ja from "../../i18n/locales/ja.json";
+import ko from "../../i18n/locales/ko.json";
+const locales = { "zh-CN": zhCN, "zh-TW": zhTW, en, ja, ko };
+const i18n = createInstance();
+
 
 const mocks = vi.hoisted(() => ({
   settings: vi.fn(), diagnostics: vi.fn(), login: vi.fn(), bootstrap: vi.fn(),
@@ -19,7 +29,15 @@ vi.mock("@/lib/syncLocalApi", () => ({
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root, host: HTMLElement, settings: SyncSettingsResponse;
 const profile = { id: "profile-1", name: "My server", serverUrl: "https://notes.example.com", enabled: true };
-beforeEach(() => {
+beforeEach(async () => {
+  if (!i18n.isInitialized) {
+    await i18n.use(initReactI18next).init({
+      lng: "zh-CN", fallbackLng: false, interpolation: { escapeValue: false },
+      resources: Object.fromEntries(Object.entries(locales).map(([lang, translation]) => [lang, { translation }])),
+    });
+  } else {
+    await i18n.changeLanguage("zh-CN");
+  }
   vi.resetAllMocks();
   settings = { mode: "device-only", activeProfile: null, profiles: [], authorized: false, authorizationState: "missing", engineRunning: false };
   mocks.settings.mockImplementation(async () => settings);
@@ -27,7 +45,7 @@ beforeEach(() => {
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
-const mount = async () => { await act(async () => root.render(<SyncSettingsPanel />)); };
+const mount = async () => { await act(async () => root.render(<I18nextProvider i18n={i18n}><SyncSettingsPanel /></I18nextProvider>)); };
 const button = (name: string) => [...host.querySelectorAll("button")].find(node => node.textContent === name)!;
 const click = async (name: string) => { await act(async () => button(name).click()); };
 const fill = async (name: string, value: string) => {
@@ -46,6 +64,18 @@ const enable = (engineRunning = true) => {
 };
 
 describe("desktop sync settings actions", () => {
+  it.each(Object.entries(locales))("renders localized desktop status and connection form in %s", async (language, messages) => {
+    await mount();
+    await act(async () => { await i18n.changeLanguage(language); });
+    expect(host.textContent).toContain(messages.desktopSyncPanel.title);
+    expect(host.textContent).toContain(messages.desktopSyncPanel.notEnabled);
+    expect(host.textContent).toContain(messages.desktopSyncPanel.connectTitle);
+    expect(host.textContent).toContain(messages.desktopSyncPanel.serverAddress);
+    expect(host.textContent).toContain(messages.desktopSyncPanel.loginSync);
+    if (language === "en" || language === "ko") expect(host.textContent).not.toMatch(/[\p{Script=Han}]/u);
+    expect(mocks.login).not.toHaveBeenCalled();
+    expect(mocks.disable).not.toHaveBeenCalled();
+  });
   it("replaces misleading radios with a status and labeled connection form", async () => {
     await mount();
     expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(0);
@@ -338,10 +368,10 @@ describe("desktop sync settings actions", () => {
     await mount();
     expect(host.querySelector('[role="progressbar"]')).toBeNull();
     expect(host.querySelector('.animate-spin')).toBeNull();
-    expect(host.textContent).toContain("offlineAvailability.partialReady");
-    expect(host.textContent).toContain("offlineAvailability.countsUnavailable");
-    expect(host.textContent).toContain("offlineAvailability.skippedRemoteHint");
-    expect(host.textContent).not.toContain("offlineAvailability.attachments");
+    expect(host.textContent).toContain(zhCN.offlineAvailability.partialReady);
+    expect(host.textContent).toContain(i18n.t("offlineAvailability.countsUnavailable", { available: 472, total: 485, unavailable: 13 }));
+    expect(host.textContent).toContain(i18n.t("offlineAvailability.skippedRemoteHint", { count: 13 }));
+    expect(host.textContent).not.toContain(zhCN.offlineAvailability.attachments);
     expect(host.textContent).not.toContain("另有 1 个附件暂未下载成功");
   });
 });

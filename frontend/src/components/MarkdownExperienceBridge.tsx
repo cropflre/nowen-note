@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import React, { useEffect } from "react";
 import { Compartment, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -150,7 +151,7 @@ function createLiveButton(sourceButton: HTMLButtonElement): HTMLButtonElement {
   button.type = "button";
   button.dataset.nowenMarkdownLive = "1";
   button.className = sourceButton.className;
-  button.title = document.documentElement.lang?.toLowerCase().startsWith("zh") ? "实时预览" : "Live preview";
+  button.title = i18n.t("editorExtra.livePreview");
   button.setAttribute("aria-label", button.title);
   const icon = document.createElement("span");
   icon.setAttribute("aria-hidden", "true");
@@ -158,6 +159,7 @@ function createLiveButton(sourceButton: HTMLButtonElement): HTMLButtonElement {
   icon.textContent = "✦";
   const label = document.createElement("span");
   label.className = "hidden sm:inline";
+  label.dataset.nowenMarkdownLiveLabel = "1";
   label.textContent = button.title;
   button.append(icon, label);
   setButtonActive(button, false);
@@ -179,11 +181,11 @@ function activateLive(group: HTMLElement): void {
   const state = getCurrentState(group);
   const buttons = getModeButtons(group);
   if (!state || !buttons?.live) {
-    toast.error("实时预览尚未就绪，请稍后重试");
+    toast.error(i18n.t("editorExtra.liveNotReady"));
     return;
   }
   if (state.view.state.doc.length > LIVE_PREVIEW_MAX_LENGTH) {
-    toast.info("文档过大，实时预览暂不可用；请使用预览或分屏模式");
+    toast.info(i18n.t("editorExtra.liveTooLarge"));
     return;
   }
   // React owns the source/preview/split layout. Never defer a captured view: a mode switch can
@@ -202,7 +204,7 @@ function activateLive(group: HTMLElement): void {
   } catch (error) {
     console.error("[markdown] failed to activate Live preview:", error);
     writeLivePreference(false);
-    toast.error("实时预览启动失败，请重试或切换到普通预览");
+    toast.error(i18n.t("editorExtra.liveFailed"));
   }
 }
 
@@ -214,6 +216,13 @@ function bindModeButtons(group: HTMLElement, state: EditorBridgeState): void {
     buttons = getModeButtons(group);
   }
   if (!buttons?.live) return;
+  const label = i18n.t("editorExtra.livePreview");
+  if (buttons.live.title !== label) {
+    buttons.live.title = label;
+    buttons.live.setAttribute("aria-label", label);
+    const text = buttons.live.querySelector("[data-nowen-markdown-live-label]");
+    if (text) text.textContent = label;
+  }
 
   if (!buttons.live.dataset.nowenMarkdownBound) {
     buttons.live.dataset.nowenMarkdownBound = "1";
@@ -236,7 +245,7 @@ function bindModeButtons(group: HTMLElement, state: EditorBridgeState): void {
       writeLivePreference(false);
       if (state.liveActive) setLivePreview(state, false);
       paintLiveButtons(group, false);
-      toast.info("文档过大，已退出实时预览；可使用普通预览");
+      toast.info(i18n.t("editorExtra.liveExited"));
       return;
     }
     // Note switching can reset the React layout to the default preview/split mode without
@@ -326,11 +335,13 @@ export default function MarkdownExperienceBridge() {
     });
     window.addEventListener("resize", schedule);
     window.addEventListener("focus", schedule);
+    i18n.on("languageChanged", schedule);
     return () => {
       if (frame) cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", schedule);
       window.removeEventListener("focus", schedule);
+      i18n.off("languageChanged", schedule);
       for (const old of tracked) clearSplitBinding(old);
     };
   }, []);

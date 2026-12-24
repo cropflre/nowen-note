@@ -255,7 +255,7 @@ describe("release i18n coverage", () => {
   it("uses the active language in the note icon picker", () => {
     const source = readFileSync(join(process.cwd(), "src/components/NoteIconPickerModal.tsx"), "utf8");
     expect(source).toContain("useTranslation()");
-    expect(source).toContain("[language]");
+    expect(source).toContain('title: t("editorExtra.iconTitle")');
     expect(source).not.toContain('localStorage.getItem("i18nextLng")');
   });
 
@@ -273,10 +273,25 @@ describe("release i18n coverage", () => {
     }
   });
 
-  it("defines every literal translation key used by the frontend", () => {
+  it("defines every literal translation key as a string in all five languages", () => {
     const keys = literalTranslationKeys(join(process.cwd(), "src"));
-    expect(keys.filter((key) => getPath(zh, key) === undefined)).toEqual([]);
-    expect(keys.filter((key) => getPath(en, key) === undefined)).toEqual([]);
+    for (const language of Object.keys(appLanguages)) {
+      const bundle = i18n.getResourceBundle(language, "translation");
+      expect(keys.filter((key) => typeof getPath(bundle, key) !== "string"), language).toEqual([]);
+    }
+  });
+
+  it("keeps all five shipped resource dictionaries in key and interpolation parity", () => {
+    const reference = new Map(leafEntries(en));
+    for (const language of Object.keys(appLanguages)) {
+      const current = new Map(leafEntries(i18n.getResourceBundle(language, "translation")));
+      expect([...current.keys()], language).toEqual([...reference.keys()]);
+      const mismatches = [...reference].filter(([key, value]) => {
+        const translated = current.get(key)!;
+        return interpolationNames(value).join("|") !== interpolationNames(translated).join("|");
+      }).map(([key]) => key);
+      expect(mismatches, language).toEqual([]);
+    }
   });
 
   it.each(criticalNamespaces)("keeps %s key and interpolation parity", (namespace) => {

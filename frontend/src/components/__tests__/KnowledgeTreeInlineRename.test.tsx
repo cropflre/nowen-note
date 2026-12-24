@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +21,8 @@ describe("template inline rename", () => {
   const saved = vi.fn();
   const cancel = vi.fn();
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     vi.clearAllMocks();
     mock.get.mockResolvedValue({ id: "note-new", version: 1 });
     mock.update.mockResolvedValue({ id: "note-new", title: "261111-011", content: "server snapshot body", version: 2, updatedAt: "2026-01-02" });

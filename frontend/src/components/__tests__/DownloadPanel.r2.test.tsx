@@ -14,7 +14,7 @@ vi.mock("@/lib/api", () => ({
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (_key: string, options?: { defaultValue?: string }) => options?.defaultValue || _key
+    t: (_key: string, options?: { defaultValue?: string }) => _key === "coreUiI18n.r2Download" ? "R2 官方下载" : options?.defaultValue || _key
   }),
 }));
 

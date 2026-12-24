@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
@@ -68,95 +70,64 @@ const EMPTY_DRAFT: AIProfileDraft = {
   model: "gpt-4o-mini",
 };
 
-function getCopy() {
-  const language = (localStorage.getItem("i18nextLng") || navigator.language || "").toLowerCase();
-  if (!language.startsWith("zh")) {
-    return {
-      managementHint: "Manage shared profiles on the current server here. In desktop local mode, manage team profiles through the team server website.",
-      disabledMember: "Disabled", personal: "Personal profiles", shared: "Shared profiles", manageShared: "Manage shared profiles", publish: "Publish as shared profile", provided: "Provided by administrator", unavailable: "The selected shared profile is unavailable. Choose another profile.", sharedHint: "Shared chat credentials stay on the server. Vector search requires its own configuration.", enabled: "Allow shared use", members: "Members allowed to use this profile", noShared: "No shared profiles are available to you.", noMembers: "No members available", sharedTest: "Save & test shared profile", sharedDelete: "Delete this shared profile and revoke all access?", publishHint: "Published as an independent shared profile. Select members and save to grant access.", unsupported: "This server does not support shared AI profiles.",
-      title: "AI service profiles",
-      description: "Save multiple providers and switch them directly in AI Chat.",
-      profiles: "Saved profiles",
-      newProfile: "New profile",
-      profileName: "Profile name",
-      provider: "Provider",
-      apiUrl: "API URL",
-      apiKey: "API key",
-      advancedHeaders: "Advanced: custom request headers",
-      headerName: "Header name",
-      headerValue: "Header value",
-      addHeader: "Add header",
-      removeHeader: "Remove header",
-      duplicateHeader: "Header names must be unique (case-insensitive).",
-      headerHint: "Saved values are hidden. Re-enter the value when renaming a header. Custom authentication headers can replace the API key.",
-      apiUrlHint: "Enter the base URL including /v1 if required. The chat endpoint is appended automatically; Gemini uses the OpenAI-compatible API.",
-      model: "Model",
-      active: "Active",
-      activate: "Use this profile",
-      save: "Save profile",
-      test: "Save & test",
-      delete: "Delete",
-      autoModels: "Models are fetched automatically after the URL and key are ready.",
-      fetching: "Fetching models…",
-      fetchModels: "Refresh models",
-      noModels: "No model list returned. You can still enter a model manually.",
-      onlyNonChatModels: "Only embedding/reranking models were found. Configure embedding models under Vector search below.",
-      saved: "Profile saved",
-      activated: "Profile activated",
-      testSuccess: "Connection succeeded",
-      deleteConfirm: "Delete this AI profile?",
-      atLeastOne: "At least one profile must remain.",
-      loadFailed: "Failed to load AI profiles",
-      nameRequired: "Enter a profile name",
-      keyConfigured: "Saved key",
-      customModel: "Enter model name",
-      embeddingHint: "This is an embedding model, not a chat model. Configure and test it under Vector search (Embedding) below.",
-      rerankHint: "This is a reranking model and cannot be used for AI chat. Choose a chat model.",
-      goToEmbedding: "Go to Embedding settings",
-    };
-  }
+function getCopy(t: TFunction) {
   return {
-    managementHint: "此处管理当前服务器的共享配置。桌面本地模式下，团队配置请通过团队服务器网页管理。",
-    disabledMember: "已停用", personal: "个人配置", shared: "共享配置", manageShared: "管理共享配置", publish: "发布为共享配置", provided: "管理员提供", unavailable: "当前共享配置不可用，请重新选择模型。", sharedHint: "共享聊天凭据仅保留在服务器；向量检索仍需独立配置。", enabled: "允许共享使用", members: "允许使用的成员", noShared: "暂无可使用的共享配置。", noMembers: "暂无成员", sharedTest: "保存并测试共享配置", sharedDelete: "确定删除共享配置并撤销所有成员的使用权限吗？", publishHint: "已发布为独立共享配置，请选择成员并保存授权。", unsupported: "当前服务器不支持共享 AI 配置。",
-    title: "AI 服务配置",
-    description: "保存多个 AI 服务，并可在 AI 问答标题栏直接切换。",
-    profiles: "已保存配置",
-    newProfile: "新建配置",
-    profileName: "配置名称",
-    provider: "服务商",
-    apiUrl: "API 地址",
-    apiKey: "API Key",
-    advancedHeaders: "高级：自定义请求头",
-    headerName: "请求头名称",
-    headerValue: "请求头值",
-    addHeader: "添加请求头",
-    removeHeader: "移除请求头",
-    duplicateHeader: "请求头名称不能重复（不区分大小写）。",
-    headerHint: "已保存的值会隐藏；重命名请求头后请重新输入值。使用自定义鉴权头时，API Key 可留空。",
-    apiUrlHint: "填写基础地址，按服务要求包含 /v1，系统会自动追加聊天路径。Gemini 使用 OpenAI 兼容接口。",
-    model: "模型",
-    active: "当前使用",
-    activate: "设为当前配置",
-    save: "保存配置",
-    test: "保存并测试",
-    delete: "删除",
-    autoModels: "API 地址和密钥就绪后会自动获取模型列表。",
-    fetching: "正在获取模型…",
-    fetchModels: "刷新模型",
-    noModels: "接口没有返回模型列表，仍可手动填写模型名称。",
-    onlyNonChatModels: "仅发现向量或重排序模型；向量模型请到下方「向量检索」配置。",
-    saved: "配置已保存",
-    activated: "已切换当前配置",
-    testSuccess: "连接成功",
-    deleteConfirm: "确定删除这个 AI 配置吗？",
-    atLeastOne: "至少需要保留一个配置。",
-    loadFailed: "AI 配置加载失败",
-    nameRequired: "请输入配置名称",
-    keyConfigured: "已保存密钥",
-    customModel: "手动输入模型名称",
-    embeddingHint: "这是向量模型，不支持 AI 对话。请在下方「向量检索（Embedding）」中配置并测试。",
-    rerankHint: "这是重排序模型，不能用于 AI 对话。请选择聊天模型。",
-    goToEmbedding: "前往向量检索配置",
+    managementHint: t("aiSettingsI18n.profiles.managementHint"),
+    disabledMember: t("aiSettingsI18n.profiles.disabledMember"),
+    personal: t("aiSettingsI18n.profiles.personal"),
+    shared: t("aiSettingsI18n.profiles.shared"),
+    manageShared: t("aiSettingsI18n.profiles.manageShared"),
+    publish: t("aiSettingsI18n.profiles.publish"),
+    provided: t("aiSettingsI18n.profiles.provided"),
+    unavailable: t("aiSettingsI18n.profiles.unavailable"),
+    sharedHint: t("aiSettingsI18n.profiles.sharedHint"),
+    enabled: t("aiSettingsI18n.profiles.enabled"),
+    members: t("aiSettingsI18n.profiles.members"),
+    noShared: t("aiSettingsI18n.profiles.noShared"),
+    noMembers: t("aiSettingsI18n.profiles.noMembers"),
+    sharedTest: t("aiSettingsI18n.profiles.sharedTest"),
+    sharedDelete: t("aiSettingsI18n.profiles.sharedDelete"),
+    publishHint: t("aiSettingsI18n.profiles.publishHint"),
+    unsupported: t("aiSettingsI18n.profiles.unsupported"),
+    title: t("aiSettingsI18n.profiles.title"),
+    description: t("aiSettingsI18n.profiles.description"),
+    profiles: t("aiSettingsI18n.profiles.profiles"),
+    newProfile: t("aiSettingsI18n.profiles.newProfile"),
+    profileName: t("aiSettingsI18n.profiles.profileName"),
+    provider: t("aiSettingsI18n.profiles.provider"),
+    apiUrl: t("aiSettingsI18n.profiles.apiUrl"),
+    apiKey: t("aiSettingsI18n.profiles.apiKey"),
+    advancedHeaders: t("aiSettingsI18n.profiles.advancedHeaders"),
+    headerName: t("aiSettingsI18n.profiles.headerName"),
+    headerValue: t("aiSettingsI18n.profiles.headerValue"),
+    addHeader: t("aiSettingsI18n.profiles.addHeader"),
+    removeHeader: t("aiSettingsI18n.profiles.removeHeader"),
+    duplicateHeader: t("aiSettingsI18n.profiles.duplicateHeader"),
+    headerHint: t("aiSettingsI18n.profiles.headerHint"),
+    apiUrlHint: t("aiSettingsI18n.profiles.apiUrlHint"),
+    model: t("aiSettingsI18n.profiles.model"),
+    active: t("aiSettingsI18n.profiles.active"),
+    activate: t("aiSettingsI18n.profiles.activate"),
+    save: t("aiSettingsI18n.profiles.save"),
+    test: t("aiSettingsI18n.profiles.test"),
+    delete: t("aiSettingsI18n.profiles.delete"),
+    autoModels: t("aiSettingsI18n.profiles.autoModels"),
+    fetching: t("aiSettingsI18n.profiles.fetching"),
+    fetchModels: t("aiSettingsI18n.profiles.fetchModels"),
+    noModels: t("aiSettingsI18n.profiles.noModels"),
+    onlyNonChatModels: t("aiSettingsI18n.profiles.onlyNonChatModels"),
+    saved: t("aiSettingsI18n.profiles.saved"),
+    activated: t("aiSettingsI18n.profiles.activated"),
+    testSuccess: t("aiSettingsI18n.profiles.testSuccess"),
+    deleteConfirm: t("aiSettingsI18n.profiles.deleteConfirm"),
+    atLeastOne: t("aiSettingsI18n.profiles.atLeastOne"),
+    loadFailed: t("aiSettingsI18n.profiles.loadFailed"),
+    nameRequired: t("aiSettingsI18n.profiles.nameRequired"),
+    keyConfigured: t("aiSettingsI18n.profiles.keyConfigured"),
+    customModel: t("aiSettingsI18n.profiles.customModel"),
+    embeddingHint: t("aiSettingsI18n.profiles.embeddingHint"),
+    rerankHint: t("aiSettingsI18n.profiles.rerankHint"),
+    goToEmbedding: t("aiSettingsI18n.profiles.goToEmbedding"),
   };
 }
 
@@ -172,7 +143,11 @@ function profileToDraft(profile: AIProfile): AIProfileDraft {
 }
 
 export default function AISettingsPanel() {
-  const copy = useMemo(getCopy, []);
+  const { t } = useTranslation();
+  const copy = useMemo(() => getCopy(t), [t]);
+  // Keep locale changes from reloading profiles and discarding an unsaved draft.
+  const loadFailedCopy = useRef(copy.loadFailed);
+  loadFailedCopy.current = copy.loadFailed;
   const aiAvailable = useAIConnectionAvailable();
   const [available, setAvailable] = useState<AvailableAIProfiles | null>(null);
   const [manageShared, setManageShared] = useState(false);
@@ -199,6 +174,9 @@ export default function AISettingsPanel() {
   const discoverySeq = useRef(0);
 
   const selectedProfile = profiles.find((profile) => profile.id === selectedId) || null;
+  const providerName = (item: ProviderPreset) => ["qwen", "doubao", "custom"].includes(item.id)
+    ? t(`aiSettingsI18n.${item.id}Name`)
+    : item.name;
   const preset = PROVIDER_PRESETS.find((item) => item.id === draft.provider) || PROVIDER_PRESETS[PROVIDER_PRESETS.length - 1];
   const needsKey = preset.needsKey;
   const nonChatKind = getNonChatModelKind(draft.model);
@@ -234,11 +212,11 @@ export default function AISettingsPanel() {
       setMemberIds(sharedTarget?.memberIds || []);
       setSharedEnabled(sharedTarget?.enabled ?? true);
     } catch (error) {
-      if (seq === loadSeq.current && scope === getAIProfilesScope()) setMessage({ type: "error", text: (error as Error)?.message || copy.loadFailed });
+      if (seq === loadSeq.current && scope === getAIProfilesScope()) setMessage({ type: "error", text: (error as Error)?.message || loadFailedCopy.current });
     } finally {
       if (seq === loadSeq.current) setLoading(false);
     }
-  }, [copy.loadFailed, manageShared, readAvailable]);
+  }, [manageShared, readAvailable]);
 
   useEffect(() => { void loadProfiles(); return () => { loadSeq.current++; }; }, [loadProfiles]);
   useEffect(() => {
@@ -340,7 +318,7 @@ export default function AISettingsPanel() {
   const startNew = () => {
     setSelectedId(null);
     setMemberIds([]); setSharedEnabled(true);
-    setDraft({ ...EMPTY_DRAFT, name: profiles.length ? `AI ${profiles.length + 1}` : "默认配置" });
+    setDraft({ ...EMPTY_DRAFT, name: profiles.length ? `AI ${profiles.length + 1}` : t("aiSettingsI18n.defaultProfile") });
     setModels([]);
     setModelError("");
     setMessage(null);
@@ -598,13 +576,13 @@ export default function AISettingsPanel() {
 
       <div
         className="rounded-2xl border border-app-border/80 bg-app-elevated/75 px-4 py-3.5 text-xs shadow-xs backdrop-blur-sm"
-        aria-label="AI 网络代理状态"
+        aria-label={t("aiSettingsI18n.proxyAria")}
       >
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-sky-500/12 text-sky-600 dark:text-sky-300">
             <Globe size={13} />
           </span>
-          <span className="font-semibold text-tx-primary">AI 网络代理</span>
+          <span className="font-semibold text-tx-primary">{t("aiSettingsI18n.proxyTitle")}</span>
           <span
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
@@ -625,14 +603,14 @@ export default function AISettingsPanel() {
                     : "bg-tx-tertiary",
               )}
             />
-            {proxyStatus ? proxyStatus.enabled ? proxyStatus.valid ? "服务端已启用" : "配置无效" : "直连" : "状态未知"}
+            {proxyStatus ? proxyStatus.enabled ? proxyStatus.valid ? t("aiSettingsI18n.proxyEnabled") : t("aiSettingsI18n.proxyInvalid") : t("aiSettingsI18n.proxyDirect") : t("aiSettingsI18n.proxyUnknown")}
           </span>
         </div>
         <p className="mt-2 leading-relaxed text-tx-secondary">
-          {proxyStatus?.message || "代理由 Nowen Server 管理员通过 NOWEN_AI_PROXY_URL 环境变量配置，设置后需重启服务端。"}
+          {proxyStatus ? (proxyStatus.enabled ? (proxyStatus.valid ? t("aiSettingsI18n.proxyEnabledMessage") : t("aiSettingsI18n.proxyInvalidMessage")) : t("aiSettingsI18n.proxyDirectMessage")) : t("aiSettingsI18n.proxyConfig")}
         </p>
         <p className="mt-1 leading-relaxed text-tx-tertiary">
-          代理仅影响服务端 AI 请求（包括模型发现、对话及 Embedding），不改变当前设备的连接或笔记同步；本地模型默认直连。
+          {t("aiSettingsI18n.proxyScope")}
         </p>
       </div>
 
@@ -801,7 +779,7 @@ export default function AISettingsPanel() {
                   onChange={(event) => changeProvider(event.target.value)}
                   className="w-full appearance-none rounded-xl border border-app-border/80 bg-app-surface/90 px-3.5 py-2 pr-9 text-sm text-tx-primary outline-none transition-all focus:border-fuchsia-400 focus:ring-2 focus:ring-fuchsia-500/15"
                 >
-                  {PROVIDER_PRESETS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  {PROVIDER_PRESETS.map((item) => <option key={item.id} value={item.id}>{providerName(item)}</option>)}
                 </select>
                 <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-tx-tertiary" />
               </div>
@@ -813,8 +791,8 @@ export default function AISettingsPanel() {
               <Zap size={14} />
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-bold text-tx-primary">{preset.name}</div>
-              <div className="truncate text-[11px] text-tx-tertiary">{preset.desc}</div>
+              <div className="text-xs font-bold text-tx-primary">{providerName(preset)}</div>
+              <div className="truncate text-[11px] text-tx-tertiary">{t(`aiSettingsI18n.${preset.id}Desc`)}</div>
             </div>
             {selectedId === activeProfileId && selectedId !== null && (
               <span className="ml-auto shrink-0 rounded-full bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">

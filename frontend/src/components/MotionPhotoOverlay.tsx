@@ -1,3 +1,4 @@
+import { useAttachmentTranslator } from "@/lib/attachmentI18n";
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useAttachmentVideoRenderSource } from "@/hooks/useAttachmentVideoRenderSource";
@@ -7,6 +8,7 @@ import { downloadAttachment } from "@/lib/downloadFile";
 
 /** 照片保留现有布局和缩放行为；用户点按标记才加载、播放短视频。 */
 export function MotionPhotoOverlay({ source, enabled = true }: { source: string; enabled?: boolean }) {
+  const t = useAttachmentTranslator();
   const root = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const [info, setInfo] = useState<{ key: string; value: PhotoMediaInfo } | null>(null);
@@ -77,24 +79,24 @@ export function MotionPhotoOverlay({ source, enabled = true }: { source: string;
         <button
           type="button"
           className="pointer-events-auto absolute bottom-2 left-2 rounded-full bg-black/65 px-2.5 py-1.5 text-xs leading-none text-white shadow"
-          aria-label={playing ? "返回静态照片" : "播放动态照片"}
+          aria-label={playing ? t("attachmentUi.returnStaticPhoto") : t("attachmentUi.playMotionPhoto")}
           onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
           onClick={(event) => { event.preventDefault(); event.stopPropagation(); setFailed(false); setPlaying((value) => !value); }}
         >
-          ◉ {playing ? "停止" : media.kind === "live-photo" ? "LIVE" : "Motion"}
+          ◉ {playing ? t("attachmentUi.stop") : media.kind === "live-photo" ? "LIVE" : "Motion"}
         </button>
       )}
       {media?.motionStatus === "missing-companion" && (
-        <span className="absolute bottom-2 left-2 rounded bg-black/65 px-2 py-1 text-xs leading-normal text-white">LIVE · 缺少配对视频</span>
+        <span className="absolute bottom-2 left-2 rounded bg-black/65 px-2 py-1 text-xs leading-normal text-white">{t("attachmentUi.liveMissing")}</span>
       )}
-      {failed && <span role="status" className="absolute left-2 right-2 top-2 rounded bg-black/70 px-2 py-1 text-xs leading-normal text-white">动态内容暂时无法播放，仍可查看照片或下载原件</span>}
+      {failed && <span role="status" className="absolute left-2 right-2 top-2 rounded bg-black/70 px-2 py-1 text-xs leading-normal text-white">{t("attachmentUi.motionFailed")}</span>}
       {media?.hasMotionOriginal && media.canDownloadOriginal !== false && (
         <button type="button" className="pointer-events-auto absolute bottom-2 right-2 rounded bg-black/65 px-2 py-1 text-xs leading-normal text-white"
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.preventDefault(); event.stopPropagation();
             void downloadAttachment(photoMediaUrl(source, "motion-original"), "Live Photo.mov");
-          }}>动态原件</button>
+          }}>{t("attachmentUi.motionOriginal")}</button>
       )}
     </span>
   );
@@ -130,6 +132,7 @@ export function SharedPhotoMotionBridge({ rootRef, revision }: { rootRef: RefObj
 }
 
 function SharedPhotoOverlay({ source, image }: { source: string; image: HTMLImageElement }) {
+  const t = useAttachmentTranslator();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const error = () => setFailed(true);
@@ -139,6 +142,6 @@ function SharedPhotoOverlay({ source, image }: { source: string; image: HTMLImag
     return () => { image.removeEventListener("error", error); image.removeEventListener("load", loaded); };
   }, [image]);
   return failed ? <span role="status" className="absolute inset-0 flex min-h-20 min-w-48 flex-col items-center justify-center gap-2 rounded bg-app-hover p-3 text-xs leading-normal text-tx-tertiary">
-    照片暂时无法预览<button type="button" className="underline" onClick={(event) => { event.stopPropagation(); void downloadAttachment(source, image.alt || "photo"); }}>下载原件</button>
+    {t("attachmentUi.photoUnavailable")}<button type="button" className="underline" onClick={(event) => { event.stopPropagation(); void downloadAttachment(source, image.alt || "photo"); }}>{t("attachmentUi.downloadOriginalMedia")}</button>
   </span> : <MotionPhotoOverlay source={source} />;
 }

@@ -10,11 +10,9 @@ import { PersonalStudioAI, PersonalStudioVersionHistory } from "./PersonalStudio
 import { CreateAppLanding } from "./extension-center/CreateAppLanding";
 import { addStudioField, addStudioItem, removeStudioField, updateStudioItem, newStudioId, type StudioApp, type StudioField, type StudioSpec } from "@/lib/personalApps";
 
-const UI = {
-  zh: { back: "返回我的应用", create: "创建自己的应用", template: "选择一个模板开始，无需编写代码", edit: "可视化编辑", name: "应用名称", description: "用途说明", layout: "展示方式", list: "列表", board: "卡片", fields: "记录字段", field: "新字段名称", fieldType: "字段类型", text: "文本", checkbox: "勾选", addField: "添加字段", preview: "实时预览", save: "保存应用", saving: "正在保存…", saved: "保存成功", error: "操作失败，请核对数据后重试。若出现版本冲突，请刷新页面后检查最新内容。", addRecord: "添加记录", empty: "还没有记录，试着添加第一条", deleted: "删除应用", deleteConfirm: "确定删除这个应用及全部记录吗？删除后无法恢复。", editApp: "编辑应用", personal: "仅自己可见 · 保存在当前服务器，暂不参与 Sync V2 离线同步", count: "最多 8 个字段、100 条记录", noCode: "安全声明式应用：不会运行自定义 JavaScript，也不会自动访问 Nowen 笔记或任务", view: "打开应用", busy: "正在加载…", failed: "无法加载应用，请重新登录或重试", remove: "删除", close: "取消", required: "请填写应用名称与字段名称", limit: "字段已达上限", maxItems: "记录已达上限" },
-  en: { back: "Back to my apps", create: "Create your own app", template: "Choose a template—no coding needed", edit: "Visual editor", name: "App name", description: "Description", layout: "Layout", list: "List", board: "Cards", fields: "Fields", field: "New field", fieldType: "Field type", text: "Text", checkbox: "Checkbox", addField: "Add field", preview: "Live preview", save: "Save app", saving: "Saving…", saved: "Saved", error: "Could not save. If another device changed this app, reload and review its latest version.", addRecord: "Add record", empty: "No records yet—add your first one", deleted: "Delete app", deleteConfirm: "Delete this app and all its records permanently?", editApp: "Edit app", personal: "Private to your account · Saved on this server; offline Sync V2 is not supported", count: "Up to 8 fields and 100 records", noCode: "Declarative app: no custom JavaScript or access to your Nowen notes/tasks", view: "Open app", busy: "Loading…", failed: "Unable to load the app. Sign in again or retry.", remove: "Remove", close: "Cancel", required: "Enter an app and field name", limit: "Field limit reached", maxItems: "Record limit reached" },
-} as const;
-function useCopy() { const { i18n } = useTranslation(); return i18n.language.startsWith("zh") ? UI.zh : UI.en; }
+const UI_KEYS = ["back","create","template","edit","name","description","layout","list","board","fields","field","fieldType","text","checkbox","addField","preview","save","saving","saved","error","addRecord","empty","deleted","deleteConfirm","editApp","personal","count","noCode","view","busy","failed","remove","close","required","limit","maxItems","untitled"] as const;
+function useCopy() { const { t } = useTranslation(); return Object.fromEntries(UI_KEYS.map(key => [key, t(`personalStudioUi.${key}`)])) as Record<(typeof UI_KEYS)[number], string>; }
+
 const inputClass = "w-full rounded-lg border border-app-border bg-app-surface px-3 py-2 text-sm text-tx-primary focus:outline-none focus:ring-2 focus:ring-accent-primary/40";
 const actionClass = "rounded-lg border border-app-border px-3 py-2 text-sm hover:bg-app-hover disabled:cursor-not-allowed disabled:opacity-50";
 const primaryClass = "inline-flex items-center justify-center gap-2 rounded-lg bg-accent-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50";
@@ -30,7 +28,7 @@ export function StudioSpecPreview({ spec, onChange, disabled = false }: { spec: 
     setDraft({});
   };
   return <div className="space-y-4">
-    <header className="space-y-1"><h2 className="text-lg font-semibold text-tx-primary">{spec.name || "Untitled"}</h2><p className="text-sm text-tx-secondary">{spec.description}</p></header>
+    <header className="space-y-1"><h2 className="text-lg font-semibold text-tx-primary">{spec.name || t.untitled}</h2><p className="text-sm text-tx-secondary">{spec.description}</p></header>
     {onChange && <div className="rounded-xl border border-app-border p-3">
       <div className="grid gap-2 sm:grid-cols-2">{spec.fields.map(field => <label key={field.id} className="block text-xs text-tx-secondary">{field.label}
         {field.type === "checkbox" ? <input className="ml-2 mt-2" type="checkbox" checked={draft[field.id] === true} onChange={e => setDraft(v => ({ ...v, [field.id]: e.target.checked }))} /> :

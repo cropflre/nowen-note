@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import DOMPurify from "dompurify";
 
 import { MarkdownPreview } from "@/components/MarkdownPreview";
@@ -152,10 +153,10 @@ function applyTextMarks(node: TiptapNode, key: React.Key): React.ReactNode {
   return result;
 }
 
-function renderTiptapNode(node: TiptapNode, path: string): React.ReactNode {
+function renderTiptapNode(node: TiptapNode, path: string, unknownUser: string): React.ReactNode {
   const attrs = node.attrs || {};
   const children = Array.isArray(node.content)
-    ? node.content.map((child, index) => renderTiptapNode(child, `${path}.${index}`))
+    ? node.content.map((child, index) => renderTiptapNode(child, `${path}.${index}`, unknownUser))
     : null;
 
   switch (node.type) {
@@ -207,13 +208,14 @@ function renderTiptapNode(node: TiptapNode, path: string): React.ReactNode {
       );
     }
     case "mention":
-      return <span key={path} className="rounded bg-accent-primary/10 px-1 text-accent-primary">@{String(attrs.label || attrs.id || "用户")}</span>;
+      return <span key={path} className="rounded bg-accent-primary/10 px-1 text-accent-primary">@{String(attrs.label || attrs.id || unknownUser)}</span>;
     default:
       return <React.Fragment key={path}>{children}</React.Fragment>;
   }
 }
 
 function TiptapJournalPreview({ content, fallback }: { content: string; fallback: string }) {
+  const { t } = useTranslation();
   const document = useMemo(() => {
     try {
       const parsed = JSON.parse(content) as TiptapNode;
@@ -226,7 +228,7 @@ function TiptapJournalPreview({ content, fallback }: { content: string; fallback
   if (!document) {
     return <p className="whitespace-pre-wrap text-sm leading-7 text-tx-secondary">{fallback}</p>;
   }
-  return <div className="text-sm">{renderTiptapNode(document, "doc")}</div>;
+  return <div className="text-sm">{renderTiptapNode(document, "doc", t("common.unknownUser"))}</div>;
 }
 
 function sanitizeJournalHtml(content: string): string {

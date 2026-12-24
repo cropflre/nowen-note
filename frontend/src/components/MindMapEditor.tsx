@@ -1233,6 +1233,8 @@ export default function MindMapCenter({
   onSaved,
 }: MindMapCenterProps = {}) {
   const { t } = useTranslation();
+  const latestT = useRef(t);
+  latestT.current = t;
 
   // 移动端检测
   const [isMobile, setIsMobile] = useState(false);
@@ -1606,7 +1608,7 @@ export default function MindMapCenter({
             }
           } else {
             console.error(embeddedMode ? "Failed to save embedded mindmap:" : "Failed to save mindmap:", err);
-            toast.error(error.message || "思维导图保存失败");
+            toast.error(error.message || latestT.current("taskUiAudit.mindMapSaveFailed"));
             if (isFlow) {
               // 请求可能已经存进去、只是回应丢了，下次保存别把自己的内容当成冲突。
               flowServerDataByMapIdRef.current.set(mapId, [...(flowServerDataByMapIdRef.current.get(mapId) ?? []), payload.data].slice(-5));
@@ -1864,7 +1866,7 @@ export default function MindMapCenter({
       loadingMapIdRef.current = null;
       console.error("Failed to load mindmap:", err);
       if (!embeddedMode) {
-        toast.error("思维导图不存在、所在目录未解锁或当前账号无权访问");
+        toast.error(latestT.current("taskUiAudit.mindMapUnavailable"));
         replaceMindMapAppPath(null);
       }
       return false;
@@ -1985,7 +1987,7 @@ export default function MindMapCenter({
       applySavedMindMap(updated);
     } catch (err) {
       const error = err as Error;
-      toast.error(error.message || "覆盖保存失败");
+      toast.error(error.message || latestT.current("taskUiAudit.mindMapOverwriteFailed"));
     } finally {
       syncIsSavingForActiveMap();
     }
@@ -2683,7 +2685,7 @@ export default function MindMapCenter({
       await api.deleteMindMap(id);
       window.dispatchEvent(new Event("nowen:knowledge-tree-changed"));
       dispatchDocumentMindMapChanged({ id, kind: "deleted" });
-      toast.success("已移入回收站");
+      toast.success(latestT.current("knowledgeTreeUi.trashed"));
       setMaps((prev) => prev.filter((m) => m.id !== id));
       if (activeMapRef.current?.id === id) {
         clearActiveMap({ flushPending: false });
@@ -2691,7 +2693,7 @@ export default function MindMapCenter({
       }
     } catch (err) {
       console.error("Failed to delete mindmap:", err);
-      toast.error(err instanceof Error ? err.message : "删除思维导图失败");
+      toast.error(err instanceof Error ? err.message : latestT.current("taskUiAudit.mindMapDeleteFailed"));
     }
   }, [clearActiveMap, embeddedMode]);
 
@@ -2836,11 +2838,11 @@ export default function MindMapCenter({
     if (!mapData) return;
     const { nodeIds, reason } = getMovableNodeIdsForDrag(mapData.root, sourceId, targetId, selectedNodeIds);
     if (reason === "target-selected") {
-      toast.error("不能移动到已选中的目标位置");
+      toast.error(latestT.current("taskUiAudit.mindMapSelectedTarget"));
       return;
     }
     if (reason === "descendant") {
-      toast.error("不能移动到自己的子节点位置");
+      toast.error(latestT.current("taskUiAudit.mindMapChildTarget"));
       return;
     }
     if (nodeIds.length === 0) return;
@@ -3603,7 +3605,7 @@ export default function MindMapCenter({
       )
       : false;
     const hasUnsaved = saving || hasPendingOrInFlight;
-    if (hasUnsaved && !window.confirm("思维导图还有未完成的保存或冲突处理，确定关闭编辑窗口吗？")) {
+    if (hasUnsaved && !window.confirm(latestT.current("taskUiAudit.mindMapUnsavedClose"))) {
       return false;
     }
     return true;
@@ -3725,9 +3727,9 @@ export default function MindMapCenter({
                   <button
                     onClick={() => pushMindMapAppPath(null)}
                     className="inline-flex items-center gap-1 rounded-md p-1.5 text-xs text-tx-secondary hover:bg-app-hover transition-colors duration-150 ease-out flex-shrink-0"
-                    aria-label="返回全部脑图"
+                    aria-label={t("editorTaskAudit.mindMapEditor11")}
                   >
-                    <ChevronLeft size={16} /><span className="hidden sm:inline">全部脑图</span>
+                    <ChevronLeft size={16} /><span className="hidden sm:inline">{t("mindMapCardI18n.allMaps")}</span>
                   </button>
                 )}
                 <h1 className="text-sm font-semibold text-tx-primary truncate max-w-[120px] sm:max-w-[300px]">
@@ -3744,14 +3746,14 @@ export default function MindMapCenter({
                     onClick={async () => {
                       try {
                         await navigator.clipboard.writeText(buildMindMapDeepLinkUrl(activeMap.id));
-                        toast.success("已复制思维导图链接");
+                        toast.success(latestT.current("taskUiAudit.mindMapCopied"));
                       } catch {
-                        toast.error("复制链接失败");
+                        toast.error(latestT.current("taskUiAudit.mindMapCopyFailed"));
                       }
                     }}
                     className="hidden sm:inline-flex rounded-md p-1 text-tx-tertiary hover:bg-app-hover hover:text-tx-secondary"
-                    title="复制思维导图链接"
-                    aria-label="复制思维导图链接"
+                    title={t("editorTaskAudit.mindMapEditor7")}
+                    aria-label={t("editorTaskAudit.mindMapEditor7")}
                   >
                     <Copy size={13} />
                   </button>
@@ -3911,8 +3913,8 @@ export default function MindMapCenter({
                     data-mindmap-share-trigger="true"
                     onClick={() => setShareModalTarget({ id: activeMap.id, title: activeMap.title })}
                     className={cn(MT.toolbarBtn, shareModalTarget?.id === activeMap.id ? MT.toolbarBtnActive : "")}
-                    title={t("common.share", "分享")}
-                    aria-label={t("common.share", "分享")}
+                    title={t("common.share")}
+                    aria-label={t("common.share")}
                   >
                     <Share2 size={16} />
                   </button>
@@ -3927,8 +3929,8 @@ export default function MindMapCenter({
                       "text-indigo-500 hover:text-indigo-600 dark:text-indigo-300",
                       showAiAssistant ? MT.toolbarBtnActive : "",
                     )}
-                    title="打开 AI 助手扩展分支、头脑风暴或整理导图"
-                    aria-label="AI 助手"
+                    title={t("editorTaskAudit.mindMapEditor8")}
+                    aria-label={t("tiptap.aiAssistant")}
                     aria-expanded={showAiAssistant}
                   >
                     <Sparkles size={16} />
@@ -3941,8 +3943,8 @@ export default function MindMapCenter({
                     <button
                       onClick={requestEmbeddedClose}
                       className={MT.toolbarBtn}
-                      title={embeddedMode ? "关闭文档内编辑" : "关闭思维导图"}
-                      aria-label={embeddedMode ? "关闭文档内思维导图编辑" : "关闭思维导图"}
+                      title={embeddedMode ? t("editorTaskAudit.mindMapEditor6") : t("editorTaskAudit.mindMapEditor4")}
+                      aria-label={embeddedMode ? t("editorTaskAudit.mindMapEditor5") : t("editorTaskAudit.mindMapEditor4")}
                     >
                       <X size={16} />
                     </button>
@@ -3958,7 +3960,7 @@ export default function MindMapCenter({
               >
                 <div className="flex min-w-0 items-center gap-2 text-amber-700 dark:text-amber-300">
                   <AlertTriangle size={15} className="shrink-0" />
-                  <span>源导图已在其他窗口更新。为避免覆盖他人修改，自动保存已暂停。</span>
+                  <span>{t("editorTaskAudit.mindMapEditor9")}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -3967,7 +3969,7 @@ export default function MindMapCenter({
                     onClick={() => void reloadConflictVersion()}
                     className="rounded-md border border-app-border bg-app-surface px-2.5 py-1 font-medium text-tx-primary hover:bg-app-hover disabled:opacity-50"
                   >
-                    载入最新版
+                    {t("editorTaskAudit.mindMapEditor10")}
                   </button>
                   <button
                     type="button"
@@ -3975,7 +3977,7 @@ export default function MindMapCenter({
                     onClick={() => void overwriteConflictVersion()}
                     className="rounded-md bg-amber-600 px-2.5 py-1 font-medium text-white hover:bg-amber-700 disabled:opacity-50"
                   >
-                    保留我的版本
+                    {t("editorTaskAudit.mindMapEditor2")}
                   </button>
                 </div>
               </div>
@@ -4530,7 +4532,7 @@ function MindMapContextMenuOverlay({
         onClick={onShare}
       >
         <Share2 size={15} className="text-indigo-500" />
-        {t("common.share") || "分享"}
+        {t("common.share")}
       </button>
       <div className="h-px bg-black/[0.06] dark:bg-white/[0.08] my-1" />
       <button

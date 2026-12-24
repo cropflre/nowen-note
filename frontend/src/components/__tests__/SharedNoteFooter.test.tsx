@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +11,7 @@ vi.mock("@/components/TiptapEditor", () => ({ default: () => null }));
 
 import { api } from "@/lib/api";
 import SharedNoteView from "../SharedNoteView";
+import SharedMindMapPreview from "../SharedMindMapPreview";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,7 +19,8 @@ describe("分享页底部标识", () => {
   let host: HTMLDivElement;
   let root: Root;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     mocks.pageWidth = "standard";
     mocks.bannerEnabled = false;
     mocks.bannerImage = "";
@@ -39,6 +42,83 @@ describe("分享页底部标识", () => {
     act(() => root.unmount());
     host.remove();
     vi.restoreAllMocks();
+  });
+
+  it("localizes the actual shared note reader and diagram labels in all five locales without refetching or changing shared content", async () => {
+    mocks.footerText = "";
+    vi.mocked(api.getShareInfo).mockResolvedValue({
+      id: "share-1", noteTitle: "真实共享笔记", permission: "comment", needPassword: false,
+      ownerName: "真实作者", expiresAt: null, createdAt: "2026-10-08T00:00:00Z",
+    });
+    vi.mocked(api.getSharedContent).mockResolvedValue({
+      title: "真实共享笔记", content: "# 章节正文", contentText: "章节正文", contentFormat: "markdown", permission: "comment",
+      updatedAt: "2026-10-08T00:00:00Z", version: 1,
+    });
+    const comments = vi.spyOn(api, "getSharedComments").mockResolvedValue([]);
+    await act(async () => root.render(<SharedNoteView shareToken="test-token" />));
+    const initialInfoCalls = vi.mocked(api.getShareInfo).mock.calls.length;
+    const initialContentCalls = vi.mocked(api.getSharedContent).mock.calls.length;
+    const initialCommentsCalls = comments.mock.calls.length;
+    for (const locale of ["zh-CN", "zh-TW", "en", "ja", "ko"]) {
+      await act(async () => i18n.changeLanguage(locale));
+      const t = i18n.getFixedT(locale);
+      expect(host.textContent).toContain(t("sharedReader.canComment"));
+      expect(host.textContent).toContain("真实共享笔记");
+      expect(host.textContent).toContain("章节正文");
+      expect(host.textContent).toContain(t("sharedReader.sharedBy", { name: "真实作者" }));
+      expect(host.querySelector("footer")?.textContent).toContain(t("sharedReader.footer"));
+      expect(host.querySelector(".shared-note-outline")?.textContent).toContain(t("sharedReader.outline"));
+      await act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="${t("sharedReader.toggleComments")}"]`)!.click());
+      expect(host.textContent).toContain(t("sharedReader.noComments"));
+      expect(host.querySelector(`input[placeholder="${t("sharedReader.commentPrompt")}"]`)).not.toBeNull();
+      await act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="${t("sharedReader.toggleComments")}"]`)!.click());
+    }
+    expect(api.getShareInfo).toHaveBeenCalledTimes(initialInfoCalls);
+    expect(api.getSharedContent).toHaveBeenCalledTimes(initialContentCalls);
+    expect(comments).toHaveBeenCalledTimes(initialCommentsCalls);
+  });
+
+  it("localizes password verification prompts and known legacy errors without bypassing verification", async () => {
+    vi.mocked(api.getShareInfo).mockResolvedValue({
+      id: "share-1", noteTitle: "真实共享笔记", permission: "view", needPassword: true,
+      ownerName: "真实作者", expiresAt: null, createdAt: "2026-10-08T00:00:00Z",
+    });
+    const verify = vi.spyOn(api, "verifySharePassword").mockRejectedValue(new Error("访问凭证错误"));
+    await act(async () => root.render(<SharedNoteView shareToken="test-token" />));
+    expect(api.getSharedContent).not.toHaveBeenCalled();
+    const input = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "secret");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => [...host.querySelectorAll("button")].find(b => b.textContent === i18n.t("sharedReader.confirmAccess"))!.click());
+    expect(verify).toHaveBeenCalledWith("test-token", "secret");
+    for (const locale of ["en", "zh-TW", "ja", "ko", "zh-CN"]) {
+      await act(async () => i18n.changeLanguage(locale));
+      const t = i18n.getFixedT(locale);
+      expect(host.textContent).toContain(t("sharedReader.passwordRequired"));
+      expect(host.textContent).toContain(t("sharedReader.accessInvalid"));
+      expect(host.textContent).toContain(t("sharedReader.noteSharedBy", { name: "真实作者" }));
+      expect(input.placeholder).toBe(t("sharedReader.passwordPlaceholder"));
+    }
+    expect(api.getSharedContent).not.toHaveBeenCalled();
+  });
+
+  it("localizes shared mindmap controls and retains node data", async () => {
+    const data = JSON.stringify({ root: { id: "root", text: "真实节点", children: [{ id: "child", text: "原始子节点", children: [] }] } });
+    const onSave = vi.fn();
+    await act(async () => root.render(<SharedMindMapPreview data={data} title="真实脑图" editable onSave={onSave} />));
+    for (const locale of ["zh-CN", "zh-TW", "en", "ja", "ko"]) {
+      await act(async () => i18n.changeLanguage(locale));
+      const t = i18n.getFixedT(locale);
+      expect(host.textContent).toContain(t("sharedReader.mapEditing"));
+      expect(host.textContent).toContain(t("sharedReader.mapOutline"));
+      expect(host.textContent).toContain(t("sharedReader.nodeCount", { count: 2 }));
+      expect(host.querySelector(`button[aria-label="${t("sharedReader.zoomIn")}"]`)).not.toBeNull();
+      expect(host.querySelector(`button[aria-label="${t("sharedReader.addChild")}"]`)).not.toBeNull();
+      expect([...host.querySelectorAll<HTMLInputElement>("input")].map(i => i.value)).toEqual(["真实脑图", "真实节点", "原始子节点"]);
+    }
+    expect(onSave).not.toHaveBeenCalled();
   });
 
   it.each(["", "   "])("空文字 %j 显示默认标识", async (text) => {

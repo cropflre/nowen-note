@@ -3240,7 +3240,7 @@ const moveToTrash = useCallback(async () => {
           ) : activeNote.noteType === "sheet" || activeNote.noteType === "excel" ? (
             <div className="flex flex-1 items-center justify-center gap-2 text-sm text-tx-tertiary" role="status" aria-live="polite">
               <Loader2 size={16} className="animate-spin" />
-              <span>{activeNote.noteType === "excel" ? "正在打开 Excel 表格…" : "正在打开表格…"}</span>
+              <span>{activeNote.noteType === "excel" ? t("coreUiI18n.openingExcel") : t("coreUiI18n.openingSheet")}</span>
             </div>
           ) : activeNote.noteType === "ppt" ? (
             <React.Suspense

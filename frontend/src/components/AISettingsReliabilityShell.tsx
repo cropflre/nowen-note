@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { AlertTriangle, Database, Loader2, Power, RefreshCw, ShieldCheck } from "lucide-react";
 import OriginalAISettingsPanel from "./AISettingsPanel";
 import EmbeddingSettingsPanel from "./EmbeddingSettingsPanel";
@@ -8,6 +9,9 @@ import { cn } from "@/lib/utils";
 
 /** `serverSettings`: administrators' server-wide switches, shown below the manual AI switch and never dimmed with it. */
 export default function AISettingsReliabilityShell({ serverSettings }: { serverSettings?: React.ReactNode } = {}) {
+  const { t } = useTranslation();
+  const tRef = useRef(t);
+  tRef.current = t;
   const aiAvailable = useAIConnectionAvailable();
   const [status, setStatus] = useState<ReliableStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -22,7 +26,7 @@ export default function AISettingsReliabilityShell({ serverSettings }: { serverS
     try {
       setStatus(await getReliableAIStatus());
     } catch (reason) {
-      if (!silent) setError((reason as Error)?.message || "AI 配置状态加载失败");
+      if (!silent) setError((reason as Error)?.message || tRef.current("aiSettingsI18n.loadFailed"));
     } finally {
       if (!silent) setLoading(false);
     }
@@ -48,14 +52,14 @@ export default function AISettingsReliabilityShell({ serverSettings }: { serverS
 
   const vectorState = status?.index.vectorState || (status?.index.vectorAvailable ? "ready" : "unavailable");
   const vectorEngineText = loading
-    ? "读取中…"
+    ? t("aiSettingsI18n.loading")
     : !status?.index.configured
-      ? "未配置"
+      ? t("aiSettingsI18n.notConfigured")
       : vectorState === "ready"
-        ? `可用${status.index.vectorDimension ? ` · ${status.index.vectorDimension} 维` : ""}`
+        ? (status.index.vectorDimension ? t("aiSettingsI18n.dimension", { count: status.index.vectorDimension }) : t("aiSettingsI18n.available"))
         : vectorState === "initializing"
-          ? `等待首次索引${queuedJobs ? ` · 待处理 ${queuedJobs}` : ""}`
-          : "sqlite-vec 扩展加载失败";
+          ? (queuedJobs ? t("aiSettingsI18n.initializingPending", { count: queuedJobs }) : t("aiSettingsI18n.initializing"))
+          : t("aiSettingsI18n.extensionFailed");
   const vectorEngineTone = vectorState === "ready"
     ? "text-emerald-600 dark:text-emerald-400"
     : vectorState === "initializing"
@@ -73,7 +77,7 @@ export default function AISettingsReliabilityShell({ serverSettings }: { serverS
         detail: { enabled: next.enabled },
       }));
     } catch (reason) {
-      setError((reason as Error)?.message || "切换失败");
+      setError((reason as Error)?.message || t("aiSettingsI18n.toggleFailed"));
     } finally {
       setSaving(false);
     }
@@ -93,7 +97,7 @@ export default function AISettingsReliabilityShell({ serverSettings }: { serverS
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">启用 AI 功能（总开关）</h3>
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t("aiSettingsI18n.title")}</h3>
               {status && (
                 <span className={cn(
                   "rounded-full px-2 py-0.5 text-[11px] font-medium",
@@ -101,12 +105,12 @@ export default function AISettingsReliabilityShell({ serverSettings }: { serverS
                     ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                     : "bg-zinc-500/10 text-zinc-500",
                 )}>
-                  {status.enabled ? "已启用" : "已关闭"}
+                  {status.enabled ? t("aiSettingsI18n.enabled") : t("aiSettingsI18n.disabled")}
                 </span>
               )}
             </div>
             <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
-              关闭后将停止所有 AI 调用，并隐藏编辑器工具栏、选区菜单、侧边栏与命令面板中的 AI 选项；已保存配置仍会保留，随时可重新开启。
+              {t("aiSettingsI18n.description")}
             </p>
           </div>
           <button
@@ -117,7 +121,7 @@ export default function AISettingsReliabilityShell({ serverSettings }: { serverS
               "relative h-7 w-12 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50",
               status?.enabled ? "bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-700",
             )}
-            aria-label={status?.enabled ? "关闭手动 AI 配置" : "开启手动 AI 配置"}
+            aria-label={status?.enabled ? t("aiSettingsI18n.disableAction") : t("aiSettingsI18n.enableAction")}
           >
             <span className={cn(
               "absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all",
@@ -128,30 +132,30 @@ export default function AISettingsReliabilityShell({ serverSettings }: { serverS
 
         {aiAvailable && <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800/60">
-            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500"><ShieldCheck size={12} />当前对话模型</div>
+            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500"><ShieldCheck size={12} />{t("aiSettingsI18n.chatModel")}</div>
             <div className="mt-1 truncate text-xs font-medium text-zinc-900 dark:text-zinc-100">
-              {loading ? "读取中…" : `${status?.provider || "未配置"} / ${status?.model || "未选择"}`}
+              {loading ? t("aiSettingsI18n.loading") : `${status?.provider || t("aiSettingsI18n.notConfigured")} / ${status?.model || t("aiSettingsI18n.notSelected")}`}
             </div>
           </div>
           <div className="rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800/60">
-            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500"><Database size={12} />Embedding 模型</div>
+            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500"><Database size={12} />{t("aiSettingsI18n.embeddingModel")}</div>
             <div className="mt-1 truncate text-xs font-medium text-zinc-900 dark:text-zinc-100">
-              {loading ? "读取中…" : status?.embeddingModel || "未配置，自动降级关键词检索"}
+              {loading ? t("aiSettingsI18n.loading") : status?.embeddingModel || t("aiSettingsI18n.embeddingFallback")}
             </div>
           </div>
           <div className="rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800/60">
-            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500"><RefreshCw size={12} />知识库索引</div>
+            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500"><RefreshCw size={12} />{t("aiSettingsI18n.knowledgeIndex")}</div>
             <div className={cn(
               "mt-1 truncate text-xs font-medium",
               status?.index.stale ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400",
             )}>
-              {loading ? "读取中…" : status?.index.stale
-                ? `待处理 ${queuedJobs}，失败 ${status.index.failed}`
-                : `${status?.index.indexedNotes || 0}/${status?.index.totalNotes || 0} 篇已索引`}
+              {loading ? t("aiSettingsI18n.loading") : status?.index.stale
+                ? t("aiSettingsI18n.indexQueue", { pending: queuedJobs, failed: status.index.failed })
+                : t("aiSettingsI18n.indexedNotes", { indexed: status?.index.indexedNotes || 0, total: status?.index.totalNotes || 0 })}
             </div>
           </div>
           <div className="rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800/60">
-            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500"><Database size={12} />向量引擎</div>
+            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500"><Database size={12} />{t("aiSettingsI18n.vectorEngine")}</div>
             <div className={cn("mt-1 truncate text-xs font-medium", vectorEngineTone)}>
               {vectorEngineText}
             </div>
@@ -166,7 +170,7 @@ export default function AISettingsReliabilityShell({ serverSettings }: { serverS
               : "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300",
           )}>
             {saving ? <Loader2 size={14} className="animate-spin" /> : <AlertTriangle size={14} />}
-            {saving ? "正在安全切换配置状态…" : error || status?.configurationError?.error}
+            {saving ? t("aiSettingsI18n.switching") : error || status?.configurationError?.error}
           </div>
         )}
       </section>
@@ -181,7 +185,7 @@ export default function AISettingsReliabilityShell({ serverSettings }: { serverS
         <style>{`.nowen-embedding-settings > section > div.mt-5.grid > div:nth-child(4) { display: none; }`}</style>
         {aiAvailable && status?.index.configured && !status.index.vectorAvailable && queuedJobs > 0 && (
           <div className="mb-3 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs leading-5 text-blue-700 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300">
-            向量索引正在初始化，任务完成后会自动切换为“可用”。服务重启时中断的任务会自动恢复，无需重复点击重建。
+            {t("aiSettingsI18n.indexHint")}
           </div>
         )}
         <EmbeddingSettingsPanel showIndexControls={aiAvailable} />

@@ -8,6 +8,7 @@ import React, {
   useState,
 } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
+import { useTranslation } from "react-i18next";
 import type { JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
@@ -95,44 +96,44 @@ const ZOOM_STEPS = [0.75, 0.9, 1, 1.15, 1.25, 1.5, 1.75, 2];
 const HIGH_CONTRAST_LS_KEY = "nowen.word_editor.high_contrast";
 
 const FONT_FAMILIES = [
-  { label: "字体", value: "" },
-  { label: "微软雅黑", value: "Microsoft YaHei" },
-  { label: "宋体", value: "SimSun" },
-  { label: "黑体", value: "SimHei" },
-  { label: "楷体", value: "KaiTi" },
-  { label: "思源黑体", value: "Noto Sans SC" },
+  { label: "wordEditorUi.font", value: "" },
+  { label: "wordEditorUi.fontYahei", value: "Microsoft YaHei" },
+  { label: "wordEditorUi.fontSong", value: "SimSun" },
+  { label: "wordEditorUi.fontHei", value: "SimHei" },
+  { label: "wordEditorUi.fontKai", value: "KaiTi" },
+  { label: "wordEditorUi.fontNoto", value: "Noto Sans SC" },
   { label: "Times New Roman", value: "Times New Roman" },
   { label: "Arial", value: "Arial" },
   { label: "Consolas", value: "Consolas" },
 ];
 
 const WORD_FONT_SIZES = [
-  { label: "字号", value: "" },
-  { label: "六号 (10)", value: "10px" },
-  { label: "小五 (12)", value: "12px" },
-  { label: "五号 (14)", value: "14px" },
-  { label: "小四 (16)", value: "16px" },
-  { label: "四号 (19)", value: "19px" },
-  { label: "小三 (20)", value: "20px" },
-  { label: "三号 (22)", value: "22px" },
-  { label: "二号 (29)", value: "29px" },
-  { label: "一号 (35)", value: "35px" },
+  { label: "wordEditorUi.fontSize", value: "" },
+  { label: "wordEditorUi.size10", value: "10px" },
+  { label: "wordEditorUi.size12", value: "12px" },
+  { label: "wordEditorUi.size14", value: "14px" },
+  { label: "wordEditorUi.size16", value: "16px" },
+  { label: "wordEditorUi.size19", value: "19px" },
+  { label: "wordEditorUi.size20", value: "20px" },
+  { label: "wordEditorUi.size22", value: "22px" },
+  { label: "wordEditorUi.size29", value: "29px" },
+  { label: "wordEditorUi.size35", value: "35px" },
 ];
 
 const LINE_HEIGHT_OPTIONS = [
-  { label: "行距", value: "" },
-  { label: "1.0 倍", value: "1" },
-  { label: "1.15 倍", value: "1.15" },
-  { label: "1.5 倍", value: "1.5" },
-  { label: "1.75 倍", value: "1.75" },
-  { label: "2.0 倍", value: "2" },
+  { label: "wordEditorUi.lineSpacing", value: "" },
+  { label: "wordEditorUi.line1", value: "1" },
+  { label: "wordEditorUi.line115", value: "1.15" },
+  { label: "wordEditorUi.line15", value: "1.5" },
+  { label: "wordEditorUi.line175", value: "1.75" },
+  { label: "wordEditorUi.line2", value: "2" },
 ];
 
 const MARGIN_PRESETS = [
-  { label: "标准（2.54cm）", top: 72, right: 72, bottom: 72, left: 72 },
-  { label: "适中", top: 72, right: 54, bottom: 72, left: 54 },
-  { label: "窄边距（省纸）", top: 36, right: 36, bottom: 36, left: 36 },
-  { label: "宽边距", top: 72, right: 96, bottom: 72, left: 96 },
+  { label: "wordEditorUi.marginNormal", top: 72, right: 72, bottom: 72, left: 72 },
+  { label: "wordEditorUi.marginModerate", top: 72, right: 54, bottom: 72, left: 54 },
+  { label: "wordEditorUi.marginNarrow", top: 36, right: 36, bottom: 36, left: 36 },
+  { label: "wordEditorUi.marginWide", top: 72, right: 96, bottom: 72, left: 96 },
 ];
 
 function parseInitialWordContent(raw: string | null | undefined): Record<string, unknown> {
@@ -220,6 +221,10 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
   },
   ref,
 ) {
+  const { t, i18n } = useTranslation();
+  // Keep the existing editor instance and document when the interface language changes.
+  const tRef = useRef(t);
+  tRef.current = t;
   const initialDoc = useMemo(() => parseInitialWordContent(note.content), []);
   const [title, setTitle] = useState(note.title || "");
   const [pageSetup, setPageSetup] = useState<WordPageSetupAttrs>(() =>
@@ -284,7 +289,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
         },
       }),
       EmptyEditorPlaceholder.configure({
-        placeholder: "在这里开始输入 Word 文档内容…（支持 Ctrl+Enter 插入分页符）",
+        placeholder: () => tRef.current("wordEditorUi.placeholder"),
       }),
       WordImage.configure({ inline: true, allowBase64: true }),
       Underline,
@@ -335,7 +340,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
         class: "nowen-word-prosemirror",
         role: "textbox",
         "aria-multiline": "true",
-        "aria-label": "Word 文档正文编辑区",
+        "aria-label": t("wordEditorUi.bodyEditor"),
         spellcheck: "true",
       },
     },
@@ -408,6 +413,11 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
     if (!editor || editor.isDestroyed) return;
     editor.setEditable(editable, false);
   }, [editor, editable]);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    editor.setOptions({ editorProps: { ...editor.options.editorProps, attributes: { ...editor.options.editorProps.attributes, "aria-label": t("wordEditorUi.bodyEditor") } } });
+  }, [editor, t]);
 
   // 注册滚动跳转（大纲点击）
   useEffect(() => {
@@ -651,6 +661,14 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
     }
   };
 
+  // The Office IR deliberately keeps its warnings stable for non-UI consumers.
+  // Localize known diagnostics only at display time, retaining unknown details.
+  const localizeOfficeDiagnostic = useCallback((message: string) => {
+    const keys = ["imageWarning", "revisionsWarning", "commentsWarning", "textBoxesWarning", "chartsWarning", "saveCanceled"] as const;
+    const matched = keys.find((key) => i18n.getResource("zh-CN", "translation", `wordEditorUi.${key}`) === message);
+    return matched ? t(`wordEditorUi.${matched}`) : message;
+  }, [i18n, t]);
+
   const handleImportDocx = useCallback(async () => {
     if (!editor || editor.isDestroyed || !editable || busyAction) return;
     const { pickDocxFile } = await import("@/lib/wordNoteService");
@@ -658,7 +676,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
     if (!file) return;
 
     setBusyAction("import");
-    announce(`正在导入 ${file.name}`);
+    announce(t("wordEditorUi.importing", { file: file.name }));
     let blobUrlsToRelease: string[] = [];
     try {
       const { parseDocx, irToTiptap } = await import("@/office");
@@ -684,16 +702,16 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
       });
 
       const ok = await confirm({
-        title: `导入 ${file.name}`,
+        title: t("wordEditorUi.importFile", { file: file.name }),
         description:
           (warnings.length > 0
-            ? `以下高级排版无法完整转换，将做简化保留：\n${warnings.map((w) => `· ${w}`).join("\n")}\n\n`
-            : "") + "导入后会替换当前 Word 文档的正文与页面设置，确定继续吗？",
-        confirmText: "替换并导入",
+            ? `${t("wordEditorUi.importWarnings")}\n${warnings.map((w) => `· ${localizeOfficeDiagnostic(w)}`).join("\n")}\n\n`
+            : "") + t("wordEditorUi.importConfirm"),
+        confirmText: t("wordEditorUi.replaceImport"),
         danger: warnings.length > 0,
       });
       if (!ok) {
-        announce("已取消导入");
+        announce(t("wordEditorUi.importCanceled"));
         return;
       }
 
@@ -705,48 +723,48 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
         titleRef.current = derivedTitle;
       }
       flushSaveNow();
-      toast.success(`已导入 ${file.name}`);
-      announce(`已成功导入 ${file.name}`);
+      toast.success(t("wordEditorUi.imported", { file: file.name }));
+      announce(t("wordEditorUi.importSuccess", { file: file.name }));
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Word 文档导入失败";
+      const message = err instanceof Error ? localizeOfficeDiagnostic(err.message) : t("wordEditorUi.importError");
       toast.error(message);
-      announce(`导入失败：${message}`);
+      announce(t("wordEditorUi.importFailed", { message }));
     } finally {
       for (const u of blobUrlsToRelease) {
         try { URL.revokeObjectURL(u); } catch { /* ignore */ }
       }
       setBusyAction(null);
     }
-  }, [announce, busyAction, editable, editor, flushSaveNow]);
+  }, [announce, busyAction, editable, editor, flushSaveNow, localizeOfficeDiagnostic, t]);
 
   const handleExportDocx = useCallback(async () => {
     if (!editor || editor.isDestroyed || busyAction) return;
     setBusyAction("export");
-    announce("正在导出 Word 文档");
+    announce(t("wordEditorUi.exporting"));
     try {
       const [{ tiptapToIr, createDocx }, { downloadDocxBlob }] = await Promise.all([
         import("@/office"),
         import("@/lib/wordNoteService"),
       ]);
-      const docTitle = titleRef.current.trim() || "未命名 Word 文档";
+      const docTitle = titleRef.current.trim() || t("wordEditorUi.untitled");
       const ir = await tiptapToIr(editor.getJSON() as Parameters<typeof tiptapToIr>[0], { title: docTitle });
       const blob = await createDocx(ir, { title: docTitle });
       await downloadDocxBlob(blob, `${docTitle}.docx`);
-      toast.success("Word 文档已导出");
-      announce("Word 文档导出完成");
+      toast.success(t("wordEditorUi.exported"));
+      announce(t("wordEditorUi.exportSuccess"));
     } catch (err) {
-      const message = err instanceof Error ? err.message : "导出 Word 文档失败";
+      const message = err instanceof Error ? localizeOfficeDiagnostic(err.message) : t("wordEditorUi.exportError");
       toast.error(message);
-      announce(`导出失败：${message}`);
+      announce(t("wordEditorUi.exportFailed", { message }));
     } finally {
       setBusyAction(null);
     }
-  }, [announce, busyAction, editor]);
+  }, [announce, busyAction, editor, localizeOfficeDiagnostic, t]);
 
   const handlePrint = useCallback(() => {
-    announce("正在打开打印对话框");
+    announce(t("wordEditorUi.printing"));
     window.print();
-  }, [announce]);
+  }, [announce, t]);
 
   const handleInsertImageFile = useCallback(
     async (file: File | undefined) => {
@@ -755,16 +773,16 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
       try {
         const uploaded = await api.attachments.upload(noteIdRef.current, file);
         editor.chain().focus().setImage({ src: uploaded.url, alt: file.name }).run();
-        toast.success("图片已插入");
-        announce(`已插入图片 ${file.name}`);
+        toast.success(t("wordEditorUi.imageInserted"));
+        announce(t("wordEditorUi.imageInsertedFile", { file: file.name }));
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "图片上传失败");
+        toast.error(err instanceof Error ? err.message : t("wordEditorUi.imageUploadFailed"));
       } finally {
         setBusyAction(null);
         if (imageInputRef.current) imageInputRef.current.value = "";
       }
     },
-    [announce, editable, editor],
+    [announce, editable, editor, t],
   );
 
   // 全局无障碍快捷键（Ctrl/Cmd+F 查找，Alt+P 页面设置，Alt+I 导入，Alt+E 导出，Esc 关闭面板并回正文）
@@ -789,7 +807,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
         setShowColorPicker(false);
         setShowHighlightPicker(false);
         editor?.commands.focus();
-        announce("已返回正文编辑区");
+        announce(t("wordEditorUi.returnBody"));
         return;
       }
       if (event.altKey && !event.ctrlKey && !event.metaKey) {
@@ -808,7 +826,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [announce, editable, editor, handleExportDocx, handleImportDocx, showColorPicker, showHighlightPicker, showPageSetup]);
+  }, [announce, editable, editor, handleExportDocx, handleImportDocx, showColorPicker, showHighlightPicker, showPageSetup, t]);
 
   useEffect(() => {
     const onOpen = () => setSearchOpen(true);
@@ -870,10 +888,10 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
         onClick={(e) => {
           e.preventDefault();
           editor?.commands.focus();
-          announce("已跳转到正文编辑区");
+          announce(t("wordEditorUi.jumpedBody"));
         }}
       >
-        跳到文档正文编辑区
+        {t("wordEditorUi.skipToBody")}
       </a>
 
       {/* 屏幕阅读器状态播报 */}
@@ -896,11 +914,11 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
       <div
         className="nowen-word-toolbar"
         role="toolbar"
-        aria-label="Word 文档编辑工具栏"
+        aria-label={t("wordEditorUi.toolbar")}
       >
         {/* 第一行：文档、页面、插入与右侧撤销/无障碍（左右均衡，消除留白） */}
         <div className="nowen-word-toolbar-row nowen-word-toolbar-row--primary">
-          <div className="nowen-word-toolbar-group" role="group" aria-label="文档与插入操作">
+          <div className="nowen-word-toolbar-group" role="group" aria-label={t("wordEditorUi.documentGroup")}>
             <span className="inline-flex items-center gap-1 rounded bg-blue-500/10 px-2 py-0.5 text-xs font-medium text-blue-600 dark:text-blue-400">
               <FileType2 size={13} aria-hidden="true" />
               Word
@@ -911,11 +929,11 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                 className="nowen-word-btn"
                 onClick={() => void handleImportDocx()}
                 disabled={busyAction !== null}
-                title="导入 .docx 文件替换当前正文（快捷键 Alt+I）"
-                aria-label="导入 Word 文件"
+                title={t("wordEditorUi.importTooltip")}
+                aria-label={t("wordEditorUi.importLabel")}
               >
                 {busyAction === "import" ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-                <span>导入</span>
+                <span>{t("wordEditorUi.import")}</span>
               </button>
             )}
             <button
@@ -923,21 +941,21 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               className="nowen-word-btn"
               onClick={() => void handleExportDocx()}
               disabled={busyAction !== null}
-              title="导出为标准 .docx 文件（快捷键 Alt+E）"
-              aria-label="导出为 Word 文件"
+              title={t("wordEditorUi.exportTooltip")}
+              aria-label={t("wordEditorUi.exportLabel")}
             >
               {busyAction === "export" ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-              <span>导出</span>
+              <span>{t("wordEditorUi.export")}</span>
             </button>
             <button
               type="button"
               className="nowen-word-btn"
               onClick={handlePrint}
-              title="打印文档或另存为 PDF"
-              aria-label="打印或导出 PDF"
+              title={t("wordEditorUi.printTooltip")}
+              aria-label={t("wordEditorUi.printLabel")}
             >
               <Printer size={13} />
-              <span>打印</span>
+              <span>{t("wordEditorUi.print")}</span>
             </button>
             <button
               ref={pageSetupButtonRef}
@@ -946,11 +964,11 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               aria-expanded={showPageSetup}
               aria-pressed={showPageSetup}
               onClick={() => setShowPageSetup((v) => !v)}
-              title="纸张尺寸、页边距与页眉页脚（快捷键 Alt+P）"
-              aria-label="页面设置"
+              title={t("wordEditorUi.pageTooltip")}
+              aria-label={t("wordEditorUi.pageSetup")}
             >
               <Settings2 size={13} />
-              <span>页面</span>
+              <span>{t("wordEditorUi.page")}</span>
             </button>
 
             {editable && (
@@ -970,11 +988,11 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                     className="nowen-word-btn"
                     disabled={busyAction !== null}
                     onClick={() => imageInputRef.current?.click()}
-                    title="插入本地图片"
-                    aria-label="插入图片"
+                    title={t("wordEditorUi.imageTooltip")}
+                    aria-label={t("wordEditorUi.insertImage")}
                   >
                     {busyAction === "image" ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />}
-                    <span>图片</span>
+                    <span>{t("wordEditorUi.image")}</span>
                   </button>
                 )}
                 <button
@@ -982,32 +1000,32 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                   className="nowen-word-btn"
                   onClick={() => {
                     editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
-                    announce("已插入 3 行 3 列表格");
+                    announce(t("wordEditorUi.tableInserted"));
                   }}
-                  title="插入 3×3 表格"
-                  aria-label="插入表格"
+                  title={t("wordEditorUi.tableTooltip")}
+                  aria-label={t("wordEditorUi.insertTable")}
                 >
                   <Table2 size={13} />
-                  <span>表格</span>
+                  <span>{t("wordEditorUi.table")}</span>
                 </button>
                 <button
                   type="button"
                   className="nowen-word-btn"
                   onClick={() => {
                     editor?.chain().focus().insertPageBreak().run();
-                    announce("已插入分页符");
+                    announce(t("wordEditorUi.pageBreakInserted"));
                   }}
-                  title="插入分页符 (Ctrl+Enter)"
-                  aria-label="插入分页符"
+                  title={t("wordEditorUi.pageBreakTooltip")}
+                  aria-label={t("wordEditorUi.insertPageBreak")}
                 >
                   <Scissors size={13} />
-                  <span>分页</span>
+                  <span>{t("wordEditorUi.pageBreak")}</span>
                 </button>
               </>
             )}
           </div>
 
-          <div className="nowen-word-toolbar-group" role="group" aria-label="历史与无障碍辅助">
+          <div className="nowen-word-toolbar-group" role="group" aria-label={t("wordEditorUi.historyGroup")}>
             {editable && (
               <>
                 <button
@@ -1015,8 +1033,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                   className="nowen-word-btn"
                   onClick={() => editor?.chain().focus().undo().run()}
                   disabled={!editor?.can().undo()}
-                  title="撤销 (Ctrl+Z)"
-                  aria-label="撤销"
+                  title={t("wordEditorUi.undoTooltip")}
+                  aria-label={t("wordEditorUi.undo")}
                 >
                   <Undo2 size={14} />
                 </button>
@@ -1025,8 +1043,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                   className="nowen-word-btn"
                   onClick={() => editor?.chain().focus().redo().run()}
                   disabled={!editor?.can().redo()}
-                  title="重做 (Ctrl+Y)"
-                  aria-label="重做"
+                  title={t("wordEditorUi.redoTooltip")}
+                  aria-label={t("wordEditorUi.redo")}
                 >
                   <Redo2 size={14} />
                 </button>
@@ -1040,26 +1058,26 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               onClick={() => {
                 setHighContrast((prev) => {
                   const next = !prev;
-                  announce(next ? "已开启高对比大字辅助模式" : "已关闭高对比大字辅助模式");
+                  announce(next ? t("wordEditorUi.contrastEnabled") : t("wordEditorUi.contrastDisabled"));
                   return next;
                 });
               }}
-              title="开启高对比边框与大号按钮，便于清晰阅读与键盘定位"
-              aria-label="无障碍高对比大字模式"
+              title={t("wordEditorUi.contrastTooltip")}
+              aria-label={t("wordEditorUi.contrastLabel")}
             >
               <Contrast size={13} />
-              <span>无障碍</span>
+              <span>{t("wordEditorUi.accessibility")}</span>
             </button>
           </div>
         </div>
 
         {/* 第二行：文字样式与段落排版（紧凑流式排列） */}
         {editable && (
-          <div className="nowen-word-toolbar-row" role="group" aria-label="文字格式与段落排版">
+          <div className="nowen-word-toolbar-row" role="group" aria-label={t("wordEditorUi.formatGroup")}>
             <select
               className="nowen-word-select nowen-word-select--heading"
-              aria-label="段落样式"
-              title="选择正文或标题级别"
+              aria-label={t("wordEditorUi.paragraphStyle")}
+              title={t("wordEditorUi.paragraphStyleTooltip")}
               value={currentHeadingValue}
               onChange={(e) => {
                 const lvl = Number(e.target.value);
@@ -1068,17 +1086,17 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                 else editor.chain().focus().toggleHeading({ level: lvl as 1 | 2 | 3 | 4 }).run();
               }}
             >
-              <option value="0">正文</option>
-              <option value="1">标题 1</option>
-              <option value="2">标题 2</option>
-              <option value="3">标题 3</option>
-              <option value="4">标题 4</option>
+              <option value="0">{t("wordEditorUi.paragraph")}</option>
+              <option value="1">{t("wordEditorUi.heading1")}</option>
+              <option value="2">{t("wordEditorUi.heading2")}</option>
+              <option value="3">{t("wordEditorUi.heading3")}</option>
+              <option value="4">{t("wordEditorUi.heading4")}</option>
             </select>
 
             <select
               className="nowen-word-select nowen-word-select--font"
-              aria-label="字体"
-              title="设置选中文字字体"
+              aria-label={t("wordEditorUi.font")}
+              title={t("wordEditorUi.fontTooltip")}
               value={String(currentTextStyle.fontFamily || "")}
               onChange={(e) => {
                 if (!editor) return;
@@ -1088,14 +1106,14 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               }}
             >
               {FONT_FAMILIES.map((f) => (
-                <option key={f.label} value={f.value}>{f.label}</option>
+                <option key={f.label} value={f.value}>{f.label.startsWith("wordEditorUi.") ? t(f.label) : f.label}</option>
               ))}
             </select>
 
             <select
               className="nowen-word-select nowen-word-select--size"
-              aria-label="字号"
-              title="设置选中文字字号"
+              aria-label={t("wordEditorUi.fontSize")}
+              title={t("wordEditorUi.fontSizeTooltip")}
               value={String(currentTextStyle.fontSize || "")}
               onChange={(e) => {
                 if (!editor) return;
@@ -1105,7 +1123,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               }}
             >
               {WORD_FONT_SIZES.map((s) => (
-                <option key={s.label} value={s.value}>{s.label}</option>
+                <option key={s.label} value={s.value}>{s.label.startsWith("wordEditorUi.") ? t(s.label) : s.label}</option>
               ))}
             </select>
 
@@ -1114,8 +1132,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               className="nowen-word-btn"
               aria-pressed={Boolean(editor?.isActive("bold"))}
               onClick={() => editor?.chain().focus().toggleBold().run()}
-              title="加粗 (Ctrl+B)"
-              aria-label="加粗"
+              title={t("wordEditorUi.boldTooltip")}
+              aria-label={t("wordEditorUi.bold")}
             >
               <Bold size={14} />
             </button>
@@ -1124,8 +1142,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               className="nowen-word-btn"
               aria-pressed={Boolean(editor?.isActive("italic"))}
               onClick={() => editor?.chain().focus().toggleItalic().run()}
-              title="斜体 (Ctrl+I)"
-              aria-label="斜体"
+              title={t("wordEditorUi.italicTooltip")}
+              aria-label={t("wordEditorUi.italic")}
             >
               <Italic size={14} />
             </button>
@@ -1134,8 +1152,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               className="nowen-word-btn"
               aria-pressed={Boolean(editor?.isActive("underline"))}
               onClick={() => editor?.chain().focus().toggleUnderline().run()}
-              title="下划线 (Ctrl+U)"
-              aria-label="下划线"
+              title={t("wordEditorUi.underlineTooltip")}
+              aria-label={t("wordEditorUi.underline")}
             >
               <UnderlineIcon size={14} />
             </button>
@@ -1144,8 +1162,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               className="nowen-word-btn"
               aria-pressed={Boolean(editor?.isActive("strike"))}
               onClick={() => editor?.chain().focus().toggleStrike().run()}
-              title="删除线"
-              aria-label="删除线"
+              title={t("wordEditorUi.strike")}
+              aria-label={t("wordEditorUi.strike")}
             >
               <Strikethrough size={14} />
             </button>
@@ -1156,8 +1174,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                 type="button"
                 className="nowen-word-btn"
                 aria-expanded={showColorPicker}
-                aria-label="文字颜色"
-                title="设置文字颜色"
+                aria-label={t("wordEditorUi.textColor")}
+                title={t("wordEditorUi.textColorTooltip")}
                 onClick={() => {
                   setShowColorPicker((v) => !v);
                   setShowHighlightPicker(false);
@@ -1168,7 +1186,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               {showColorPicker && (
                 <div
                   role="dialog"
-                  aria-label="选择文字颜色"
+                  aria-label={t("wordEditorUi.textColorPicker")}
                   className="absolute left-0 top-8 z-30 w-48 rounded-lg border border-app-border bg-app-elevated p-2 shadow-lg"
                 >
                   <div className="grid grid-cols-6 gap-1.5">
@@ -1176,7 +1194,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                       <button
                         key={color}
                         type="button"
-                        aria-label={`文字颜色 ${color}`}
+                        aria-label={t("wordEditorUi.textColorValue", { color })}
                         className="h-6 w-6 rounded border border-app-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary"
                         style={{ backgroundColor: color }}
                         onClick={() => {
@@ -1194,7 +1212,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                       setShowColorPicker(false);
                     }}
                   >
-                    恢复默认颜色
+                    {t("wordEditorUi.resetColor")}
                   </button>
                 </div>
               )}
@@ -1206,8 +1224,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                 type="button"
                 className="nowen-word-btn"
                 aria-expanded={showHighlightPicker}
-                aria-label="文字高亮底色"
-                title="设置文字高亮底色"
+                aria-label={t("wordEditorUi.highlight")}
+                title={t("wordEditorUi.highlightTooltip")}
                 onClick={() => {
                   setShowHighlightPicker((v) => !v);
                   setShowColorPicker(false);
@@ -1218,7 +1236,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               {showHighlightPicker && (
                 <div
                   role="dialog"
-                  aria-label="选择文字高亮底色"
+                  aria-label={t("wordEditorUi.highlightPicker")}
                   className="absolute left-0 top-8 z-30 w-48 rounded-lg border border-app-border bg-app-elevated p-2 shadow-lg"
                 >
                   <div className="grid grid-cols-6 gap-1.5">
@@ -1226,7 +1244,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                       <button
                         key={color}
                         type="button"
-                        aria-label={`高亮色 ${color}`}
+                        aria-label={t("wordEditorUi.highlightValue", { color })}
                         className="h-6 w-6 rounded border border-app-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary"
                         style={{ backgroundColor: color }}
                         onClick={() => {
@@ -1244,7 +1262,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                       setShowHighlightPicker(false);
                     }}
                   >
-                    清除高亮
+                    {t("wordEditorUi.clearHighlight")}
                   </button>
                 </div>
               )}
@@ -1254,8 +1272,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               type="button"
               className="nowen-word-btn"
               onClick={() => editor?.chain().focus().unsetAllMarks().run()}
-              title="清除文字格式"
-              aria-label="清除文字格式"
+              title={t("wordEditorUi.clearFormat")}
+              aria-label={t("wordEditorUi.clearFormat")}
             >
               <RemoveFormatting size={14} />
             </button>
@@ -1267,8 +1285,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               className="nowen-word-btn"
               aria-pressed={Boolean(editor?.isActive({ textAlign: "left" }))}
               onClick={() => editor?.chain().focus().setTextAlign("left").run()}
-              title="左对齐"
-              aria-label="左对齐"
+              title={t("wordEditorUi.alignLeft")}
+              aria-label={t("wordEditorUi.alignLeft")}
             >
               <AlignLeft size={14} />
             </button>
@@ -1277,8 +1295,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               className="nowen-word-btn"
               aria-pressed={Boolean(editor?.isActive({ textAlign: "center" }))}
               onClick={() => editor?.chain().focus().setTextAlign("center").run()}
-              title="居中对齐"
-              aria-label="居中对齐"
+              title={t("wordEditorUi.alignCenter")}
+              aria-label={t("wordEditorUi.alignCenter")}
             >
               <AlignCenter size={14} />
             </button>
@@ -1287,8 +1305,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               className="nowen-word-btn"
               aria-pressed={Boolean(editor?.isActive({ textAlign: "right" }))}
               onClick={() => editor?.chain().focus().setTextAlign("right").run()}
-              title="右对齐"
-              aria-label="右对齐"
+              title={t("wordEditorUi.alignRight")}
+              aria-label={t("wordEditorUi.alignRight")}
             >
               <AlignRight size={14} />
             </button>
@@ -1297,8 +1315,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               className="nowen-word-btn"
               aria-pressed={Boolean(editor?.isActive({ textAlign: "justify" }))}
               onClick={() => editor?.chain().focus().setTextAlign("justify").run()}
-              title="两端对齐"
-              aria-label="两端对齐"
+              title={t("wordEditorUi.alignJustify")}
+              aria-label={t("wordEditorUi.alignJustify")}
             >
               <AlignJustify size={14} />
             </button>
@@ -1307,16 +1325,16 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               className="nowen-word-btn"
               aria-pressed={isFirstLineIndented}
               onClick={() => editor?.chain().focus().toggleFirstLineIndent().run()}
-              title="中文首行缩进 2 字符"
-              aria-label="首行缩进两字符"
+              title={t("wordEditorUi.indentTooltip")}
+              aria-label={t("wordEditorUi.indent")}
             >
               <IndentIncrease size={14} />
             </button>
 
             <select
               className="nowen-word-select nowen-word-select--line"
-              aria-label="段落行距"
-              title="设置当前段落行距"
+              aria-label={t("wordEditorUi.paragraphLine")}
+              title={t("wordEditorUi.paragraphLineTooltip")}
               value={currentLineHeight}
               onChange={(e) => {
                 const val = e.target.value || null;
@@ -1324,7 +1342,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               }}
             >
               {LINE_HEIGHT_OPTIONS.map((opt) => (
-                <option key={opt.label} value={opt.value}>{opt.label}</option>
+                <option key={opt.label} value={opt.value}>{opt.label.startsWith("wordEditorUi.") ? t(opt.label) : opt.label}</option>
               ))}
             </select>
 
@@ -1333,8 +1351,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               className="nowen-word-btn"
               aria-pressed={Boolean(editor?.isActive("bulletList"))}
               onClick={() => editor?.chain().focus().toggleBulletList().run()}
-              title="无序列表"
-              aria-label="无序列表"
+              title={t("wordEditorUi.bulletList")}
+              aria-label={t("wordEditorUi.bulletList")}
             >
               <List size={14} />
             </button>
@@ -1343,8 +1361,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               className="nowen-word-btn"
               aria-pressed={Boolean(editor?.isActive("orderedList"))}
               onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-              title="有序列表"
-              aria-label="有序列表"
+              title={t("wordEditorUi.orderedList")}
+              aria-label={t("wordEditorUi.orderedList")}
             >
               <ListOrdered size={14} />
             </button>
@@ -1353,8 +1371,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
               className="nowen-word-btn"
               aria-pressed={Boolean(editor?.isActive("taskList"))}
               onClick={() => editor?.chain().focus().toggleTaskList().run()}
-              title="待办清单"
-              aria-label="待办清单"
+              title={t("wordEditorUi.taskList")}
+              aria-label={t("wordEditorUi.taskList")}
             >
               <CheckSquare size={14} />
             </button>
@@ -1367,33 +1385,33 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
         <div
           className="flex flex-wrap items-center gap-1.5 border-b border-app-border bg-app-elevated px-3 py-1.5 text-xs"
           role="toolbar"
-          aria-label="表格快捷操作"
+          aria-label={t("wordEditorUi.tableControls")}
         >
-          <span className="font-medium text-tx-secondary mr-1">表格编辑：</span>
+          <span className="font-medium text-tx-secondary mr-1">{t("wordEditorUi.tableEditing")}</span>
           <button type="button" className="nowen-word-btn" onClick={() => editor?.chain().focus().addRowAfter().run()}>
-            下方加行
+            {t("wordEditorUi.addRowBelow")}
           </button>
           <button type="button" className="nowen-word-btn" onClick={() => editor?.chain().focus().addColumnAfter().run()}>
-            右侧加列
+            {t("wordEditorUi.addColumnRight")}
           </button>
           <button type="button" className="nowen-word-btn" onClick={() => editor?.chain().focus().deleteRow().run()}>
-            删除当前行
+            {t("wordEditorUi.deleteRow")}
           </button>
           <button type="button" className="nowen-word-btn" onClick={() => editor?.chain().focus().deleteColumn().run()}>
-            删除当前列
+            {t("wordEditorUi.deleteColumn")}
           </button>
           <button type="button" className="nowen-word-btn" onClick={() => editor?.chain().focus().mergeCells().run()}>
-            合并单元格
+            {t("wordEditorUi.mergeCells")}
           </button>
           <button type="button" className="nowen-word-btn" onClick={() => editor?.chain().focus().splitCell().run()}>
-            拆分单元格
+            {t("wordEditorUi.splitCell")}
           </button>
           <button
             type="button"
             className="nowen-word-btn text-red-600 dark:text-red-400"
             onClick={() => editor?.chain().focus().deleteTable().run()}
           >
-            删除表格
+            {t("wordEditorUi.deleteTable")}
           </button>
         </div>
       )}
@@ -1401,12 +1419,12 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
       {/* 可折叠页面设置面板 */}
       {showPageSetup && (
         <section
-          aria-label="页面设置面板"
+          aria-label={t("wordEditorUi.pageSetupPanel")}
           className="border-b border-app-border bg-app-elevated px-4 py-3 text-xs"
         >
           <div className="mx-auto grid max-w-4xl grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="flex flex-col gap-1">
-              <span className="font-medium text-tx-secondary">纸张尺寸</span>
+              <span className="font-medium text-tx-secondary">{t("wordEditorUi.paperSize")}</span>
               <select
                 className="nowen-word-select"
                 disabled={!editable}
@@ -1414,18 +1432,18 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                 onChange={(e) =>
                   updatePageSetup(
                     { paperSize: e.target.value as WordPaperSize },
-                    `纸张已切换为 ${e.target.value}`,
+                    t("wordEditorUi.paperSizeChanged", { size: e.target.value }),
                   )
                 }
               >
                 <option value="A4">A4（210 × 297 mm）</option>
                 <option value="A5">A5（148 × 210 mm）</option>
-                <option value="Letter">Letter（美标信纸）</option>
+                <option value="Letter">{t("wordEditorUi.paperLetter")}</option>
               </select>
             </label>
 
             <label className="flex flex-col gap-1">
-              <span className="font-medium text-tx-secondary">纸张方向</span>
+              <span className="font-medium text-tx-secondary">{t("wordEditorUi.orientation")}</span>
               <select
                 className="nowen-word-select"
                 disabled={!editable}
@@ -1434,17 +1452,17 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                   const orientation = e.target.value as WordOrientation;
                   updatePageSetup(
                     { orientation },
-                    `纸张方向已切换为${orientation === "landscape" ? "横向" : "纵向"}`,
+                    t("wordEditorUi.orientationChanged", { orientation: t(orientation === "landscape" ? "wordEditorUi.landscape" : "wordEditorUi.portrait") }),
                   );
                 }}
               >
-                <option value="portrait">纵向（竖排）</option>
-                <option value="landscape">横向（横排）</option>
+                <option value="portrait">{t("wordEditorUi.portraitLong")}</option>
+                <option value="landscape">{t("wordEditorUi.landscapeLong")}</option>
               </select>
             </label>
 
             <label className="flex flex-col gap-1 sm:col-span-2">
-              <span className="font-medium text-tx-secondary">页边距预设</span>
+              <span className="font-medium text-tx-secondary">{t("wordEditorUi.marginPresets")}</span>
               <div className="flex flex-wrap gap-1.5">
                 {MARGIN_PRESETS.map((preset) => {
                   const active =
@@ -1453,7 +1471,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                     pageSetup.marginRight === preset.right;
                   return (
                     <button
-                      key={preset.label}
+                      key={t(preset.label)}
                       type="button"
                       disabled={!editable}
                       aria-pressed={active}
@@ -1466,11 +1484,11 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                             marginBottom: preset.bottom,
                             marginLeft: preset.left,
                           },
-                          `页边距已设为${preset.label}`,
+                          t("wordEditorUi.marginChanged", { margin: t(preset.label) }),
                         )
                       }
                     >
-                      {preset.label}
+                      {t(preset.label)}
                     </button>
                   );
                 })}
@@ -1478,24 +1496,24 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
             </label>
 
             <label className="flex flex-col gap-1 sm:col-span-2">
-              <span className="font-medium text-tx-secondary">页眉文字（导出 DOCX 与打印时显示）</span>
+              <span className="font-medium text-tx-secondary">{t("wordEditorUi.headerLabel")}</span>
               <input
                 type="text"
                 disabled={!editable}
                 className="nowen-word-input h-8 rounded-md border border-app-border bg-app-bg px-2.5 text-xs text-tx-primary"
-                placeholder="例如：项目技术方案 · 内部资料"
+                placeholder={t("wordEditorUi.headerPlaceholder")}
                 value={pageSetup.headerText}
                 onChange={(e) => updatePageSetup({ headerText: e.target.value })}
               />
             </label>
 
             <label className="flex flex-col gap-1 sm:col-span-2">
-              <span className="font-medium text-tx-secondary">页脚文字（导出 DOCX 与打印时显示）</span>
+              <span className="font-medium text-tx-secondary">{t("wordEditorUi.footerLabel")}</span>
               <input
                 type="text"
                 disabled={!editable}
                 className="nowen-word-input h-8 rounded-md border border-app-border bg-app-bg px-2.5 text-xs text-tx-primary"
-                placeholder="例如：由 Nowen Note 生成"
+                placeholder={t("wordEditorUi.footerPlaceholder")}
                 value={pageSetup.footerText}
                 onChange={(e) => updatePageSetup({ footerText: e.target.value })}
               />
@@ -1510,7 +1528,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
                 pageSetupButtonRef.current?.focus();
               }}
             >
-              完成页面设置（Esc）
+              {t("wordEditorUi.pageSetupDone")}
             </button>
           </div>
         </section>
@@ -1532,7 +1550,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
           }}
         >
           {pageSetup.headerText && (
-            <div className="nowen-word-header-bar" aria-label={`页眉：${pageSetup.headerText}`}>
+            <div className="nowen-word-header-bar" aria-label={t("wordEditorUi.header", { text: pageSetup.headerText })}>
               {pageSetup.headerText}
             </div>
           )}
@@ -1542,8 +1560,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
             type="text"
             value={title}
             readOnly={!editable}
-            aria-label="Word 文档标题"
-            placeholder="请输入 Word 文档标题"
+            aria-label={t("wordEditorUi.title")}
+            placeholder={t("wordEditorUi.titlePlaceholder")}
             className={cn(
               "nowen-word-input mb-4 w-full border-0 border-b border-gray-200 bg-transparent pb-2 text-2xl font-bold text-gray-900 placeholder:text-gray-400 focus:border-blue-500 focus:outline-none",
             )}
@@ -1569,7 +1587,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
           <EditorContent editor={editor} className="flex flex-1 flex-col" />
 
           {pageSetup.footerText && (
-            <div className="nowen-word-footer-bar" aria-label={`页脚：${pageSetup.footerText}`}>
+            <div className="nowen-word-footer-bar" aria-label={t("wordEditorUi.footer", { text: pageSetup.footerText })}>
               {pageSetup.footerText}
             </div>
           )}
@@ -1577,15 +1595,15 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
       </div>
 
       {/* 底部状态栏（字数、纸张与缩放） */}
-      <footer className="nowen-word-statusbar" aria-label="Word 文档状态栏">
+      <footer className="nowen-word-statusbar" aria-label={t("wordEditorUi.statusbar")}>
         <div className="flex flex-wrap items-center gap-3">
-          <span>{pageSetup.paperSize} {pageSetup.orientation === "landscape" ? "横向" : "纵向"}</span>
-          <span aria-label={`字数 ${stats.chars}`}>字数：{stats.chars}</span>
-          <span>段落：{stats.paragraphs}</span>
-          <span>预计页数：{stats.pages}</span>
-          {!editable && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-600">只读模式</span>}
+          <span>{pageSetup.paperSize} {pageSetup.orientation === "landscape" ? t("wordEditorUi.landscape") : t("wordEditorUi.portrait")}</span>
+          <span aria-label={t("wordEditorUi.charCountAccessible", { count: stats.chars })}>{t("wordEditorUi.charCount", { count: stats.chars })}</span>
+          <span>{t("wordEditorUi.paragraphCount", { count: stats.paragraphs })}</span>
+          <span>{t("wordEditorUi.estimatedPages", { count: stats.pages })}</span>
+          {!editable && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-600">{t("wordEditorUi.readOnly")}</span>}
         </div>
-        <div className="flex items-center gap-1" role="group" aria-label="视图缩放控制">
+        <div className="flex items-center gap-1" role="group" aria-label={t("wordEditorUi.zoomControls")}>
           <button
             type="button"
             className="nowen-word-btn"
@@ -1593,10 +1611,10 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
             onClick={() => {
               const next = clampZoom(stepZoom(zoom, -1));
               setZoom(next);
-              announce(`缩放已调整为 ${Math.round(next * 100)}%`);
+              announce(t("wordEditorUi.zoomChanged", { percent: Math.round(next * 100) }));
             }}
-            aria-label="缩小视图"
-            title="缩小视图"
+            aria-label={t("wordEditorUi.zoomOut")}
+            title={t("wordEditorUi.zoomOut")}
           >
             <ZoomOut size={14} />
           </button>
@@ -1605,10 +1623,10 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
             className="nowen-word-btn min-w-[52px] tabular-nums"
             onClick={() => {
               setZoom(1);
-              announce("缩放已重置为 100%");
+              announce(t("wordEditorUi.zoomReset"));
             }}
-            aria-label={`当前缩放 ${Math.round(effectiveZoom * 100)}%，点击重置`}
-            title="重置为 100%"
+            aria-label={t("wordEditorUi.zoomCurrent", { percent: Math.round(effectiveZoom * 100) })}
+            title={t("wordEditorUi.zoomResetTooltip")}
           >
             {Math.round(effectiveZoom * 100)}%
           </button>
@@ -1619,10 +1637,10 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
             onClick={() => {
               const next = clampZoom(stepZoom(zoom, 1));
               setZoom(next);
-              announce(`缩放已调整为 ${Math.round(next * 100)}%`);
+              announce(t("wordEditorUi.zoomChanged", { percent: Math.round(next * 100) }));
             }}
-            aria-label="放大视图"
-            title="放大视图"
+            aria-label={t("wordEditorUi.zoomIn")}
+            title={t("wordEditorUi.zoomIn")}
           >
             <ZoomIn size={14} />
           </button>

@@ -132,19 +132,19 @@ export default function VirtualRichTextSectionEditor({
           </span>
           {editor && (
             <>
-              <button type="button" title="加粗" className={toolBtn(editor.isActive("bold"))} onClick={() => editor.chain().focus().toggleBold().run()}><Bold size={13} /></button>
-              <button type="button" title="斜体" className={toolBtn(editor.isActive("italic"))} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic size={13} /></button>
-              <button type="button" title="下划线" className={toolBtn(editor.isActive("underline"))} onClick={() => editor.chain().focus().toggleUnderline().run()}><UnderlineIcon size={13} /></button>
-              <button type="button" title="删除线" className={toolBtn(editor.isActive("strike"))} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough size={13} /></button>
-              <button type="button" title="高亮" className={toolBtn(editor.isActive("highlight"))} onClick={() => editor.chain().focus().toggleHighlight().run()}><Highlighter size={13} /></button>
-              <button type="button" title="行内代码" className={toolBtn(editor.isActive("code"))} onClick={() => editor.chain().focus().toggleCode().run()}><Code size={13} /></button>
+              <button type="button" title={t("tiptap.bold")} className={toolBtn(editor.isActive("bold"))} onClick={() => editor.chain().focus().toggleBold().run()}><Bold size={13} /></button>
+              <button type="button" title={t("tiptap.italic")} className={toolBtn(editor.isActive("italic"))} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic size={13} /></button>
+              <button type="button" title={t("tiptap.underline")} className={toolBtn(editor.isActive("underline"))} onClick={() => editor.chain().focus().toggleUnderline().run()}><UnderlineIcon size={13} /></button>
+              <button type="button" title={t("tiptap.strikethrough")} className={toolBtn(editor.isActive("strike"))} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough size={13} /></button>
+              <button type="button" title={t("tiptap.highlight")} className={toolBtn(editor.isActive("highlight"))} onClick={() => editor.chain().focus().toggleHighlight().run()}><Highlighter size={13} /></button>
+              <button type="button" title={t("tiptap.inlineCode")} className={toolBtn(editor.isActive("code"))} onClick={() => editor.chain().focus().toggleCode().run()}><Code size={13} /></button>
               <span className="mx-0.5 h-4 w-px bg-app-border" />
-              <button type="button" title="二级标题" className={toolBtn(editor.isActive("heading", { level: 2 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}><Heading2 size={13} /></button>
-              <button type="button" title="三级标题" className={toolBtn(editor.isActive("heading", { level: 3 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}><Heading3 size={13} /></button>
-              <button type="button" title="无序列表" className={toolBtn(editor.isActive("bulletList"))} onClick={() => editor.chain().focus().toggleBulletList().run()}><List size={13} /></button>
-              <button type="button" title="有序列表" className={toolBtn(editor.isActive("orderedList"))} onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListOrdered size={13} /></button>
-              <button type="button" title="待办列表" className={toolBtn(editor.isActive("taskList"))} onClick={() => editor.chain().focus().toggleTaskList().run()}><ListChecks size={13} /></button>
-              <button type="button" title="引用" className={toolBtn(editor.isActive("blockquote"))} onClick={() => editor.chain().focus().toggleBlockquote().run()}><Quote size={13} /></button>
+              <button type="button" title={t("tiptap.heading2")} className={toolBtn(editor.isActive("heading", { level: 2 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}><Heading2 size={13} /></button>
+              <button type="button" title={t("tiptap.heading3")} className={toolBtn(editor.isActive("heading", { level: 3 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}><Heading3 size={13} /></button>
+              <button type="button" title={t("tiptap.bulletList")} className={toolBtn(editor.isActive("bulletList"))} onClick={() => editor.chain().focus().toggleBulletList().run()}><List size={13} /></button>
+              <button type="button" title={t("tiptap.orderedList")} className={toolBtn(editor.isActive("orderedList"))} onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListOrdered size={13} /></button>
+              <button type="button" title={t("tiptap.taskList")} className={toolBtn(editor.isActive("taskList"))} onClick={() => editor.chain().focus().toggleTaskList().run()}><ListChecks size={13} /></button>
+              <button type="button" title={t("tiptap.blockquote")} className={toolBtn(editor.isActive("blockquote"))} onClick={() => editor.chain().focus().toggleBlockquote().run()}><Quote size={13} /></button>
             </>
           )}
         </div>

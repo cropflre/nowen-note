@@ -79,7 +79,7 @@ function normalizeTimestamp(value: string): number {
 function formatResultDate(value: string, language: string): string {
   const timestamp = normalizeTimestamp(value);
   if (!timestamp) return value || "";
-  return new Intl.DateTimeFormat(language.startsWith("zh") ? "zh-CN" : undefined, {
+  return new Intl.DateTimeFormat(language || undefined, {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -90,65 +90,38 @@ export default function SearchCenter() {
   const { state } = useApp();
   const actions = useAppActions();
   const { loadNote } = useNoteLoader();
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [railMode] = useRailMode();
   const desktop = useDesktopViewport();
   const language = (i18n.resolvedLanguage || i18n.language || "zh").toLowerCase();
-  const isZh = language.startsWith("zh");
 
-  const copy = useMemo(() => (isZh ? {
-    title: "全文搜索",
-    treeScope: "目录",
-    contentScope: "全文",
-    placeholder: "搜索笔记标题与正文…",
-    result: "个搜索结果",
-    filteredResult: "个筛选结果",
-    all: "全部",
-    titleOnly: "仅标题",
-    contentOnly: "仅正文",
-    relevance: "相关度",
-    recent: "最近更新",
-    matches: "个匹配项",
-    titleMatch: "标题命中",
-    contentMatch: "正文命中",
-    bothMatch: "标题与正文",
-    emptyTitle: "输入关键词开始搜索",
-    emptyDescription: "支持标题和正文全文检索，点击结果即可打开笔记。",
-    noResultTitle: "没有找到匹配的笔记",
-    noResultDescription: "尝试更换关键词，或切换到“全部”范围。",
-    loadFailed: "搜索失败，请稍后重试",
-    unknownNotebook: "未知笔记本",
-    mindmap: "思维导图",
-    openFailed: "打开内容失败",
-    close: "退出搜索",
-    shortcut: "↑↓ 选择 · Enter 打开 · Esc 退出",
-  } : {
-    title: "Full-text search",
-    treeScope: "Tree",
-    contentScope: "Full text",
-    placeholder: "Search note titles and content…",
-    result: " results",
-    filteredResult: " filtered results",
-    all: "All",
-    titleOnly: "Title",
-    contentOnly: "Content",
-    relevance: "Relevance",
-    recent: "Recently updated",
-    matches: " matches",
-    titleMatch: "Title match",
-    contentMatch: "Content match",
-    bothMatch: "Title & content",
-    emptyTitle: "Type to search your notes",
-    emptyDescription: "Search across note titles and content, then open a result in one click.",
-    noResultTitle: "No matching notes",
-    noResultDescription: "Try another keyword or switch the scope back to All.",
-    loadFailed: "Search failed. Please try again.",
-    unknownNotebook: "Unknown notebook",
-    mindmap: "Mind map",
-    openFailed: "Failed to open content",
-    close: "Exit search",
-    shortcut: "↑↓ select · Enter open · Esc exit",
-  }), [isZh]);
+  const copy = useMemo(() => ({
+    title: t("aiBinaryI18n.search.title"),
+    treeScope: t("aiBinaryI18n.search.treeScope"),
+    contentScope: t("aiBinaryI18n.search.contentScope"),
+    placeholder: t("aiBinaryI18n.search.placeholder"),
+    result: t("aiBinaryI18n.search.result"),
+    filteredResult: t("aiBinaryI18n.search.filteredResult"),
+    all: t("aiBinaryI18n.search.all"),
+    titleOnly: t("aiBinaryI18n.search.titleOnly"),
+    contentOnly: t("aiBinaryI18n.search.contentOnly"),
+    relevance: t("aiBinaryI18n.search.relevance"),
+    recent: t("aiBinaryI18n.search.recent"),
+    matches: t("aiBinaryI18n.search.matches"),
+    titleMatch: t("aiBinaryI18n.search.titleMatch"),
+    contentMatch: t("aiBinaryI18n.search.contentMatch"),
+    bothMatch: t("aiBinaryI18n.search.bothMatch"),
+    emptyTitle: t("aiBinaryI18n.search.emptyTitle"),
+    emptyDescription: t("aiBinaryI18n.search.emptyDescription"),
+    noResultTitle: t("aiBinaryI18n.search.noResultTitle"),
+    noResultDescription: t("aiBinaryI18n.search.noResultDescription"),
+    loadFailed: t("aiBinaryI18n.search.loadFailed"),
+    unknownNotebook: t("aiBinaryI18n.search.unknownNotebook"),
+    mindmap: t("aiBinaryI18n.search.mindmap"),
+    openFailed: t("aiBinaryI18n.search.openFailed"),
+    close: t("aiBinaryI18n.search.close"),
+    shortcut: t("aiBinaryI18n.search.shortcut"),
+  }), [t]);
 
   const [query, setQuery] = useState(state.searchQuery || "");
   const [results, setResults] = useState<EnhancedSearchResult[]>([]);
@@ -210,14 +183,14 @@ export default function SearchCenter() {
         if (sequence !== requestSequence.current) return;
         console.warn("[SearchCenter] search failed:", searchError);
         setResults([]);
-        setError(copy.loadFailed);
+        setError("loadFailed");
       } finally {
         if (sequence === requestSequence.current) setLoading(false);
       }
     }, 180);
 
     return () => window.clearTimeout(timer);
-  }, [copy.loadFailed, includeExcluded, isVisible, query, searchScopeRevision]);
+  }, [includeExcluded, isVisible, query, searchScopeRevision]);
 
   const notebookPaths = useMemo(() => {
     const notebooks = new Map(state.notebooks.map((notebook) => [notebook.id, notebook]));
@@ -514,7 +487,7 @@ export default function SearchCenter() {
 
           {error && (
             <div className="mt-4 rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-3 text-sm text-red-500 backdrop-blur-sm">
-              {error}
+              {error === "loadFailed" ? copy.loadFailed : error}
             </div>
           )}
 

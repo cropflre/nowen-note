@@ -19,6 +19,7 @@ import {
 } from "./editorPluginRegistry";
 import { pluginApi, type FrontendPluginManifestItem } from "./pluginApi";
 import { toast } from "./toast";
+import i18n from "@/i18n";
 
 export type PluginViewRenderer<TProps = Record<string, unknown>> =
   | { type: "dom"; mount: (container: HTMLElement, props: TProps) => void | (() => void) }
@@ -349,7 +350,7 @@ async function loadPlugin(item: FrontendPluginManifestItem): Promise<void> {
   } catch (error) {
     record.error = messageOf(error);
     console.error(`[plugin:${item.id}] 前端启动失败:`, error);
-    toast.error(`插件「${item.name}」前端启动失败：${record.error}`);
+    toast.error(i18n.t("remainingAiUi.pluginStartup", { name: item.name, message: record.error }));
     cleanUp(record);
   }
 }
@@ -410,10 +411,17 @@ export function installNowenGlobalHost(): void {
 // ---------- helpers for slots ----------
 
 /** Calls plugin code, reporting a failure as a toast instead of letting it escape into Nowen. */
+function localizedPluginAction(what: string): string {
+  const key = ({ "命令": "pluginActionCommand", "菜单命令": "pluginActionMenu", "快捷键命令": "pluginActionShortcut", "斜杠命令": "pluginActionSlash" } as Record<string, string>)[what];
+  if (key) return i18n.t(`remainingAiUi.${key}`);
+  const event = /^编辑器事件 (.+?)\s*$/u.exec(what);
+  return event ? i18n.t("remainingAiUi.pluginActionEditor", { event: event[1] }) : what;
+}
+
 export function runPluginCallback(pluginId: string, what: string, fn: () => void | Promise<void>): void {
   const report = (error: unknown) => {
     console.error(`[plugin:${pluginId}] ${what}出错:`, error);
-    toast.error(`插件 ${pluginId} ${what}出错：${messageOf(error)}`);
+    toast.error(i18n.t("remainingAiUi.pluginCallback", { id: pluginId, action: localizedPluginAction(what), message: messageOf(error) }));
   };
   try {
     const result = fn();

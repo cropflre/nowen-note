@@ -1,0 +1,1697 @@
+{
+  "skinUi": {
+    "default": {
+      "name": "Nowen 기본",
+      "description": "깔끔하고 현대적인 플랫폼 공통 디자인"
+    },
+    "macos": {
+      "name": "macOS",
+      "description": "Apple 디자인에 영감을 받은 시스템 블루, 둥근 모서리와 반투명 유리 효과"
+    },
+    "paper": {
+      "name": "종이 읽기",
+      "description": "작업 공간을 따뜻한 종이색으로 꾸며 장시간 읽기와 정리에 적합합니다."
+    },
+    "minimal": {
+      "name": "미니멀 글쓰기",
+      "description": "흑백의 방해 요소가 적은 화면으로 내용에 집중할 수 있습니다."
+    },
+    "eye-care": {
+      "name": "눈 보호",
+      "description": "연한 녹색과 회색으로 밝은 모드와 어두운 모드 모두 편안합니다."
+    },
+    "developer": {
+      "name": "개발 문서",
+      "description": "기술적인 파란색과 코드 중심으로 API 및 엔지니어링 문서 작성에 적합합니다."
+    },
+    "magazine": {
+      "name": "잡지 편집",
+      "description": "따뜻한 흰색, 잉크 색과 출판용 빨간색으로 읽기 좋은 편집 디자인"
+    }
+  },
+  "authorStoryUi": {
+    "fallback": "저자 이야기는 현재 중국어 간체와 영어로 제공됩니다."
+  },
+  "shortcutUi": {
+    "commands": {
+      "new-note": {
+        "label": "새 노트",
+        "description": "새 노트 만들기"
+      },
+      "open-settings": {
+        "label": "설정 열기",
+        "description": "앱 설정 열기"
+      },
+      "global-search": {
+        "label": "노트 검색",
+        "description": "데스크톱 전역 검색 열기"
+      },
+      "command-palette": {
+        "label": "명령 팔레트",
+        "description": "검색 및 작업공간 명령 열기. 편집기에서 Ctrl/Cmd+K는 링크에 사용"
+      },
+      "shortcut-help": {
+        "label": "키보드 단축키",
+        "description": "단축키 도움말 열기"
+      },
+      "toggle-editor-fullscreen": {
+        "label": "편집기 전체 화면 전환",
+        "description": "외부 탐색 영역을 임시로 숨기거나 복원"
+      },
+      "split-right": {
+        "label": "오른쪽 분할",
+        "description": "오른쪽에 참조 편집기 열기"
+      },
+      "split-down": {
+        "label": "아래쪽 분할",
+        "description": "아래쪽에 참조 편집기 열기"
+      },
+      "close-split": {
+        "label": "분할 닫기",
+        "description": "보조 편집기 닫기"
+      },
+      "navigate-back": {
+        "label": "이전 노트",
+        "description": "기록의 이전 노트로 이동"
+      },
+      "navigate-forward": {
+        "label": "다음 노트",
+        "description": "기록의 다음 노트로 이동"
+      },
+      "undo": {
+        "label": "실행 취소",
+        "description": "마지막 편집 취소"
+      },
+      "redo": {
+        "label": "다시 실행",
+        "description": "취소한 편집 다시 실행"
+      },
+      "paragraph": {
+        "label": "문단",
+        "description": "일반 문단으로 전환"
+      },
+      "bold": {
+        "label": "굵게",
+        "description": "굵게 전환"
+      },
+      "italic": {
+        "label": "기울임꼴",
+        "description": "기울임꼴 전환"
+      },
+      "underline": {
+        "label": "밑줄",
+        "description": "밑줄 전환"
+      },
+      "strikethrough": {
+        "label": "취소선",
+        "description": "취소선 전환"
+      },
+      "inline-code": {
+        "label": "인라인 코드",
+        "description": "인라인 코드 서식 전환"
+      },
+      "text-color": {
+        "label": "글자 색상",
+        "description": "선택 텍스트에 최근 사용한 글자 색상 적용 또는 해제"
+      },
+      "highlight": {
+        "label": "강조 색상",
+        "description": "선택 텍스트에 최근 사용한 강조 색상 적용 또는 해제"
+      },
+      "link": {
+        "label": "링크 삽입",
+        "description": "선택 텍스트에 링크 삽입 또는 편집"
+      },
+      "clear-format": {
+        "label": "서식 지우기",
+        "description": "선택 텍스트의 인라인 서식 제거"
+      },
+      "align-left": {
+        "label": "왼쪽 정렬",
+        "description": "선택 문단이나 제목을 왼쪽 정렬"
+      },
+      "align-center": {
+        "label": "가운데 정렬",
+        "description": "선택 문단이나 제목을 가운데 정렬"
+      },
+      "tab-spaces": {
+        "label": "공백 4개 삽입",
+        "description": "Tab은 공백 4개 삽입, Shift+Tab은 삭제. 텍스트 선택 시 문단 들여쓰기"
+      },
+      "editor-search": {
+        "label": "노트에서 찾기 및 바꾸기",
+        "description": "현재 노트에서 찾거나 바꾸기"
+      },
+      "bullet-list": {
+        "label": "글머리 기호 목록",
+        "description": "글머리 기호 목록 전환"
+      },
+      "ordered-list": {
+        "label": "번호 목록",
+        "description": "번호 목록 전환"
+      },
+      "task-list": {
+        "label": "할 일 목록",
+        "description": "할 일 목록 전환"
+      },
+      "blockquote": {
+        "label": "인용",
+        "description": "인용 블록 전환"
+      },
+      "code-block": {
+        "label": "코드 블록",
+        "description": "코드 블록 전환"
+      },
+      "heading": {
+        "label": "제목 {{level}}",
+        "description": "{{level}}단계 제목으로 전환"
+      }
+    },
+    "categories": {
+      "global": {
+        "label": "전역",
+        "tagline": "언제나 사용할 수 있는 기능"
+      },
+      "navigation": {
+        "label": "탐색 및 레이아웃",
+        "tagline": "화면 분할 및 보기 전환"
+      },
+      "rich-text": {
+        "label": "서식 있는 텍스트 편집",
+        "tagline": "단축키 하나로 서식 편집"
+      },
+      "markdown": {
+        "label": "Markdown 편집",
+        "tagline": "일반 텍스트를 더 빠르게 작성"
+      },
+      "desktop": {
+        "label": "데스크톱",
+        "tagline": "데스크톱 전용 단축키"
+      }
+    },
+    "ui": {
+      "title": "단축키",
+      "desktop": "데스크톱",
+      "web": "웹",
+      "mobile": "모바일",
+      "all": "전체",
+      "customized": "사용자 지정",
+      "customizedCount": "{{count}}개 사용자 지정",
+      "subtitle": "키캡을 눌러 단축키를 기록하세요. 설정은 이 기기에 저장되며 플랫폼별로 분리됩니다.",
+      "search": "명령, 분류 또는 키(예: Ctrl+B) 검색…",
+      "clearSearch": "검색 지우기",
+      "export": "내보내기",
+      "import": "가져오기",
+      "resetAll": "모두 초기화",
+      "filter": "단축키 분류 필터",
+      "dismiss": "알림 닫기",
+      "runtime": "Electron 기본 메뉴는 계속 클릭할 수 있습니다. 사용자 지정 키 명령은 앱 레지스트리가 관리하며 다시 시작하지 않아도 즉시 적용됩니다.",
+      "itemCount": "{{count}}개",
+      "noDefault": "기본 키 없음",
+      "reserved": "시스템 예약",
+      "modified": "수정됨",
+      "defaultLabel": "기본값: {{binding}}",
+      "listening": "키 입력 대기 중… Esc로 취소",
+      "unbound": "미지정",
+      "clickRecord": "클릭하여 단축키 기록",
+      "reservedTitle": "시스템 예약 단축키",
+      "cancel": "취소",
+      "record": "기록",
+      "clearBinding": "키 지정 지우기",
+      "clearAria": "{{command}} 단축키 지우기",
+      "restore": "기본값 복원",
+      "restoreAria": "{{command}} 기본 단축키 복원",
+      "noResult": "결과 없음",
+      "noMatch": "일치하는 단축키가 없습니다",
+      "tryAgain": "다른 검색어를 입력하거나 전체 분류로 전환하세요",
+      "resetFilter": "필터 초기화",
+      "conflictTitle": "이미 사용 중인 단축키예요",
+      "conflictDesc": "“{{command}}”에 지정할 단축키가 다음 명령과 충돌합니다:",
+      "resolve": "기존 지정 해제 후 적용",
+      "resetTitle": "모든 기본 단축키를 복원할까요?",
+      "resetDesc": "{{platform}}의 사용자 지정 단축키 {{count}}개를 지우고 기본값을 복원합니다.",
+      "keep": "유지하기",
+      "confirmReset": "초기화 확인",
+      "saved": "딸깍! {{binding}}으로 설정되었으며 이 기기에 즉시 적용돼요.",
+      "needModifier": "수정 키가 필요해요. {{keys}}와 다른 키를 함께 눌러 보세요.",
+      "lockedConflict": "변경할 수 없는 시스템 명령과 충돌해요. 다른 단축키를 사용하세요.",
+      "exported": "이 기기의 단축키 설정을 JSON으로 내보냈습니다.",
+      "imported": "사용자 지정 단축키 {{count}}개를 가져왔어요!",
+      "importFailed": "단축키 설정을 가져오지 못했습니다",
+      "alreadyDefault": "이미 모든 단축키가 기본값이에요.",
+      "resetDone": "{{platform}}의 모든 기본 단축키를 복원했습니다.",
+      "cleared": "“{{command}}”의 단축키를 지웠어요.",
+      "restored": "“{{command}}”의 기본 단축키를 복원했어요.",
+      "emblem": "눌러서 키캡을 체험해 보세요",
+      "helpTitle": "키보드 단축키",
+      "helpSubtitle": "키를 눌러 일치하는 단축키를 강조하거나 검색어로 찾으세요",
+      "pressed": "누르는 중",
+      "tryModifier": "{{key}}를 눌러 키캡을 켜 보세요",
+      "closeHelp": "단축키 도움말 닫기",
+      "helpSearch": "명령, 분류 또는 키 조합 검색…",
+      "helpFilter": "도움말 분류 필터",
+      "helpConflicts": "단축키 충돌 {{count}}건을 발견했습니다. 병합 전 레지스트리를 수정하세요.",
+      "helpNoResult": "찾을 수 없음",
+      "helpEmpty": "해당 단축키가 없는 것 같아요",
+      "helpTry": "다른 검색어를 사용하거나 모든 단축키를 표시하세요",
+      "helpShowAll": "모든 단축키 표시",
+      "helpFooter": "도구 모음 도움말은 이 기기와 같은 키 지정을 사용합니다"
+    },
+    "errors": {
+      "invalidJson": "단축키 설정이 올바른 JSON이 아닙니다",
+      "invalidFormat": "단축키 설정 형식이 잘못되었습니다",
+      "invalidVersion": "지원하지 않는 단축키 설정 버전입니다",
+      "missingPlatforms": "단축키 설정에 platforms가 없습니다",
+      "unknownPlatform": "알 수 없는 플랫폼: {{value}}",
+      "invalidPlatform": "{{value}} 플랫폼 설정 형식이 잘못되었습니다",
+      "unknownCommand": "알 수 없는 명령: {{value}}",
+      "notCustomizable": "사용자 지정할 수 없는 명령: {{value}}",
+      "singleChord": "{{value}}은(는) 현재 키 조합 하나만 지원합니다",
+      "invalidChord": "{{value}}에 잘못된 키 조합이 포함되어 있습니다",
+      "missingPrimary": "기본 키가 없습니다",
+      "needCtrlAlt": "일반 입력과 IME에 영향을 주지 않도록 Ctrl/Cmd 또는 Alt가 필요합니다",
+      "reservedKey": "브라우저 또는 개발자 도구 예약 키입니다",
+      "altF4": "Alt+F4는 창 닫기 시스템 단축키입니다",
+      "basicReserved": "복사, 붙여넣기, 잘라내기, 전체 선택, 실행 취소 단축키를 덮어쓸 수 없습니다",
+      "devTools": "브라우저 개발자 도구에서 일반적으로 예약된 키 조합입니다",
+      "systemReserved": "새로 고침, 탭 닫기, 앱 종료 시스템 단축키를 덮어쓸 수 없습니다"
+    }
+  },
+  "settings": {
+    "plugins": "플러그인",
+    "pluginsUnavailable": "플러그인은 개선 작업 중으로 일시적으로 사용할 수 없습니다",
+    "title": "설정",
+    "appearance": "화면 설정",
+    "ai": "AI 도우미",
+    "security": "보안",
+    "tokens": "AI 에이전트 연결",
+    "users": "사용자",
+    "workspaces": "작업 공간",
+    "dataManagement": "데이터",
+    "siteIdentity": "사이트 정보",
+    "siteIdentityDesc": "작업 공간 이름 및 브라우저 탭 아이콘 설정",
+    "siteIdentityAdminOnly": "관리자만 사이트 정보를 변경할 수 있습니다",
+    "panelLoadFailed": "패널을 불러오지 못했습니다",
+    "panelLoadFailedHint": "다른 탭으로 전환하거나 설정을 다시 여세요. 자세한 내용은 콘솔을 확인하세요.",
+    "siteIcon": "사이트 아이콘",
+    "upload": "업로드",
+    "remove": "제거",
+    "siteName": "사이트 이름",
+    "siteNamePlaceholder": "예: 나의 지식 베이스",
+    "siteIdentityLoading": "사이트 설정 불러오는 중…",
+    "shareBanner": "공유 페이지 배너",
+    "shareBannerHint": "관리자가 모든 공유 페이지에 설정합니다. 기본적으로 숨겨지며 새로고침하면 변경 사항이 표시됩니다.",
+    "shareBannerEnabled": "배너 표시",
+    "shareBannerPreview": "배너 미리보기",
+    "shareBannerChooseImage": "이미지 선택 및 자르기",
+    "shareBannerLoading": "이미지 불러오는 중…",
+    "shareBannerRemove": "배너 이미지 삭제",
+    "shareBannerCrop_horizontal": "가로 위치",
+    "shareBannerCrop_vertical": "세로 위치",
+    "shareBannerCropHint": "좁은 화면에서는 양옆이 잘리므로 피사체를 중앙에 두세요. 자르기를 적용한 후 변경 사항을 저장하세요.",
+    "shareBannerCancelCrop": "자르기 취소",
+    "shareBannerApplyCrop": "자르기 적용",
+    "shareBannerInvalidImage": "이미지를 처리할 수 없습니다. PNG, JPEG 또는 WebP 이미지를 선택하세요.",
+    "shareBannerTooLarge": "원본 이미지는 10MB 이하여야 합니다.",
+    "sharePageWidth": "공유 페이지 너비",
+    "sharePageWidthHint": "모든 공유 페이지에 적용됩니다. 좁은 화면에 맞게 조정되며 새로고침하면 변경 사항이 표시됩니다.",
+    "sharePageWidth_standard": "표준",
+    "sharePageWidth_wide": "넓게",
+    "sharePageWidth_full": "전체 너비",
+    "knowledgeTreeDisplaySize": "트리 글자 및 아이콘 크기",
+    "knowledgeTreeDisplaySizeHint": "이 기기의 트리 및 폴더 탐색에서 글자, 아이콘, 행 높이를 조절합니다.",
+    "knowledgeTreeDisplaySize_default": "기본값",
+    "knowledgeTreeDisplaySize_large": "크게",
+    "knowledgeTreeDisplaySize_extra-large": "아주 크게",
+    "shareFooterText": "공유 페이지 바닥글",
+    "shareFooterTextHint": "모든 공유 페이지에 적용됩니다. 최대 100자이며 비워 두면 기본 바닥글을 사용합니다.",
+    "saveChanges": "변경 사항 저장",
+    "saveSuccess": "저장했습니다",
+    "saveFailed": "저장하지 못했습니다. 다시 시도하세요",
+    "iconTooLarge": "아이콘 파일은 1MB 미만이어야 합니다",
+    "appearanceTheme": "화면 및 테마",
+    "appearanceThemeDesc": "디자인, 글꼴 및 화면 밀도를 설정하세요",
+    "readingStudioTitle": "읽기 및 서식",
+    "readingStudioDesc": "아래 미리보기를 보면서 글꼴, 크기, 단락 간격을 조절하세요",
+    "livePreviewLabel": "실시간 미리보기",
+    "interfaceDisplayTitle": "화면 표시 및 가독성",
+    "siteIdentityScopeBadge": "사이트 전체",
+    "unsavedChangesHint": "저장하지 않은 사이트 변경 사항",
+    "journalPrivacyTitle": "일기 개인정보 보호",
+    "journalPrivacyDesc": "개인 일기 루트의 기존 비밀번호, 잠금 해제 토큰 및 자동 잠금 설정을 사용합니다.",
+    "journalPrivacyProtected": "개인정보 잠금 켜짐",
+    "journalPrivacyUnprotected": "일기 비밀번호 없음",
+    "journalPrivacyManage": "비밀번호 관리",
+    "journalPrivacySetPassword": "비밀번호 설정",
+    "journalPrivacyPreparing": "일기 정리 및 보호 중…",
+    "journalLockOnEntry": "일기를 열 때마다 잠금 해제",
+    "journalLockOnEntryDesc": "일기를 나갔다가 다시 열면 비밀번호가 필요합니다. 일기 안에서 날짜를 바꿀 때는 필요하지 않습니다.",
+    "themeMode": "테마 모드",
+    "themeModeDesc": "라이트, 다크 또는 시스템 설정 선택",
+    "sidebarTextStyle": "탐색 및 노트 목록 글자",
+    "sidebarTextStyleDesc": "클래식은 이전의 작은 글자와 대비를 사용합니다. 이 기기에만 적용되며 편집기 본문은 변경되지 않습니다.",
+    "sidebarTextReadable": "읽기 편하게",
+    "sidebarTextClassic": "클래식",
+    "editorFont": "편집기 글꼴",
+    "editorFontDesc": "기본 글꼴을 선택하거나 사용자 글꼴을 가져오세요",
+    "codeBlockCollapseMode_expanded": "항상 펼치기",
+    "codeBlockCollapseMode_long": "긴 내용 접기",
+    "codeBlockCollapseMode_collapsed": "항상 접기",
+    "remoteImagePasteMode_localize": "첨부 파일로 저장",
+    "remoteImagePasteMode_ask": "매번 묻기",
+    "remoteImagePasteMode_keep-remote": "원래 링크 유지",
+    "remoteImagePasteAskTitle": "외부 이미지 {{count}}개를 찾았습니다",
+    "remoteImagePasteAskDesc": "이 노트에 첨부할까요? 저장에 실패한 이미지는 원래 링크를 유지합니다.",
+    "remoteImagePasteSave": "첨부 파일로 저장",
+    "remoteImagePasteKeep": "원래 링크 유지",
+    "remoteImagePasteProgress": "외부 이미지 저장 중 {{done}}/{{total}}…",
+    "remoteImagePasteResult": "{{saved}}개 첨부됨, {{failed}}개는 링크 유지",
+    "readingDensity": "읽기 밀도",
+    "readingDensityDesc": "이 기기의 단락과 목록 항목 간격을 조절합니다. 좁게 설정하면 화면 공간을 절약할 수 있습니다.",
+    "densityCozy": "여유 있게",
+    "densityCompact": "좁게",
+    "editorFontSize": "편집기 기본 글자 크기",
+    "editorFontSizeDesc": "본문을 수정하지 않고 서식 있는 텍스트, Markdown 원본 및 미리보기 표시를 변경합니다.",
+    "fontSizeDefault": "기본값",
+    "builtinFonts": "기본 제공 글꼴",
+    "importedFonts": "가져온 글꼴",
+    "deleteFont": "글꼴 삭제",
+    "importFont": "글꼴 가져오기",
+    "importFontHint": "OTF / OTC / TTC / TTF / WOFF2 지원 · 여러 개 선택 가능",
+    "fontPreviewEn": "The quick brown fox jumps over the lazy dog.",
+    "fontPreviewZh": "한글 글꼴 미리보기 0123456789",
+    "sidebarWidth": "사이드바 너비",
+    "sidebarWidthDesc": "260px · 표준",
+    "standard": "표준",
+    "fontUploadSuccess": "글꼴 {{count}}개를 가져왔습니다",
+    "fontUploadFailed": "업로드 실패",
+    "interDefault": "Inter(기본값)",
+    "download": "다운로드",
+    "versionCompare": {
+      "title": "버전 정보",
+      "reloadTitle": "버전 정보 새로고침",
+      "checking": "확인 중",
+      "recheck": "다시 확인",
+      "currentClient": "현재 클라이언트",
+      "server": "서버",
+      "refreshRequired": "새로고침 필요",
+      "matched": "일치",
+      "latestRelease": "최신 릴리스",
+      "unavailable": "사용 불가",
+      "upgradeAvailable": "업데이트 가능",
+      "releaseChannel": "릴리스 채널",
+      "downloadPage": "다운로드 페이지 열기",
+      "portableHint": "포터블 버전은 자동 업데이트를 지원하지 않습니다. 새 portable.exe 파일을 다운로드하여 현재 파일을 교체하세요.",
+      "checkDesktopUpdate": "데스크톱 업데이트 확인",
+      "updaterChecking": "업데이트 확인 중…",
+      "updaterLatest": "최신 버전입니다",
+      "updaterAvailable": "v{{version}} 버전을 다운로드합니다",
+      "updaterDownloading": "다운로드 중{{progress}}",
+      "updaterDownloaded": "v{{version}} 다운로드를 완료했습니다. 다음에 다시 시작할 때 설치됩니다",
+      "updaterError": "업데이트 실패: {{message}}",
+      "zoomImage": "이미지 확대",
+      "closeEsc": "닫기(Esc)",
+      "latest": "최신 버전",
+      "unknown": "알 수 없음"
+    },
+    "hideDesktopMenuBar": "데스크톱 메뉴 모음 숨기기",
+    "hideDesktopMenuBarDesc": "Windows/Linux 전용입니다. Alt 키를 누르면 메뉴가 잠시 표시되며 단축키는 계속 사용할 수 있습니다.",
+    "disableWebUi": "웹 UI 비활성화",
+    "disableWebUiDesc": "활성화하면 서버에서 API만 제공하고 브라우저에는 비활성화 안내가 표시됩니다. 데스크톱 앱에는 영향이 없습니다.",
+    "shortcuts": "단축키",
+    "preferences": "환경 설정",
+    "cheer": "Nowen 응원하기",
+    "syncWithAccount": "동기화를 켜면 계정에 저장됩니다"
+  },
+  "securitySettings": {
+    "folderPassword": {
+      "unlockHint": "비밀번호를 입력하면 현재 세션에서 이 폴더를 볼 수 있습니다.",
+      "length": "비밀번호는 4~64자여야 합니다",
+      "unlockFailed": "잠금 해제 실패",
+      "saveFailed": "비밀번호를 저장하지 못했습니다",
+      "removeConfirm": "이 폴더의 비밀번호 보호를 해제할까요? 해제하면 보기 권한이 있는 구성원이 비밀번호 없이 접근할 수 있습니다.",
+      "removeFailed": "비밀번호를 제거하지 못했습니다",
+      "unlockTitle": "“{{title}}” 잠금 해제",
+      "changeTitle": "폴더 비밀번호 변경",
+      "setTitle": "폴더 비밀번호 설정",
+      "changeHint": "이 폴더와 모든 하위 콘텐츠의 비밀번호 보호를 변경하거나 해제할 수 있습니다.",
+      "setHint": "비밀번호는 이 폴더와 모든 하위 콘텐츠를 보호합니다.",
+      "password": "비밀번호",
+      "newPassword": "새 비밀번호",
+      "showPassword": "비밀번호 표시",
+      "hidePassword": "비밀번호 숨기기",
+      "warning": "비밀번호는 복구할 수 없습니다. 잊으면 이 폴더에 접근할 수 없으므로 안전하게 보관하세요.",
+      "placeholder": "4~64자",
+      "acknowledge": "비밀번호를 잊으면 복구할 수 없음을 이해했습니다",
+      "remove": "비밀번호 제거",
+      "unlock": "잠금 해제"
+    },
+    "overview": {
+      "tap": "작은 방패를 눌러 보세요",
+      "title": "보안 지킴이",
+      "subtitle": "비밀번호, 2단계 인증, 개인정보 잠금, 로그인 기기를 한곳에서 보호해요 ✨",
+      "tip1": "작은 방패가 노트와 계정을 든든히 지키고 있어요 🛡️",
+      "tip2": "2단계 인증을 켜고 로그인 기기를 정기적으로 확인해 보세요 ✨",
+      "tip3": "비밀번호를 변경하면 다른 탭의 로그인 상태도 자동으로 갱신돼요 🔑",
+      "profile": "프로필 및 비밀번호",
+      "twoFactor": "2단계 인증",
+      "folderLock": "폴더 잠금",
+      "journalLock": "일기 개인정보 잠금",
+      "devices": "로그인 기기",
+      "managedDesktop": "desktop 계정은 로컬 자동 로그인 자격 증명으로 관리되므로 여기에서 비밀번호나 사용자 이름을 변경할 수 없습니다. 자동 로그인은 앱 비밀번호 잠금이 아닙니다. 복구하려면 데이터 관리 → 로컬 데이터 위치를 확인한 뒤 로컬 자동 로그인 복원을 사용하세요.",
+      "managedAccount": "현재 계정: desktop · ID {{id}}"
+    },
+    "strength": {
+      "weak": "문자를 조금 더 추가해 보세요",
+      "strong": "아주 강력해요 🛡️",
+      "medium": "좋아요 ✨"
+    },
+    "status": {
+      "enabled": "켜짐",
+      "disabled": "꺼짐",
+      "deviceCount": "기기 {{count}}대"
+    },
+    "folderLock": {
+      "lockedAllToast": "모든 비밀번호 보호 폴더를 잠갔어요",
+      "title": "비밀번호 보호 폴더 자동 잠금",
+      "unlockedCount": "{{count}}개 잠금 해제됨",
+      "allLocked": "모두 잠김",
+      "description": "이 설정은 계정과 함께 동기화되어 웹, 데스크톱, 모바일에 같은 정책을 적용합니다. 서버 잠금 해제 토큰은 최대 12시간 동안만 유효합니다.",
+      "idleLabel": "미사용 시 자동 잠금 시간",
+      "idleHint": "마우스, 키보드, 터치, 스크롤 시 타이머가 초기화되므로 편집 중 갑자기 잠기지 않습니다.",
+      "backgroundLabel": "백그라운드에서 자동 잠금",
+      "backgroundHint": "페이지가 숨겨지거나 데스크톱 창이 포커스를 잃거나 모바일 앱이 백그라운드로 전환된 후 {{minutes}}분이 지나면 잠급니다.",
+      "sessionCount": "현재 세션에서 비밀번호 보호 폴더 {{count}}개를 잠금 해제했습니다",
+      "syncHint": "지금 잠그면 같은 계정으로 열린 다른 웹 탭과 데스크톱 창에도 알립니다.",
+      "lockNow": "지금 모두 잠그기",
+      "idle0": "미사용으로 잠그지 않음",
+      "idle5": "5분 후",
+      "idle15": "15분 후 (권장)",
+      "idle30": "30분 후",
+      "idle60": "1시간 후"
+    },
+    "journalPrivacy": {
+      "rootMissing": "개인 일기 루트 폴더를 만들 수 없습니다",
+      "rootTitle": "개인 일기",
+      "prepareFailed": "일기 개인정보 설정을 준비하지 못했습니다",
+      "enabledToast": "일기 개인정보 잠금을 켰어요",
+      "disabledToast": "일기 개인정보 잠금을 껐어요",
+      "sessionUnlocked": "현재 세션에서 잠금 해제됨"
+    },
+    "title": "계정 및 보안",
+    "description": "계정 정보나 비밀번호를 변경하기 위해 현재 비밀번호를 확인하세요",
+    "currentPassword": "현재 비밀번호",
+    "currentPasswordPlaceholder": "현재 비밀번호를 입력하여 확인하세요",
+    "newUsername": "새 사용자 이름 (선택 사항)",
+    "newUsernamePlaceholder": "빈 값으로 남기면 현재 값 유지",
+    "email": "이메일",
+    "emailPlaceholder": "예: admin@example.com",
+    "displayName": "표시 이름",
+    "displayNamePlaceholder": "다른 멤버에게 표시됩니다",
+    "newPassword": "새 비밀번호 (선택 사항)",
+    "newPasswordPlaceholder": "최소 6자 이상이어야 하며, 빈 값으로 유지하려면 빈 값 입력",
+    "confirmPassword": "새 비밀번호 확인",
+    "confirmPasswordPlaceholder": "새 비밀번호를 다시 입력하세요",
+    "passwordMismatch": "비밀번호가 일치하지 않습니다",
+    "currentPasswordRequired": "현재 비밀번호가 필요합니다",
+    "noChanges": "계정 정보나 새 비밀번호를 입력하여 변경하세요",
+    "emailInvalid": "이메일 형식이 올바르지 않습니다",
+    "passwordTooShort": "비밀번호는 6자 이상이어야 합니다",
+    "passwordNotMatch": "비밀번호가 일치하지 않습니다",
+    "updateFailed": "업데이트 실패",
+    "saveButton": "보안 설정 저장",
+    "successMessage": "성공적으로 업데이트되었습니다. 다시 로그인해 주세요...",
+    "profileUpdated": "프로필 업데이트",
+    "twoFactor": {
+      "title": "2단계 인증 (2FA)",
+      "descriptionDisabled": "활성화되면 로그인 시 추가 6자리 코드가 필요합니다.",
+      "descriptionEnabled": "활성화됨. 로그인 시 Authenticator 앱에서 코드가 필요합니다.",
+      "enableButton": "2단계 인증 활성화",
+      "disableButton": "2단계 인증 비활성화",
+      "enabledAt": "{{date}}에 활성화됨",
+      "recoveryRemaining": "복구 코드 남음: {{count}}",
+      "setupTitle": "Authenticator와 연결",
+      "setupHint": "Google Authenticator, Microsoft Authenticator, 1Password 등 앱에서 QR 코드를 스캔하세요.",
+      "cannotScan": "QR 코드를 스캔할 수 없나요?",
+      "copySecret": "비밀번호 복사",
+      "showSecret": "비밀번호 표시",
+      "hideSecret": "비밀번호 숨기기",
+      "secretCopied": "비밀번호 복사됨",
+      "uriCopied": "URI 복사됨",
+      "advancedSettings": "고급 설정",
+      "manualSecret": "비밀번호 (수동 입력을 위해)",
+      "otpauthUri": "otpauth URI",
+      "activateLabel": "앱에서 6자리 코드를 입력하세요",
+      "activateButton": "활성화",
+      "cancelButton": "취소",
+      "recoveryCodesTitle": "회복 코드를 저장하세요 (한 번만 표시됨)",
+      "recoveryCodesHint": "인증기 손실 시 각 코드는 한 번만 사용 가능합니다. 오프라인에 저장하세요.",
+      "copyCodes": "모두 복사",
+      "downloadCodes": ".txt 다운로드",
+      "copied": "복사됨",
+      "regenerateCodes": "회복 코드 재생성",
+      "regenerateHint": "재생성 시 이전 모든 코드가 무효화됩니다",
+      "disableTitle": "2단계 인증 비활성화",
+      "disableHint": "6자리 코드 또는 일회용 복구 코드를 입력하여 확인",
+      "disablePasswordPrompt": "계정 비밀번호를 입력하여 2FA 비활성화를 확인",
+      "codeInvalid": "잘못된 코드입니다",
+      "enableSuccess": "2FA가 활성화됨",
+      "disableSuccess": "2FA가 비활성화됨"
+    },
+    "sessions": {
+      "title": "활성 세션",
+      "description": "현재 로그인된 기기 목록입니다. 불분명한 기기를 즉시 취소하세요.",
+      "current": "이 장치",
+      "unknownUa": "알려지지 않은 출처",
+      "unknownIp": "알려지지 않은 출처",
+      "lastSeen": "마지막 활성화 시간: {{time}}",
+      "from": "{{ip}}에서",
+      "revokeButton": "취소",
+      "revokeOthers": "다른 모든 세션에서 로그아웃",
+      "revokeOthersConfirm": "다른 {{count}}개의 세션에서 로그아웃하시겠습니까?",
+      "empty": "활성 세션이 없습니다",
+      "refresh": "새로고침"
+    },
+    "demoLocked": "디모 계정은 비밀번호나 사용자 이름을 변경하거나 두 단계 인증을 활성화할 수 없습니다. 개인 계정을 등록하여 이러한 기능을 사용하세요."
+  },
+  "userManagement": {
+    "title": "사용자 관리",
+    "description": "이 작업 공간의 모든 사용자 계정을 관리합니다",
+    "total": "{{count}}명의 사용자",
+    "createUser": "사용자 생성",
+    "create": "만들기",
+    "edit": "수정",
+    "editUser": "@{{name}} 수정",
+    "resetPassword": "비밀번호 재설정",
+    "resetPasswordFor": "@{{name}}의 비밀번호 재설정",
+    "confirmReset": "재설정 확인",
+    "delete": "사용자 삭제",
+    "disable": "계정 비활성화",
+    "enable": "계정 활성화",
+    "enabled": "활성화됨",
+    "disabled": "비활성화됨",
+    "deleteConfirm": "사용자 \"{{name}}\"를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+    "deleteSuccess": "사용자 삭제됨",
+    "deleteFailed": "삭제 실패",
+    "deleteTitle": "사용자 {{name}} 삭제",
+    "deleteLoadingSummary": "이 사용자의 데이터를 세기 중…",
+    "deleteSummaryHint": "이 사용자가 소유한 자원:",
+    "summaryNotebooks": "노트북",
+    "summaryNotes": "노트",
+    "summaryTags": "태그",
+    "summaryTasks": "할 일",
+    "summaryDiaries": "순간",
+    "summaryShares": "공유 링크",
+    "summaryOwnedWorkspaces": "소유한 작업 공간",
+    "summaryMemberships": "참여한 작업 공간",
+    "deleteModeCascade": "사용자와 그들의 모든 데이터를 삭제",
+    "deleteModeCascadeDesc": "되돌릴 수 없습니다. 노트북, 노트, 작업 공간, 할 일 등은 영구히 삭제됩니다.",
+    "deleteModeTransfer": "다른 사용자로 데이터를 이전한 후 삭제",
+    "deleteModeTransferDesc": "퇴사 처리 또는 계정 병합을 위한 추천 옵션입니다. 노트북, 노트, 태그, 할 일, 순간, 공유 링크, 그리고 소유한 작업 공간은 선택된 사용자로 이관됩니다.",
+    "deleteSelectReceiver": "-- 수신자 선택 --",
+    "deleteNeedReceiver": "수신자 사용자를 선택해 주세요",
+    "deleteConfirmCascade": "삭제 및 정리 확인",
+    "deleteConfirmTransfer": "이전 및 삭제",
+    "deleteTransferSuccess": "\"{{name}}\"의 데이터가 이전되었습니다. 계정은 삭제되었습니다.",
+    "roleAdmin": "관리자",
+    "createSuccess": "사용자 생성 완료",
+    "createFailed": "생성 실패",
+    "updateSuccess": "수정일",
+    "updateFailed": "업데이트 실패",
+    "loadFailed": "사용자 로드 실패",
+    "passwordResetSuccess": "비밀번호 재설정",
+    "passwordTooShort": "비밀번호는 6자 이상이어야 합니다",
+    "passwordMismatch": "비밀번호가 일치하지 않습니다",
+    "searchPlaceholder": "사용자 이름 / 표시 이름 / 이메일 검색",
+    "filterRoleAll": "모든 역할",
+    "filterStatusAll": "모든 상태",
+    "roleUser": "사용자",
+    "statusActive": "활성",
+    "statusDisabled": "비활성화됨",
+    "noResult": "사용자가 일치하지 않음",
+    "you": "(당신)",
+    "sudoTitle": "비밀번호 확인",
+    "sudoDesc": "이는 고위험 행위입니다. 계속하려면 로그인 비밀번호를 다시 입력해 주세요.",
+    "sudoPasswordLabel": "현재 비밀번호",
+    "sudoConfirm": "확인",
+    "sudoCancel": "취소",
+    "sudoWrongPassword": "잘못된 비밀번호입니다. 다시 시도해 주세요",
+    "sudoRateLimited": "요청이 너무 많습니다. 나중에 다시 시도해 주세요",
+    "colUser": "사용자",
+    "colRole": "역할",
+    "colStatus": "상태",
+    "colNotes": "노트",
+    "colLastLogin": "마지막 로그인",
+    "colActions": "작업",
+    "openRegistration": "공개 등록 허용",
+    "openRegistrationDesc": "비활성화 시 로그인 페이지에서 새 사용자가 자동 등록할 수 없습니다",
+    "registrationOpened": "공개 등록 활성화",
+    "registrationClosed": "공개 등록 비활성화",
+    "fieldUsername": "사용자 이름",
+    "fieldDisplayName": "표시 이름",
+    "fieldEmail": "이메일",
+    "fieldPassword": "비밀번호",
+    "fieldConfirmPassword": "비밀번호 확인",
+    "fieldRole": "역할",
+    "fieldPersonalFeatures": "개인 공간 기능",
+    "fieldPersonalExportEnabled": "노트북 내보내기 허용",
+    "fieldPersonalExportEnabledDesc": "비활성화 시, 이 사용자는 개인 공간(작업 공간)에서 노트북이나 모든 노트를 내보낼 수 없습니다. (작업 공간 내보내기는 영향을 받지 않으며, 관리자 계정은 항상 이 설정을 우회합니다.)",
+    "fieldPersonalImportEnabled": "개인 공간에 가져오기 허용",
+    "fieldPersonalImportEnabledDesc": "비활성화 시, 이 사용자는 개인 공간에 노트를 가져오지 못합니다. (작업 공간 가져오기는 영향을 받지 않으며, 관리자 계정은 항상 이 설정을 우회합니다.)"
+  },
+  "stats": {
+    "title": "통계",
+    "subtitle": "할 일 수행 및 습관 체크인 성과를 검토합니다",
+    "summaryHint": "통계 화면은 개요, 작업 분석, 습관 분석을 포함합니다",
+    "refresh": "새로고침",
+    "loading": "통계를 로딩 중입니다...",
+    "loadFailed": "통계를 로드하지 못했습니다",
+    "tabs": {
+      "overview": "개요",
+      "tasks": "할 일 통계",
+      "habits": "습관 통계"
+    },
+    "overview": {
+      "totalTasks": "전체 할 일 수",
+      "taskCompletion": "완료 {{percent}}%",
+      "pendingTasks": "미완료 할 일",
+      "overdueTasks": "{{count}} 지연",
+      "activeHabits": "활성 습관",
+      "archivedHabits": "{{count}} 아카이브됨",
+      "currentHabitStreak": "현재 연속 기록",
+      "totalCheckins": "{{count}} 전체 체크인",
+      "recentTaskActivity": "최근 할 일 활동",
+      "recentTaskActivityDesc": "시간에 따른 할 일 생성 및 완료 추적",
+      "recentHabitActivity": "최근 습관 활동",
+      "recentHabitActivityDesc": "최근 체크인 기간과 메모 확인"
+    },
+    "task": {
+      "total": "모든 할 일",
+      "completed": "{{count}} 완료",
+      "completionRate": "완료율",
+      "pending": "{{count}} 개 대기 중",
+      "overdue": "지연된 할 일",
+      "today": "오늘 마감인 할 일 {{count}}개",
+      "projectCoverage": "프로젝트 커버리지",
+      "projectCoverageHint": "프로젝트에 할당된 할 일 {{count}}개",
+      "statusBreakdown": "상태 분석",
+      "projectBreakdown": "프로젝트별 분석",
+      "projectAssigned": "할당된 프로젝트",
+      "completedAt": "완료 일시",
+      "recordCreated": "할 일 생성",
+      "recordCompleted": "할 일 완료",
+      "trendTitle": "12주간 할 일 추세",
+      "trendDesc": "왼쪽 막대는 생성, 오른쪽 막대는 완료",
+      "trendLegend": "생성: {{created}} · 완료: {{completed}}",
+      "heatmapTitle": "연간 완료 열지도",
+      "heatmapDesc": "하루별 완료 밀도 확인",
+      "empty": "분석할 할 일 없음",
+      "noRecords": "아직 할 일 기록이 없습니다",
+      "tabs": {
+        "overview": "개요",
+        "details": "할 일 상세 정보",
+        "records": "할 일 기록",
+        "trends": "할 일 추세",
+        "heatmap": "연도 열지도"
+      }
+    },
+    "habit": {
+      "habitCount": "습관 수",
+      "activeArchived": "{{active}} 개 활성 · {{archived}} 개 아카이브",
+      "currentStreak": "현재 연속 기록",
+      "checkinDays": "{{count}} 개 체크인 날짜",
+      "successRate": "효과적인 체크인률",
+      "totalCheckins": "{{count}} 전체 체크인",
+      "todayCheckins": "오늘의 체크인",
+      "todayCheckinsHint": "{{count}} 개의 활성 습관이 오늘 체크인됨",
+      "statusBreakdown": "상태 분석",
+      "archivedVisibility": "아카이브 및 역사",
+      "archivedHint1": "언제든지 활성, 아카이브, 전체 습관 사이를 전환할 수 있습니다.",
+      "archivedHint2": "아카이브된 습관은 역사 기록을 유지하고 통계에서 보이게 됩니다.",
+      "archivedHint3": "더 이상 필요하지 않을 때만 습관을 삭제하세요.",
+      "emptyNote": "노트 없음",
+      "noLogs": "체크인 로그가 아직 없습니다",
+      "noActiveHabits": "활동 중인 습관 없음",
+      "noCheckin": "체크인 없음",
+      "monthTitle": "현재 월별 분포",
+      "tabs": {
+        "overview": "개요",
+        "log": "체크인 로그",
+        "week": "주별 보기",
+        "month": "월별 보기",
+        "year": "년별 보기"
+      }
+    }
+  },
+  "about": {
+    "title": "앱 정보",
+    "appName": "Nowen Note",
+    "slogan": "자체 호스팅 AI 지식 데이터베이스 및 통합 작업 공간",
+    "heroBadge": "오픈소스 · 자체 호스팅 · 락인 없음",
+    "trustOwned": "100% 데이터 소유권",
+    "trustOffline": "오프라인 지원 동기화",
+    "trustAiEco": "AI 기반 및 확장 가능",
+    "starOnGithub": "깃허브에서 별 마킹",
+    "shareApp": "친구들과 공유하기",
+    "shareCopied": "복사한 텍스트 공유 완료!",
+    "shareText": "직접 호스팅할 수 있는 오픈 소스 노트 앱 Nowen Note를 소개합니다. Markdown, 서식 있는 텍스트, Word, PPT, 마인드맵, 로컬 지식 기반 AI 질의응답과 MCP를 지원합니다. Docker나 NAS에 쉽게 배포하고 데이터를 직접 관리하세요. https://nowen.cn/ | https://github.com/cropflre/nowen-note",
+    "version": "버전",
+    "description": "단순한 노트 편집을 넘어서 — Nowen Note는 당신의 NAS나 서버에서 실행되는 장기적인 개인 지식 인프라입니다. 글쓰기, 할 일, 일일 일기, AI Q&A, 팀 협업을 통합합니다.",
+    "features": "개발자와 팀이 Nowen을 선택하는 이유",
+    "featuresSubtitle": "벤더 잠기지 않고 구독 피로 없음 — 하나의 열린 작업 공간에서 캡처하고 생각하며 배포하세요",
+    "featureEditorTitle": "모든 기능 통합 생성",
+    "featureEditor": "Markdown, 서식 있는 텍스트, Word, PPT, 마인드맵이 하나의 지식 트리 안에 통합",
+    "featureAITitle": "당신의 노트를 알고 있는 AI",
+    "featureAI": "로컬 인덱스 RAG Q&A + 클라우드, 커서, AI 클라이언트용 원본 MCP 지원",
+    "featureSelfHostTitle": "100% 데이터 소유권",
+    "featureSelfHost": "한 클릭으로 도커 및 NAS 배포 (UGREEN / fnOS) + S3, R2 및 암호화된 백업",
+    "featureSyncTitle": "오프라인 중심 다기기 지원",
+    "featureSync": "웹, 데스크톱, 앤드로이드에서 완전한 오프라인 작업 공간과 원활한 동기화",
+    "featureClipperTitle": "캡처에서 실행까지의 루프",
+    "featureClipper": "브라우저 클리퍼, 일일 일기, 트리 기반 할 일들이 하나의 흐름에서 연결됨",
+    "featureMindMapTitle": "플러그인 및 No-Code 앱",
+    "featureMindMap": "맞춤형 벤토 대시보드, 플러그인 생태계, AI가 만든 개인 앱",
+    "storySectionTitle": "이야기와 투명한 진행 상황",
+    "communitySectionTitle": "Nowen 커뮤니티에 가입하세요",
+    "communitySectionSubtitle": "초기 출시 소식, NAS 호스팅 가이드, 저자와 커뮤니티와 직접 대화 가능",
+    "copyQqNumber": "그룹 ID 복사",
+    "copiedQqNumber": "복사됨",
+    "openSource": "오픈소스 및 투명성",
+    "openSourceDesc": "완전히 검토 가능한 코드 — 별, 이슈, 풀리퀘스트는 언제든지 환영합니다",
+    "github": "GitHub 저장소",
+    "website": "Nowen 웹사이트",
+    "officialX": "공식 X",
+    "microsoftStoreDownload": "Microsoft Store에서 다운로드",
+    "appFilingNumber": "앱 등록 번호",
+    "license": "MIT License",
+    "sponsor": "저자에게 커피 사세요",
+    "sponsorDesc": "광고나 유료 장벽이 없으며 데이터를 수익화하지 않습니다. Nowen Note로 시간을 절약하셨다면 다음 버전 개발을 후원해 주세요 ☕",
+    "sponsorAction": "QR 코드 표시",
+    "sponsorCollapse": "QR 코드 숨기기",
+    "sponsorMethod": "스폰서 방법 선택",
+    "sponsorWechat": "웨이챗",
+    "sponsorAlipay": "알리페이",
+    "sponsorWechatTip": "웨이챗으로 스캔 · 저자에게 키보드를 사거나 버그 수정을 도와주세요",
+    "sponsorAlipayTip": "알리페이로 스캔 · Nowen Note를 지원해 주셔서 감사합니다",
+    "madeWith": "❤️와 오픈소스 정신으로 제작 · Nowen Lab",
+    "changelog": "새 기능 소개",
+    "changelogDesc": "각 버전에서 새 기능과 개선점을 탐색하세요",
+    "viewChangelog": "업데이트 확인",
+    "authorStory": "저자의 메모",
+    "authorStoryDesc": "nowen의 배경 이야기 · NAS 애호가의 자기 구조",
+    "authorStoryAction": "이야기 보기",
+    "authorStoryLoadFailed": "저자의 노트 로드 실패",
+    "authorStoryViewOnGithub": "GitHub에서 더 보기",
+    "businessPartnerships": "사업 파트너십",
+    "businessPartnershipsDesc": "맞춤 배포, 생태계 및 브랜드 협업",
+    "feedback": "피드백 및 버그 보고",
+    "feedbackDesc": "문제를 발견하거나 아이디어가 있으신가요? 개발자에게 직접 연락하세요",
+    "feedbackAction": "이메일 보내기",
+    "feedbackQqGroup": "QQ 피드백 그룹에 가입",
+    "feedbackQqGroupDesc": "스캔하여 Nowen 개발 커뮤니티에 가입해 빠른 응답 받기",
+    "feedbackQqGroupNumber": "QQ 그룹: {{number}}",
+    "communityQrTitle": "Nowen 오픈소스 랩",
+    "communityQrDesc": "공식 계정을 스캔하여 출시 소식 및 팁 받기"
+  },
+  "whatsNew": {
+    "title": "새 기능 소개",
+    "currentVersion": "현재 버전",
+    "newBadge": "새로운 기능",
+    "empty": "아직 릴리스 노트가 없습니다",
+    "loadFailed": "릴리스 노트를 로드하지 못했습니다",
+    "viewOnGithub": "GitHub에서 전체 릴리스 보기",
+    "viewAll": "전체 기록 보기",
+    "gotIt": "알겠습니다"
+  },
+  "versions": {
+    "title": "버전 기록",
+    "countLabel": "{{count}} 버전",
+    "clear": "기록 삭제",
+    "clearConfirmTitle": "삭제 확인",
+    "clearEmpty": "삭제할 버전이 없습니다",
+    "clearSuccess": "{{count}} 버전을 삭제했습니다",
+    "clearFailed": "버전 기록 삭제에 실패했습니다",
+    "empty": "버전 기록이 없습니다",
+    "emptyHint": "저장 시 자동으로 버전 기록됩니다",
+    "noTitle": "제목 없음",
+    "loadFailed": "로드에 실패했습니다",
+    "emptyContent": "(빈 내용)",
+    "selectHint": "미리 볼 버전을 선택하세요",
+    "versionLabel": "버전 {{version}}",
+    "restore": "이 버전 복원하기",
+    "restoreConfirm": "복원 확인",
+    "cancel": "취소",
+    "typeEdit": "수정",
+    "typeRestore": "복원",
+    "typeComment": "댓글",
+    "typeGuestEdit": "게스트 편집",
+    "justNow": "방금 전",
+    "minutesAgo": "{{n}}분 전",
+    "hoursAgo": "{{n}}시간 전",
+    "daysAgo": "{{n}}일 전"
+  },
+  "tokens": {
+    "developerTitle": "개발자 액세스 토큰",
+    "resource": {
+      "subtitle": "MCP, CLI 도구, 자동화 에이전트용 토큰을 따로 만들고 접근할 수 있는 노트북을 제한하세요.",
+      "banner": "서버에서 노트북 접근 제한을 적용합니다. API를 직접 호출해도 허용되지 않은 노트북에는 접근할 수 없습니다.",
+      "emptyHint": "에이전트마다 지정된 노트북에만 접근할 수 있는 토큰을 따로 만드는 것이 좋습니다.",
+      "label": "리소스 접근 범위",
+      "editAction": "접근 권한 편집",
+      "editTitle": "리소스 접근 범위 편집 · {{name}}",
+      "updated": "리소스 접근 권한이 업데이트되었습니다",
+      "restricted": "지정된 노트북만",
+      "unrestricted": "접근 가능한 모든 리소스",
+      "recommended": "MCP 및 자동화 에이전트에 권장",
+      "legacy": "기존 토큰과 동일한 동작",
+      "allowlist": "허용된 노트북",
+      "selected": "선택: {{n}}",
+      "noNotebooks": "접근을 허용할 수 있는 노트북이 없습니다",
+      "read": "읽기 전용",
+      "write": "읽기 및 쓰기",
+      "includesChildren": "하위 노트북 포함",
+      "autoIncludeChildren": "하위 노트북 자동 포함",
+      "emptyAllowlist": "아무것도 선택하지 않으면 모든 노트북 접근이 차단됩니다.",
+      "notebooksLoadFail": "노트북을 불러오지 못했습니다",
+      "saveFail": "저장하지 못했습니다",
+      "placeholder": "예: 투자 도우미 MCP",
+      "copyTitle": "토큰 저장 · {{name}}",
+      "saved": "저장했습니다"
+    },
+    "scopeLabels": {
+      "diary_publish": "개인 게시물 게시 및 미디어 업로드",
+      "diary_read": "일기 읽기",
+      "diary_write": "일기 관리",
+      "tasks_read": "개인 작업 읽기",
+      "tasks_write": "개인 작업 생성, 수정 및 삭제",
+      "automations_read": "개인 자동화 워크플로 읽기",
+      "automations_write": "개인 자동화 워크플로 관리",
+      "finance_read": "개인 재무 및 자산 읽기",
+      "finance_write": "거래 기록 및 개인 재무와 자산 관리",
+      "notes_read": "노트 읽기",
+      "notes_write": "노트 쓰기",
+      "notebooks_read": "노트북 읽기",
+      "notebooks_write": "노트북 관리",
+      "attachments_write": "첨부 파일 쓰기",
+      "tags_read": "태그 읽기",
+      "tags_write": "태그 관리",
+      "export_import": "가져오기 및 내보내기"
+    },
+    "title": "개인 액세스 토큰",
+    "subtitle": "제3자 앱(북마크 동기화, CLI 도구)에 맞춤 토큰 생성 가능. 각 토큰은 독립적으로 취소 가능 — 비밀번호를 변경할 필요 없음.",
+    "banner": "토큰은 비밀번호와 동일합니다. 텍스트는 생성 시 한 번만 표시됩니다 — 즉시 저장하세요. 유출 의심 시 취소 후 새 토큰 생성하세요.",
+    "createAction": "토큰 생성",
+    "loading": "불러오는 중…",
+    "loadFail": "로드에 실패했습니다",
+    "revoke": "취소",
+    "revokeConfirmTitle": "이 토큰을 취소하시겠습니까?",
+    "revokeConfirmDesc": "이 토큰을 사용하는 모든 애플리케이션(포함 \"{{name}}\")은 즉시 접근 권한을 잃습니다. 이 작업은 되돌릴 수 없습니다.",
+    "revokeSuccess": "토큰 \"{{name}}\"이 만료되었습니다",
+    "revokeFail": "만료 실패",
+    "delete": "삭제",
+    "deleting": "삭제 중...",
+    "deleteConfirmTitle": "만료된 토큰을 삭제하시겠습니까?",
+    "deleteConfirmDesc": "\"{{name}}\"을 영구적으로 삭제하고, 그에 대한 자원 투여 및 사용 통계도 삭제합니다. 리뷰 로그는 보관됩니다. 이 작업은 되돌릴 수 없습니다.",
+    "deleteSuccess": "토큰 \"{{name}}\"이 삭제되었습니다",
+    "deleteFail": "토큰 삭제 실패",
+    "neverExpires": "만료되지 않음",
+    "timeJustNow": "지금 바로",
+    "timeMinAgo": "{{n}}분 전",
+    "timeHourAgo": "{{n}}시간 전",
+    "timeDayAgo": "{{n}}일 전",
+    "empty": {
+      "title": "접근 토큰이 아직 없습니다",
+      "desc": "3rd 파티 앱(예: 북마크 홈 동기화 또는 CLI 도구)이 안전하게 노트에 접근하도록 토큰을 생성하세요. 비밀번호를 공개하지 않으므로 보안이 확보됩니다.",
+      "cta": "지금 바로 생성"
+    },
+    "status": {
+      "active": "활성",
+      "expired": "만료됨",
+      "revoked": "취소됨"
+    },
+    "row": {
+      "created": "생성일",
+      "expires": "만료일",
+      "lastUsed": "마지막 사용일",
+      "revokedAt": "취소된 일시"
+    },
+    "create": {
+      "title": "접근 토큰 생성",
+      "subtitle": "텍스트 형태의 토큰은 한 번만 표시됩니다. 창을 닫기 전에 복사해 주세요.",
+      "nameLabel": "이름",
+      "namePlaceholder": "예: NOWEN 북마크 동기화",
+      "nameHint": "자신의 미래 참고를 위해 보관해 주세요. 제3자에게 노출되지 않습니다.",
+      "scopesLabel": "범위",
+      "selectAll": "모두 선택",
+      "clearAll": "지우기",
+      "expiresLabel": "만료",
+      "daysPreset": "{{n}}일",
+      "neverExpiresHint": "만료되지 않는 토큰은 추가적인 관리가 필요합니다. 만료 기간을 설정하는 것이 강력히 권장됩니다.",
+      "errName": "토큰 이름을 입력해 주세요",
+      "errScopes": "최소한 하나의 범위를 선택해 주세요",
+      "submit": "토큰 생성",
+      "fail": "생성에 실패했습니다"
+    },
+    "created": {
+      "title": "토큰 생성 완료",
+      "warning": "이는 토큰의 전체 내용을 볼 수 있는 유일한 기회입니다.",
+      "warningDesc": "이 창을 닫으면 텍스트 형태의 토큰을 다시 가져올 수 없습니다. 복사하고 저장해 주세요.",
+      "tokenLabel": "접근 토큰",
+      "tokenHint": "입력란을 클릭하여 전체를 선택하거나 복사 버튼을 사용하세요.",
+      "copy": "복사",
+      "copied": "복사됨",
+      "copyFail": "복사에 실패했습니다. 선택 후 수동으로 복사해 주세요",
+      "closeConfirmTitle": "무조건 닫으시겠습니까?",
+      "closeConfirmDesc": "이 토큰의 플레인 텍스트는 영구히 사용할 수 없습니다. 저장을 확인하세요.",
+      "closeAnyway": "저장했습니다. 닫기",
+      "done": "완료"
+    },
+    "usage": {
+      "title": "사용량 개요",
+      "subtitle": "모든 토큰의 통합된 요청 수",
+      "daysLabel": "{{n}}일",
+      "loading": "통계 로딩 중...",
+      "loadFail": "통계 로드 실패",
+      "callsUnit": "요청",
+      "compareHint": "이전 {{n}}일 기준과 비교",
+      "chartAria": "일간 토큰 요청 수 바차트",
+      "topTitle": "가장 활발한 토큰",
+      "empty": "지난 {{n}}일 동안 토큰 요청이 없습니다. 앱을 사용해 보세요?"
+    }
+  },
+  "shortcutsSettings": {
+    "title": "단축키",
+    "subtitle": "변경할 수 있는 키를 클릭해 새 단축키를 입력하세요. 이 기기에 플랫폼별로 저장되고 즉시 적용됩니다.",
+    "surfaceDesktop": "데스크톱",
+    "surfaceWeb": "웹",
+    "openCheatSheet": "단축키 요약서",
+    "export": "내보내기",
+    "import": "가져오기",
+    "resetAll": "모든 설정 초기화",
+    "statAll": "모든 명령",
+    "statCustomizable": "맞춤 설정 가능",
+    "statModified": "수정됨",
+    "searchPlaceholder": "명령, 설명, 또는 키(예: Ctrl+B)를 검색하세요…",
+    "clearSearch": "검색 지우기",
+    "categoryAll": "전체",
+    "recordingBanner": "“{{label}}” 기록 중 — Ctrl/Cmd 또는 Alt와 함께 단축키를 누르거나 Esc를 누르면 취소",
+    "cancelRecording": "취소",
+    "pressKeys": "키를 누르세요…",
+    "record": "녹음",
+    "cancel": "취소",
+    "clearBinding": "바인딩 제거",
+    "restoreDefault": "기본값 복원",
+    "unbound": "바인딩 없음",
+    "clickToBind": "바인딩할 수 있도록 클릭",
+    "noDefaultKey": "기본값 없음",
+    "notAssigned": "할당되지 않음",
+    "defaultPrefix": "기본값",
+    "modifiedBadge": "수정됨",
+    "clearedBadge": "삭제됨",
+    "markdownSharedBadge": "Markdown",
+    "systemReserved": "시스템 설정",
+    "itemCount": "{{count}}개",
+    "emptyTitle": "일치하는 단축키 명령 없음",
+    "emptyHint": "다른 키워드를 시도하거나 활성 카테고리 및 상태 필터를 다시 설정해 보세요.",
+    "resetFilters": "필터 초기화",
+    "footerNote": "단축키는 OS 플랫폼별로 로컬에 저장되며 재시작 없이 즉시 적용됩니다.",
+    "footerNoteDesktop": "Electron 원본 메뉴는 클릭 가능하지만, 사용자 정의 키보드 트리거는 앱 등록에 의해 관리되며 재시작 없이 처리됩니다.",
+    "savedNotice": "이 기기 및 플랫폼에 단축키가 저장되었습니다.",
+    "clearedNotice": "“{{label}}”의 단축키 바인딩이 삭제되었습니다.",
+    "restoredOneNotice": "“{{label}}”의 기본 단축키가 복원되었습니다.",
+    "restoredAllNotice": "{{platform}}의 모든 기본 단축키가 복원되었습니다.",
+    "importedNotice": "{{count}}개의 단축키 바인딩이 가져왔습니다.",
+    "importFailed": "단축키 설정 가져오기 실패",
+    "incompleteChord": "Ctrl/Cmd, Alt 또는 Shift를 포함한 완전한 조합을 누르세요.",
+    "lockedConflictError": "이 단축키는 시스템이 예약한 명령과 충돌합니다. 다른 조합을 선택하세요.",
+    "closeNotice": "알림 해제",
+    "conflictTitle": "단축키 충돌",
+    "conflictDesc": "다음의 조합이 이미 사용되고 있습니다:",
+    "conflictLockedHint": "시스템이 예약한 명령을 포함하고 있어 재할당할 수 없습니다. 다른 단축키를 선택하세요.",
+    "conflictWillUnbind": "바인딩 해제",
+    "conflictApply": "기존 단축키 해제 및 적용",
+    "resetAllTitle": "모든 기본 단축키를 복원하시겠습니까?",
+    "resetAllDesc": "이 작업은 {{platform}}에서 {{count}}개의 맞춤 단축키를 삭제하고 기본값으로 복원합니다.",
+    "resetAllConfirm": "기본값 복원",
+    "categories": {
+      "global": "글로벌",
+      "navigation": "탐색 및 레이아웃",
+      "rich-text": "서식 있는 텍스트 편집",
+      "markdown": "Markdown 편집",
+      "desktop": "데스크톱"
+    },
+    "cheatSheet": {
+      "title": "키보드 단축키",
+      "subtitle": "현재 플랫폼 {{platform}}에서 활성화된 단축키 보기 · {{surface}}",
+      "closeLabel": "단축키 팁 시트 닫기",
+      "conflictWarning": "{{count}}개의 단축키 충돌이 감지되었습니다. 단축키 설정에서 바인딩을 확인하세요.",
+      "empty": "일치하는 단축키 없음",
+      "footerHint": "툴바 툴팁은 현재 활성화된 바인딩과 동기화됩니다",
+      "escToClose": "Esc를 눌러 닫기"
+    },
+    "validation": {
+      "missingPrimary": "주요 키가 누락되었습니다.",
+      "missingModifier": "단축키는 Ctrl/Cmd 또는 Alt를 포함해야 하며, 타이핑이나 IME와 간섭을 피할 수 있습니다.",
+      "browserReservedKey": "브라우저 또는 개발자 도구가 이 키를 예약하고 있습니다.",
+      "altF4Reserved": "Alt+F4는 OS가 창 닫기용으로 예약하고 있습니다.",
+      "clipboardReserved": "핵심 OS 단축키(Copy, Paste, Cut, 전체선택, Undo)는 변경할 수 없습니다.",
+      "devToolsReserved": "이 조합은 브라우저 개발 도구에서 예약되어 있습니다.",
+      "windowSystemReserved": "새로고침, 탭 닫기, 종료용 시스템 단축키는 변경할 수 없습니다."
+    },
+    "commands": {
+      "new-note": {
+        "label": "새 노트",
+        "description": "새 노트 생성"
+      },
+      "open-settings": {
+        "label": "설정 열기",
+        "description": "애플리케이션 설정 열기"
+      },
+      "global-search": {
+        "label": "노트 검색",
+        "description": "데스크톱에서 글로벌 노트 검색 열기"
+      },
+      "command-palette": {
+        "label": "명령 패널",
+        "description": "검색 및 작업 공간 명령 패널 열기; 편집기 내에서 Ctrl/Cmd+K는 링크용으로 예약됨"
+      },
+      "shortcut-help": {
+        "label": "키보드 단축키",
+        "description": "키보드 단축키 요약서 열기"
+      },
+      "toggle-editor-fullscreen": {
+        "label": "편집기 전체 화면 전환",
+        "description": "외부 탐색을 일시적으로 숨기거나 복구"
+      },
+      "split-right": {
+        "label": "오른쪽으로 분할",
+        "description": "오른쪽에 참고 편집 패널 열기"
+      },
+      "split-down": {
+        "label": "아래로 분할",
+        "description": "아래에 참고 편집 패널 열기"
+      },
+      "close-split": {
+        "label": "스플릿 패널 닫기",
+        "description": "부가 편집 패널 닫기"
+      },
+      "navigate-back": {
+        "label": "뒤로",
+        "description": "이전에 방문한 노트로 이동"
+      },
+      "navigate-forward": {
+        "label": "앞으로",
+        "description": "다음 방문한 노트로 이동"
+      },
+      "undo": {
+        "label": "실행 취소",
+        "description": "최근 수정 취소"
+      },
+      "redo": {
+        "label": "다시 실행",
+        "description": "최근 취소한 수정 다시 적용"
+      },
+      "heading-1": {
+        "label": "제목 1",
+        "description": "1단계 제목 토글"
+      },
+      "heading-2": {
+        "label": "제목 2",
+        "description": "2단계 제목 토글"
+      },
+      "heading-3": {
+        "label": "제목 3",
+        "description": "3단계 제목 토글"
+      },
+      "heading-4": {
+        "label": "제목 4",
+        "description": "4단계 제목 토글"
+      },
+      "heading-5": {
+        "label": "제목 5",
+        "description": "5단계 제목 토글"
+      },
+      "heading-6": {
+        "label": "제목 6",
+        "description": "6단계 제목 토글"
+      },
+      "paragraph": {
+        "label": "문장",
+        "description": "일반 문장 텍스트로 전환"
+      },
+      "bold": {
+        "label": "굵게",
+        "description": "굵게 설정"
+      },
+      "italic": {
+        "label": "기울임꼴",
+        "description": "기울임꼴 설정"
+      },
+      "underline": {
+        "label": "밑줄",
+        "description": "밑줄 설정"
+      },
+      "strikethrough": {
+        "label": "취소선",
+        "description": "취소선 설정"
+      },
+      "inline-code": {
+        "label": "inline 코드",
+        "description": "inline 코드 설정"
+      },
+      "text-color": {
+        "label": "글자 색상",
+        "description": "최근 사용한 텍스트 색상 적용"
+      },
+      "highlight": {
+        "label": "배경 강조",
+        "description": "최근 사용한 강조 색상 적용"
+      },
+      "link": {
+        "label": "링크 삽입",
+        "description": "선택된 텍스트에 링크 추가 또는 편집"
+      },
+      "clear-format": {
+        "label": "형식 제거",
+        "description": "선택된 텍스트의 inline 형식 제거"
+      },
+      "align-left": {
+        "label": "왼쪽 정렬",
+        "description": "선택된 문장 또는 제목을 왼쪽 정렬"
+      },
+      "align-center": {
+        "label": "가운데 정렬",
+        "description": "선택된 문장 또는 제목을 가운데 정렬"
+      },
+      "tab-spaces": {
+        "label": "4칸 공백 삽입",
+        "description": "Tab을 누르면 4칸 공백 삽입, Shift+Tab을 누르면 들여쓰기 해제; 선택된 텍스트 들여쓰기"
+      },
+      "editor-search": {
+        "label": "노트 내 검색 및 대체",
+        "description": "현재 노트 내 텍스트 검색 또는 대체"
+      },
+      "bullet-list": {
+        "label": "블록 리스트",
+        "description": "블록 리스트 토글"
+      },
+      "ordered-list": {
+        "label": "번호 기반 목록",
+        "description": "번호 리스트 토글"
+      },
+      "task-list": {
+        "label": "할 일 목록",
+        "description": "할 일 체크리스트 토글"
+      },
+      "blockquote": {
+        "label": "인용문",
+        "description": "인용문 블록 토글"
+      },
+      "code-block": {
+        "label": "코드 블록",
+        "description": "코드 블록 토글"
+      }
+    }
+  },
+  "preferences": {
+    "presets": {
+      "title": "사이드바 프리셋",
+      "hint": "사이드바에 표시할 항목만 바뀝니다. 순서와 데이터는 그대로이며, 숨긴 기능도 검색, 링크, 알림에서 열 수 있습니다.",
+      "current": "현재: {{name}}",
+      "undo": "전환 취소",
+      "custom": {
+        "name": "사용자 지정"
+      },
+      "minimal": {
+        "name": "미니멀 노트",
+        "description": "노트, 즐겨찾기, 휴지통만 표시"
+      },
+      "knowledge": {
+        "name": "지식 관리",
+        "description": "파일, 마인드맵, AI 채팅 추가"
+      },
+      "office": {
+        "name": "업무 협업",
+        "description": "할 일, 이슈, 파일, 공유, 알림 추가"
+      },
+      "personal": {
+        "name": "개인 생활",
+        "description": "일상 기록, 할 일, 가계부 추가"
+      },
+      "full": {
+        "name": "모든 기능",
+        "description": "15개 항목 모두 표시"
+      }
+    },
+    "codeAndProtection": "코드 블록 및 보호",
+    "toolbarAndEditing": "도구 모음 및 편집 환경",
+    "title": "환경 설정",
+    "description": "일반 설정이 먼저 나와, 나머지는 할 일별로 그룹화되어 있습니다. 변경 사항은 즉시 적용됩니다.",
+    "searchPlaceholder": "검색 설정(탭, 코드 블록 등)을 확인하세요.",
+    "searchLabel": "검색 선호 설정",
+    "clearSearch": "검색 지우기",
+    "resultsLabel": "검색 결과",
+    "resultCount": "찾은 설정: {{count}}",
+    "noResults": "\"{{query}}\"에 맞는 설정이 없습니다.",
+    "back": "환경 설정",
+    "backLabel": "선호 설정으로 돌아가기",
+    "common": "일반",
+    "more": "더 많은 설정",
+    "moreOptions": "더 많은 옵션",
+    "editingMoreSummary": "코드 감싸기 및 접기, 열 때 노트 잠금",
+    "manage": "관리",
+    "goTo": "열기",
+    "saveFailed": "저장에 실패했습니다. 이전 설정이 복원되었습니다.",
+    "saveFailedReason": "저장되지 않아 이전 설정이 복원되었습니다: {{reason}}",
+    "syncOffHint": "동기화가 꺼져 있습니다: 동기화가 켜지 않으면 \"동기화됨\"으로 표시된 설정은 이 장치에서만 유지되며, 동기화가 켜지 않으면 계정에 저장되지 않습니다.",
+    "localModeHint": "장치만 모드: 모든 설정은 이 장치에서만 유지됩니다.",
+    "scope": {
+      "account": "동기화됨",
+      "accountHint": "계정에 저장되고 동기화된 장치에 반영됨",
+      "device": "이 장치",
+      "deviceHint": "이 장치에서만 저장되고 동기화되지 않음",
+      "admin": "관리자",
+      "adminHint": "모든 사용자에게 공통으로 적용된 서버 설정입니다. 변경은 관리자만 가능합니다."
+    },
+    "categories": {
+      "navigation": {
+        "title": "탐색 및 모듈",
+        "summary": "탐색 항목 {{total}}개 중 {{visible}}개 표시",
+        "description": "사이드바에 나타나는 항목과 그 순서를 선택합니다. 숨기기로 데이터를 삭제하지 않으며, 링크는 여전히 열립니다."
+      },
+      "editing": {
+        "title": "편집 및 읽기",
+        "summary": "Markdown, 이미지 붙여넣기, 테마, 코드 블록",
+        "description": "노트가 열리고 편집 중에 어떻게 동작하는지 설정. 화면 표시 및 기본값만; 노트 내용은 변경되지 않음."
+      },
+      "layout": {
+        "title": "인터페이스 및 레이아웃",
+        "summary": "사이드바 항목, 노트 목록, 시간대, 이 기기의 레이아웃",
+        "description": "인터페이스 요소 조절. \"이 기기\" 항목 아래의 설정은 이 기기만 적용됨."
+      },
+      "advanced": {
+        "title": "고급 설정",
+        "summary": "일기 비밀성 및 관리자 설정",
+        "description": "이 설정들은 더 나은 위치에 있습니다. 하나를 선택하여 그 곳으로 이동하세요."
+      }
+    },
+    "sections": {
+      "navigationModules": "탐색 모듈",
+      "navigationHint": "드래그하거나 화살표를 사용하여 순서 변경",
+      "taskCenter": "할 일 센터 모듈",
+      "taskCenterSummary": "전체 {{total}}개 중 {{visible}}개 표시",
+      "taskCenterDescription": "할 일 목록은 항상 보여줍니다. 사용하지 않는 다른 모듈을 숨기세요.",
+      "general": "일반",
+      "thisDeviceMobile": "이 기기 · 폰 레이아웃",
+      "thisDeviceDesktop": "이 기기 · 데스크톱 레이아웃",
+      "privacy": "개인정보",
+      "admin": "관리"
+    },
+    "navigation": {
+      "moveUp": "{{name}}을 위로 이동",
+      "moveDown": "{{name}}을 아래로 이동",
+      "dragHandle": "{{name}}을 드래그하여 순서를 재배치"
+    },
+    "items": {
+      "enableNoteTabs": {
+        "title": "노트 탭",
+        "description": "편집기 위의 탭을 통해 열린 노트를 전환합니다.",
+        "keywords": "탭 탭을 여러 개 전환"
+      },
+      "markdownDefaultViewMode": {
+        "title": "Markdown 기본 보기 모드",
+        "description": "Markdown 노트를 소스, 미리보기 또는 분할 보기로 열기",
+        "keywords": "md 소스/미리보기/분할 편집기"
+      },
+      "remoteImagePasteMode": {
+        "title": "외부 이미지 붙여넣기",
+        "description": "첨부 파일로 저장하면 링크가 깨지지 않으며, 저장되지 않는 이미지는 원래 링크를 유지합니다.",
+        "keywords": "이미지 사진 링크 URL 첨부 파일 붙여넣기 복사 웹"
+      },
+      "outlineDefaultOpen": {
+        "title": "기본적으로 개요 표시",
+        "description": "노트가 열릴 때 개요를 확장합니다. 여전히 닫을 수 있습니다.",
+        "keywords": "개요 목차 제목 내용"
+      },
+      "codeBlockWordWrap": {
+        "title": "코드 블록 줄을 감싸기",
+        "description": "비활성화 시 줄의 형태는 유지되고 긴 줄은 좌우로 스크롤됩니다. 표시만.",
+        "keywords": "코드 줄 감싸기"
+      },
+      "codeBlockCollapseMode": {
+        "title": "코드 블록 표시",
+        "description": "\"축소 긴\"은 20줄 이상인 코드 블록을 접습니다. 표시만.",
+        "keywords": "코드 접기 펼치기 확장"
+      },
+      "lockOnOpen": {
+        "title": "노트 열릴 때 잠금",
+        "description": "기존 노트는 잠금을 풀기 전까지 읽기 전용으로 열립니다. 새 노트는 처음 열릴 때부터 편집 가능합니다.",
+        "keywords": "잠금 읽기 전용 해제"
+      },
+      "showTemplateManagement": {
+        "title": "템플릿 관리",
+        "description": "사이드바에 템플릿 관리 표시. 언제든지 다시 켜실 수 있습니다.",
+        "keywords": "템플릿 템플릿"
+      },
+      "noteTitleAsAppTitle": {
+        "title": "창 제목에 노트 제목",
+        "description": "브라우저 탭과 데스크톱 창에서는 \"노트 제목 - 사이트 이름\"으로 표시됩니다.",
+        "keywords": "창 제목 브라우저 탭"
+      },
+      "showNoteListDividers": {
+        "title": "노트 목록 사이의 구분선",
+        "description": "노트 사이에 얇은 라인을 그어 긴 목록도 더 쉽게 스캔할 수 있습니다.",
+        "keywords": "구분선 구분선 목록 라인"
+      },
+      "timeZone": {
+        "title": "시간대",
+        "description": "노트, 일기, 할 일의 시간 표시 및 날짜 기준에 적용됩니다. 시스템 설정을 선택하면 기기와 자동으로 일치합니다.",
+        "keywords": "시간대 시계 날짜 시간 UTC GMT",
+        "autoLabel": "시스템 설정",
+        "currentPreview": "현재 시간: {{time}} ({{zone}} · {{offset}})",
+        "resetToSystem": "시스템 시간대 사용",
+        "appearanceAction": "변경"
+      },
+      "mobileRailHidden": {
+        "title": "단축 버튼 바 숨기기",
+        "description": "트리가 열려 있을 때 왼쪽 단축 아이콘을 숨기면 화면을 채운다.",
+        "keywords": "폰 모바일 단축 레일 아이콘"
+      },
+      "mobileKnowledgeTreeMode": {
+        "title": "트리 뷰",
+        "description": "꺼져 있을 때 최근 문서가 먼저 표시되고, 한 레벨씩 전체를 탐색한다.",
+        "keywords": "폰 모바일 트리 폴더"
+      },
+      "mobileKnowledgeTreeCompact": {
+        "title": "압축된 트리",
+        "description": "작은 글씨를 유지하면서 줄과 버튼 간격을 넓혀서 잘못 클릭을 피한다.",
+        "keywords": "폰 모바일 압축 간격"
+      },
+      "desktopKnowledgeTreeMode": {
+        "title": "빠른 탐색",
+        "description": "사이드바에서 최근 및 전체를 탐색. 꺼져 있을 때 드래그 앤 드롭으로 정렬하는 트리를 사용한다.",
+        "keywords": "데스크톱 컴퓨터 최근 전체 트리 폴더"
+      },
+      "desktopHideMenuBar": {
+        "keywords": "메뉴 메뉴바 앨트 윈도우 리눅스"
+      },
+      "navigation": {
+        "keywords": "사이드바 탐색 항목 모듈 숨기기 정렬 드래그"
+      },
+      "taskCenter": {
+        "keywords": "할 일(task) 모듈 숨기기"
+      },
+      "journalPrivacy": {
+        "description": "일기(journal) 비밀번호 및 항목 입력 시 다시 잠금",
+        "keywords": "일기(일기) 비밀번호, 개인정보 보호 잠금/해제"
+      },
+      "aiMemoryArchive": {
+        "description": "전체 서버의 AI 대화 아카이브를 켜기/끄기",
+        "keywords": "AI 대화 채팅 아카이브 메모리 채팅GPT 도보 확장"
+      },
+      "webUi": {
+        "title": "웹 UI 접근",
+        "description": "브라우저가 웹 애플리케이션에 접근하지 않도록 하며 API만 유지",
+        "keywords": "웹 브라우저 API 접근 비활성화"
+      },
+      "mobileLiteMode": {
+        "title": "모바일 라이트 모드",
+        "description": "폰에서는 하단 액션 바와 간단한 레이아웃을 사용하고, 이 장치에서만 저장",
+        "keywords": "라이트 모드 간단 최소 모바일 하단 바 탐색"
+      }
+    }
+  },
+  "ecosystem": {
+    "tab": "Nowen 생태계",
+    "bannerBadge": "nowen 가족 · 자체 호스팅",
+    "bannerTitle": "노트를 넘어서 — 당신과 함께하는 개인 호스팅 애플리케이션",
+    "bannerDesc": "노트와 홈 씨네마, 만화와 소설, 개인 북마크 대시보드, 편리한 웨이처 미니 프로그램 — 동일한 관심과 완전한 데이터 소유를 기반으로 제작",
+    "openSourceTag": "오픈소스",
+    "visitSite": "웹사이트",
+    "githubRepo": "GitHub",
+    "copyMiniProgram": "이름 복사",
+    "copiedMiniProgram": "복사됨! 웨이처에서 검색",
+    "miniProgramSearchLabel": "웨이처 검색",
+    "miniProgramHint": "웨이처에서 미니 프로그램 코드를 스캔하거나 이름을 복사하여 검색",
+    "miniProgramScanAlt": "NOWEN 웨이처 미니 프로그램 코드",
+    "miniProgramZoomHint": "줌",
+    "aboutPromoTitle": "nowen 생태계 탐색 (동영상 · 리더 · 북마크 · 미니 프로그램)",
+    "aboutPromoDesc": "nowen 동영상, nowen리더, NOWEN 다이스테이션, 웨이처 미니 프로그램 확인",
+    "aboutPromoAction": "탐색",
+    "products": {
+      "video": {
+        "name": "Nowen Video",
+        "subName": "홈 시네마",
+        "badge": "홈 미디어 서버",
+        "desc": "Go, React, SQLite로 만든 가벼운 홈 미디어 서버입니다. TMDb 및 더우반 메타데이터 수집, 에피소드 인식, HLS 하드웨어 트랜스코딩을 지원하며 Docker로 쉽게 설치할 수 있습니다.",
+        "tags": "Go + React|TMDb / Douban|HLS 트랜스코딩|Docker"
+      },
+      "reader": {
+        "name": "nowen리더",
+        "subName": "도서 및 만화 보관함",
+        "badge": "만화 및 소설",
+        "desc": "코믹과 소설용 오픈소스 자체 호스팅 라이브러리. fnOS 또는 Docker에서 배포하고, 컬렉션을 자동 스캔하며 장치 간에 떼어진 곳에서부터 연속적으로 진행 가능.",
+        "tags": "코믹 & 소설|장치 간 진행 상황 공유|fnOS / Docker"
+      },
+      "bookmark": {
+        "name": "NOWEN Bookmarks",
+        "subName": "개인 시작 페이지",
+        "badge": "대시보드 및 모니터링",
+        "desc": "최소한의 개인 시작 페이지로, 북마크 정리와 실시간 시스템 하드웨어 모니터링을 깊은 우주 디스플레이 기반 인터페이스에서 통합.",
+        "tags": "북마크|실시간 하드웨어 정보|글라스모피즘"
+      },
+      "miniprogram": {
+        "name": "NOWEN 미니 프로그램",
+        "subName": "웨이챗 앱 연동",
+        "badge": "웨이챗 미니 프로그램",
+        "desc": "별도 설치 없이 WeChat에서 바로 사용할 수 있습니다. 미니 프로그램 이름을 복사해 WeChat에서 검색하세요.",
+        "tags": "WeChat 미니 프로그램|즉시 접근|가볍게 사용"
+      }
+    }
+  },
+  "diagnostics": {
+    "tab": "진단",
+    "checking": "확인 중…",
+    "loadFailed": "확인을 마치지 못했습니다. 다시 확인해 주세요",
+    "summaryOk": "문제가 없습니다",
+    "summaryProblems": "확인이 필요한 항목이 {{count}}개 있습니다",
+    "refresh": "다시 확인",
+    "adminTitle": "서버(관리자 전용)",
+    "syncRequested": "동기화를 시작했습니다. 몇 초 뒤 결과가 갱신됩니다",
+    "actionFailed": "작업에 실패했습니다. 잠시 후 다시 시도해 주세요",
+    "checkRateLimited": "방금 확인했습니다. 1분 뒤에 다시 시도해 주세요",
+    "status": {
+      "ok": "정상",
+      "attention": "주의",
+      "error": "이상",
+      "unknown": "알 수 없음"
+    },
+    "items": {
+      "version": "버전",
+      "login": "로그인 상태",
+      "server": "서버 연결",
+      "localDatabase": "기기 데이터",
+      "pending": "업로드 대기 중인 변경",
+      "attachments": "첨부 파일",
+      "conflicts": "해결되지 않은 충돌",
+      "lastSync": "마지막 동기화",
+      "databaseCheck": "데이터베이스 검사",
+      "dataDir": "데이터 폴더 남은 공간",
+      "attachmentStorage": "첨부 파일 저장소",
+      "backup": "최근 백업"
+    },
+    "actions": {
+      "syncNow": "지금 동기화",
+      "retryAttachments": "첨부 파일 재시도",
+      "relogin": "다시 로그인",
+      "openConflicts": "충돌 센터 열기",
+      "runDatabaseCheck": "검사 시작"
+    },
+    "report": {
+      "open": "진단 보고서 내보내기",
+      "title": "진단 보고서 미리보기",
+      "privacy": "버전, 상태, 개수, 시간만 포함합니다. 노트 본문, 제목, 파일 이름, 이메일, 비밀번호, 토큰, 서버 주소는 포함하지 않습니다.",
+      "save": "파일로 저장",
+      "copy": "복사",
+      "saved": "{{name}}을(를) 저장했습니다",
+      "saveFailed": "저장하지 못했습니다. 대신 복사를 사용해 주세요"
+    },
+    "messages": {
+      "versionOk": "앱 {{client}}, 서버 {{server}}",
+      "versionClientOnly": "앱 {{client}}. 지금은 서버 버전을 확인할 수 없습니다",
+      "versionMismatch": "앱 {{client}}, 서버 {{server}}. 버전 차이가 크므로 같은 버전으로 업데이트하는 것이 좋습니다",
+      "loginOk": "로그인이 유효합니다",
+      "loginExpired": "로그인이 만료되었습니다. 다시 로그인하면 동기화가 이어지며 기기의 변경 내용은 유지됩니다",
+      "loginLocal": "이 기기에서만 사용 중이며 서버에 로그인하지 않았습니다",
+      "loginUnknown": "서버에 연결할 수 없어 확인할 수 없습니다",
+      "serverOk": "연결이 정상입니다. 응답 시간 {{ms}}ms",
+      "serverSlow": "연결되지만 응답이 느립니다({{ms}}ms)",
+      "serverNotConfigured": "동기화 서버가 설정되지 않았습니다. 노트는 이 기기에만 저장됩니다",
+      "deviceOffline": "이 기기가 오프라인입니다. 변경 내용은 기기에 저장되고 연결되면 동기화됩니다",
+      "serverBadResponse": "연결되지만 응답이 올바르지 않습니다(상태 {{status}}). 서버 주소나 리버스 프록시를 확인해 주세요",
+      "serverTimeout": "서버가 제시간에 응답하지 않았습니다. 재시작 중이거나 부하가 높을 수 있습니다",
+      "serverUnreachable": "기기는 온라인이지만 서버에 연결할 수 없습니다. 서버가 실행 중인지, 주소가 바뀌지 않았는지 확인해 주세요",
+      "localDatabaseOk": "정상적으로 열립니다. 사용량 {{size}}",
+      "localDatabaseOkNoSize": "정상적으로 열립니다",
+      "localDatabaseError": "기기 데이터베이스를 열 수 없습니다. 앱 데이터를 지우지 말고 먼저 진단 보고서를 내보내 주세요",
+      "browserCacheUnavailable": "브라우저가 오프라인 캐시를 제공하지 않아 오프라인에서 노트를 볼 수 없습니다. 시크릿 창이거나 사이트 데이터가 차단된 경우입니다",
+      "notAvailable": "지금은 읽을 수 없습니다",
+      "pendingNone": "모두 업로드되었습니다",
+      "pendingSome": "변경 {{count}}건이 업로드를 기다립니다",
+      "pendingPaused": "동기화가 꺼져 있습니다. 변경 {{count}}건은 기기에 저장되며 다시 켜면 업로드됩니다",
+      "attachmentsNone": "대기 중이거나 실패한 첨부 파일이 없습니다",
+      "attachmentsWaiting": "업로드 대기 {{upload}}개, 다운로드 대기 {{download}}개",
+      "attachmentsFailed": "첨부 파일 {{failed}}개 전송 실패, 업로드 대기 {{upload}}개, 다운로드 대기 {{download}}개",
+      "conflictsNone": "충돌이 없습니다",
+      "conflictsSome": "충돌 {{count}}건에서 유지할 버전을 선택해야 합니다",
+      "syncOff": "동기화가 꺼져 있습니다",
+      "syncFailed": "최근 동기화를 마치지 못했습니다: {{reason}}. 마지막 성공: {{time}}",
+      "syncFailedNever": "아직 동기화에 성공하지 못했습니다: {{reason}}",
+      "lastSyncAt": "마지막 동기화 성공: {{time}}",
+      "webLive": "웹은 서버를 직접 읽고 쓰므로 별도 동기화가 필요 없습니다",
+      "neverSynced": "아직 완료된 동기화가 없습니다",
+      "databaseCheckIdle": "검사 시작을 눌러 데이터베이스를 검사하세요. 데이터가 많으면 시간이 걸립니다",
+      "databaseCheckOk": "데이터베이스가 정상입니다. 검사 시간 {{ms}}ms",
+      "databaseCheckCorrupt": "데이터베이스가 손상되었을 수 있습니다. 쓰기를 멈추고 복사본을 만든 뒤 최근 백업에서 복원해 주세요",
+      "databaseCheckIncomplete": "검사를 마치지 못했습니다. 잠시 후 다시 시도해 주세요",
+      "dataDirOk": "{{size}} 남음",
+      "dataDirLow": "{{size}}만 남았습니다. 가득 차면 저장할 수 없으니 빨리 공간을 확보해 주세요",
+      "attachmentStorageOk": "읽기와 쓰기가 정상입니다",
+      "attachmentStorageError": "첨부 파일 저장소를 읽거나 쓸 수 없어 업로드가 실패합니다. 디스크 권한이나 객체 저장소 설정을 확인해 주세요",
+      "backupOk": "마지막 백업 성공: {{time}}",
+      "backupStale": "마지막 성공은 {{time}}이며 예정된 백업 시간이 지났습니다",
+      "backupNever": "아직 백업이 없습니다. 데이터 관리에서 자동 백업을 켜 주세요",
+      "backupFailed": "최근 백업 실패: {{time}}"
+    },
+    "reasons": {
+      "NETWORK_UNAVAILABLE": "네트워크 연결 안 됨",
+      "SERVER_ERROR": "서버 오류",
+      "AUTH_EXPIRED": "로그인 만료",
+      "VERSION_CONFLICT": "양쪽에서 같은 내용이 변경됨",
+      "ACCESS_REVOKED": "워크스페이스 접근 권한이 회수됨",
+      "SCOPE_FORBIDDEN": "쓰기 권한 없음",
+      "DATA_STRUCTURE": "폴더 구조가 일치하지 않음",
+      "VALIDATION_FAILED": "내용 검증 실패",
+      "PUSH_FAILED": "업로드하지 못한 변경이 있음",
+      "UNKNOWN": "알 수 없는 원인"
+    }
+  },
+  "logs": {
+    "tab": "로그",
+    "title": "로그 및 진단",
+    "privacyNotice": "로그는 자동으로 삭제됩니다. 노트 내용, 비밀번호, 토큰은 저장되지 않습니다.",
+    "userScopeHint": "본인의 로그만 표시",
+    "tabs": {
+      "errors": "오류 로그",
+      "operations": "운영 로그",
+      "client": "클라이언트 오류"
+    },
+    "scope": {
+      "mine": "내 로그",
+      "all": "모든 사용자 및 시스템",
+      "system": "시스템 실행 시간만"
+    },
+    "stats": {
+      "todayErrors": "오늘의 오류",
+      "totalErrors": "전체 오류",
+      "todayOperations": "오늘 작업 내역",
+      "clientErrors": "로컬 클라이언트 오류"
+    },
+    "filters": {
+      "searchPlaceholder": "검색 오류 메시지, 요청 ID, 라우트, 액션, 또는 모듈…",
+      "allLevels": "모든 수준",
+      "allSources": "모든 출처",
+      "allCategories": "모든 카테고리",
+      "refresh": "새로고침",
+      "exportJson": "내보내기 패키지",
+      "copySummary": "요약 복사",
+      "copied": "복사됨",
+      "cleanup": "정리",
+      "clearClient": "로컬 캐시 삭제"
+    },
+    "levels": {
+      "fatal": "심각",
+      "error": "오류",
+      "warn": "경고",
+      "info": "정보"
+    },
+    "sources": {
+      "http": "서버 API",
+      "server_console": "서버 콘솔",
+      "client": "클라이언트 보고서",
+      "system": "시스템 설정",
+      "api_error": "API 요청 오류",
+      "window_error": "창 스크립트 오류",
+      "unhandled_rejection": "처리되지 않은 거절",
+      "react_boundary": "UI 렌더링 오류"
+    },
+    "categories": {
+      "auth": "인증 및 보안",
+      "note": "노트",
+      "note_transfer": "이체",
+      "notebook": "노트북",
+      "notebook_publication": "공개 기록",
+      "tag": "태그",
+      "task": "할 일",
+      "share": "공유",
+      "ai": "AI",
+      "plugin": "플러그인",
+      "system": "시스템 설정"
+    },
+    "item": {
+      "requestId": "요청 ID",
+      "route": "라우트",
+      "status": "상태",
+      "module": "모듈",
+      "actor": "사용자",
+      "systemActor": "시스템 설정",
+      "target": "타겟",
+      "ip": "IP",
+      "userAgent": "사용자 에이전트",
+      "details": "상세 정보",
+      "copyEntry": "항목 복사",
+      "expand": "상세 정보 표시",
+      "collapse": "상세 정보 숨기기",
+      "reportToServer": "서버 동기화",
+      "reported": "동기화됨"
+    },
+    "empty": {
+      "errors": "오류 로그가 없습니다. 모든 것이 정상입니다.",
+      "operations": "현재 필터에 맞는 운영 로그가 없습니다.",
+      "client": "이 장치에서 클라이언트 오류가 기록되지 않았습니다.",
+      "localOnlyHint": "오프라인 로컬 모드가 활성화되어 있습니다. 로컬 클라이언트 오류만 표시됩니다."
+    },
+    "pagination": {
+      "showing": "{{from}}-{{to}} 중 {{total}}을 표시합니다.",
+      "prev": "이전",
+      "next": "다음"
+    },
+    "cleanupDialog": {
+      "title": "과거 로그 정리",
+      "description": "서버 데이터베이스에서 오래된 로그 기록을 삭제합니다. 이 작업은 되돌릴 수 없습니다.",
+      "targetLabel": "타겟",
+      "targetAll": "전체 (오류 + 운영 로그)",
+      "targetErrors": "오류 로그만",
+      "targetOperations": "운영 로그만",
+      "retentionLabel": "보관 기간",
+      "keep7": "최근 7일 보관",
+      "keep30": "최근 30일 보관",
+      "keep90": "최근 90일 보관",
+      "clearAll": "모든 기록 삭제",
+      "confirm": "정리",
+      "cancel": "취소",
+      "done": "{{errors}}개의 오류 로그와 {{operations}}개의 작업 로그를 정리했습니다"
+    },
+    "feedback": {
+      "loadFailed": "로그를 로드할 수 없습니다: {{message}}",
+      "exportSuccess": "진단 로그 배치를 익명화하여 내보냈습니다",
+      "exportFailed": "로그를 내보내기 실패: {{message}}",
+      "copySuccess": "진단 요약을 클립보드에 복사했습니다",
+      "copyFailed": "복사에 실패했습니다. 클립보드 권한을 확인해 주세요.",
+      "cleanupFailed": "정리에 실패했습니다: {{message}}",
+      "clientCleared": "로컬 클라이언트 오류 캐시를 삭제했습니다",
+      "reportSuccess": "클라이언트 오류가 서버 오류 로그에 동기화되었습니다",
+      "reportFailed": "오류를 보고할 수 없습니다: {{message}}"
+    }
+  }
+}

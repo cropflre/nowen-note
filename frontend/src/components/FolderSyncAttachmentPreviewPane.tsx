@@ -1,3 +1,4 @@
+import { useAttachmentTranslator } from "@/lib/attachmentI18n";
 import React, { useEffect, useState } from "react";
 import { AlertCircle, Loader2, Paperclip } from "lucide-react";
 import AttachmentPreview from "@/components/attachmentPreview/AttachmentPreview";
@@ -58,6 +59,7 @@ export default function FolderSyncAttachmentPreviewPane({
   content,
   onOpenAttachmentDirectory,
 }: Props) {
+  const t = useAttachmentTranslator();
   const [attachment, setAttachment] = useState<FileItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -74,12 +76,12 @@ export default function FolderSyncAttachmentPreviewPane({
         if (cancelled) return;
         const next = findPreviewableAttachment(result.items, content);
         setAttachment(next);
-        if (!next) setError("没有找到可预览的 PDF 或 DOCX 附件");
+        if (!next) setError("attachmentUi.missingSyncAttachment");
       })
       .catch((reason: unknown) => {
         if (cancelled) return;
         console.error("[FolderSyncAttachmentPreviewPane] load failed:", reason);
-        setError("同步附件加载失败");
+        setError("attachmentUi.syncLoadFailed");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -94,7 +96,7 @@ export default function FolderSyncAttachmentPreviewPane({
     return (
       <div className="flex h-full items-center justify-center text-sm text-tx-tertiary">
         <Loader2 size={16} className="mr-2 animate-spin" />
-        正在加载同步文件…
+        {t("attachmentUi.syncLoading")}
       </div>
     );
   }
@@ -103,14 +105,14 @@ export default function FolderSyncAttachmentPreviewPane({
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-tx-tertiary">
         <AlertCircle size={22} />
-        <span className="text-sm">{error || "同步附件不可用"}</span>
+        <span className="text-sm">{error ? (error.startsWith("attachmentUi.") ? t(error) : error) : t("attachmentUi.syncUnavailable")}</span>
         <button
           type="button"
           onClick={onOpenAttachmentDirectory}
           className="inline-flex items-center gap-1.5 rounded-md border border-app-border bg-app-surface px-3 py-1.5 text-xs text-tx-primary hover:bg-app-hover"
         >
           <Paperclip size={13} />
-          打开附件目录
+          {t("attachmentUi.openAttachmentDirectory")}
         </button>
       </div>
     );

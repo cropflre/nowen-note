@@ -5,6 +5,7 @@
  * notes.title 仅在与 journal_date 不同时作为副标题显示。
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   CalendarDays,
   ChevronDown,
@@ -75,6 +76,13 @@ export default function JournalArchive({
   onSelectDate: (dateKey: string) => void;
   refreshToken?: number;
 }) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage || i18n.language;
+  const yearLabel = (value: string) => new Intl.DateTimeFormat(locale, { year: "numeric", timeZone: "UTC" })
+    .format(new Date(Date.UTC(Number(value), 0, 1)));
+  const monthLabel = (value: string) => new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" })
+    .format(new Date(Date.UTC(2024, Number(value) - 1, 1)));
+  const moodLabel = (value: string) => t(`diary.mood${value.charAt(0).toUpperCase()}${value.slice(1)}`, { defaultValue: value });
   const [items, setItems] = useState<JournalItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -145,7 +153,7 @@ export default function JournalArchive({
           <input
             value={q}
             onChange={(event) => setQ(event.target.value)}
-            placeholder="搜索日记"
+            placeholder={t("dailyRecords.archiveSearch")}
             className="h-9 w-full rounded-xl border border-app-border/80 bg-app-bg/85 pl-8.5 pr-3 text-xs text-tx-primary outline-none transition-all focus:border-accent-primary/60 focus:ring-4 focus:ring-accent-primary/12"
           />
         </div>
@@ -156,7 +164,7 @@ export default function JournalArchive({
             "rounded-xl border border-app-border/80 bg-app-bg/85 p-2.5 text-tx-tertiary shadow-sm transition-all hover:bg-app-hover hover:text-tx-primary active:scale-95",
             filtersOpen && "border-accent-primary/40 bg-accent-primary/12 text-accent-primary",
           )}
-          title="筛选与排序"
+          title={t("dailyRecords.archiveFilter")} aria-label={t("dailyRecords.archiveFilter")}
         >
           <SlidersHorizontal size={13} />
         </button>
@@ -165,27 +173,27 @@ export default function JournalArchive({
       {filtersOpen && (
         <div className="grid grid-cols-2 gap-2 rounded-2xl border border-app-border/65 bg-app-hover/40 p-2.5 backdrop-blur-sm">
           <select value={year} onChange={(e) => { setYear(e.target.value); if (!e.target.value) setMonth(""); }} className="h-8 rounded-xl border border-app-border/80 bg-app-surface px-2.5 text-xs text-tx-secondary">
-            <option value="">全部年份</option>
-            {availableYears.map((value) => <option key={value} value={value}>{value}年</option>)}
+            <option value="">{t("dailyRecords.allYears")}</option>
+            {availableYears.map((value) => <option key={value} value={value}>{yearLabel(value)}</option>)}
           </select>
           <select value={month} onChange={(e) => setMonth(e.target.value)} className="h-8 rounded-xl border border-app-border/80 bg-app-surface px-2.5 text-xs text-tx-secondary">
-            <option value="">全部月份</option>
-            {Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, "0")).map((value) => <option key={value} value={value}>{value}月</option>)}
+            <option value="">{t("dailyRecords.allMonths")}</option>
+            {Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, "0")).map((value) => <option key={value} value={value}>{monthLabel(value)}</option>)}
           </select>
           <select value={mood} onChange={(e) => setMood(e.target.value)} className="h-8 rounded-xl border border-app-border/80 bg-app-surface px-2.5 text-xs text-tx-secondary">
-            <option value="">全部心情</option>
-            {MOODS.map(([value, emoji]) => <option key={value} value={value}>{emoji} {value}</option>)}
+            <option value="">{t("dailyRecords.allMoods")}</option>
+            {MOODS.map(([value, emoji]) => <option key={value} value={value}>{emoji} {moodLabel(value)}</option>)}
           </select>
           <select value={sort} onChange={(e) => setSort(e.target.value as JournalSort)} className="h-8 rounded-xl border border-app-border/80 bg-app-surface px-2.5 text-xs text-tx-secondary">
-            <option value="date_desc">日期 ↓</option>
-            <option value="date_asc">日期 ↑</option>
-            <option value="updated_desc">最近编辑</option>
-            <option value="updated_asc">最早编辑</option>
+            <option value="date_desc">{t("dailyRecords.dateDesc")}</option>
+            <option value="date_asc">{t("dailyRecords.dateAsc")}</option>
+            <option value="updated_desc">{t("dailyRecords.updatedDesc")}</option>
+            <option value="updated_asc">{t("dailyRecords.updatedAsc")}</option>
           </select>
-          <label className="col-span-1 text-[10px] font-medium text-tx-tertiary">从
+          <label className="col-span-1 text-[10px] font-medium text-tx-tertiary">{t("diary.filterFrom")}
             <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 h-8 w-full rounded-xl border border-app-border/80 bg-app-surface px-2 text-xs text-tx-secondary" />
           </label>
-          <label className="col-span-1 text-[10px] font-medium text-tx-tertiary">到
+          <label className="col-span-1 text-[10px] font-medium text-tx-tertiary">{t("diary.filterTo")}
             <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-1 h-8 w-full rounded-xl border border-app-border/80 bg-app-surface px-2 text-xs text-tx-secondary" />
           </label>
         </div>
@@ -194,18 +202,18 @@ export default function JournalArchive({
       {loading ? (
         <div className="flex justify-center py-6"><Loader2 size={16} className="animate-spin text-accent-primary" /></div>
       ) : groups.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-app-border/80 bg-app-bg/50 px-3 py-6 text-center text-xs text-tx-tertiary">没有匹配的日记</div>
+        <div className="rounded-2xl border border-dashed border-app-border/80 bg-app-bg/50 px-3 py-6 text-center text-xs text-tx-tertiary">{t("dailyRecords.archiveEmpty")}</div>
       ) : (
         <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1">
           {groups.map((group) => (
             <div key={group.year}>
               <div className="mb-1.5 flex items-center gap-1 text-[11px] font-bold text-tx-tertiary">
-                <ChevronDown size={11} /> {group.year}年
+                <ChevronDown size={11} /> {yearLabel(group.year)}
               </div>
               <div className="space-y-2">
                 {group.months.map((monthGroup) => (
                   <div key={monthGroup.month}>
-                    <div className="mb-1 px-1 text-[10px] font-semibold text-tx-tertiary">{monthGroup.month}月</div>
+                    <div className="mb-1 px-1 text-[10px] font-semibold text-tx-tertiary">{monthLabel(monthGroup.month)}</div>
                     <div className="space-y-1.5">
                       {monthGroup.items.map((item) => (
                         <button
@@ -223,7 +231,7 @@ export default function JournalArchive({
                             <CalendarDays size={12} className="shrink-0 text-accent-primary" />
                             <span className="font-mono text-xs font-semibold tabular-nums text-tx-primary">{item.journalDate}</span>
                             {item.moods.length > 0 && (
-                              <span className="ml-auto text-xs" title={item.moods.join(", ")}>
+                              <span className="ml-auto text-xs" title={item.moods.map(moodLabel).join(", ")}>
                                 {item.moods.slice(0, 3).map((value) => MOODS.find(([key]) => key === value)?.[1] || "💬").join("")}
                               </span>
                             )}
@@ -247,7 +255,7 @@ export default function JournalArchive({
               className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-app-border/80 bg-app-surface/85 px-3 py-2.5 text-xs font-semibold text-tx-secondary shadow-sm transition-all hover:border-accent-primary/40 hover:text-accent-primary disabled:opacity-60"
             >
               {loadingMore && <Loader2 size={12} className="animate-spin" />}
-              {loadingMore ? "加载中…" : "加载更多"}
+              {t(loadingMore ? "diary.loadingMore" : "diary.loadMore")}
             </button>
           )}
         </div>

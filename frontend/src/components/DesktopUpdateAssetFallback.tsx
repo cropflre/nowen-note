@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, ExternalLink, X } from "lucide-react";
@@ -5,11 +6,11 @@ import { isDesktop, onUpdaterStatus } from "@/lib/desktopBridge";
 import type { DesktopUpdateSnapshot } from "@/lib/updateExperience";
 import {
   DESKTOP_RELEASES_URL,
-  describeMissingUpdateAsset,
   isMissingUpdateAssetFailure,
 } from "@/lib/updateAssetFailure";
 
 export default function DesktopUpdateAssetFallback() {
+  const { t } = useTranslation();
   const [failure, setFailure] = useState<DesktopUpdateSnapshot | null>(null);
 
   useEffect(() => {
@@ -36,7 +37,7 @@ export default function DesktopUpdateAssetFallback() {
         type="button"
         onClick={() => setFailure(null)}
         className="absolute right-2.5 top-2.5 rounded-lg p-1.5 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"
-        aria-label="关闭手动下载提示"
+        aria-label={t("platformUi.closeManual")}
       >
         <X size={15} />
       </button>
@@ -45,9 +46,9 @@ export default function DesktopUpdateAssetFallback() {
           <AlertTriangle size={19} />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-tx-primary">更新文件未正确发布</h3>
+          <h3 className="text-sm font-semibold text-tx-primary">{t("platformUi.missingRelease")}</h3>
           <p className="mt-1 text-xs leading-5 text-tx-secondary">
-            {describeMissingUpdateAsset(failure)}
+            {t("platformUi.missingHint", { current: failure.currentVersion ? `v${failure.currentVersion}` : t("platformUi.missingCurrent"), target: failure.version ? `v${failure.version}` : t("platformUi.missingTarget") })}
           </p>
           <div className="mt-3 flex justify-end">
             <a
@@ -56,7 +57,7 @@ export default function DesktopUpdateAssetFallback() {
               rel="noopener noreferrer"
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-accent-primary px-4 text-xs font-medium text-white hover:opacity-90"
             >
-              前往 Release 页面手动下载
+              {t("platformUi.manualDownload")}
               <ExternalLink size={13} />
             </a>
           </div>

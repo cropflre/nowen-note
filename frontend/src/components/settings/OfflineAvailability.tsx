@@ -78,7 +78,7 @@ export function OfflineAvailability({ offline }: { offline?: OfflineReadiness })
 
       {label === 'attachments' && activeFailedCount > 0 ? (
         <p className="text-amber-700 dark:text-amber-400">
-          另有 {activeFailedCount} 个附件暂未下载成功，后台会在剩余附件完成后自动重试。
+          {t("desktopSyncPanel.failedAttachmentRetry", { count: activeFailedCount })}
         </p>
       ) : null}
 

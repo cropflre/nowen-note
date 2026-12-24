@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -32,6 +34,33 @@ import { isMobileLocalMode, MOBILE_LOCAL_MODE_CHANGED_EVENT } from "@/lib/mobile
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
+function translateTransferIssue(t: TFunction, message: string, code?: string): string {
+  const warnings: Record<string, string> = {
+    "将保留所选目录及全部子目录，同名目录会单独新建，不会合并或覆盖": "preserveFolders",
+    "分享、评论、历史版本、ACL、任务和提醒不会随笔记转移": "omittedFeatures",
+    "仅本机模式无法跨空间转移": "localOnly",
+    "服务端响应无效，请检查登录状态": "invalidResponse",
+    "无法确认转移结果，请先核对目标空间": "unconfirmedResult",
+  };
+  if (Object.hasOwn(warnings, message)) return t(`noteTransfer.${warnings[message]}`);
+  const templates: Array<[RegExp, string, string]> = [
+    [/^未选择复制附件，(\d+) 个附件引用可能在目标空间不可用$/, "attachmentsNotCopied", "count"],
+    [/^检测到 (\d+) 个指向本批次外笔记的链接，目标中将保留原链接$/, "externalLinks", "count"],
+    [/^有 (\d+) 个附件文件缺失或不可读取，复制时将跳过并在结果中报告$/, "missingCopyAttachments", "count"],
+    [/^有 (\d+) 个附件文件缺失或不可读取；为避免数据丢失，移动已阻止$/, "missingMoveAttachments", "count"],
+    [/^附件文件缺失或不可读取：(.+)$/, "missingAttachment", "name"],
+    [/^目标附件写入后校验失败：(.+)$/, "verifyAttachment", "name"],
+    [/^目录“(.+)”设有密码，请先解锁$/, "unlockNamedFolder", "name"],
+    [/^单次最多转移 (\d+) 篇笔记$/, "maxNotes", "count"],
+    [/^单次最多转移 (\d+) 个目录和笔记，请分批选择$/, "maxItems", "count"],
+  ];
+  for (const [pattern, key, variable] of templates) {
+    const matched = message.match(pattern);
+    if (matched) return t(`noteTransfer.${key}`, { [variable]: matched[1] });
+  }
+  return code ? t(`noteTransfer.errors.${code}`, { defaultValue: message }) : message;
+}
+
 function normalizeWorkspaceId(value: string | null | undefined): string | null {
   return !value || value === "personal" ? null : value;
 }
@@ -54,6 +83,8 @@ function isMainAppRoute(): boolean {
 }
 
 export default function NoteTransferCenter() {
+  const { t } = useTranslation();
+  const spaceName = (space: TransferSpace) => space.id === "personal" ? t("noteTransfer.personalSpace") : space.name;
   const [authenticated, setAuthenticated] = useState(() =>
     typeof localStorage !== "undefined" && !!localStorage.getItem("nowen-token"),
   );
@@ -79,7 +110,7 @@ export default function NoteTransferCenter() {
   const [executing, setExecuting] = useState(false);
   const [preview, setPreview] = useState<NoteTransferPreview | null>(null);
   const [result, setResult] = useState<NoteTransferResult | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message: string; code?: string; key?: string } | null>(null);
 
   const requestId = useRef(0);
   const selectedTarget = useRef<string | null>(null);
@@ -95,11 +126,11 @@ export default function NoteTransferCenter() {
     const detail = (event as CustomEvent | undefined)?.detail;
     const notebookId = detail?.notebookId;
     if (isMobileLocalMode()) {
-      toast.warning("请切换到已登录的账号空间后再进行转移");
+      toast.warning(t("noteTransfer.switchAccount"));
       return;
     }
     if (!localStorage.getItem("nowen-token")) {
-      toast.warning("请先登录再进行跨空间转移");
+      toast.warning(t("noteTransfer.signIn"));
       return;
     }
     selectedTarget.current = null;
@@ -115,7 +146,7 @@ export default function NoteTransferCenter() {
     setPreview(null);
     setResult(null);
     setOpen(true);
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const reconcileAuth = () => {
@@ -153,7 +184,7 @@ export default function NoteTransferCenter() {
     if (!open) return;
     const current = ++requestId.current;
     setLoading(true);
-    setError("");
+    setError(null);
     setSpaces([]);
     setSourceNotes([]);
     setSourceNotebooks([]);
@@ -176,7 +207,7 @@ export default function NoteTransferCenter() {
       if (byFolder) setSelectedIds(ids => new Set(notebooks.filter(n => n.canTransfer && ids.has(n.id)).map(n => n.id)));
       if (target) await loadTarget(targetId, byFolder, current);
     })().catch(err => {
-      if (requestId.current === current) setError(err?.message || "无法加载转移数据");
+      if (requestId.current === current) setError(err?.message ? { message: err.message, code: err.code } : { message: "", key: "noteTransfer.loadFailed" });
     }).finally(() => {
       if (requestId.current === current) setLoading(false);
     });
@@ -186,7 +217,7 @@ export default function NoteTransferCenter() {
   useEffect(() => {
     setPreview(null);
     setResult(null);
-    setError("");
+    setError(null);
   }, [selectedIds, targetWorkspaceId, targetNotebookId, mode, includeAttachments, includeTags, byFolder]);
 
   const sourceNotebookNames = useMemo(
@@ -234,7 +265,7 @@ export default function NoteTransferCenter() {
     try {
       await loadTarget(next, byFolder, current);
     } catch (err: any) {
-      if (requestId.current === current) setError(err?.message || "加载目标目录失败");
+      if (requestId.current === current) setError(err?.message ? { message: err.message, code: err.code } : { message: "", key: "noteTransfer.loadTargetFailed" });
     } finally {
       if (requestId.current === current) setLoading(false);
     }
@@ -244,17 +275,17 @@ export default function NoteTransferCenter() {
     const current = requestId.current;
     setPreview(null);
     setPreviewing(true);
-    setError("");
+    setError(null);
     setResult(null);
     try {
       const next = await noteTransferApi.preview(payload);
       if (requestId.current !== current) return;
-      if (byFolder && !next.folderRevision) throw new Error("请升级服务端后再转移目录");
+      if (byFolder && !next.folderRevision) { setError({ message: "", key: "noteTransfer.upgradeServer" }); return; }
       setPreview(next);
-      if (next.canExecute) toast.success("预检通过，可以执行转移");
-      else toast.warning("预检发现阻断项，请处理后重试");
+      if (next.canExecute) toast.success(t("noteTransfer.previewPassedToast"));
+      else toast.warning(t("noteTransfer.previewBlockedToast"));
     } catch (err: any) {
-      if (requestId.current === current) setError(err?.message || "预检失败");
+      if (requestId.current === current) setError(err?.message ? { message: err.message, code: err.code } : { message: "", key: "noteTransfer.previewFailed" });
     } finally {
       setPreviewing(false);
     }
@@ -264,13 +295,20 @@ export default function NoteTransferCenter() {
     if (!preview?.canExecute) return;
     if (mode === "move") {
       const confirmed = window.confirm(
-        `移动到「${targetOptions.find(space => space.id === workspaceKey(targetWorkspaceId))?.name}」并校验成功后，将把源空间中的 ${byFolder ? preview.notebookCount + " 个目录和 " : ""}${preview.noteCount} 篇笔记放入回收站。是否继续？`,
+        t(byFolder ? "noteTransfer.moveFoldersConfirm" : "noteTransfer.moveNotesConfirm", {
+          destination: (() => {
+            const target = targetOptions.find(space => space.id === workspaceKey(targetWorkspaceId));
+            return target ? spaceName(target) : "";
+          })(),
+          folderCount: preview.notebookCount,
+          noteCount: preview.noteCount,
+        }),
       );
       if (!confirmed) return;
     }
     const current = requestId.current;
     setExecuting(true);
-    setError("");
+    setError(null);
     try {
       const completed = await noteTransferApi.execute({
         ...payload,
@@ -280,11 +318,11 @@ export default function NoteTransferCenter() {
       if (requestId.current !== current) return;
       setPreview(null);
       setResult(completed);
-      toast.success("跨空间转移完成");
+      toast.success(t("noteTransfer.completedToast"));
       window.dispatchEvent(new CustomEvent("nowen:note-transfer-complete", { detail: completed }));
     } catch (err: any) {
       if (requestId.current !== current) return;
-      setError(err?.message || "执行转移失败");
+      setError(err?.message ? { message: err.message, code: err.code } : { message: "", key: "noteTransfer.executeFailed" });
       setPreview(null);
     } finally {
       setExecuting(false);
@@ -297,12 +335,12 @@ export default function NoteTransferCenter() {
   const canSwap = !busy && !result && hasTarget && spaces.length > 1;
   const currentStep: 1 | 2 | 3 = result ? 3 : preview?.canExecute ? 3 : selectedIds.size > 0 ? 2 : 1;
   const advancedSummary = includeAttachments && includeTags
-    ? "含附件 · 含标签"
+    ? t("noteTransfer.includeBoth")
     : includeAttachments
-      ? "仅含附件"
+      ? t("noteTransfer.attachmentsOnly")
       : includeTags
-        ? "仅含标签"
-        : "仅正文";
+        ? t("noteTransfer.tagsOnly")
+        : t("noteTransfer.contentOnly");
 
   const handleSwapSpaces = () => {
     if (!canSwap) return;
@@ -320,11 +358,12 @@ export default function NoteTransferCenter() {
           onClick={() => openDialog()}
           className="group fixed right-4 z-40 inline-flex h-10 items-center gap-2 rounded-full border border-app-border/90 bg-app-elevated/95 px-3.5 text-xs font-medium text-tx-secondary shadow-lg backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-primary/45 hover:text-accent-primary hover:shadow-xl active:scale-95 max-md:h-11 max-md:w-11 max-md:justify-center max-md:px-0"
           style={{ bottom: "calc(var(--safe-area-bottom, 0px) + 5.25rem)" }}
-          title="个人空间与团队空间之间复制或移动笔记"
-          aria-label="跨空间转移笔记"
+          data-note-transfer-trigger=""
+          title={t("noteTransfer.triggerTitle")}
+          aria-label={t("noteTransfer.triggerLabel")}
         >
           <ArrowLeftRight size={15} className="transition-transform duration-300 group-hover:rotate-180" />
-          <span className="max-md:hidden">跨空间</span>
+          <span className="max-md:hidden">{t("noteTransfer.triggerShort")}</span>
         </button>
       )}
 
@@ -351,7 +390,7 @@ export default function NoteTransferCenter() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <h2 className="text-[15px] font-semibold tracking-tight text-tx-primary">空间搬家</h2>
+                  <h2 className="text-[15px] font-semibold tracking-tight text-tx-primary">{t("noteTransfer.dialogTitle")}</h2>
                   <span
                     className={cn(
                       "rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors duration-200",
@@ -360,17 +399,17 @@ export default function NoteTransferCenter() {
                         : "bg-accent-primary/10 text-accent-primary",
                     )}
                   >
-                    {mode === "move" ? "搬家模式" : "备份复制"}
+                    {mode === "move" ? t("noteTransfer.movingMode") : t("noteTransfer.copyMode")}
                   </span>
                 </div>
-                <p className="mt-0.5 text-[11px] text-tx-tertiary">挑好内容，选好去处，核对一下就能出发</p>
+                <p className="mt-0.5 text-[11px] text-tx-tertiary">{t("noteTransfer.subtitle")}</p>
               </div>
               <button
                 type="button"
                 disabled={executing || previewing}
                 onClick={() => setOpen(false)}
                 className="group rounded-full p-2 text-tx-tertiary transition-all duration-200 hover:bg-app-hover hover:text-tx-primary active:scale-90 disabled:opacity-40"
-                aria-label="关闭"
+                aria-label={t("noteTransfer.close")}
               >
                 <X size={17} className="transition-transform duration-200 group-hover:rotate-90" />
               </button>
@@ -381,9 +420,9 @@ export default function NoteTransferCenter() {
               <div className="shrink-0 px-5 pb-3">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-2xl border border-app-border/80 bg-app-surface/75 p-2 shadow-inner">
                   <div className="flex min-w-0 items-center gap-2 rounded-xl bg-app-elevated/90 px-2.5 py-1.5 shadow-sm ring-1 ring-app-border/50 transition-all focus-within:ring-accent-primary/50">
-                    <span className="shrink-0 rounded-md bg-app-surface px-1.5 py-0.5 text-[10px] font-medium text-tx-tertiary">从</span>
+                    <span className="shrink-0 rounded-md bg-app-surface px-1.5 py-0.5 text-[10px] font-medium text-tx-tertiary">{t("noteTransfer.from")}</span>
                     <select
-                      aria-label="源空间"
+                      aria-label={t("noteTransfer.sourceSpace")}
                       value={workspaceKey(sourceWorkspaceId)}
                       onChange={(event) => {
                         setSelectedIds(new Set());
@@ -395,7 +434,7 @@ export default function NoteTransferCenter() {
                       className="h-6 min-w-0 flex-1 bg-transparent text-xs font-medium text-tx-primary outline-none"
                     >
                       {spaces.map((space) => (
-                        <option key={space.id} value={space.id}>{space.icon || ""} {space.name}</option>
+                        <option key={space.id} value={space.id}>{space.icon || ""} {spaceName(space)}</option>
                       ))}
                     </select>
                   </div>
@@ -404,8 +443,8 @@ export default function NoteTransferCenter() {
                     type="button"
                     onClick={handleSwapSpaces}
                     disabled={!canSwap}
-                    title={canSwap ? "一键互换源空间与目标空间" : "搬运方向"}
-                    aria-label="互换源空间与目标空间"
+                    title={canSwap ? t("noteTransfer.swapTitle") : t("noteTransfer.direction")}
+                    aria-label={t("noteTransfer.swapTitle")}
                     className={cn(
                       "group flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-all duration-300",
                       mode === "move"
@@ -420,17 +459,17 @@ export default function NoteTransferCenter() {
                   </button>
 
                   <div className="flex min-w-0 items-center gap-2 rounded-xl bg-app-elevated/90 px-2.5 py-1.5 shadow-sm ring-1 ring-app-border/50 transition-all focus-within:ring-accent-primary/50">
-                    <span className="shrink-0 rounded-md bg-app-surface px-1.5 py-0.5 text-[10px] font-medium text-tx-tertiary">到</span>
+                    <span className="shrink-0 rounded-md bg-app-surface px-1.5 py-0.5 text-[10px] font-medium text-tx-tertiary">{t("noteTransfer.to")}</span>
                     <select
-                      aria-label="目标空间"
+                      aria-label={t("noteTransfer.targetSpace")}
                       value={workspaceKey(targetWorkspaceId)}
                       onChange={(event) => void handleTargetWorkspaceChange(event.target.value)}
                       disabled={loading || executing}
                       className="h-6 min-w-0 flex-1 bg-transparent text-xs font-medium text-tx-primary outline-none"
                     >
-                      {!targetOptions.length && <option value="">暂无团队空间</option>}
+                      {!targetOptions.length && <option value="">{t("noteTransfer.noTeamSpaces")}</option>}
                       {targetOptions.map((space) => (
-                        <option key={space.id} value={space.id}>{space.icon || ""} {space.name}</option>
+                        <option key={space.id} value={space.id}>{space.icon || ""} {spaceName(space)}</option>
                       ))}
                     </select>
                   </div>
@@ -463,7 +502,7 @@ export default function NoteTransferCenter() {
                             )}
                           >
                             {folders ? <Folder size={13} /> : <FileText size={13} />}
-                            {folders ? "按目录" : "按笔记"}
+                            {folders ? t("noteTransfer.byFolder") : t("noteTransfer.byNote")}
                           </button>
                         ))}
                       </div>
@@ -473,14 +512,14 @@ export default function NoteTransferCenter() {
                         <input
                           value={query}
                           onChange={(event) => setQuery(event.target.value)}
-                          placeholder={byFolder ? "搜目录…" : "搜笔记…"}
+                          placeholder={byFolder ? t("noteTransfer.searchFolders") : t("noteTransfer.searchNotes")}
                           className="h-8 w-full rounded-full border border-app-border/80 bg-app-surface pl-8 pr-7 text-xs text-tx-primary outline-none transition-all placeholder:text-tx-tertiary focus:border-accent-primary/60 focus:bg-app-elevated"
                         />
                         {query && (
                           <button
                             type="button"
                             onClick={() => setQuery("")}
-                            aria-label="清空搜索"
+                            aria-label={t("noteTransfer.clearSearch")}
                             className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"
                           >
                             <X size={12} />
@@ -494,10 +533,10 @@ export default function NoteTransferCenter() {
                         {selectedIds.size > 0 ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-accent-primary/12 px-2 py-0.5 font-medium text-accent-primary animate-nowen-tree-reveal">
                             <Sparkles size={10} />
-                            已选 {selectedIds.size} {byFolder ? "个目录" : "篇"}
+                            {t(byFolder ? "noteTransfer.selectedFolders" : "noteTransfer.selectedNotes", { count: selectedIds.size })}
                           </span>
                         ) : (
-                          <span>点选要搬的内容</span>
+                          <span>{t("noteTransfer.selectContent")}</span>
                         )}
                       </div>
                       <button
@@ -506,7 +545,7 @@ export default function NoteTransferCenter() {
                         onClick={() => toggleSelection(visible)}
                         className="rounded-full px-2 py-0.5 text-[11px] font-medium text-accent-primary transition-colors hover:bg-accent-primary/10 disabled:opacity-35"
                       >
-                        {allSelected ? "取消全选" : "全选"}
+                        {allSelected ? t("noteTransfer.deselectAll") : t("noteTransfer.selectAll")}
                       </button>
                     </div>
                   </div>
@@ -515,13 +554,13 @@ export default function NoteTransferCenter() {
                     {loading ? (
                       <div className="flex h-full min-h-40 flex-col items-center justify-center gap-2 text-xs text-tx-tertiary">
                         <Loader2 size={18} className="animate-spin text-accent-primary" />
-                        <span>正在整理清单…</span>
+                        <span>{t("noteTransfer.loading")}</span>
                       </div>
                     ) : byFolder ? (
                       filteredFolders.length === 0 ? (
                         <div className="flex h-full min-h-40 flex-col items-center justify-center gap-1.5 text-xs text-tx-tertiary">
                           <Folder size={22} className="opacity-35" />
-                          <span>没找到匹配的目录</span>
+                          <span>{t("noteTransfer.noMatchingFolders")}</span>
                         </div>
                       ) : filteredFolders.map(folder => {
                         const inherited = folder.ancestorIds.some(id => selectedIds.has(id));
@@ -588,7 +627,7 @@ export default function NoteTransferCenter() {
                                     : "bg-app-surface text-tx-tertiary",
                               )}
                             >
-                              {!folder.canTransfer ? "受限" : inherited ? "随上级" : `${folder.noteCount} 篇`}
+                              {!folder.canTransfer ? t("noteTransfer.restricted") : inherited ? t("noteTransfer.inherited") : t("noteTransfer.noteCount", { count: folder.noteCount })}
                             </span>
                           </label>
                         );
@@ -596,7 +635,7 @@ export default function NoteTransferCenter() {
                     ) : filteredNotes.length === 0 ? (
                       <div className="flex h-full min-h-40 flex-col items-center justify-center gap-1.5 text-xs text-tx-tertiary">
                         <FileText size={22} className="opacity-35" />
-                        <span>这里还没有可选笔记</span>
+                        <span>{t("noteTransfer.noNotes")}</span>
                       </div>
                     ) : filteredNotes.map((note) => {
                       const checked = selectedIds.has(note.id);
@@ -631,12 +670,12 @@ export default function NoteTransferCenter() {
                             {checked && <Check size={11} strokeWidth={3} />}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-xs font-medium text-tx-primary">{note.title || "无标题笔记"}</div>
+                            <div className="truncate text-xs font-medium text-tx-primary">{note.title || t("noteTransfer.untitledNote")}</div>
                             <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-tx-tertiary">
-                              <span className="truncate">{sourceNotebookNames.get(note.notebookId) || "未分类"}</span>
+                              <span className="truncate">{sourceNotebookNames.get(note.notebookId) || t("noteTransfer.uncategorized")}</span>
                               {note.isLocked === 1 && (
                                 <span className="ml-auto shrink-0 rounded-full bg-amber-500/12 px-1.5 py-0.5 text-amber-600 dark:text-amber-400">
-                                  已锁定
+                                  {t("noteTransfer.locked")}
                                 </span>
                               )}
                             </div>
@@ -652,9 +691,9 @@ export default function NoteTransferCenter() {
                   {/* 操作方式 */}
                   <div>
                     <div className="mb-1.5 flex items-center justify-between">
-                      <label className="text-[11px] font-medium text-tx-secondary">怎么搬</label>
+                      <label className="text-[11px] font-medium text-tx-secondary">{t("noteTransfer.transferMethod")}</label>
                       <span className="text-[10px] text-tx-tertiary">
-                        {mode === "move" ? "核对无误后原件进回收站" : "原空间保留一份"}
+                        {mode === "move" ? t("noteTransfer.moveHint") : t("noteTransfer.copyHint")}
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
@@ -668,7 +707,7 @@ export default function NoteTransferCenter() {
                             : "border-app-border/80 bg-app-elevated/80 text-tx-secondary hover:border-app-border hover:text-tx-primary",
                         )}
                       >
-                        <Copy size={14} />复制
+                        <Copy size={14} />{t("noteTransfer.copy")}
                       </button>
                       <button
                         type="button"
@@ -680,7 +719,7 @@ export default function NoteTransferCenter() {
                             : "border-app-border/80 bg-app-elevated/80 text-tx-secondary hover:border-app-border hover:text-tx-primary",
                         )}
                       >
-                        <MoveRight size={14} />安全移动
+                        <MoveRight size={14} />{t("noteTransfer.safeMove")}
                       </button>
                     </div>
                   </div>
@@ -688,7 +727,7 @@ export default function NoteTransferCenter() {
                   {/* 目标位置 */}
                   <div>
                     <label className="mb-1.5 block text-[11px] font-medium text-tx-secondary">
-                      {byFolder ? "放到哪" : "放进哪个笔记本"}
+                      {byFolder ? t("noteTransfer.targetFolder") : t("noteTransfer.targetNotebook")}
                     </label>
                     <select
                       value={targetNotebookId}
@@ -696,8 +735,8 @@ export default function NoteTransferCenter() {
                       disabled={loading || executing}
                       className="h-9 w-full rounded-xl border border-app-border/80 bg-app-elevated px-3 text-xs text-tx-primary outline-none transition-colors focus:border-accent-primary"
                     >
-                      {byFolder && <option value="">{hasTarget ? "空间根目录" : "先选目标空间"}</option>}
-                      {!byFolder && targetNotebooks.length === 0 && <option value="">暂无可用笔记本</option>}
+                      {byFolder && <option value="">{hasTarget ? t("noteTransfer.spaceRoot") : t("noteTransfer.chooseTargetSpace")}</option>}
+                      {!byFolder && targetNotebooks.length === 0 && <option value="">{t("noteTransfer.noTargetNotebooks")}</option>}
                       {targetNotebooks.map((notebook) => (
                         <option key={notebook.id} value={notebook.id}>{notebook.path}</option>
                       ))}
@@ -714,7 +753,7 @@ export default function NoteTransferCenter() {
                     >
                       <span className="inline-flex items-center gap-1.5 font-medium text-tx-secondary">
                         <SlidersHorizontal size={12} className="text-tx-tertiary" />
-                        更多选项
+                        {t("noteTransfer.moreOptions")}
                       </span>
                       <span className="inline-flex items-center gap-1.5 text-[10px] text-tx-tertiary">
                         <span>{advancedSummary}</span>
@@ -734,7 +773,7 @@ export default function NoteTransferCenter() {
                               checked={includeAttachments}
                               onChange={(event) => setIncludeAttachments(event.target.checked)}
                             />
-                            复制附件
+                            {t("noteTransfer.copyAttachments")}
                           </label>
                           <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-app-border/70 bg-app-surface/70 px-2.5 py-2 text-[11px] text-tx-secondary transition-colors hover:border-accent-primary/40">
                             <input
@@ -742,11 +781,11 @@ export default function NoteTransferCenter() {
                               checked={includeTags}
                               onChange={(event) => setIncludeTags(event.target.checked)}
                             />
-                            映射标签
+                            {t("noteTransfer.mapTags")}
                           </label>
                         </div>
                         <p className="text-[10px] leading-4 text-tx-tertiary">
-                          同批次笔记间的双链会自动指向新地址，其他链接保持不变。
+                          {t("noteTransfer.linksHint")}
                         </p>
                       </div>
                     )}
@@ -761,7 +800,7 @@ export default function NoteTransferCenter() {
                         className="flex items-start gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-600 animate-nowen-tree-reveal dark:text-red-400"
                       >
                         <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-                        <span className="leading-5">{error}</span>
+                        <span className="leading-5">{error.key ? t(error.key) : translateTransferIssue(t, error.message, error.code)}</span>
                       </div>
                     ) : result ? (
                       <div
@@ -773,18 +812,18 @@ export default function NoteTransferCenter() {
                           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white">
                             <Check size={12} strokeWidth={3} />
                           </span>
-                          操作完成
+                          {t("noteTransfer.completed")}
                         </div>
                         <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-medium text-tx-secondary">
-                          {byFolder && <span className="rounded-full bg-app-elevated/85 px-2 py-0.5">{result.copiedNotebookCount} 目录</span>}
-                          <span className="rounded-full bg-app-elevated/85 px-2 py-0.5">{result.copiedNoteCount} 笔记</span>
+                          {byFolder && <span className="rounded-full bg-app-elevated/85 px-2 py-0.5">{t("noteTransfer.folderCount", { count: result.copiedNotebookCount })}</span>}
+                          <span className="rounded-full bg-app-elevated/85 px-2 py-0.5">{t("noteTransfer.noteCount", { count: result.copiedNoteCount })}</span>
                           {result.copiedAttachmentCount > 0 && (
-                            <span className="rounded-full bg-app-elevated/85 px-2 py-0.5">{result.copiedAttachmentCount} 附件</span>
+                            <span className="rounded-full bg-app-elevated/85 px-2 py-0.5">{t("noteTransfer.attachmentCount", { count: result.copiedAttachmentCount })}</span>
                           )}
                         </div>
                         <p className="mt-2 text-[11px] leading-4 text-tx-tertiary">
-                          {result.skippedAttachmentCount > 0 && `跳过 ${result.skippedAttachmentCount} 个缺失附件 · `}
-                          {result.mode === "move" ? "原内容已放进回收站，随时可找回。" : "原空间内容安然无恙。"}
+                          {result.skippedAttachmentCount > 0 && t("noteTransfer.skippedAttachments", { count: result.skippedAttachmentCount }) + " · "}
+                          {result.mode === "move" ? t("noteTransfer.moveResult") : t("noteTransfer.copyResult")}
                         </p>
                       </div>
                     ) : preview ? (
@@ -802,24 +841,24 @@ export default function NoteTransferCenter() {
                           {preview.canExecute
                             ? <Check size={15} className="text-emerald-500" />
                             : <AlertTriangle size={15} className="text-red-500" />}
-                          {preview.canExecute ? "体检通过，随时出发" : "有点小状况，先处理一下"}
+                          {preview.canExecute ? t("noteTransfer.previewPassed") : t("noteTransfer.previewBlocked")}
                         </div>
                         <div className="flex flex-wrap gap-1.5 text-[10px] font-medium text-tx-secondary">
-                          {byFolder && <span className="rounded-full bg-app-elevated/90 px-2 py-0.5">{preview.notebookCount} 目录</span>}
-                          <span className="rounded-full bg-app-elevated/90 px-2 py-0.5">{preview.noteCount} 笔记</span>
-                          <span className="rounded-full bg-app-elevated/90 px-2 py-0.5">{preview.attachmentCount} 附件</span>
+                          {byFolder && <span className="rounded-full bg-app-elevated/90 px-2 py-0.5">{t("noteTransfer.folderCount", { count: preview.notebookCount })}</span>}
+                          <span className="rounded-full bg-app-elevated/90 px-2 py-0.5">{t("noteTransfer.noteCount", { count: preview.noteCount })}</span>
+                          <span className="rounded-full bg-app-elevated/90 px-2 py-0.5">{t("noteTransfer.attachmentCount", { count: preview.attachmentCount })}</span>
                           {preview.attachmentBytes > 0 && (
                             <span className="rounded-full bg-app-elevated/90 px-2 py-0.5">{formatBytes(preview.attachmentBytes)}</span>
                           )}
                           {preview.tagCount > 0 && (
-                            <span className="rounded-full bg-app-elevated/90 px-2 py-0.5">{preview.tagCount} 标签</span>
+                            <span className="rounded-full bg-app-elevated/90 px-2 py-0.5">{t("noteTransfer.tagCount", { count: preview.tagCount })}</span>
                           )}
                         </div>
-                        {Array.from(new Set(preview.blockers.map(item => item.message))).map(message => (
+                        {Array.from(new Set(preview.blockers.map(item => translateTransferIssue(t, item.message, item.code)))).map(message => (
                           <div key={message} className="text-[11px] leading-4 text-red-500">• {message}</div>
                         ))}
                         {preview.warnings.map((warning, index) => (
-                          <div key={index} className="text-[11px] leading-4 text-amber-600 dark:text-amber-400">• {warning}</div>
+                          <div key={index} className="text-[11px] leading-4 text-amber-600 dark:text-amber-400">• {translateTransferIssue(t, warning)}</div>
                         ))}
                       </div>
                     ) : (
@@ -827,19 +866,19 @@ export default function NoteTransferCenter() {
                         {selectedIds.size === 0 ? (
                           <span className="inline-flex items-center gap-1.5">
                             <Sparkles size={13} className="shrink-0 text-accent-primary/80" />
-                            先在左边勾几项想搬的内容吧
+                            {t("noteTransfer.chooseContentHint")}
                           </span>
                         ) : !hasTarget ? (
-                          <span>还没有目标空间，先创建或加入一个团队空间</span>
+                          <span>{t("noteTransfer.noTargetHint")}</span>
                         ) : !byFolder && !targetNotebookId ? (
-                          <span>挑一个目标笔记本就能开始预检</span>
+                          <span>{t("noteTransfer.chooseNotebookHint")}</span>
                         ) : (
                           <span className="inline-flex items-center gap-2 text-tx-secondary">
                             <span className="relative flex h-2 w-2 shrink-0">
                               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent-primary opacity-60" />
                               <span className="relative inline-flex h-2 w-2 rounded-full bg-accent-primary" />
                             </span>
-                            已挑好 {selectedIds.size} {byFolder ? "个目录" : "篇笔记"}，点「预检」核对一下
+                            {t(byFolder ? "noteTransfer.readyFolders" : "noteTransfer.readyNotes", { count: selectedIds.size })}
                           </span>
                         )}
                       </div>
@@ -853,9 +892,9 @@ export default function NoteTransferCenter() {
             <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-app-border/70 px-5 py-3">
               <div className="hidden items-center gap-1.5 text-[11px] text-tx-tertiary sm:flex">
                 {[
-                  { step: 1, label: "挑内容" },
-                  { step: 2, label: "预检" },
-                  { step: 3, label: "出发" },
+                  { step: 1, label: t("noteTransfer.stepSelect") },
+                  { step: 2, label: t("noteTransfer.preview") },
+                  { step: 3, label: t("noteTransfer.stepExecute") },
                 ].map((item, idx) => {
                   const done = currentStep > item.step || !!result;
                   const active = currentStep === item.step && !result;
@@ -898,7 +937,7 @@ export default function NoteTransferCenter() {
                   disabled={executing || previewing}
                   className="h-9 rounded-full px-3.5 text-xs text-tx-secondary transition-colors hover:bg-app-hover hover:text-tx-primary active:scale-95 disabled:opacity-40"
                 >
-                  关闭
+                  {t("noteTransfer.close")}
                 </button>
                 <button
                   type="button"
@@ -912,7 +951,7 @@ export default function NoteTransferCenter() {
                   )}
                 >
                   {previewing && <Loader2 size={13} className="animate-spin" />}
-                  预检
+                  {t("noteTransfer.preview")}
                 </button>
                 <button
                   type="button"
@@ -926,7 +965,7 @@ export default function NoteTransferCenter() {
                   {executing
                     ? <Loader2 size={13} className="animate-spin" />
                     : <ChevronRight size={14} className="transition-transform duration-200 group-hover:translate-x-0.5" />}
-                  {mode === "move" ? "执行安全移动" : "执行复制"}
+                  {mode === "move" ? t("noteTransfer.executeMove") : t("noteTransfer.executeCopy")}
                 </button>
               </div>
             </footer>

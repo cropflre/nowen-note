@@ -1,7 +1,6 @@
 import React from "react";
 
 import AIProfileSwitcherBridge from "./AIProfileSwitcherBridge";
-import EmbeddingIndexTaskCopyBridge from "./EmbeddingIndexTaskCopyBridge";
 import MarkdownExperienceBridge from "./MarkdownExperienceBridge";
 import MindMapAppearanceBridge from "./MindMapAppearanceBridge";
 import TaskDataTransferBridgeV2 from "./TaskDataTransferBridgeV2";
@@ -29,7 +28,6 @@ export default function DeferredGlobalFeatureCenters() {
   return (
     <>
       <AIProfileSwitcherBridge />
-      <EmbeddingIndexTaskCopyBridge />
       <MarkdownExperienceBridge />
       <MindMapAppearanceBridge />
       <TaskDataTransferBridgeV2 />

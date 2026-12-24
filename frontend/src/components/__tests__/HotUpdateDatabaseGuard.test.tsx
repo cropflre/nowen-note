@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
+import i18n from "@/i18n";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+await i18n.changeLanguage("zh-CN");
 
 const controller = vi.hoisted(() => ({ check: vi.fn(), apply: vi.fn() }));
 vi.mock("@/lib/hotUpdate", () => ({
@@ -63,4 +66,23 @@ describe("DCC-013 热更新回退与本地库版本", () => {
     });
     expect(controller.apply).not.toHaveBeenCalled();
   });
+});
+
+it("database guard translates disclosures live and never changes recovery or version data", async () => {
+  await act(async () => root.render(<HotUpdateDatabaseGuard databaseVersion={22} supportedVersion={19} />));
+  for (const [locale, title] of [
+    ["en", "Update required to open local data"],
+    ["zh-TW", "需要更新後才能開啟本機資料"],
+    ["ja", "ローカルデータを開くには更新が必要です"],
+    ["ko", "로컬 데이터를 열려면 업데이트해야 합니다"],
+    ["zh-CN", "需要更新后才能打开本机数据"],
+  ]) {
+    await act(async () => { await i18n.changeLanguage(locale); });
+    expect(host.querySelector("h1")?.textContent).toBe(title);
+    expect(host.textContent).toContain("22");
+    expect(host.textContent).toContain("19");
+    expect(host.querySelectorAll("button")).toHaveLength(2);
+    expect(controller.check).not.toHaveBeenCalled();
+    expect(controller.apply).not.toHaveBeenCalled();
+  }
 });

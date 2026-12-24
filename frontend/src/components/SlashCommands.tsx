@@ -41,6 +41,7 @@ interface SlashMenuProps {
 }
 
 function SlashMenu({ editor, items, query, position, onSelect, onClose }: SlashMenuProps) {
+  const { t } = useTranslation();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -133,7 +134,7 @@ function SlashMenu({ editor, items, query, position, onSelect, onClose }: SlashM
         className="nowen-floating-pop fixed z-[60] w-[280px] bg-app-elevated border border-app-border rounded-xl shadow-2xl p-3"
         style={{ top: position.top, left: position.left }}
       >
-        <p className="text-xs text-tx-tertiary text-center py-2">无匹配命令</p>
+        <p className="text-xs text-tx-tertiary text-center py-2">{t("editorExtra.noCommands")}</p>
       </div>
     );
   }
@@ -380,10 +381,10 @@ export function getDefaultSlashCommands(
     },
     {
       id: "mindmap",
-      label: "思维导图",
-      description: "选择已有脑图或新建后插入",
+      label: t("editorExtra.mindMap"),
+      description: t("editorExtra.mindMapDesc"),
       icon: <BrainCircuit size={16} />,
-      category: "插入",
+      category: t("slash.catInsert"),
       keywords: ["mindmap", "mind map", "脑图", "思维导图", "导图", "插入脑图"],
       action: () => {
         window.dispatchEvent(new CustomEvent("nowen:open-mindmap-insert"));
@@ -525,7 +526,7 @@ export function getDefaultSlashCommands(
         void (async () => {
           const url = await promptDialog({
             title: t("slash.link"),
-            placeholder: 'https://example.com  或  https://example.com "标题"',
+            placeholder: t("editorExtra.linkPlaceholder"),
             defaultValue,
             confirmText: t("common.confirm"),
             cancelText: t("common.cancel"),
@@ -565,8 +566,8 @@ export function getDefaultSlashCommands(
     // 插入
     {
       id: "embedNoteBlock",
-      label: "嵌入笔记 / 块",
-      description: "通过 ![[ 嵌入另一篇笔记的章节或段落并实时预览",
+      label: t("editorExtra.embedLabel"),
+      description: t("editorExtra.embedDescription"),
       icon: <Layers size={16} className="text-accent-primary" />,
       category: t("slash.catInsert"),
       keywords: ["embed", "transclude", "block", "link", "wiki", "嵌入", "引用块", "双链"],
@@ -605,7 +606,7 @@ export function getDefaultSlashCommands(
         void (async () => {
           const url = await promptDialog({
             title: t("slash.video") || "插入视频",
-            placeholder: "https://www.bilibili.com/video/BV...  或 .mp4 直链",
+            placeholder: t("editorExtra.videoPlaceholder"),
             defaultValue: "",
             confirmText: t("common.confirm"),
             cancelText: t("common.cancel"),

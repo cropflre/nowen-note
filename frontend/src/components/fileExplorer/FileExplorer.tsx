@@ -99,11 +99,7 @@ function pickFolderTint(seed: string): string {
   return FOLDER_CARD_TINTS[Math.abs(hash) % FOLDER_CARD_TINTS.length];
 }
 
-const FILE_CLOUD_BOOP_LINES = [
-  "直接拖文件进来就能秒收进口袋哦 ✨",
-  "也可以按 ⌘+V / Ctrl+V 把截图直接贴进来 📸",
-  "图片、PDF、录屏、压缩包都能安心住在这里 🎒",
-];
+const FILE_CLOUD_BOOP_LINES = ["coreUiI18n.fileCloud1", "coreUiI18n.fileCloud2", "coreUiI18n.fileCloud3"] as const;
 
 /** 俏皮拟人化「口袋文件夹」空状态插画：悬停微晃，点击开心弹跳。 */
 function PlayfulFileCloud({ onBoop }: { onBoop: () => void }) {
@@ -999,8 +995,8 @@ function FileExplorerContent({ scope }: { scope: string }) {
                     <p className="text-sm font-semibold text-tx-primary">{t(query ? "fileExplorer.noResults" : "fileExplorer.empty")}</p>
                     <p className="mt-1.5 max-w-md text-xs text-tx-secondary">
                       {boopIndex !== null
-                        ? FILE_CLOUD_BOOP_LINES[boopIndex]
-                        : "拖拽文件到这里，或点击下方按钮立即收入囊中 ✨"}
+                        ? t(FILE_CLOUD_BOOP_LINES[boopIndex])
+                        : t("coreUiI18n.fileCloudHint")}
                     </p>
                     <motion.button
                       whileHover={{ y: -1, scale: 1.02 }}

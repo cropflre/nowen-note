@@ -1,0 +1,1697 @@
+{
+  "skinUi": {
+    "default": {
+      "name": "Nowen 標準",
+      "description": "すっきりとした現代的なデザインで、プラットフォーム間の統一感を保ちます。"
+    },
+    "macos": {
+      "name": "macOS",
+      "description": "Apple に着想を得たシステムブルー、丸い形状、すりガラスの質感。"
+    },
+    "paper": {
+      "name": "紙の読書",
+      "description": "ワークスペース全体を温かみのある紙色にして長時間の読書に適しています。"
+    },
+    "minimal": {
+      "name": "ミニマル執筆",
+      "description": "白黒グレーのシンプルな UI で内容に集中できます。"
+    },
+    "eye-care": {
+      "name": "目にやさしい",
+      "description": "低コントラストの緑とグレーでライト・ダークモードともに快適。"
+    },
+    "developer": {
+      "name": "開発ドキュメント",
+      "description": "技術的なブルーとコードを重視した API や技術文書向けのワークスペース。"
+    },
+    "magazine": {
+      "name": "雑誌レイアウト",
+      "description": "暖白色、インク色、編集レッドで出版物の雰囲気を表現。"
+    }
+  },
+  "authorStoryUi": {
+    "fallback": "著者のメッセージは現在、簡体字中国語と英語で提供されています。"
+  },
+  "shortcutUi": {
+    "commands": {
+      "new-note": {
+        "label": "新規ノート",
+        "description": "新しいノートを作成"
+      },
+      "open-settings": {
+        "label": "設定を開く",
+        "description": "アプリ設定を開く"
+      },
+      "global-search": {
+        "label": "ノート検索",
+        "description": "デスクトップのグローバル検索を開く"
+      },
+      "command-palette": {
+        "label": "コマンドパレット",
+        "description": "検索とワークスペースのコマンドを開く。エディター内の Ctrl/Cmd+K はリンク用"
+      },
+      "shortcut-help": {
+        "label": "キーボードショートカット",
+        "description": "ショートカットヘルプを開く"
+      },
+      "toggle-editor-fullscreen": {
+        "label": "エディターの全画面切替",
+        "description": "ナビゲーションを一時的に非表示または復元"
+      },
+      "split-right": {
+        "label": "右に分割",
+        "description": "右側に参照エディターを開く"
+      },
+      "split-down": {
+        "label": "下に分割",
+        "description": "下側に参照エディターを開く"
+      },
+      "close-split": {
+        "label": "分割を閉じる",
+        "description": "サブエディターを閉じる"
+      },
+      "navigate-back": {
+        "label": "前のノートに戻る",
+        "description": "履歴内の前のノートへ戻る"
+      },
+      "navigate-forward": {
+        "label": "次のノートに進む",
+        "description": "履歴内の次のノートへ進む"
+      },
+      "undo": {
+        "label": "元に戻す",
+        "description": "直前の編集を元に戻す"
+      },
+      "redo": {
+        "label": "やり直す",
+        "description": "直前の取り消しをやり直す"
+      },
+      "paragraph": {
+        "label": "段落",
+        "description": "通常の段落に切り替える"
+      },
+      "bold": {
+        "label": "太字",
+        "description": "太字を切り替える"
+      },
+      "italic": {
+        "label": "斜体",
+        "description": "斜体を切り替える"
+      },
+      "underline": {
+        "label": "下線",
+        "description": "下線を切り替える"
+      },
+      "strikethrough": {
+        "label": "取り消し線",
+        "description": "取り消し線を切り替える"
+      },
+      "inline-code": {
+        "label": "インラインコード",
+        "description": "インラインコードの書式を切り替える"
+      },
+      "text-color": {
+        "label": "文字色",
+        "description": "選択テキストに最近使った文字色を適用または解除"
+      },
+      "highlight": {
+        "label": "ハイライト",
+        "description": "選択テキストに最近使ったハイライトを適用または解除"
+      },
+      "link": {
+        "label": "リンクを挿入",
+        "description": "選択テキストのリンクを挿入または編集"
+      },
+      "clear-format": {
+        "label": "書式をクリア",
+        "description": "選択テキストのインライン書式を削除"
+      },
+      "align-left": {
+        "label": "左揃え",
+        "description": "選択した段落や見出しを左揃えにする"
+      },
+      "align-center": {
+        "label": "中央揃え",
+        "description": "選択した段落や見出しを中央揃えにする"
+      },
+      "tab-spaces": {
+        "label": "4つの空白を挿入",
+        "description": "Tab で空白4つを挿入、Shift+Tab で削除。選択時は段落を字下げする"
+      },
+      "editor-search": {
+        "label": "ノート内の検索と置換",
+        "description": "現在のノート内で検索または置換"
+      },
+      "bullet-list": {
+        "label": "箇条書き",
+        "description": "箇条書きを切り替える"
+      },
+      "ordered-list": {
+        "label": "番号付きリスト",
+        "description": "番号付きリストを切り替える"
+      },
+      "task-list": {
+        "label": "タスクリスト",
+        "description": "タスクリストを切り替える"
+      },
+      "blockquote": {
+        "label": "引用",
+        "description": "引用ブロックを切り替える"
+      },
+      "code-block": {
+        "label": "コードブロック",
+        "description": "コードブロックを切り替える"
+      },
+      "heading": {
+        "label": "見出し {{level}}",
+        "description": "レベル {{level}} の見出しに切り替える"
+      }
+    },
+    "categories": {
+      "global": {
+        "label": "グローバル",
+        "tagline": "いつでも使える操作"
+      },
+      "navigation": {
+        "label": "ナビゲーションとレイアウト",
+        "tagline": "分割と表示を自由に切り替え"
+      },
+      "rich-text": {
+        "label": "リッチテキスト編集",
+        "tagline": "ワンキーでリッチテキストを整形"
+      },
+      "markdown": {
+        "label": "Markdown 編集",
+        "tagline": "プレーンテキストをすばやく編集"
+      },
+      "desktop": {
+        "label": "デスクトップ",
+        "tagline": "デスクトップ専用ショートカット"
+      }
+    },
+    "ui": {
+      "title": "ショートカット",
+      "desktop": "デスクトップ",
+      "web": "Web",
+      "mobile": "モバイル",
+      "all": "すべて",
+      "customized": "カスタム",
+      "customizedCount": "{{count}} 件カスタム",
+      "subtitle": "キーキャップをタップしてショートカットを記録できます。設定は端末内に保存され、プラットフォームごとに独立しています。",
+      "search": "コマンド、カテゴリ、キー（例：Ctrl+B）を検索…",
+      "clearSearch": "検索をクリア",
+      "export": "エクスポート",
+      "import": "インポート",
+      "resetAll": "すべてリセット",
+      "filter": "ショートカットのカテゴリを絞り込む",
+      "dismiss": "メッセージを閉じる",
+      "runtime": "Electron のネイティブメニューは引き続き使用できます。カスタムキー操作はアプリ内の登録表で管理し、再起動なしで即時反映されます。",
+      "itemCount": "{{count}} 件",
+      "noDefault": "既定の割り当てなし",
+      "reserved": "システム予約",
+      "modified": "変更済み",
+      "defaultLabel": "既定：{{binding}}",
+      "listening": "キー入力待機中… Esc でキャンセル",
+      "unbound": "未割り当て",
+      "clickRecord": "クリックしてショートカットを記録",
+      "reservedTitle": "システム予約ショートカット",
+      "cancel": "キャンセル",
+      "record": "記録",
+      "clearBinding": "割り当てを解除",
+      "clearAria": "{{command}} の割り当てを解除",
+      "restore": "既定に戻す",
+      "restoreAria": "{{command}} の既定の割り当てを復元",
+      "noResult": "結果なし",
+      "noMatch": "一致するショートカットがありません",
+      "tryAgain": "別のキーワードを試すか、すべてのカテゴリに戻ってください",
+      "resetFilter": "フィルターをリセット",
+      "conflictTitle": "そのショートカットは使用中です",
+      "conflictDesc": "「{{command}}」への割り当てが次のコマンドと競合しています：",
+      "resolve": "既存の割り当てを解除して適用",
+      "resetTitle": "すべての既定ショートカットを復元しますか？",
+      "resetDesc": "{{platform}} のカスタムショートカット {{count}} 件を削除し、既定に戻します。",
+      "keep": "そのままにする",
+      "confirmReset": "リセットを確定",
+      "saved": "カチッ！{{binding}} に設定し、この端末ですぐに有効になります。",
+      "needModifier": "修飾キーが必要です。{{keys}} と別のキーを一緒に押してください。",
+      "lockedConflict": "変更できないシステムコマンドと競合しています。別のキーを試してください。",
+      "exported": "この端末のショートカット設定を JSON としてエクスポートしました。",
+      "imported": "カスタムショートカット {{count}} 件をインポートしました！",
+      "importFailed": "ショートカット設定をインポートできませんでした",
+      "alreadyDefault": "すでにすべて既定のキー設定です。",
+      "resetDone": "{{platform}} のショートカットをすべて既定に戻しました。",
+      "cleared": "「{{command}}」の割り当てを解除しました。",
+      "restored": "「{{command}}」の既定の割り当てを復元しました。",
+      "emblem": "タップしてキーキャップを試す",
+      "helpTitle": "キーボードショートカット",
+      "helpSubtitle": "キーを押して対応するショートカットを表示するか、キーワードで検索",
+      "pressed": "入力中のキー",
+      "tryModifier": "{{key}} を押してキーキャップを点灯",
+      "closeHelp": "ショートカットヘルプを閉じる",
+      "helpSearch": "コマンド、カテゴリ、キーの組み合わせを検索…",
+      "helpFilter": "ヘルプのカテゴリを絞り込む",
+      "helpConflicts": "{{count}} 件のショートカット競合が検出されました。マージ前に登録表を修正してください。",
+      "helpNoResult": "見つかりません",
+      "helpEmpty": "そのショートカットは見つかりませんでした",
+      "helpTry": "別のキーワードを試すか、すべてのショートカットを表示してください",
+      "helpShowAll": "すべてのショートカットを表示",
+      "helpFooter": "ツールバーのヒントは現在の端末と同じキー設定を使用します"
+    },
+    "errors": {
+      "invalidJson": "ショートカット設定が有効な JSON ではありません",
+      "invalidFormat": "ショートカット設定の形式が無効です",
+      "invalidVersion": "サポートされていないショートカット設定バージョンです",
+      "missingPlatforms": "ショートカット設定に platforms がありません",
+      "unknownPlatform": "不明なプラットフォーム：{{value}}",
+      "invalidPlatform": "プラットフォーム {{value}} の設定形式が無効です",
+      "unknownCommand": "不明なコマンド：{{value}}",
+      "notCustomizable": "カスタマイズできないコマンド：{{value}}",
+      "singleChord": "{{value}} は現在1つのキーの組み合わせのみ対応しています",
+      "invalidChord": "{{value}} に無効なキーの組み合わせがあります",
+      "missingPrimary": "主キーがありません",
+      "needCtrlAlt": "通常の入力や IME に影響しないよう Ctrl/Cmd または Alt が必要です",
+      "reservedKey": "ブラウザーまたは開発者ツールの予約キーです",
+      "altF4": "Alt+F4 はウィンドウを閉じるシステムキーです",
+      "basicReserved": "コピー、貼り付け、切り取り、全選択、元に戻すなどの基本キーは上書きできません",
+      "devTools": "ブラウザー開発者ツールで予約されているキーの組み合わせです",
+      "systemReserved": "再読み込み、タブの終了、アプリ終了のシステムキーは上書きできません"
+    }
+  },
+  "settings": {
+    "plugins": "プラグイン",
+    "pluginsUnavailable": "プラグインは改善作業のため一時的に利用できません",
+    "title": "設定",
+    "appearance": "外観",
+    "ai": "AI アシスタント",
+    "security": "セキュリティ",
+    "tokens": "AI エージェント接続",
+    "users": "ユーザー",
+    "workspaces": "ワークスペース",
+    "dataManagement": "データ",
+    "siteIdentity": "サイト情報",
+    "siteIdentityDesc": "ワークスペース名とタブのアイコンを変更できます",
+    "siteIdentityAdminOnly": "サイト情報を変更できるのは管理者のみです",
+    "panelLoadFailed": "パネルを読み込めませんでした",
+    "panelLoadFailedHint": "別のタブに移動するか設定を開き直してください。詳細はコンソールをご確認ください。",
+    "siteIcon": "サイトアイコン",
+    "upload": "アップロード",
+    "remove": "削除",
+    "siteName": "サイト名",
+    "siteNamePlaceholder": "例：私のナレッジベース",
+    "siteIdentityLoading": "設定を読み込み中…",
+    "shareBanner": "共有ページのバナー",
+    "shareBannerHint": "管理者が全共有ページに設定できます。初期状態は非表示です。再読み込み後に反映されます。",
+    "shareBannerEnabled": "バナーを表示",
+    "shareBannerPreview": "バナープレビュー",
+    "shareBannerChooseImage": "画像を選択して切り抜く",
+    "shareBannerLoading": "画像を読み込み中…",
+    "shareBannerRemove": "バナー画像を削除",
+    "shareBannerCrop_horizontal": "横位置",
+    "shareBannerCrop_vertical": "縦位置",
+    "shareBannerCropHint": "狭い画面では左右が切れるため、被写体を中央に配置してください。切り抜き後に変更を保存します。",
+    "shareBannerCancelCrop": "切り抜きをキャンセル",
+    "shareBannerApplyCrop": "切り抜きを適用",
+    "shareBannerInvalidImage": "画像を処理できません。PNG、JPEG、WebP を選択してください。",
+    "shareBannerTooLarge": "元の画像は10MB以下にしてください。",
+    "sharePageWidth": "共有ページの幅",
+    "sharePageWidthHint": "すべての共有ページに適用されます。狭い画面では自動調整され、再読み込み後に反映されます。",
+    "sharePageWidth_standard": "標準",
+    "sharePageWidth_wide": "ワイド",
+    "sharePageWidth_full": "全幅",
+    "knowledgeTreeDisplaySize": "ツリーの文字とアイコンのサイズ",
+    "knowledgeTreeDisplaySizeHint": "この端末のツリーとフォルダーの文字、アイコン、行の高さを調整します。",
+    "knowledgeTreeDisplaySize_default": "標準",
+    "knowledgeTreeDisplaySize_large": "大",
+    "knowledgeTreeDisplaySize_extra-large": "特大",
+    "shareFooterText": "共有ページのフッター",
+    "shareFooterTextHint": "全共有ページに適用されます。100文字以内で入力してください。空欄なら既定のフッターを使用します。",
+    "saveChanges": "変更を保存",
+    "saveSuccess": "保存しました",
+    "saveFailed": "保存できませんでした。もう一度お試しください",
+    "iconTooLarge": "アイコンは1MB未満にしてください",
+    "appearanceTheme": "外観とテーマ",
+    "appearanceThemeDesc": "デザイン、書式、表示密度を調整します",
+    "readingStudioTitle": "表示と書式",
+    "readingStudioDesc": "下のプレビューを見ながらフォント、サイズ、段落間隔を調整します",
+    "livePreviewLabel": "ライブプレビュー",
+    "interfaceDisplayTitle": "画面表示と読みやすさ",
+    "siteIdentityScopeBadge": "サイト全体",
+    "unsavedChangesHint": "未保存のサイト設定",
+    "journalPrivacyTitle": "日記のプライバシー",
+    "journalPrivacyDesc": "個人日記のルートに設定されたパスワード、解除トークン、自動ロックを使用します。",
+    "journalPrivacyProtected": "プライバシーロック有効",
+    "journalPrivacyUnprotected": "日記のパスワードなし",
+    "journalPrivacyManage": "パスワードを管理",
+    "journalPrivacySetPassword": "パスワードを設定",
+    "journalPrivacyPreparing": "日記を整理して保護しています…",
+    "journalLockOnEntry": "日記を開くたびにロックを解除",
+    "journalLockOnEntryDesc": "日記を離れて再度開く際にパスワードが必要です。日記内で日付を切り替える場合は不要です。",
+    "themeMode": "テーマ",
+    "themeModeDesc": "ライト、ダーク、システム設定から選択",
+    "sidebarTextStyle": "ナビゲーションとノート一覧の文字",
+    "sidebarTextStyleDesc": "クラシックでは従来の小さい文字とコントラストを使用します。この端末のみに適用され、本文は変わりません。",
+    "sidebarTextReadable": "読みやすく",
+    "sidebarTextClassic": "クラシック",
+    "editorFont": "エディターのフォント",
+    "editorFontDesc": "内蔵フォントを選択するか、フォントをインポート",
+    "codeBlockCollapseMode_expanded": "常に展開",
+    "codeBlockCollapseMode_long": "長い場合は折りたたむ",
+    "codeBlockCollapseMode_collapsed": "常に折りたたむ",
+    "remoteImagePasteMode_localize": "添付ファイルとして保存",
+    "remoteImagePasteMode_ask": "毎回確認",
+    "remoteImagePasteMode_keep-remote": "元のリンクを保持",
+    "remoteImagePasteAskTitle": "外部画像が {{count}} 件あります",
+    "remoteImagePasteAskDesc": "このノートに添付しますか？保存できない画像はリンクのまま残ります。",
+    "remoteImagePasteSave": "添付ファイルとして保存",
+    "remoteImagePasteKeep": "元のリンクを保持",
+    "remoteImagePasteProgress": "外部画像を保存中 {{done}}/{{total}}…",
+    "remoteImagePasteResult": "{{saved}} 件を添付し、{{failed}} 件はリンクのまま残しました",
+    "readingDensity": "表示密度",
+    "readingDensityDesc": "この端末での段落やリストの間隔を調整します。コンパクトにすると多くの内容を表示できます。",
+    "densityCozy": "ゆったり",
+    "densityCompact": "コンパクト",
+    "editorFontSize": "エディターの標準文字サイズ",
+    "editorFontSizeDesc": "本文を変更せずにリッチテキスト、Markdown ソース、プレビューの表示を調整します。",
+    "fontSizeDefault": "標準",
+    "builtinFonts": "内蔵フォント",
+    "importedFonts": "インポートしたフォント",
+    "deleteFont": "フォントを削除",
+    "importFont": "フォントをインポート",
+    "importFontHint": "OTF / OTC / TTC / TTF / WOFF2 対応・複数選択可",
+    "fontPreviewEn": "The quick brown fox jumps over the lazy dog.",
+    "fontPreviewZh": "日本語の表示サンプル 0123456789",
+    "sidebarWidth": "サイドバーの幅",
+    "sidebarWidthDesc": "260px・標準",
+    "standard": "標準",
+    "fontUploadSuccess": "フォントを {{count}} 件インポートしました",
+    "fontUploadFailed": "アップロード失敗",
+    "interDefault": "Inter（標準）",
+    "download": "ダウンロード",
+    "versionCompare": {
+      "title": "バージョン情報",
+      "reloadTitle": "バージョン情報を再読み込み",
+      "checking": "確認中",
+      "recheck": "再確認",
+      "currentClient": "現在のクライアント",
+      "server": "サーバー",
+      "refreshRequired": "更新が必要です",
+      "matched": "一致",
+      "latestRelease": "最新リリース",
+      "unavailable": "利用不可",
+      "upgradeAvailable": "アップデートあり",
+      "releaseChannel": "リリースチャンネル",
+      "downloadPage": "ダウンロードページを開く",
+      "portableHint": "ポータブル版は自動更新に対応していません。新しい portable.exe をダウンロードし、現在のファイルを置き換えてください。",
+      "checkDesktopUpdate": "デスクトップ版の更新を確認",
+      "updaterChecking": "更新を確認中…",
+      "updaterLatest": "最新版です",
+      "updaterAvailable": "バージョン v{{version}} をダウンロードします",
+      "updaterDownloading": "ダウンロード中{{progress}}",
+      "updaterDownloaded": "v{{version}} をダウンロードしました。次回起動時にインストールします",
+      "updaterError": "更新失敗：{{message}}",
+      "zoomImage": "画像を拡大",
+      "closeEsc": "閉じる（Esc）",
+      "latest": "最新版",
+      "unknown": "不明"
+    },
+    "hideDesktopMenuBar": "メニューバーを隠す",
+    "hideDesktopMenuBarDesc": "Windows/Linux のみ。Alt キーで一時表示します。ショートカットは引き続き使用できます。",
+    "disableWebUi": "Web UI を無効化",
+    "disableWebUiDesc": "有効にするとサーバーは API のみ提供し、ブラウザーには無効化のお知らせを表示します。デスクトップ版には影響しません。",
+    "shortcuts": "ショートカット",
+    "preferences": "環境設定",
+    "cheer": "Nowen を応援する",
+    "syncWithAccount": "同期を有効にするとアカウントに保存されます"
+  },
+  "securitySettings": {
+    "folderPassword": {
+      "unlockHint": "パスワードを入力すると、このセッションでフォルダを閲覧できます。",
+      "length": "パスワードは4〜64文字で入力してください",
+      "unlockFailed": "ロック解除に失敗しました",
+      "saveFailed": "パスワードの保存に失敗しました",
+      "removeConfirm": "このフォルダのパスワード保護を解除しますか？解除後は閲覧権限のあるメンバーがパスワードなしでアクセスできます。",
+      "removeFailed": "パスワード保護の解除に失敗しました",
+      "unlockTitle": "「{{title}}」のロック解除",
+      "changeTitle": "フォルダのパスワード変更",
+      "setTitle": "フォルダのパスワード設定",
+      "changeHint": "このフォルダとすべての配下のコンテンツのパスワード保護を変更または解除できます。",
+      "setHint": "パスワードでこのフォルダとすべての配下のコンテンツを保護します。",
+      "password": "パスワード",
+      "newPassword": "新しいパスワード",
+      "showPassword": "パスワードを表示",
+      "hidePassword": "パスワードを非表示",
+      "warning": "パスワードは復元できません。忘れるとフォルダにアクセスできなくなるため、安全に保管してください。",
+      "placeholder": "4〜64文字",
+      "acknowledge": "パスワードを忘れると復元できないことを理解しました",
+      "remove": "パスワードを解除",
+      "unlock": "ロック解除"
+    },
+    "overview": {
+      "tap": "小さな盾をタップ",
+      "title": "セキュリティガーディアン",
+      "subtitle": "パスワード、二段階認証、プライバシーロック、ログイン端末をまとめて守ります ✨",
+      "tip1": "小さな盾が、ノートとアカウントをしっかり守っています 🛡️",
+      "tip2": "二段階認証を有効にして、ログイン端末を定期的に確認しましょう ✨",
+      "tip3": "パスワード変更後、他のタブのログイン状態も自動で更新されます 🔑",
+      "profile": "プロフィールとパスワード",
+      "twoFactor": "二段階認証",
+      "folderLock": "フォルダロック",
+      "journalLock": "日記のプライバシーロック",
+      "devices": "ログイン端末",
+      "managedDesktop": "desktop アカウントは端末の自動ログイン認証情報で管理されるため、ここでパスワードやユーザー名を変更できません。自動ログインはアプリのパスワードロックではありません。復旧するには、データ管理 → ローカルデータの場所を確認し、ローカル自動ログインの復元を使用してください。",
+      "managedAccount": "現在のアカウント：desktop · ID {{id}}"
+    },
+    "strength": {
+      "weak": "もう少し文字を追加しましょう",
+      "strong": "とても強力 🛡️",
+      "medium": "いい感じです ✨"
+    },
+    "status": {
+      "enabled": "有効",
+      "disabled": "無効",
+      "deviceCount": "{{count}} 台の端末"
+    },
+    "folderLock": {
+      "lockedAllToast": "すべてのパスワード保護フォルダをロックしました",
+      "title": "パスワード保護フォルダの自動ロック",
+      "unlockedCount": "{{count}} 個がロック解除済み",
+      "allLocked": "すべてロック済み",
+      "description": "この設定はアカウントに同期され、Web、デスクトップ、モバイルで同じポリシーを適用します。サーバーのロック解除トークンの有効期限は最長12時間です。",
+      "idleLabel": "操作がない場合の自動ロック時間",
+      "idleHint": "マウス、キーボード、タッチ、スクロールでタイマーをリセットし、編集中の突然のロックを防ぎます。",
+      "backgroundLabel": "バックグラウンドで自動ロック",
+      "backgroundHint": "ページの非表示、デスクトップウィンドウのフォーカス解除、モバイルアプリのバックグラウンド移行から {{minutes}} 分後にロックします。",
+      "sessionCount": "このセッションで {{count}} 個のパスワード保護フォルダがロック解除されています",
+      "syncHint": "今すぐロックすると、同じアカウントで開いている他のWebタブとデスクトップウィンドウにも通知します。",
+      "lockNow": "今すぐすべてロック",
+      "idle0": "無操作によるロックなし",
+      "idle5": "5分後",
+      "idle15": "15分後（推奨）",
+      "idle30": "30分後",
+      "idle60": "1時間後"
+    },
+    "journalPrivacy": {
+      "rootMissing": "個人日記のルートフォルダを作成できませんでした",
+      "rootTitle": "個人日記",
+      "prepareFailed": "日記のプライバシー設定を準備できませんでした",
+      "enabledToast": "日記のプライバシーロックを有効にしました",
+      "disabledToast": "日記のプライバシーロックを無効にしました",
+      "sessionUnlocked": "このセッションでロック解除済み"
+    },
+    "title": "アカウント・セキュリティ",
+    "description": "現在のパスワードを確認して、アカウント情報またはパスワードを変更してください",
+    "currentPassword": "現在のパスワード",
+    "currentPasswordPlaceholder": "現在のパスワードを入力して確認してください",
+    "newUsername": "新しいユーザー名（オプション）",
+    "newUsernamePlaceholder": "空欄にすると現在の値を維持します",
+    "email": "メールアドレス",
+    "emailPlaceholder": "例: admin@example.com",
+    "displayName": "表示名",
+    "displayNamePlaceholder": "他のメンバーに表示されます",
+    "newPassword": "新しいパスワード（オプション）",
+    "newPasswordPlaceholder": "6文字以上で、空欄にすると現在の値を維持します",
+    "confirmPassword": "新しいパスワードを確認",
+    "confirmPasswordPlaceholder": "新しいパスワードを再入力してください",
+    "passwordMismatch": "パスワードが一致しません",
+    "currentPasswordRequired": "現在のパスワードは必須です",
+    "noChanges": "アカウント情報または新しいパスワードを入力してください",
+    "emailInvalid": "メールアドレスの形式が正しくありません",
+    "passwordTooShort": "パスワードは6文字以上にしてください",
+    "passwordNotMatch": "パスワードが一致しません",
+    "updateFailed": "更新に失敗しました",
+    "saveButton": "セキュリティ設定を保存",
+    "successMessage": "更新が完了しました。再ログインをお願いします...",
+    "profileUpdated": "プロフィールが更新されました",
+    "twoFactor": {
+      "title": "2段階認証 (2FA)",
+      "descriptionDisabled": "有効になると、ログインにはAuthenticatorアプリから6桁のコードが必要になります",
+      "descriptionEnabled": "有効です。ログインにはAuthenticatorアプリからのコードが必要です",
+      "enableButton": "2段階認証を有効にする",
+      "disableButton": "2段階認証を無効にする",
+      "enabledAt": "{{date}}に有効にされました",
+      "recoveryRemaining": "リカバリーコード: {{count}}",
+      "setupTitle": "Authenticatorをペアリング",
+      "setupHint": "Google Authenticator、Microsoft Authenticator、1PasswordなどでのQRコードをスキャンしてください",
+      "cannotScan": "QR コードをスキャンできませんか？",
+      "copySecret": "センティンをコピー",
+      "showSecret": "センティンを表示",
+      "hideSecret": "センティンを非表示",
+      "secretCopied": "センティンがコピーされました",
+      "uriCopied": "URIがコピーされました",
+      "advancedSettings": "高級設定",
+      "manualSecret": "センティン（手動入力用）",
+      "otpauthUri": "otpauth URI",
+      "activateLabel": "アプリから6桁のコードを入力してください",
+      "activateButton": "有効化",
+      "cancelButton": "キャンセル",
+      "recoveryCodesTitle": "この回復コードを保存してください（1回だけ表示されます）",
+      "recoveryCodesHint": "認証アプリを失った場合、各コードは1回限り、そのコードを置き換えることができます。オフラインで保存してください。",
+      "copyCodes": "全てをコピー",
+      "downloadCodes": ".txtをダウンロード",
+      "copied": "コピーしました",
+      "regenerateCodes": "回復コードを再生成",
+      "regenerateHint": "再生成するとすべての古いコードが無効になります",
+      "disableTitle": "2段階認証を無効にする",
+      "disableHint": "6桁のコードまたは一時回復コードを入力して確認してください",
+      "disablePasswordPrompt": "アカウントのパスワードを入力して2FAの無効化を確認してください",
+      "codeInvalid": "コードが正しくありません",
+      "enableSuccess": "2FAが有効です",
+      "disableSuccess": "2FAが無効です"
+    },
+    "sessions": {
+      "title": "現在のセッション",
+      "description": "現在ログイン中のデバイスです。認識しないセッションはすぐに削除してください",
+      "current": "このデバイス",
+      "unknownUa": "未知のソース",
+      "unknownIp": "未知のソース",
+      "lastSeen": "最後にアクティブでした {{time}}",
+      "from": "{{ip}} から",
+      "revokeButton": "削除",
+      "revokeOthers": "他のすべてのセッションからログアウト",
+      "revokeOthersConfirm": "他の{{count}}セッションからログアウトしますか？",
+      "empty": "アクティブなセッションはありません",
+      "refresh": "フレッシュ"
+    },
+    "demoLocked": "デモアカウントでは、パスワードまたはユーザー名の変更、または2段階認証の有効化ができません。個人アカウントを登録してこれらの機能を使用してください。"
+  },
+  "userManagement": {
+    "title": "ユーザー管理",
+    "description": "本ワークスペース内のすべてのユーザーのアカウントを管理",
+    "total": "{{count}} 人のユーザー",
+    "createUser": "ユーザーの作成",
+    "create": "作成",
+    "edit": "編集",
+    "editUser": "@{{name}} の編集",
+    "resetPassword": "パスワードのリセット",
+    "resetPasswordFor": "@{{name}} のパスワードをリセット",
+    "confirmReset": "リセットを確認",
+    "delete": "ユーザーの削除",
+    "disable": "アカウントの無効化",
+    "enable": "アカウントの有効化",
+    "enabled": "有効",
+    "disabled": "無効",
+    "deleteConfirm": "ユーザー「{{name}}」を削除しますか？この操作は取り消せません。",
+    "deleteSuccess": "ユーザーが削除されました",
+    "deleteFailed": "削除に失敗しました",
+    "deleteTitle": "ユーザー「{{name}}」を削除",
+    "deleteLoadingSummary": "このユーザーのデータを数えています…",
+    "deleteSummaryHint": "このユーザーが所有するリソース：",
+    "summaryNotebooks": "ノートブック",
+    "summaryNotes": "ノート",
+    "summaryTags": "タグ",
+    "summaryTasks": "タスク",
+    "summaryDiaries": "モーメント",
+    "summaryShares": "共有リンク",
+    "summaryOwnedWorkspaces": "所有するワークスペース",
+    "summaryMemberships": "加入したワークスペース",
+    "deleteModeCascade": "そのユーザーおよびすべてのデータを削除",
+    "deleteModeCascadeDesc": "取り消せません。ノートブック、ノート、ワークスペース、タスクなどは永久に削除されます。",
+    "deleteModeTransfer": "他のユーザーにデータを転送した後、削除",
+    "deleteModeTransferDesc": "退会またはアカウントのマージに推奨。ノートブック、ノート、タグ、タスク、モーメント、共有リンク、および所有するワークスペースは、選択されたユーザーに再割り当てされます。",
+    "deleteSelectReceiver": "-- 受取者を選択 --",
+    "deleteNeedReceiver": "受取者ユーザーを選択してください",
+    "deleteConfirmCascade": "削除および削除確認",
+    "deleteConfirmTransfer": "移転および削除",
+    "deleteTransferSuccess": "「{{name}}」のデータが移転されました。アカウントは削除されました。",
+    "roleAdmin": "管理者",
+    "createSuccess": "ユーザーが作成されました",
+    "createFailed": "作成に失敗しました",
+    "updateSuccess": "更新日",
+    "updateFailed": "更新に失敗しました",
+    "loadFailed": "ユーザーの読み込みに失敗しました",
+    "passwordResetSuccess": "パスワードのリセット",
+    "passwordTooShort": "パスワードは6文字以上にしてください",
+    "passwordMismatch": "パスワードが一致しません",
+    "searchPlaceholder": "ユーザー名／表示名／メールアドレスで検索",
+    "filterRoleAll": "全ての役割",
+    "filterStatusAll": "全てのステータス",
+    "roleUser": "ユーザー",
+    "statusActive": "有効",
+    "statusDisabled": "無効",
+    "noResult": "一致するユーザーが見つかりません",
+    "you": "（あなた）",
+    "sudoTitle": "パスワードで確認",
+    "sudoDesc": "この操作は高リスクです。続行するにはログインパスワードを再入力してください。",
+    "sudoPasswordLabel": "現在のパスワード",
+    "sudoConfirm": "確認",
+    "sudoCancel": "キャンセル",
+    "sudoWrongPassword": "パスワードが間違えています。再度お試しください",
+    "sudoRateLimited": "要求が多すぎます。後で再度お試しください",
+    "colUser": "ユーザー",
+    "colRole": "役割",
+    "colStatus": "状態",
+    "colNotes": "ノート",
+    "colLastLogin": "最終ログイン",
+    "colActions": "操作",
+    "openRegistration": "公開登録を有効にする",
+    "openRegistrationDesc": "無効の場合、新規ユーザーはログインページから自身で登録できません",
+    "registrationOpened": "公開登録が有効",
+    "registrationClosed": "公開登録が無効",
+    "fieldUsername": "ユーザー名",
+    "fieldDisplayName": "表示名",
+    "fieldEmail": "メールアドレス",
+    "fieldPassword": "パスワード",
+    "fieldConfirmPassword": "パスワードを再入力",
+    "fieldRole": "役割",
+    "fieldPersonalFeatures": "プライベートスペース機能",
+    "fieldPersonalExportEnabled": "ノートブックのエクスポートを許可する",
+    "fieldPersonalExportEnabledDesc": "無効の場合、このユーザーは自分のワークスペース（個人スペース）内のノートブックまたはすべてのノートをエクスポートできません（ワークスペースのエクスポートは影響を受けません。管理者アカウントは常にこの制限を回避します）。",
+    "fieldPersonalImportEnabled": "個人スペースへのインポートを許可する",
+    "fieldPersonalImportEnabledDesc": "無効の場合、このユーザーは自分の個人スペースにノートをインポートできません（ワークスペースのインポートは影響を受けません。管理者アカウントは常にこの制限を回避します）。"
+  },
+  "stats": {
+    "title": "統計情報",
+    "subtitle": "タスクの実行と習慣チェックインのパフォーマンスを確認してください",
+    "summaryHint": "統計ビューには概要、タスク分析、習慣分析が含まれます",
+    "refresh": "フレッシュ",
+    "loading": "統計を読み込んでいます...",
+    "loadFailed": "統計の読み込みに失敗しました",
+    "tabs": {
+      "overview": "概要",
+      "tasks": "トースト統計",
+      "habits": "ハビット統計"
+    },
+    "overview": {
+      "totalTasks": "トースト総数",
+      "taskCompletion": "完了 {{percent}}%",
+      "pendingTasks": "完了待ちトースト",
+      "overdueTasks": "{{count}} 遅延",
+      "activeHabits": "実行中のハビット",
+      "archivedHabits": "{{count}} 過去に移動",
+      "currentHabitStreak": "今週の連続成功数",
+      "totalCheckins": "{{count}} 総チェックイン",
+      "recentTaskActivity": "最近のトースト活動",
+      "recentTaskActivityDesc": "トーストの作成・完了を時間軸で追跡",
+      "recentHabitActivity": "最近のハビット活動",
+      "recentHabitActivityDesc": "日付とメモ付きの最近のチェックインを確認"
+    },
+    "task": {
+      "total": "すべてのタスク",
+      "completed": "{{count}} 完了",
+      "completionRate": "完了率",
+      "pending": "{{count}} 件未処理",
+      "overdue": "遅延トースト",
+      "today": "本日期限のタスク {{count}} 件",
+      "projectCoverage": "プロジェクトカバー率",
+      "projectCoverageHint": "プロジェクトに割り当てられたタスク{{count}}",
+      "statusBreakdown": "ステータス別分析",
+      "projectBreakdown": "プロジェクト別分析",
+      "projectAssigned": "割当てられたプロジェクト",
+      "completedAt": "完了日",
+      "recordCreated": "タスク作成日",
+      "recordCompleted": "タスク完了日",
+      "trendTitle": "12週間のタスクトレンド",
+      "trendDesc": "左バーは作成、右バーは完了",
+      "trendLegend": "作成日: {{created}} · 完了日: {{completed}}",
+      "heatmapTitle": "年間完了ヒートマップ",
+      "heatmapDesc": "1日あたりの完了密度を確認",
+      "empty": "アナリティクスに使用できるタスクがありません",
+      "noRecords": "タスク記録がまだありません",
+      "tabs": {
+        "overview": "概要",
+        "details": "タスクの詳細",
+        "records": "タスク記録",
+        "trends": "トースト傾向",
+        "heatmap": "年間ヒートマップ"
+      }
+    },
+    "habit": {
+      "habitCount": "ハビット数",
+      "activeArchived": "{{active}} 個アクティブ · {{archived}} 個アーカイブ",
+      "currentStreak": "今週の連続成功数",
+      "checkinDays": "{{count}} 日チェックイン",
+      "successRate": "有効チェックイン率",
+      "totalCheckins": "{{count}} 総チェックイン",
+      "todayCheckins": "今日のチェックイン",
+      "todayCheckinsHint": "{{count}} 個のアクティブなハビットが今日チェックイン",
+      "statusBreakdown": "ステータス別分析",
+      "archivedVisibility": "アーカイブと歴史",
+      "archivedHint1": "いつでもアクティブ、アーカイブ、すべてのハビットの間を切り替えられます。",
+      "archivedHint2": "アーカイブされたハビットは過去のチェックインを保持し、統計で表示されます。",
+      "archivedHint3": "本当に必要がなくなったらハビットを削除してください。",
+      "emptyNote": "ノートなし",
+      "noLogs": "チェックインログがまだありません",
+      "noActiveHabits": "activeな習慣はありません",
+      "noCheckin": "チェックインがありません",
+      "monthTitle": "現在の月別分布",
+      "tabs": {
+        "overview": "概要",
+        "log": "チェックインログ",
+        "week": "週間ビュー",
+        "month": "月間ビュー",
+        "year": "年間ビュー"
+      }
+    }
+  },
+  "about": {
+    "title": "このアプリについて",
+    "appName": "Nowen Note",
+    "slogan": "自分でホストするAI知識ベースと、すべてを含むワークスペース",
+    "heroBadge": "開源・自宅ホスト・ロックインフリー",
+    "trustOwned": "データの100％所有権",
+    "trustOffline": "オフライン対応同期",
+    "trustAiEco": "AIネイティブ・拡張可能",
+    "starOnGithub": "GitHub でスターを付ける",
+    "shareApp": "友達と共有する",
+    "shareCopied": "コピーしたテキストを共有しました！",
+    "shareText": "オープンソースのセルフホスト型ノートアプリ Nowen Note をご紹介します。Markdown、リッチテキスト、Word、PPT、マインドマップ、ローカルのナレッジベースを使った AI 質問応答と MCP に対応。Docker や NAS に簡単に導入でき、データは自分で管理できます。https://nowen.cn/ | https://github.com/cropflre/nowen-note",
+    "version": "バージョン",
+    "description": "ノートエディタ以上の価値 — Nowen Note は、あなたのNASまたはサーバー上で運用される長期的なプライベート知識インフラです。執筆、タスク、日々の日記、AI対話、チームコラボレーションを統合します。",
+    "features": "ビルダーとチームがNowenを選ぶ理由",
+    "featuresSubtitle": "ベンダー依存やサブスクリプションの疲労なし — 1つのオープンワークスペースで記録、思考、実行",
+    "featureEditorTitle": "すべてを統合した作成",
+    "featureEditor": "Markdown、リッチテキスト、Word、PPT、マインドマップが1つの知識ツリーで統合",
+    "featureAITitle": "あなたのノートを理解するAI",
+    "featureAI": "ローカルインデックスによるRAG対話質問＋Claude、Cursor、AIクライアント用のネイティブMCP",
+    "featureSelfHostTitle": "データの100％所有権",
+    "featureSelfHost": "1クリックでDockerおよびNAS展開（UGREEN / fnOS）＋S3、R2および暗号化バックアップ",
+    "featureSyncTitle": "オフライン優先のマルチデバイス",
+    "featureSync": "Web、デスクトップ、Androidでフルオフラインワークスペースを提供。スムーズな同期",
+    "featureClipperTitle": "記録から行動へのループ",
+    "featureClipper": "ブラウザクリップ、日々の日記、ツリー構造のタスクが1つのフローでつながる",
+    "featureMindMapTitle": "プラグイン・ノーコードアプリ",
+    "featureMindMap": "カスタムBentoダッシュボード、プラグインエコシステム、AIが作成するパーソナルアプリ",
+    "storySectionTitle": "ストーリーと透明な進捗",
+    "communitySectionTitle": "Nowenコミュニティに参加する",
+    "communitySectionSubtitle": "早期リリースニュース、NASホスティングガイド、作者およびコミュニティと直接チャット可能",
+    "copyQqNumber": "グループIDをコピー",
+    "copiedQqNumber": "コピーしました",
+    "openSource": "開発公開・透明性",
+    "openSourceDesc": "完全に検証可能なコード — スター、イシュー、プルリクエストは常に歓迎",
+    "github": "GitHubリポジトリ",
+    "website": "Nowen公式サイト",
+    "officialX": "公式 X",
+    "microsoftStoreDownload": "Microsoft Storeからダウンロード",
+    "appFilingNumber": "アプリ提出番号",
+    "license": "MIT License",
+    "sponsor": "作者にコーヒーを買う",
+    "sponsorDesc": "広告も有料の閲覧制限もなく、データを収益化することもありません。Nowen Note で時間を節約できたら、次のバージョンの開発をご支援ください ☕",
+    "sponsorAction": "QRコードを表示",
+    "sponsorCollapse": "QRコードを非表示",
+    "sponsorMethod": "スポンサー方法を選択",
+    "sponsorWechat": "ワイチャ",
+    "sponsorAlipay": "アリペイ",
+    "sponsorWechatTip": "ワイチャでスキャン · 作者にキーボードを、またはバグ修正を贈る",
+    "sponsorAlipayTip": "アリペイでスキャン · Nowen Noteへの支援に感謝します",
+    "madeWith": "こころを込めて、オープンソースの精神で作成 · Nowen Lab",
+    "changelog": "新機能",
+    "changelogDesc": "各リリースで新たに追加された機能や改善点を探索",
+    "viewChangelog": "更新内容を確認",
+    "authorStory": "作者のノート",
+    "authorStoryDesc": "Nowenの物語・NASハビットの自力救出",
+    "authorStoryAction": "ストーリーを読む",
+    "authorStoryLoadFailed": "作者のノートの読み込みに失敗しました",
+    "authorStoryViewOnGithub": "GitHubで続きを読む",
+    "businessPartnerships": "ビジネス提携",
+    "businessPartnershipsDesc": "カスタムデプロイメント、エコシステムおよびブランドコラボレーション",
+    "feedback": "フィードバックおよびバグ報告",
+    "feedbackDesc": "問題を見つけたか、アイデアがあるか？開発者に直接連絡してください",
+    "feedbackAction": "メールを送信",
+    "feedbackQqGroup": "QQフィードバックグループに参加",
+    "feedbackQqGroupDesc": "スキャンしてNowen開発コミュニティに参加し、より迅速な返信を受けましょう",
+    "feedbackQqGroupNumber": "QQグループ：{{number}}",
+    "communityQrTitle": "Nowenオープンソースラボ",
+    "communityQrDesc": "スキャンして公式アカウントをフォローし、リリース情報やヒントを確認してください"
+  },
+  "whatsNew": {
+    "title": "新機能",
+    "currentVersion": "現在のバージョン",
+    "newBadge": "お知らせ",
+    "empty": "リリースノートはありません",
+    "loadFailed": "リリースノートの読み込みに失敗しました",
+    "viewOnGithub": "GitHubですべてのリリースを表示",
+    "viewAll": "完全な履歴を表示",
+    "gotIt": "了解しました"
+  },
+  "versions": {
+    "title": "変更履歴",
+    "countLabel": "{{count}}バージョン",
+    "clear": "履歴をクリア",
+    "clearConfirmTitle": "クリアを確認",
+    "clearEmpty": "クリアするバージョンがありません",
+    "clearSuccess": "{{count}}バージョンをクリアしました",
+    "clearFailed": "バージョン履歴のクリアに失敗しました",
+    "empty": "バージョン履歴はありません",
+    "emptyHint": "保存時に自動でバージョンが記録されます",
+    "noTitle": "無題",
+    "loadFailed": "読み込みに失敗しました",
+    "emptyContent": "（空のコンテンツ）",
+    "selectHint": "プレビューするバージョンを選択してください",
+    "versionLabel": "バージョン {{version}}",
+    "restore": "このバージョンを復元",
+    "restoreConfirm": "復元を確認",
+    "cancel": "キャンセル",
+    "typeEdit": "編集",
+    "typeRestore": "復元",
+    "typeComment": "コメント",
+    "typeGuestEdit": "ゲスト編集",
+    "justNow": "たった今",
+    "minutesAgo": "{{n}}分前",
+    "hoursAgo": "{{n}}時間前",
+    "daysAgo": "{{n}}日前"
+  },
+  "tokens": {
+    "developerTitle": "開発者アクセストークン",
+    "resource": {
+      "subtitle": "MCP、CLI ツール、自動化エージェントごとにトークンを作成し、アクセスできるノートブックを制限します。",
+      "banner": "ノートブックの制限はサーバー側で適用されます。API を直接呼び出しても、許可されていないノートブックにはアクセスできません。",
+      "emptyHint": "エージェントごとに、特定のノートブックだけにアクセスできるトークンを作成することをおすすめします。",
+      "label": "リソースのアクセス範囲",
+      "editAction": "アクセス権を編集",
+      "editTitle": "リソースのアクセス範囲を編集 · {{name}}",
+      "updated": "リソースのアクセス権を更新しました",
+      "restricted": "指定のノートブックのみ",
+      "unrestricted": "アクセス可能なすべてのリソース",
+      "recommended": "MCP と自動化エージェントに推奨",
+      "legacy": "従来のトークンと同じ動作",
+      "allowlist": "許可するノートブック",
+      "selected": "選択済み：{{n}}",
+      "noNotebooks": "アクセスを許可できるノートブックがありません",
+      "read": "読み取り専用",
+      "write": "読み取りと書き込み",
+      "includesChildren": "サブノートブックを含む",
+      "autoIncludeChildren": "サブノートブックを自動的に含める",
+      "emptyAllowlist": "何も選択しない場合、すべてのノートブックへのアクセスが拒否されます。",
+      "notebooksLoadFail": "ノートブックの読み込みに失敗しました",
+      "saveFail": "保存に失敗しました",
+      "placeholder": "例：投資アシスタント MCP",
+      "copyTitle": "トークンを保存 · {{name}}",
+      "saved": "保存しました"
+    },
+    "scopeLabels": {
+      "diary_publish": "個人の投稿を公開しメディアをアップロード",
+      "diary_read": "日記を読む",
+      "diary_write": "日記を管理",
+      "tasks_read": "個人タスクを読む",
+      "tasks_write": "個人タスクの作成・更新・削除",
+      "automations_read": "個人の自動化ワークフローを読む",
+      "automations_write": "個人の自動化ワークフローを管理",
+      "finance_read": "個人の財務と資産を読む",
+      "finance_write": "取引の記録と個人の財務・資産の管理",
+      "notes_read": "ノートを読む",
+      "notes_write": "ノートを書き込む",
+      "notebooks_read": "ノートブックを読む",
+      "notebooks_write": "ノートブックを管理",
+      "attachments_write": "添付ファイルを書き込む",
+      "tags_read": "タグを読む",
+      "tags_write": "タグを管理",
+      "export_import": "インポートとエクスポート"
+    },
+    "title": "パーソナルアクセストークン",
+    "subtitle": "第3者アプリ（ブックマーク同期、CLIツールなど）用に専用のトークンを作成できます。各トークンは独立して削除できます — パスワードの変更は必要ありません。",
+    "banner": "トークンはパスワードと同等です。テキストは作成時に一度だけ表示されます — すぐに保存してください。漏洩の疑いがある場合は、削除して新しいトークンを作成してください。",
+    "createAction": "トークンを作成",
+    "loading": "読み込み中…",
+    "loadFail": "読み込みに失敗しました",
+    "revoke": "削除",
+    "revokeConfirmTitle": "このトークンを削除しますか？",
+    "revokeConfirmDesc": "このトークンを使用するアプリ（含む「{{name}}」）は、即座にアクセスを失います。この操作は取り消せません。",
+    "revokeSuccess": "トークン「{{name}}」は削除されました",
+    "revokeFail": "削除に失敗しました",
+    "delete": "削除",
+    "deleting": "削除中...",
+    "deleteConfirmTitle": "削除されたトークンを削除しますか？",
+    "deleteConfirmDesc": "「{{name}}」を永久に削除し、そのリソースの許可と使用統計も削除します。ログは保持されます。この操作は取り消せません。",
+    "deleteSuccess": "トークン「{{name}}」は削除されました",
+    "deleteFail": "トークンの削除に失敗しました",
+    "neverExpires": "時間が経っても有効",
+    "timeJustNow": "今すぐ",
+    "timeMinAgo": "{{n}}分前",
+    "timeHourAgo": "{{n}}時間前",
+    "timeDayAgo": "{{n}}日前",
+    "empty": {
+      "title": "アクセストークンがまだありません",
+      "desc": "トークンを作成して、第三者のアプリ（ブックマークホーム同期やCLIツールなど）がノートに安全にアクセスできるようにします。パスワードを公開せずに、セキュアに利用できます。",
+      "cta": "今すぐ作成"
+    },
+    "status": {
+      "active": "有効",
+      "expired": "有効期限切れ",
+      "revoked": "削除されました"
+    },
+    "row": {
+      "created": "作成日",
+      "expires": "有効期限",
+      "lastUsed": "最後に使用された日時",
+      "revokedAt": "削除された日時"
+    },
+    "create": {
+      "title": "アクセストークンを作成",
+      "subtitle": "プレーンテキストのトークンは表示されただけです。ウィンドウを閉じる前にコピーしてください。",
+      "nameLabel": "名前",
+      "namePlaceholder": "例: NOWEN ブックマーク同期",
+      "nameHint": "今後の参考として保存してください。第三者に公開されません。",
+      "scopesLabel": "スコープ",
+      "selectAll": "すべて選択",
+      "clearAll": "クリア",
+      "expiresLabel": "有効期限",
+      "daysPreset": "{{n}} 日",
+      "neverExpiresHint": "期限のないトークンは特別な注意が必要です。期限を設定することを強く推奨します。",
+      "errName": "トークン名を入力してください",
+      "errScopes": "少なくとも1つのスコープを選択してください",
+      "submit": "トークンを作成",
+      "fail": "作成に失敗しました"
+    },
+    "created": {
+      "title": "トークンの作成に成功しました",
+      "warning": "これだけが、フルテキストを確認できる唯一の機会です。",
+      "warningDesc": "このウィンドウを閉じると、テキストはもう取り戻せません。コピーして保存してください。",
+      "tokenLabel": "あなたのアクセストークン",
+      "tokenHint": "入力部分をクリックして全選択、またはコピーボタンを使用してください。",
+      "copy": "コピー",
+      "copied": "コピーしました",
+      "copyFail": "コピーに失敗しました。選択して手動でコピーしてください",
+      "closeConfirmTitle": "それでも閉じますか？",
+      "closeConfirmDesc": "トークンのプレーンテキストは一旦取得できなくなります。保存を確認してください。",
+      "closeAnyway": "保存しました、閉じる",
+      "done": "完了"
+    },
+    "usage": {
+      "title": "使用状況の概要",
+      "subtitle": "すべてのトークンにおける集計された呼び出し",
+      "daysLabel": "{{n}}日間",
+      "loading": "ステータスの読み込み中...",
+      "loadFail": "ステータスの読み込みに失敗しました",
+      "callsUnit": "呼び出し",
+      "compareHint": "前の{{n}}日ウィンドウと比較",
+      "chartAria": "1日あたりのトークン呼び出し数の棒グラフ",
+      "topTitle": "最も活発なトークン",
+      "empty": "過去{{n}}日間のトークン呼び出しはありません。アプリを活用してみませんか？"
+    }
+  },
+  "shortcutsSettings": {
+    "title": "ショートカット",
+    "subtitle": "変更したいキーをクリックして新しいショートカットを入力してください。この端末のプラットフォームごとに保存され、すぐに適用されます。",
+    "surfaceDesktop": "デスクトップ",
+    "surfaceWeb": "ウェブ",
+    "openCheatSheet": "シート",
+    "export": "エクスポート",
+    "import": "インポート",
+    "resetAll": "すべてをリセット",
+    "statAll": "すべてのコマンド",
+    "statCustomizable": "カスタム設定",
+    "statModified": "変更済み",
+    "searchPlaceholder": "コマンド、説明、またはキー（例：Ctrl+B）を検索…",
+    "clearSearch": "検索をクリア",
+    "categoryAll": "すべて",
+    "recordingBanner": "「{{label}}」の記録中 — Ctrl/CmdまたはAltでショートカットを押す、またはEscでキャンセル",
+    "cancelRecording": "キャンセル",
+    "pressKeys": "キーを押す…",
+    "record": "レコード",
+    "cancel": "キャンセル",
+    "clearBinding": "バインディングをクリア",
+    "restoreDefault": "デフォルトに戻す",
+    "unbound": "無効",
+    "clickToBind": "バインディングを設定",
+    "noDefaultKey": "デフォルトなし",
+    "notAssigned": "指定なし",
+    "defaultPrefix": "標準",
+    "modifiedBadge": "変更済み",
+    "clearedBadge": "クリア",
+    "markdownSharedBadge": "Markdown",
+    "systemReserved": "システム設定",
+    "itemCount": "{{count}} 件",
+    "emptyTitle": "マッチするショートカットコマンドが見つかりません",
+    "emptyHint": "他のキーワードを試すか、アクティブなカテゴリおよびステータスフィルターをリセットしてください。",
+    "resetFilters": "フィルターをリセット",
+    "footerNote": "ショートカットはOSプラットフォームごとにローカルに保存され、再起動なしで効果を発揮します。",
+    "footerNoteDesktop": "Electronのネイティブメニューはクリック可能ですが、カスタムキーボードトリガーはアプリレジストリで処理され、再起動なしで動作します。",
+    "savedNotice": "このデバイスおよびプラットフォーム用にショートカットが保存されました。",
+    "clearedNotice": "「{{label}}」のショートカットバインディングをクリアしました。",
+    "restoredOneNotice": "「{{label}}」のデフォルトショートカットを復元しました。",
+    "restoredAllNotice": "{{platform}}のすべてのデフォルトショートカットを復元しました。",
+    "importedNotice": "{{count}}のショートカットバインディングをインポートしました。",
+    "importFailed": "ショートカット設定のインポートに失敗しました",
+    "incompleteChord": "Ctrl/Cmd、Alt、またはShift を含む完全な組み合わせを押します。",
+    "lockedConflictError": "このショートカットはシステムが予約しているコマンドと競合しています。別の組み合わせを選択してください。",
+    "closeNotice": "警告を閉じる",
+    "conflictTitle": "ショートカットの競合",
+    "conflictDesc": "すでに次の組み合わせで使用されています：",
+    "conflictLockedHint": "システムが予約しているコマンドが含まれており、再割り当てできません。別のショートカットを選択してください。",
+    "conflictWillUnbind": "結びつけられません",
+    "conflictApply": "現在のショートカットを解除して適用",
+    "resetAllTitle": "すべてのデフォルトショートカットを復元しますか？",
+    "resetAllDesc": "これにより、{{platform}} で {{count}} つのカスタムショートカットが削除され、デフォルトに戻されます。",
+    "resetAllConfirm": "デフォルトに戻す",
+    "categories": {
+      "global": "グローバル",
+      "navigation": "ナビゲーションおよびレイアウト",
+      "rich-text": "リッチテキスト編集",
+      "markdown": "Markdown 編集",
+      "desktop": "デスクトップ"
+    },
+    "cheatSheet": {
+      "title": "キーボードショートカット",
+      "subtitle": "現在のプラットフォーム {{platform}} でのショートカット表示 · {{surface}}",
+      "closeLabel": "ショートカットのヒントを閉じる",
+      "conflictWarning": "{{count}} 件のショートカットの衝突が検出されました。ショートカット設定でバインディングを確認してください。",
+      "empty": "マッチするショートカットがありません",
+      "footerHint": "ツールバーのツールチップは現在のバインディングと同期されます",
+      "escToClose": "Escキーで閉じる"
+    },
+    "validation": {
+      "missingPrimary": "プライマリーキーが不足しています",
+      "missingModifier": "ショートカットには Ctrl/Cmd または Alt を含める必要があります。入力やIMEと干渉を避けるためです。",
+      "browserReservedKey": "このキーはブラウザまたは開発ツールによって使用されています",
+      "altF4Reserved": "Alt+F4 はOSがウィンドウを閉じるための予約キーです",
+      "clipboardReserved": "本家OSのショートカット（コピー、ペースト、カット、全選択、元に戻す）は上書きできません。",
+      "devToolsReserved": "この組み合わせはブラウザの開発者ツールが使用しています。",
+      "windowSystemReserved": "リフレッシュ、タブの閉じる、または終了のシステムショートカットは上書きできません。"
+    },
+    "commands": {
+      "new-note": {
+        "label": "新しいノート",
+        "description": "新しいノートを作成"
+      },
+      "open-settings": {
+        "label": "設定を開く",
+        "description": "アプリケーションの設定を開く"
+      },
+      "global-search": {
+        "label": "ノートを検索",
+        "description": "デスクトップでグローバル検索を開く"
+      },
+      "command-palette": {
+        "label": "コマンドパレット",
+        "description": "検索およびワークスペースのコマンドパレットを開く。編集内でCtrl/Cmd+Kはリンク用に予約されています"
+      },
+      "shortcut-help": {
+        "label": "キーボードショートカット",
+        "description": "キーボードショートカットのチェックシートを開く"
+      },
+      "toggle-editor-fullscreen": {
+        "label": "編集画面をフルスクリーンに切り替え",
+        "description": "outerナビゲーションを一時的に非表示または元に戻す"
+      },
+      "split-right": {
+        "label": "右に分割",
+        "description": "右側に参照エディタのペインを開く"
+      },
+      "split-down": {
+        "label": "下に分割",
+        "description": "下側に参照エディタのペインを開く"
+      },
+      "close-split": {
+        "label": "スプリットペインを閉じる",
+        "description": "サブエディタペインを閉じる"
+      },
+      "navigate-back": {
+        "label": "戻る",
+        "description": "前に訪れたノートに戻る"
+      },
+      "navigate-forward": {
+        "label": "進む",
+        "description": "次の訪れたノートに進む"
+      },
+      "undo": {
+        "label": "元に戻す",
+        "description": "最新の編集を元に戻す"
+      },
+      "redo": {
+        "label": "やり直す",
+        "description": "最新の元に戻した編集を再実行する"
+      },
+      "heading-1": {
+        "label": "見出し1",
+        "description": "1段階の見出しを切り替える"
+      },
+      "heading-2": {
+        "label": "見出し2",
+        "description": "2段階の見出しを切り替える"
+      },
+      "heading-3": {
+        "label": "見出し3",
+        "description": "3段階の見出しを切り替える"
+      },
+      "heading-4": {
+        "label": "見出し4",
+        "description": "4段階の見出しを切り替える"
+      },
+      "heading-5": {
+        "label": "見出し5",
+        "description": "5段階の見出しを切り替える"
+      },
+      "heading-6": {
+        "label": "見出し6",
+        "description": "6段階の見出しを切り替える"
+      },
+      "paragraph": {
+        "label": "パラグラフ",
+        "description": "通常の段落テキストに切り替えます"
+      },
+      "bold": {
+        "label": "太字",
+        "description": "強調（太字）を切り替えます"
+      },
+      "italic": {
+        "label": "斜体",
+        "description": "斜体を切り替えます"
+      },
+      "underline": {
+        "label": "下線",
+        "description": "下線を切り替えます"
+      },
+      "strikethrough": {
+        "label": "取り消し線",
+        "description": "縦線（罫線）を切り替えます"
+      },
+      "inline-code": {
+        "label": "インラインコード",
+        "description": "インラインコードを切り替えます"
+      },
+      "text-color": {
+        "label": "文字色",
+        "description": "選択テキストに最近使用された色を適用します"
+      },
+      "highlight": {
+        "label": "背景のハイライトを設定します",
+        "description": "選択テキストに最近使用されたハイライト色を適用します"
+      },
+      "link": {
+        "label": "リンクを挿入",
+        "description": "選択テキストにリンクを挿入または編集します"
+      },
+      "clear-format": {
+        "label": "フォーマットをクリアします",
+        "description": "選択テキストのインラインフォーマットを削除します"
+      },
+      "align-left": {
+        "label": "左揃えにします",
+        "description": "選択された段落または見出しを左に揃えます"
+      },
+      "align-center": {
+        "label": "中央揃えにします",
+        "description": "選択された段落または見出しを中央に揃えます"
+      },
+      "tab-spaces": {
+        "label": "4スペースを挿入",
+        "description": "Tabキーで4スペースを挿入、Shift+Tabでインデントを解除。選択テキストのインデントを切り替え"
+      },
+      "editor-search": {
+        "label": "ノート内の検索・置換",
+        "description": "現在のノート内のテキストを検索または置換"
+      },
+      "bullet-list": {
+        "label": "ブulletリスト",
+        "description": "ブulletリストの切り替え"
+      },
+      "ordered-list": {
+        "label": "連番リスト",
+        "description": "数値リストの切り替え"
+      },
+      "task-list": {
+        "label": "タスクリスト",
+        "description": "タスクチェックリストの切り替え"
+      },
+      "blockquote": {
+        "label": "引用",
+        "description": "引用ブロックの切り替え"
+      },
+      "code-block": {
+        "label": "コードブロック",
+        "description": "コードブロックの切り替え"
+      }
+    }
+  },
+  "preferences": {
+    "presets": {
+      "title": "サイドバーのプリセット",
+      "hint": "サイドバーに表示する項目だけを変更します。順序やデータは変わらず、非表示の機能も検索、リンク、通知から開けます。",
+      "current": "現在：{{name}}",
+      "undo": "切り替えを元に戻す",
+      "custom": {
+        "name": "カスタム"
+      },
+      "minimal": {
+        "name": "ミニマルノート",
+        "description": "ノート、お気に入り、ゴミ箱のみ"
+      },
+      "knowledge": {
+        "name": "ナレッジ管理",
+        "description": "ファイル、マインドマップ、AI チャットを追加"
+      },
+      "office": {
+        "name": "オフィス",
+        "description": "タスク、課題、ファイル、共有、通知を追加"
+      },
+      "personal": {
+        "name": "プライベート",
+        "description": "日々の記録、タスク、家計簿を追加"
+      },
+      "full": {
+        "name": "すべての機能",
+        "description": "15 項目すべてを表示"
+      }
+    },
+    "codeAndProtection": "コードブロックと保護",
+    "toolbarAndEditing": "ツールバーと編集操作",
+    "title": "環境設定",
+    "description": "共通設定が最初に表示されます。以降はタスクごとにグループ化されています。変更は即座に反映されます。",
+    "searchPlaceholder": "検索設定（タブ、コードブロックなど）を検索",
+    "searchLabel": "検索設定",
+    "clearSearch": "検索をクリア",
+    "resultsLabel": "検索結果",
+    "resultCount": "設定が見つかりました：{{count}}",
+    "noResults": "「{{query}}」に一致する設定は見つかりません",
+    "back": "環境設定",
+    "backLabel": "プレファレンスに戻る",
+    "common": "共通",
+    "more": "その他設定",
+    "moreOptions": "その他オプション",
+    "editingMoreSummary": "コードの折り返しと展開、ノートを開いたときにロック",
+    "manage": "管理",
+    "goTo": "開く",
+    "saveFailed": "保存できませんでした。以前の設定が復元されました。",
+    "saveFailedReason": "保存できませんでした。そのため、以前の設定が元に戻されました：{{reason}}",
+    "syncOffHint": "同期がオフです：「同期済み」と表示されている設定は、このデバイス上で保持され、同期が有効になるとアカウントに保存されます。",
+    "localModeHint": "デバイス専用モード：すべての設定はこのデバイス上にのみ保存されます。",
+    "scope": {
+      "account": "同期済み",
+      "accountHint": "アカウントに保存され、サインイン中のデバイスに同期されています",
+      "device": "このデバイス",
+      "deviceHint": "本デバイス上でのみ保存され、同期されません",
+      "admin": "管理者",
+      "adminHint": "全員に適用されるサーバー設定です。変更は管理者のみが可能です"
+    },
+    "categories": {
+      "navigation": {
+        "title": "ナビゲーションとモジュール",
+        "summary": "ナビゲーション項目を {{total}} 件中 {{visible}} 件表示",
+        "description": "サイドバーに表示される項目と順序を選択できます。非表示であってもデータは削除されず、リンクは開きます。"
+      },
+      "editing": {
+        "title": "編集・閲覧",
+        "summary": "Markdown、画像貼り付け、アウトライン、コードブロック",
+        "description": "ノートが開かれる方法や編集中の挙動。表示とデフォルト設定のみ。ノートの内容は変更されません。"
+      },
+      "layout": {
+        "title": "インターフェイスとレイアウト",
+        "summary": "サイドバー項目、ノート一覧、タイムゾーン、このデバイスのレイアウト",
+        "description": "インターフェイス要素の調整。「このデバイス」の項目は、このデバイスにのみ適用されます。"
+      },
+      "advanced": {
+        "title": "高級設定",
+        "summary": "日記のプライバシーおよび管理者設定",
+        "description": "これらの設定はより適切な場所に移動しました。1つを選択してその場所へ進んでください。"
+      }
+    },
+    "sections": {
+      "navigationModules": "ナビゲーションモジュール",
+      "navigationHint": "ドラッグまたは矢印を使用して順序を変更",
+      "taskCenter": "タスクセンターモジュール",
+      "taskCenterSummary": "{{total}} 件中 {{visible}} 件を表示",
+      "taskCenterDescription": "タスク一覧は常に表示されます。使わないモジュールは非表示にします。",
+      "general": "一般",
+      "thisDeviceMobile": "このデバイス · フォンレイアウト",
+      "thisDeviceDesktop": "このデバイス · デスクトップレイアウト",
+      "privacy": "プライバシー",
+      "admin": "管理"
+    },
+    "navigation": {
+      "moveUp": "{{name}} を上に移動",
+      "moveDown": "{{name}} を下に移動",
+      "dragHandle": "{{name}} をドラッグして並べ替え"
+    },
+    "items": {
+      "enableNoteTabs": {
+        "title": "ノートタブ",
+        "description": "エディタの上にあるタブで開いているノートを切り替えます。",
+        "keywords": "タブタブで複数切り替え"
+      },
+      "markdownDefaultViewMode": {
+        "title": "Markdown の既定の表示モード",
+        "description": "Markdownノートをソース、プレビュー、または分割ビューで開く",
+        "keywords": "md ソース・プレビュー・分割エディタ"
+      },
+      "remoteImagePasteMode": {
+        "title": "external画像のペースト",
+        "description": "添付ファイルとして保存することで、リンクの破損を回避。保存に失敗した画像はリンクを維持。",
+        "keywords": "画像 ピクチャ リンク URL 添付 ペースト コピー ウェブ"
+      },
+      "outlineDefaultOpen": {
+        "title": "デフォルトでアウトラインを表示",
+        "description": "ノートが開くとアウトラインを展開。必要に応じて閉じることも可能。",
+        "keywords": "アウトライン TOC ヘッダー コンテンツ"
+      },
+      "codeBlockWordWrap": {
+        "title": "コードブロックの行を折り返す",
+        "description": "オフのとき、行の形状は維持され、長い行は横にスクロール。表示のみ。",
+        "keywords": "コード 行を折り返す"
+      },
+      "codeBlockCollapseMode": {
+        "title": "コードブロックの表示",
+        "description": "「長さを折りたたく」は20行以上のコードブロックを折りたたく。表示のみ。",
+        "keywords": "コード 折りたたき 展開 詳細"
+      },
+      "lockOnOpen": {
+        "title": "ノートを開いたときにロック",
+        "description": "既に作成されたノートはロックされて読み取り専用で表示されます。新しいノートは最初に開いたときに編集可能になります。",
+        "keywords": "ロック 読み取り専用 解除"
+      },
+      "showTemplateManagement": {
+        "title": "テンプレートの管理",
+        "description": "サイドバーにテンプレートの管理を表示します。いつでも再び有効にできます。",
+        "keywords": "テンプレート テンプレート"
+      },
+      "noteTitleAsAppTitle": {
+        "title": "ノートのタイトルをウィンドウタイトルに表示",
+        "description": "ブラウザのタブやデスクトップウィンドウでは「ノートのタイトル - サイト名」と表示されます。",
+        "keywords": "ウィンドウタイトル ブラウザタブ"
+      },
+      "showNoteListDividers": {
+        "title": "ノート一覧の分離線",
+        "description": "ノート間に細い線を引いて、長いリストでもスキャンしやすくなります。",
+        "keywords": "分離線 分離線 リストの線"
+      },
+      "timeZone": {
+        "title": "タイムゾーン",
+        "description": "ノート、日記、タスクの時刻と日付の区切りに適用されます。システム設定を選択すると端末の設定に従います。",
+        "keywords": "タイムゾーン 日時 UTC GMT",
+        "autoLabel": "システム設定",
+        "currentPreview": "現在時刻：{{time}}（{{zone}}・{{offset}}）",
+        "resetToSystem": "端末のタイムゾーンを使用",
+        "appearanceAction": "変更"
+      },
+      "mobileRailHidden": {
+        "title": "ショートカットバーを非表示",
+        "description": "木目が開いているとき、左側のショートカットアイコンを非表示にし、画面を埋める。",
+        "keywords": "フォン・モバイル用ショートカットレールアイコン"
+      },
+      "mobileKnowledgeTreeMode": {
+        "title": "木目ビュー",
+        "description": "オフのとき、最近開いたドキュメントが先に表示され、すべての項目を1段階ずつ閲覧できる。",
+        "keywords": "フォン・モバイル用木目フォルダー"
+      },
+      "mobileKnowledgeTreeCompact": {
+        "title": "コンパクトビュー",
+        "description": "小文字を維持しつつ、行間とボタン間のスペースを増やすことで誤タップを防ぐ。",
+        "keywords": "フォン・モバイル用コンパクトスペース"
+      },
+      "desktopKnowledgeTreeMode": {
+        "title": "ライトブラウジング",
+        "description": "サイドバーで最近開いたものとすべての項目を閲覧。オフのとき、ドラッグ＆ドロップによる整理を使用。",
+        "keywords": "デスクトップコンピュータ用最近開いたもの・すべての木目フォルダー"
+      },
+      "desktopHideMenuBar": {
+        "keywords": "メニュー メニューバー ALT Windows Linux"
+      },
+      "navigation": {
+        "keywords": "サイドバー ナビゲーション 項目 モジュール 非表示 並べ替え ドラッグ"
+      },
+      "taskCenter": {
+        "keywords": "タスク チェックリスト モジュール 隠す"
+      },
+      "journalPrivacy": {
+        "description": "日記 パスワードと再認証の設定",
+        "keywords": "日記 パスワード プライバシー ロック 解除"
+      },
+      "aiMemoryArchive": {
+        "description": "サーバー全体のAI会話アーカイブをオン・オフ",
+        "keywords": "AI会話 チャットアーカイブ メモリ ChatGPT Doubao拡張機能"
+      },
+      "webUi": {
+        "title": "Web UIアクセス",
+        "description": "ブラウザからのWebアプリアクセスをオフにし、APIのみを使用",
+        "keywords": "Webブラウザ APIアクセス 無効"
+      },
+      "mobileLiteMode": {
+        "title": "モバイルLiteモード",
+        "description": "フォンでは下部アクションバーと簡素なレイアウトを使用。このデバイスでのみ保存されます。",
+        "keywords": "ライト モード シンプル ミニマム モバイル 下部バー ナビゲーション"
+      }
+    }
+  },
+  "ecosystem": {
+    "tab": "Nowen ファミリー",
+    "bannerBadge": "Nowen Family · サービス自宅展開",
+    "bannerTitle": "ノート以上のサービス — あなたと共に使う、プライベートで自宅サーバーで運用可能なツールセット",
+    "bannerDesc": "ノートやホームシアター、漫画・小説、個人用ブックマークダッシュボード、便利なWeChatミニプログラムまで、すべて同じ丁寧さで構築され、データの完全な所有権を確保。",
+    "openSourceTag": "オープンソース",
+    "visitSite": "ウェブサイト",
+    "githubRepo": "GitHub",
+    "copyMiniProgram": "名前をコピー",
+    "copiedMiniProgram": "コピーしました！WeChatで検索",
+    "miniProgramSearchLabel": "WeChatで検索",
+    "miniProgramHint": "WeChatでミニプログラムのコードをスキャンするか、名前をコピーして検索",
+    "miniProgramScanAlt": "NOWEN WeChatミニプログラムコード",
+    "miniProgramZoomHint": "ズーム",
+    "aboutPromoTitle": "Nowen エコシステムを探索（動画・リーダー・ブックマーク・ミニプログラム）",
+    "aboutPromoDesc": "Nowen 動画、NowenReader、NOWEN ダッシュボード、WeChat ミニプログラムをチェック",
+    "aboutPromoAction": "探索",
+    "products": {
+      "video": {
+        "name": "Nowen Video",
+        "subName": "ホームシアター",
+        "badge": "ホームメディアサーバー",
+        "desc": "Go、React、SQLite で構築した軽量ホームメディアサーバーです。TMDb と豆瓣のメタデータ取得、エピソードの識別、HLS ハードウェアトランスコードに対応し、Docker で簡単に導入できます。",
+        "tags": "Go + React|TMDb / Douban|HLS トランスコード|Docker"
+      },
+      "reader": {
+        "name": "NowenReader",
+        "subName": "本と漫画のライブラリ",
+        "badge": "コミック・小説",
+        "desc": "連携型オープンソースの漫画・小説用自宅サーバー。fnOSまたはDockerで展開し、コレクションを自動スキャン。複数デバイスで進捗を継続的に同期。",
+        "tags": "漫画・小説|複数デバイスでの進捗管理|fnOS / Docker"
+      },
+      "bookmark": {
+        "name": "NOWEN Bookmarks",
+        "subName": "個人用スタートページ",
+        "badge": "ダッシュボード・モニタリング",
+        "desc": "最小限の個人用スタートページ。ブックマークの整理とリアルタイムのハードウェア状態を、深宇宙風のガラスモルフォスインターフェースで統合。",
+        "tags": "ブックマーク|リアルタイムハードウェア情報|ガラスモルフォス"
+      },
+      "miniprogram": {
+        "name": "NOWEN ミニアプリ",
+        "subName": "ワイチャーメインアプリ",
+        "badge": "ワイチャーミニアプリ",
+        "desc": "インストール不要で WeChat からすぐに使えます。ミニプログラム名をコピーして WeChat で検索してください。",
+        "tags": "WeChatミニプログラム|即時アクセス|軽量"
+      }
+    }
+  },
+  "diagnostics": {
+    "tab": "診断",
+    "checking": "確認しています…",
+    "loadFailed": "確認が完了しませんでした。もう一度お試しください",
+    "summaryOk": "問題は見つかりませんでした",
+    "summaryProblems": "{{count}} 件の確認が必要です",
+    "refresh": "再確認",
+    "adminTitle": "サーバー（管理者のみ）",
+    "syncRequested": "同期を開始しました。数秒後に結果が更新されます",
+    "actionFailed": "操作に失敗しました。しばらくしてからお試しください",
+    "checkRateLimited": "確認したばかりです。1 分後にお試しください",
+    "status": {
+      "ok": "正常",
+      "attention": "注意",
+      "error": "異常",
+      "unknown": "不明"
+    },
+    "items": {
+      "version": "バージョン",
+      "login": "ログイン状態",
+      "server": "サーバー接続",
+      "localDatabase": "端末のデータ",
+      "pending": "送信待ちの変更",
+      "attachments": "添付ファイル",
+      "conflicts": "未解決の競合",
+      "lastSync": "前回の同期",
+      "databaseCheck": "データベース検査",
+      "dataDir": "データフォルダーの空き容量",
+      "attachmentStorage": "添付ファイルの保存先",
+      "backup": "最新のバックアップ"
+    },
+    "actions": {
+      "syncNow": "今すぐ同期",
+      "retryAttachments": "添付を再試行",
+      "relogin": "再ログイン",
+      "openConflicts": "競合センターを開く",
+      "runDatabaseCheck": "確認を開始"
+    },
+    "report": {
+      "open": "診断レポートを書き出す",
+      "title": "診断レポートのプレビュー",
+      "privacy": "バージョン、状態、件数、日時だけを含みます。本文、タイトル、ファイル名、メールアドレス、パスワード、トークン、サーバーアドレスは含みません。",
+      "save": "ファイルに保存",
+      "copy": "コピー",
+      "saved": "{{name}} を保存しました",
+      "saveFailed": "保存できませんでした。「コピー」をご利用ください"
+    },
+    "messages": {
+      "versionOk": "アプリ {{client}}、サーバー {{server}}",
+      "versionClientOnly": "アプリ {{client}}。サーバーのバージョンは現在取得できません",
+      "versionMismatch": "アプリ {{client}}、サーバー {{server}}。差が大きいため、同じバージョンへの更新をおすすめします",
+      "loginOk": "ログインは有効です",
+      "loginExpired": "ログインの期限が切れました。再ログインすると同期を再開します。端末の変更は失われません",
+      "loginLocal": "この端末だけで使用中です。サーバーにはログインしていません",
+      "loginUnknown": "サーバーに接続できないため確認できません",
+      "serverOk": "接続は正常です。応答時間 {{ms}} ミリ秒",
+      "serverSlow": "接続できますが応答が遅くなっています（{{ms}} ミリ秒）",
+      "serverNotConfigured": "同期サーバーが未設定です。ノートはこの端末にのみ保存されます",
+      "deviceOffline": "この端末はオフラインです。変更は端末に保存され、接続後に同期されます",
+      "serverBadResponse": "接続できますが応答が正しくありません（ステータス {{status}}）。サーバーアドレスまたはリバースプロキシを確認してください",
+      "serverTimeout": "サーバーが時間内に応答しませんでした。再起動中か高負荷の可能性があります",
+      "serverUnreachable": "端末はオンラインですがサーバーに接続できません。サーバーの稼働とアドレスを確認してください",
+      "localDatabaseOk": "正常に開けます。使用量 {{size}}",
+      "localDatabaseOkNoSize": "正常に開けます",
+      "localDatabaseError": "端末のデータベースを開けません。アプリのデータを消去せず、先に診断レポートを書き出してください",
+      "browserCacheUnavailable": "ブラウザーのオフラインキャッシュが使えないため、オフラインではノートを表示できません。プライベートウィンドウやサイトデータのブロック時に発生します",
+      "notAvailable": "現在取得できません",
+      "pendingNone": "すべて送信済みです",
+      "pendingSome": "{{count}} 件の変更が送信待ちです",
+      "pendingPaused": "同期はオフです。{{count}} 件の変更は端末に保存され、再開後に送信されます",
+      "attachmentsNone": "待機中または失敗した添付ファイルはありません",
+      "attachmentsWaiting": "アップロード待ち {{upload}} 件、ダウンロード待ち {{download}} 件",
+      "attachmentsFailed": "{{failed}} 件の転送に失敗しました。ほかにアップロード待ち {{upload}} 件、ダウンロード待ち {{download}} 件",
+      "conflictsNone": "競合はありません",
+      "conflictsSome": "{{count}} 件の競合で、残すバージョンの選択が必要です",
+      "syncOff": "同期はオフです",
+      "syncFailed": "最新の同期が完了しませんでした：{{reason}}。前回の成功：{{time}}",
+      "syncFailedNever": "同期はまだ成功していません：{{reason}}",
+      "lastSyncAt": "前回の同期成功：{{time}}",
+      "webLive": "Web 版はサーバーを直接読み書きするため、別途同期は不要です",
+      "neverSynced": "まだ同期が完了していません",
+      "databaseCheckIdle": "「確認を開始」でデータベースを検査します。データが多いと時間がかかります",
+      "databaseCheckOk": "データベースは正常です。検査時間 {{ms}} ミリ秒",
+      "databaseCheckCorrupt": "データベースが破損している可能性があります。書き込みを止めてコピーを取り、最新のバックアップから復元してください",
+      "databaseCheckIncomplete": "検査が完了しませんでした。しばらくしてからお試しください",
+      "dataDirOk": "空き容量 {{size}}",
+      "dataDirLow": "残り {{size}} です。いっぱいになると保存できなくなるため、早めに空きを確保してください",
+      "attachmentStorageOk": "読み書きは正常です",
+      "attachmentStorageError": "添付ファイルの保存先を読み書きできず、アップロードに失敗します。ディスクの権限またはオブジェクトストレージの設定を確認してください",
+      "backupOk": "前回のバックアップ成功：{{time}}",
+      "backupStale": "前回の成功は {{time}} で、予定時刻を過ぎています",
+      "backupNever": "バックアップがまだありません。「データ管理」で自動バックアップを有効にしてください",
+      "backupFailed": "最新のバックアップに失敗しました：{{time}}"
+    },
+    "reasons": {
+      "NETWORK_UNAVAILABLE": "ネットワークに接続できません",
+      "SERVER_ERROR": "サーバーエラー",
+      "AUTH_EXPIRED": "ログインの期限切れ",
+      "VERSION_CONFLICT": "両方で同じ内容が変更されています",
+      "ACCESS_REVOKED": "ワークスペースへのアクセス権が取り消されました",
+      "SCOPE_FORBIDDEN": "書き込み権限がありません",
+      "DATA_STRUCTURE": "フォルダー構造が一致しません",
+      "VALIDATION_FAILED": "内容の検証に失敗しました",
+      "PUSH_FAILED": "送信できなかった変更があります",
+      "UNKNOWN": "原因不明"
+    }
+  },
+  "logs": {
+    "tab": "ログ",
+    "title": "ログと診断情報",
+    "privacyNotice": "ログは自動的に削除されます。ノートの内容、パスワード、トークンは一切保存されません。",
+    "userScopeHint": "自分のログのみを表示中",
+    "tabs": {
+      "errors": "エラー ログ",
+      "operations": "操作 ログ",
+      "client": "クライアント エラー"
+    },
+    "scope": {
+      "mine": "私のログ",
+      "all": "全ユーザーおよびシステム",
+      "system": "システム実行時間のみ"
+    },
+    "stats": {
+      "todayErrors": "今日のエラー",
+      "totalErrors": "総エラー数",
+      "todayOperations": "今日の操作",
+      "clientErrors": "ローカルクライアントのエラー"
+    },
+    "filters": {
+      "searchPlaceholder": "検索エラー、リクエストID、ルート、アクション、またはモジュール…",
+      "allLevels": "すべてのレベル",
+      "allSources": "すべてのソース",
+      "allCategories": "すべてのカテゴリ",
+      "refresh": "フレッシュ",
+      "exportJson": "エクスポートバンドル",
+      "copySummary": "要約のコピー",
+      "copied": "コピーしました",
+      "cleanup": "リセット",
+      "clearClient": "ローカルキャッシュのクリア"
+    },
+    "levels": {
+      "fatal": "致命的",
+      "error": "エラー",
+      "warn": "警告",
+      "info": "情報"
+    },
+    "sources": {
+      "http": "サーバーAPI",
+      "server_console": "サーバーコンソール",
+      "client": "クライアントレポート",
+      "system": "システム設定",
+      "api_error": "APIリクエストエラー",
+      "window_error": "ウィンドウスクリプトエラー",
+      "unhandled_rejection": "ハンドルされないリジェクション",
+      "react_boundary": "UIレンダリングエラー"
+    },
+    "categories": {
+      "auth": "認証・セキュリティ",
+      "note": "ノート",
+      "note_transfer": "振替",
+      "notebook": "ノートブック",
+      "notebook_publication": "パブリケーション",
+      "tag": "タグ",
+      "task": "タスク",
+      "share": "共有",
+      "ai": "AI",
+      "plugin": "プラグイン",
+      "system": "システム設定"
+    },
+    "item": {
+      "requestId": "リクエストID",
+      "route": "ルート",
+      "status": "状態",
+      "module": "モジュール",
+      "actor": "ユーザー",
+      "systemActor": "システム設定",
+      "target": "対象",
+      "ip": "IPアドレス",
+      "userAgent": "ユーザーエージェント",
+      "details": "詳細",
+      "copyEntry": "エントリコピー",
+      "expand": "詳細を表示",
+      "collapse": "詳細を非表示",
+      "reportToServer": "サーバーとの同期",
+      "reported": "同期済み"
+    },
+    "empty": {
+      "errors": "エラーログが見つかりません。すべて正常です。",
+      "operations": "現在のフィルタに一致する操作ログは存在しません。",
+      "client": "このデバイスでキャプチャされたクライアントエラーは存在しません。",
+      "localOnlyHint": "オフラインローカルモードが有効です — ここではローカルクライアントエラーのみを表示します。"
+    },
+    "pagination": {
+      "showing": "{{from}}〜{{to}}（全{{total}}件中）",
+      "prev": "前の週",
+      "next": "次の週"
+    },
+    "cleanupDialog": {
+      "title": "過去ログの整理",
+      "description": "サーバーのデータベースから古いログレコードを削除します。この操作は取り消せません。",
+      "targetLabel": "対象",
+      "targetAll": "すべて（エラー + 操作ログ）",
+      "targetErrors": "エラーログのみ",
+      "targetOperations": "操作ログのみ",
+      "retentionLabel": "保存期間",
+      "keep7": "最新7日間を保持",
+      "keep30": "最新30日間を保持",
+      "keep90": "最新90日間を保持",
+      "clearAll": "すべての記録をクリア",
+      "confirm": "リセット",
+      "cancel": "キャンセル",
+      "done": "{{errors}} 個のエラーログと {{operations}} 個の操作ログを整理しました"
+    },
+    "feedback": {
+      "loadFailed": "ログの読み込みに失敗しました: {{message}}",
+      "exportSuccess": "ディアグノスティックログバンドルを削除してエクスポートしました",
+      "exportFailed": "ログのエクスポートに失敗しました: {{message}}",
+      "copySuccess": "ディアグノスティックサマリーをクリップボードにコピーしました",
+      "copyFailed": "コピーに失敗しました。クリップボードの権限を確認してください。",
+      "cleanupFailed": "クリーンアップに失敗しました: {{message}}",
+      "clientCleared": "ローカルクライアントのエラークエッシュをクリアしました",
+      "reportSuccess": "クライアントのエラーがサーバーのエラーログに同期されました",
+      "reportFailed": "エラーの報告に失敗しました: {{message}}"
+    }
+  }
+}

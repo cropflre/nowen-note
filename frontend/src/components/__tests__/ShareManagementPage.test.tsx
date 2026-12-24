@@ -1,6 +1,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import ShareManagementPage from "@/components/ShareManagementPage";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -97,7 +98,8 @@ describe("ShareManagementPage", () => {
   let host: HTMLDivElement;
   let root: Root;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
     mocks.updateShare.mockReset().mockResolvedValue({});
     mocks.deleteShare.mockReset().mockResolvedValue({});
     mocks.confirm.mockReset().mockResolvedValue(true);
@@ -467,6 +469,22 @@ describe("ShareManagementPage", () => {
       expect(mocks.getShareManagement).toHaveBeenCalledTimes(3);
       expect(host.textContent).toContain("Failed to fetch");
     });
+  });
+
+  it.each(["zh-TW", "en", "ja", "ko"])("renders localized share controls and keeps note content untouched (%s)", async (language) => {
+    await i18n.changeLanguage(language);
+    mocks.siteConfig.publicWebOrigin = "http://localhost:5173";
+    await act(async () => { root.render(<ShareManagementPage />); });
+    await flushEffects();
+    const t = i18n.getFixedT(language);
+    for (const key of ["heading", "localMessage", "originConfigure", "active", "passwordSet", "view", "content", "copyLink"]) {
+      expect(i18n.exists(`shareManagementUi.${key}`, { lng: language, fallbackLng: false })).toBe(true);
+      expect(host.textContent).toContain(t(`shareManagementUi.${key}`));
+    }
+    expect(host.textContent).toContain("我的公开笔记");
+    expect(host.querySelector(`select[aria-label="${t("shareManagementUi.sort")}"]`)).not.toBeNull();
+    expect(mocks.updateShare).not.toHaveBeenCalled();
+    expect(mocks.deleteShare).not.toHaveBeenCalled();
   });
 
   it("uses a compact localhost banner and reveals details on demand", async () => {

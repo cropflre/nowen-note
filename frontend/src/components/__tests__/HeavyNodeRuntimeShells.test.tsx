@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import i18n from "@/i18n";
 import React, { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Editor } from "@tiptap/core";
@@ -7,7 +8,7 @@ import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
 import { EditorContent } from "@tiptap/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Video } from "@/components/VideoExtension";
 import MermaidView from "@/components/MermaidView";
 import { MathBlock } from "@/components/MathExtensions";
@@ -58,6 +59,8 @@ afterEach(() => {
   clearActiveEditorRuntimeDecision();
   document.body.innerHTML = "";
 });
+
+beforeEach(async () => { await i18n.changeLanguage("zh-CN"); });
 
 describe("heavy node runtime shells", () => {
   it("does not create a video element in lightweight mode until the user requests it", async () => {

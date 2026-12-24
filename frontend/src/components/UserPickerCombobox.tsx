@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Loader2, Search, X } from "lucide-react";
 
 import { api } from "@/lib/api";
@@ -23,10 +24,11 @@ export default function UserPickerCombobox({
   value,
   onChange,
   disabledUserLabels = EMPTY_DISABLED_USER_LABELS,
-  placeholder = "搜索用户名、显示名或邮箱",
+  placeholder,
   autoFocus = false,
   idPrefix = "user-picker",
 }: Props) {
+  const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [candidates, setCandidates] = useState<UserPublicInfo[]>([]);
   const [loading, setLoading] = useState(false);
@@ -60,7 +62,7 @@ export default function UserPickerCombobox({
         .catch((nextError: any) => {
           if (cancelled) return;
           setCandidates([]);
-          setError(nextError?.message || "加载人员失败，请重试");
+          setError(nextError?.message || t("notebookPermissions.pickerLoadFailed"));
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
@@ -70,7 +72,7 @@ export default function UserPickerCombobox({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [disabledUserLabels, open, query, value]);
+  }, [disabledUserLabels, open, query, value, t]);
 
   function selectUser(user: UserPublicInfo) {
     if (disabledUserLabels[user.id]) return;
@@ -117,7 +119,7 @@ export default function UserPickerCombobox({
             type="button"
             onClick={clearSelection}
             className="rounded p-1 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"
-            aria-label={`取消选择 ${userName(value)}`}
+            aria-label={t("notebookPermissions.pickerDeselect", { name: userName(value) })}
           >
             <X size={14} />
           </button>
@@ -166,7 +168,7 @@ export default function UserPickerCombobox({
                 if (candidate) selectUser(candidate);
               }
             }}
-            placeholder={placeholder}
+            placeholder={placeholder ?? t("notebookPermissions.searchUser")}
             autoFocus={focusInput}
             role="combobox"
             aria-expanded={open}
@@ -184,7 +186,7 @@ export default function UserPickerCombobox({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => setQuery("")}
               className="rounded p-1 text-tx-tertiary hover:bg-app-hover"
-              aria-label="清空人员搜索"
+              aria-label={t("notebookPermissions.pickerClear")}
             >
               <X size={14} />
             </button>
@@ -196,12 +198,12 @@ export default function UserPickerCombobox({
         <div id={listboxId} role="listbox" className="absolute left-0 right-0 top-11 z-30 max-h-60 overflow-y-auto rounded-xl border border-app-border bg-app-surface py-1 shadow-xl">
           {loading && candidates.length === 0 ? (
             <div className="flex items-center justify-center gap-2 px-3 py-6 text-sm text-tx-tertiary">
-              <Loader2 size={16} className="animate-spin" />正在加载人员
+              <Loader2 size={16} className="animate-spin" />{t("notebookPermissions.pickerLoading")}
             </div>
           ) : error ? (
             <div className="px-3 py-6 text-center text-sm text-red-500">{error}</div>
           ) : candidates.length === 0 ? (
-            <div className="px-3 py-6 text-center text-sm text-tx-tertiary">没有找到匹配人员</div>
+            <div className="px-3 py-6 text-center text-sm text-tx-tertiary">{t("notebookPermissions.pickerNoMatches")}</div>
           ) : candidates.map((user, index) => {
             const unavailableLabel = disabledUserLabels[user.id];
             const unavailable = Boolean(unavailableLabel);
@@ -228,7 +230,7 @@ export default function UserPickerCombobox({
                   <div className="truncate text-xs text-tx-tertiary">@{user.username}</div>
                 </div>
                 <span className={unavailable ? "text-xs text-tx-tertiary" : "text-xs font-medium text-accent-primary"}>
-                  {unavailableLabel || "选择"}
+                  {unavailableLabel || t("notebookPermissions.pickerSelect")}
                 </span>
               </button>
             );

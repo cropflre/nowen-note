@@ -11,9 +11,9 @@ const clientSource = readFileSync(path.join(libDir, "searchNotebookExclusions.ts
 
 describe("search notebook exclusion integration", () => {
   it("exposes exclusion controls from the shared tree context menu", () => {
-    expect(menuSource).toContain("从全局搜索中排除");
-    expect(menuSource).toContain("重新纳入全局搜索");
-    expect(menuSource).toContain("已被上级目录排除");
+    expect(menuSource).toContain('t("knowledgeTreeMenu.searchExclude")');
+    expect(menuSource).toContain('t("knowledgeTreeMenu.searchInclude")');
+    expect(menuSource).toContain('t("knowledgeTreeMenu.searchInherited")');
     expect(menuSource).toContain("excludeNotebookFromSearch(node.resourceId)");
     expect(menuSource).toContain("includeNotebookInSearch(node.resourceId)");
   });
@@ -26,10 +26,10 @@ describe("search notebook exclusion integration", () => {
   });
 
   it("provides an in-search manager without turning exclusions into content metadata", () => {
-    expect(panelSource).toContain("本次搜索包含已排除笔记本");
-    expect(panelSource).toContain("管理已排除笔记本");
-    expect(panelSource).toContain("重新纳入");
-    expect(panelSource).toContain("不会删除、隐藏或修改这些笔记本");
+    expect(panelSource).toContain("remainingAiUi.includeExcluded");
+    expect(panelSource).toContain("remainingAiUi.manageExcluded");
+    expect(panelSource).toContain("remainingAiUi.restore");
+    expect(panelSource).toContain("remainingAiUi.excludeHint");
   });
 
   it("uses an explicit includeExcluded request instead of mutating the default api search", () => {

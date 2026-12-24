@@ -116,13 +116,13 @@ describe("笔记列表弹出的浮层响应手机返回键", () => {
   it("保存还没结束时拦下返回键，但不关闭弹窗", async () => {
     await render(<RenameContextNoteModal noteId="note-1" onClose={onClose} />);
     await type(document.querySelector("input")!, "新的标题");
-    await act(async () => button("保存").click());
+    await act(async () => button("editorExtra.save").click());
     expect(mocks.updateNote).toHaveBeenCalledOnce();
     expect(await back()).toBe(true);
     expect(onClose).not.toHaveBeenCalled();
 
     await render(<NoteIconPickerModal noteId="note-1" onClose={onClose} />);
-    await act(async () => button("移除图标").click());
+    await act(async () => button("editorExtra.iconRemove").click());
     expect(mocks.setNoteIcon).toHaveBeenCalledOnce();
     expect(await back()).toBe(true);
     expect(onClose).not.toHaveBeenCalled();

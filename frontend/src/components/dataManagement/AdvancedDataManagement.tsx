@@ -23,7 +23,7 @@ export default function AdvancedDataManagement({ open, onToggle, children }: { o
           <span className="mt-0.5 block truncate text-[11px] text-tx-secondary">{t("dataManager.overview.advancedHint")}</span>
         </span>
         <span className="inline-flex items-center gap-1 rounded-full bg-app-surface/90 px-2.5 py-0.5 text-[11px] font-medium text-tx-secondary ring-1 ring-app-border/70">
-          {open ? "收起" : "展开"}
+          {open ? t("coreUiI18n.collapse") : t("coreUiI18n.expand")}
           <ChevronDown
             size={13}
             className={cn("transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")}

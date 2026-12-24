@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 // @vitest-environment jsdom
 
 import React, { act } from "react";
@@ -9,11 +10,11 @@ import { expect, it, vi } from "vitest";
 import { AttachmentNoteContext } from "@/hooks/useAttachmentImageRenderSource";
 import { createResizableImageNodeView } from "../ResizableImageView";
 
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ i18n: { language: "zh-CN" } }) }));
 vi.mock("../MotionPhotoOverlay", () => ({ MotionPhotoOverlay: () => null }));
 vi.mock("@/lib/downloadFile", () => ({ downloadAttachment: vi.fn(async () => undefined) }));
 
 it("renders an independent non-overlapping placeholder card when an image fails to load", async () => {
+  await i18n.changeLanguage("zh-CN");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.append(host);

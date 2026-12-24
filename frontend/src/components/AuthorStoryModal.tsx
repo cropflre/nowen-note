@@ -161,6 +161,9 @@ export default function AuthorStoryModal({ open, onClose }: AuthorStoryModalProp
 
             {!loading && !error && content && (
               <div className="shared-note-content author-story-content">
+                {(["zh-TW", "ja", "ko"].includes(i18n.resolvedLanguage || i18n.language)) && (
+                  <p role="note" className="mb-4 rounded-lg bg-app-hover p-3 text-xs text-tx-secondary">{t("authorStoryUi.fallback")}</p>
+                )}
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>
                   {content}
                 </ReactMarkdown>

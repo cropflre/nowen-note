@@ -1,6 +1,9 @@
+import i18n from "@/i18n";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
+
+await i18n.changeLanguage("zh-CN");
 import EncryptedNoteConversionPreflight from "@/components/EncryptedNoteConversionPreflight";
 import { api } from "@/lib/api";
 import { inspectBrowserConversionCopies, type EncryptionConversionPreflight } from "../conversionPreflight";

@@ -10,7 +10,7 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useAttachmentTranslator } from "@/lib/attachmentI18n";
 import { Button } from "@/components/ui/button";
 import { useApp, useAppActions } from "@/store/AppContext";
 import { api } from "@/lib/api";
@@ -28,12 +28,7 @@ function terminalStatus(status: RemoteImageLocalizationJob["status"]): boolean {
 export default function RemoteImageLocalizationPanel() {
   const { state } = useApp();
   const actions = useAppActions();
-  const { t, i18n } = useTranslation();
-  const zh = i18n.language.toLowerCase().startsWith("zh");
-  const tr = useCallback(
-    (key: string, chinese: string, english: string) => t(key, { defaultValue: zh ? chinese : english }),
-    [t, zh],
-  );
+  const tr = useAttachmentTranslator();
 
   const [open, setOpen] = useState(false);
   const [job, setJob] = useState<RemoteImageLocalizationJob | null>(null);
@@ -97,7 +92,7 @@ export default function RemoteImageLocalizationPanel() {
     try {
       const created = await remoteImageLocalizationApi.createJob({ allPersonal: true });
       setJob(created);
-      toast.success(tr("remoteImageLocalization.started", "网络图片本地化任务已启动", "Image localization job started"));
+      toast.success(tr("remoteImageLocalization.started"));
     } catch (startError) {
       setError(startError instanceof Error ? startError.message : String(startError));
     } finally {
@@ -124,7 +119,7 @@ export default function RemoteImageLocalizationPanel() {
     try {
       const retried = await remoteImageLocalizationApi.retryJob(job.id);
       setJob(retried);
-      toast.success(tr("remoteImageLocalization.retryStarted", "失败项重试任务已启动", "Retry job started"));
+      toast.success(tr("remoteImageLocalization.retryStarted"));
     } catch (retryError) {
       setError(retryError instanceof Error ? retryError.message : String(retryError));
     } finally {
@@ -147,33 +142,29 @@ export default function RemoteImageLocalizationPanel() {
             <Image size={20} className="text-accent-primary" />
             <div>
               <h2 className="font-semibold text-tx-primary">
-                {tr("remoteImageLocalization.title", "网络图片转存", "Save remote images")}
+                {tr("remoteImageLocalization.title")}
               </h2>
               <p className="text-xs text-tx-tertiary">
-                {tr(
-                  "remoteImageLocalization.subtitle",
-                  "将全部个人笔记中的网络图片保存为附件，失败时保留原链接",
-                  "Save remote images from all personal notes as attachments; failed URLs are preserved",
-                )}
+                {tr("remoteImageLocalization.subtitle")}
               </p>
             </div>
           </div>
-          <button aria-label={tr("common.close", "关闭", "Close")} className="rounded-md p-1.5 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary" onClick={() => setOpen(false)}>
+          <button aria-label={tr("common.close")} className="rounded-md p-1.5 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary" onClick={() => setOpen(false)}>
             <X size={18} />
           </button>
         </div>
 
         <div className="overflow-y-auto p-4 md:p-5">
           <p className="text-sm text-tx-secondary">
-            {tr("remoteImageLocalization.allPersonalHint", "自动分批处理全部个人笔记，不包含工作区和回收站中的笔记。", "Automatically process all personal notes in batches, excluding workspaces and trash.")}
+            {tr("remoteImageLocalization.allPersonalHint")}
           </p>
           <p className="mt-2 text-xs text-tx-tertiary">
-            {tr("remoteImageLocalization.backgroundHint", "图片较多时耗时较长，可关闭窗口，稍后查看进度。", "Large collections take longer. You can close this window and check progress later.")}
+            {tr("remoteImageLocalization.backgroundHint")}
           </p>
           {!isRemoteImageLocalizationJobActive(job) && (
             <Button className="mt-4" onClick={handleStart} disabled={busy}>
               {busy ? <Loader2 size={15} className="mr-1 animate-spin" /> : <Play size={15} className="mr-1" />}
-              {tr("remoteImageLocalization.start", "开始转存全部笔记图片", "Save images from all personal notes")}
+              {tr("remoteImageLocalization.start")}
             </Button>
           )}
 
@@ -193,16 +184,16 @@ export default function RemoteImageLocalizationPanel() {
                     {!isRemoteImageLocalizationJobActive(job) && job.status === "completed" && <CheckCircle2 size={16} className="text-green-500" />}
                     {!isRemoteImageLocalizationJobActive(job) && job.status !== "completed" && <AlertTriangle size={16} className="text-amber-500" />}
                     {({
-                      queued: tr("remoteImageLocalization.queued", "排队中", "Queued"),
-                      running: tr("remoteImageLocalization.running", "正在转存", "Running"),
-                      completed: tr("remoteImageLocalization.completed", "转存完成", "Completed"),
-                      completed_with_errors: tr("remoteImageLocalization.partial", "部分转存成功", "Partially completed"),
-                      cancelled: tr("remoteImageLocalization.cancelled", "任务已取消", "Cancelled"),
-                      failed: tr("remoteImageLocalization.failed", "任务失败", "Failed"),
+                      queued: tr("remoteImageLocalization.queued"),
+                      running: tr("remoteImageLocalization.running"),
+                      completed: tr("remoteImageLocalization.completed"),
+                      completed_with_errors: tr("remoteImageLocalization.partial"),
+                      cancelled: tr("remoteImageLocalization.cancelled"),
+                      failed: tr("remoteImageLocalization.failed"),
                     } as Record<RemoteImageLocalizationJob["status"], string>)[job.status]}
                   </div>
                   <div className="mt-1 text-xs text-tx-tertiary">
-                    {job.currentNoteTitle || tr("remoteImageLocalization.waiting", "等待处理", "Waiting")}
+                    {job.currentNoteTitle || tr("remoteImageLocalization.waiting")}
                   </div>
                 </div>
                 <div className="flex gap-2">
@@ -210,14 +201,14 @@ export default function RemoteImageLocalizationPanel() {
                     <Button variant="outline" onClick={handleCancel} disabled={busy || job.cancelRequested}>
                       <Square size={14} className="mr-1" />
                       {job.cancelRequested
-                        ? tr("remoteImageLocalization.cancelling", "正在停止", "Stopping")
-                        : tr("remoteImageLocalization.cancel", "停止转存", "Stop")}
+                        ? tr("remoteImageLocalization.cancelling")
+                        : tr("remoteImageLocalization.cancel")}
                     </Button>
                   )}
                   {retryable && (
                     <Button variant="outline" onClick={handleRetry} disabled={busy}>
                       <RefreshCw size={14} className="mr-1" />
-                      {tr("remoteImageLocalization.retry", "重试失败项", "Retry failures")}
+                      {tr("remoteImageLocalization.retry")}
                     </Button>
                   )}
                 </div>
@@ -227,25 +218,25 @@ export default function RemoteImageLocalizationPanel() {
                 <div className="h-full rounded-full bg-accent-primary transition-all" style={{ width: `${progress}%` }} />
               </div>
               <div className="mt-1 text-right text-xs text-tx-tertiary">
-                {job.summary.processedNotes} / {job.summary.totalNotes} {tr("remoteImageLocalization.notes", "笔记", "Notes")} · {progress}%
+                {job.summary.processedNotes} / {job.summary.totalNotes} {tr("remoteImageLocalization.notes")} · {progress}%
               </div>
 
               <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
-                <Stat label={tr("remoteImageLocalization.successImages", "已保存图片", "Saved images")} value={job.summary.localizedUrls} />
-                <Stat label={tr("remoteImageLocalization.failures", "失败图片", "Failed images")} value={job.summary.failedUrls} />
-                <Stat label={tr("remoteImageLocalization.skippedImages", "跳过图片", "Skipped images")} value={job.summary.skippedImageOperations ?? 0} />
-                <Stat label={tr("remoteImageLocalization.scannedNotes", "已扫描笔记", "Notes scanned")} value={job.summary.scannedNotes} />
+                <Stat label={tr("remoteImageLocalization.successImages")} value={job.summary.localizedUrls} />
+                <Stat label={tr("remoteImageLocalization.failures")} value={job.summary.failedUrls} />
+                <Stat label={tr("remoteImageLocalization.skippedImages")} value={job.summary.skippedImageOperations ?? 0} />
+                <Stat label={tr("remoteImageLocalization.scannedNotes")} value={job.summary.scannedNotes} />
               </div>
               {job.error && <p className="mt-2 text-sm text-red-500">{job.error}</p>}
               {job.status === "completed" && job.summary.remoteReferenceCount === 0 && (
                 <p className="mt-2 text-sm text-tx-tertiary">
-                  {tr("remoteImageLocalization.nothingToDo", "没有需要转存的网络图片", "No remote images need saving")}
+                  {tr("remoteImageLocalization.nothingToDo")}
                 </p>
               )}
               {job.failures.length > 0 && (
                 <details className="mt-3 rounded-md border border-amber-500/25 bg-amber-500/5 p-3">
                   <summary className="cursor-pointer text-sm font-medium text-amber-600">
-                    {tr("remoteImageLocalization.failureDetails", "失败与跳过明细", "Failure and skip details")} ({job.failures.length})
+                    {tr("remoteImageLocalization.failureDetails")} ({job.failures.length})
                   </summary>
                   <div className="mt-2 max-h-48 space-y-2 overflow-y-auto">
                     {job.failures.map((failure, index) => (
@@ -277,20 +268,16 @@ export default function RemoteImageLocalizationPanel() {
           </span>
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs font-bold text-tx-primary">
-              {tr("remoteImageLocalization.trigger", "网络图片转存", "Save remote images")}
+              {tr("remoteImageLocalization.trigger")}
               {job && isRemoteImageLocalizationJobActive(job) && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/12 px-2 py-0.5 text-[10px] font-semibold text-sky-600 dark:text-sky-300">
-                  <Loader2 size={11} className="animate-spin" aria-label={tr("remoteImageLocalization.running", "任务进行中", "Job in progress")} />
+                  <Loader2 size={11} className="animate-spin" aria-label={tr("remoteImageLocalization.running")} />
                   {progress}%
                 </span>
               )}
             </div>
             <p className="mt-0.5 truncate text-[11px] text-tx-secondary">
-              {tr(
-                "remoteImageLocalization.settingsDesc",
-                "把笔记里的外链图片收进本地附件库，不怕图床失效",
-                "Save remote images as local attachments to prevent broken images",
-              )}
+              {tr("remoteImageLocalization.settingsDesc")}
             </p>
           </div>
         </div>
@@ -301,8 +288,8 @@ export default function RemoteImageLocalizationPanel() {
           className="h-8 shrink-0 rounded-xl px-3 text-xs font-semibold transition-transform active:scale-95"
         >
           {job && isRemoteImageLocalizationJobActive(job)
-            ? tr("remoteImageLocalization.viewProgress", "查看进度", "View progress")
-            : tr("remoteImageLocalization.openTool", "打开工具", "Open tool")}
+            ? tr("remoteImageLocalization.viewProgress")
+            : tr("remoteImageLocalization.openTool")}
         </Button>
       </div>
       {typeof document !== "undefined" && panel ? createPortal(panel, document.body) : null}

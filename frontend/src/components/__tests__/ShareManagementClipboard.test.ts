@@ -13,6 +13,6 @@ describe("ShareManagementPage clipboard fallback", () => {
   });
 
   it("keeps the manual-copy error when both clipboard strategies fail", () => {
-    expect(source).toContain('toast.error("复制失败，请手动复制")');
+    expect(source).toContain('toast.error(t("shareManagementUi.copyFailed"))');
   });
 });

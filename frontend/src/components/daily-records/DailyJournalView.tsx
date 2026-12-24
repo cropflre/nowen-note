@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import appI18n from "@/i18n";
 import {
   ArrowLeft,
   ArrowRight,
@@ -144,6 +146,8 @@ export default function DailyJournalView({
   onJournalScopeChange,
   activeWorkspaceId,
 }: DailyJournalViewProps) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage || i18n.language;
   const actions = useAppActions();
   const [journal, setJournal] = useState<Note | null>(null);
   const [moments, setMoments] = useState<Diary[]>([]);
@@ -172,7 +176,7 @@ export default function DailyJournalView({
   const isToday = selectedDate === today;
   const selectedDateObject = useMemo(() => parseLocalDateKey(selectedDate), [selectedDate]);
   const calendarDays = useMemo(() => buildCalendarDays(selectedDate), [selectedDate]);
-  const heading = useMemo(() => formatJournalHeading(selectedDate), [selectedDate]);
+  const heading = useMemo(() => formatJournalHeading(selectedDate, locale), [selectedDate, locale]);
   const preview = useMemo(
     () => journal ? extractJournalPreview(journal.content || "", journal.contentText || "") : "",
     [journal],
@@ -230,7 +234,7 @@ export default function DailyJournalView({
       }
     } catch (error: any) {
       console.error("[DailyJournalView] load failed:", error);
-      toast.error(error?.message || "加载每日记录失败");
+      toast.error(appI18n.t("dailyRecords.loadFailed"));
     } finally {
       setLoading(false);
     }
@@ -267,9 +271,9 @@ export default function DailyJournalView({
       window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", {
         detail: { reason: "journal-subtitle-updated", noteId: journal.id },
       }));
-      toast.success(nextSubtitle ? "日记副标题已保存" : "日记副标题已清空");
+      toast.success(appI18n.t(nextSubtitle ? "dailyRecords.subtitleSaved" : "dailyRecords.subtitleCleared"));
     } catch (error: any) {
-      toast.error(error?.message || "保存日记副标题失败");
+      toast.error(appI18n.t("dailyRecords.subtitleFailed"));
       setSubtitleDraft(journal.title !== selectedDate ? journal.title : "");
     } finally {
       setSubtitleSaving(false);
@@ -299,11 +303,11 @@ export default function DailyJournalView({
       setJournal(note);
       setJournalCanWrite(result.canWrite);
       openNote(note);
-      toast.success(result.existed
-        ? journalScope.kind === "workspace" ? "已打开工作区日志" : "已打开该日日记"
-        : journalScope.kind === "workspace" ? "工作区日志已创建" : "日记已创建");
+      toast.success(appI18n.t(result.existed
+        ? journalScope.kind === "workspace" ? "dailyRecords.openedWorkspace" : "dailyRecords.openedJournal"
+        : journalScope.kind === "workspace" ? "dailyRecords.createdWorkspace" : "dailyRecords.createdJournal"));
     } catch (error: any) {
-      toast.error(error?.message || "创建日记失败");
+      toast.error(appI18n.t("dailyRecords.createFailed"));
     } finally {
       setCreating(false);
     }
@@ -319,13 +323,13 @@ export default function DailyJournalView({
       setReloadToken((value) => value + 1);
       const skipped = result.skippedInvalidDate + result.skippedWorkspaceJournal;
       const message = result.moved > 0
-        ? `已整理 ${result.moved} 篇日记，新建 ${result.foldersCreated} 个目录`
+        ? appI18n.t("dailyRecords.organizedCount", { moved: result.moved, folders: result.foldersCreated })
         : result.organized > 0
-          ? "全部日记已经位于正确目录"
-          : "没有需要整理的日记";
-      toast.success(skipped > 0 ? `${message}，跳过 ${skipped} 篇异常记录` : message);
+          ? appI18n.t("dailyRecords.alreadyOrganized")
+          : appI18n.t("dailyRecords.nothingToOrganize");
+      toast.success(skipped > 0 ? appI18n.t("dailyRecords.organizeSkipped", { message, count: skipped }) : message);
     } catch (error: any) {
-      toast.error(error?.message || "整理日记目录失败");
+      toast.error(appI18n.t("dailyRecords.organizeFailed"));
     } finally {
       setOrganizingArchive(false);
     }
@@ -337,21 +341,21 @@ export default function DailyJournalView({
       const preview = await api.journals.previewArchiveCleanup();
       if (preview.candidateCount === 0) {
         toast.info(preview.blockedCount > 0
-          ? `没有可自动清理的目录，${preview.blockedCount} 个目录因仍有内容或权限配置而保留`
-          : "没有发现迁移后遗留的空目录");
+          ? appI18n.t("dailyRecords.cleanupBlocked", { count: preview.blockedCount })
+          : appI18n.t("dailyRecords.cleanupEmpty"));
         return;
       }
 
       const visibleNames = preview.candidates.slice(0, 6).map((item) => `• ${item.name}`).join("\n");
-      const remaining = preview.candidateCount > 6 ? `\n• 以及另外 ${preview.candidateCount - 6} 个目录` : "";
+      const remaining = preview.candidateCount > 6 ? `\n• ${appI18n.t("dailyRecords.cleanupMore", { count: preview.candidateCount - 6 })}` : "";
       const blocked = preview.blockedCount > 0
-        ? `\n\n另有 ${preview.blockedCount} 个目录因为仍有笔记、子目录、共享或安全配置而不会清理。`
+        ? `\n\n${appI18n.t("dailyRecords.cleanupSkipBlocked", { count: preview.blockedCount })}`
         : "";
       const confirmed = await confirmDialog({
-        title: `清理 ${preview.candidateCount} 个旧空目录？`,
-        description: `${visibleNames}${remaining}${blocked}\n\n只会软删除经过迁移历史验证的空叶子目录，不会删除任何笔记。完成后可以撤销。`,
-        confirmText: "安全清理",
-        cancelText: "取消",
+        title: appI18n.t("dailyRecords.cleanupConfirm", { count: preview.candidateCount }),
+        description: `${visibleNames}${remaining}${blocked}\n\n${appI18n.t("dailyRecords.cleanupSafety")}`,
+        confirmText: appI18n.t("dailyRecords.safeCleanup"),
+        cancelText: appI18n.t("common.cancel"),
         danger: true,
       });
       if (!confirmed) return;
@@ -369,13 +373,13 @@ export default function DailyJournalView({
       }));
       setReloadToken((value) => value + 1);
       toast.success(result.cleaned > 0
-        ? `已安全清理 ${result.cleaned} 个旧空目录，可使用“撤销清理”恢复`
-        : "目录已经清理，无需重复操作");
+        ? appI18n.t("dailyRecords.cleanedCount", { count: result.cleaned })
+        : appI18n.t("dailyRecords.alreadyCleaned"));
     } catch (error: any) {
       if (error?.status === 409 || /状态已经变化|STALE_PREVIEW/i.test(String(error?.message || ""))) {
-        toast.info("目录状态已经变化，请重新点击清理并确认最新预览");
+        toast.info(appI18n.t("dailyRecords.cleanupChanged"));
       } else {
-        toast.error(error?.message || "清理旧日记目录失败");
+        toast.error(appI18n.t("dailyRecords.cleanupFailed"));
       }
     } finally {
       setCleaningArchive(false);
@@ -396,10 +400,10 @@ export default function DailyJournalView({
       }));
       setReloadToken((value) => value + 1);
       toast.success(result.restored > 0
-        ? `已恢复 ${result.restored} 个旧目录`
-        : "这些目录已经恢复");
+        ? appI18n.t("dailyRecords.restoredCount", { count: result.restored })
+        : appI18n.t("dailyRecords.alreadyRestored"));
     } catch (error: any) {
-      toast.error(error?.message || "撤销目录清理失败");
+      toast.error(appI18n.t("dailyRecords.restoreFailed"));
     } finally {
       setRestoringCleanup(false);
     }
@@ -407,11 +411,11 @@ export default function DailyJournalView({
 
   const createChildPage = useCallback(async () => {
     if (!journalCanWrite) {
-      toast.info("当前工作区角色只能查看，无法创建子页面");
+      toast.info(appI18n.t("dailyRecords.cannotCreateSubpage"));
       return;
     }
     if (!journalNode) {
-      toast.info("请先创建日记，稍后再添加子页面");
+      toast.info(appI18n.t("dailyRecords.createJournalFirst"));
       return;
     }
     setCreatingChild(true);
@@ -422,16 +426,16 @@ export default function DailyJournalView({
       const node = await knowledgeTreeApi.createForWorkspace(targetWorkspaceId, {
         parentId: journalNode.id,
         nodeType: "note",
-        title: "新建子页面",
+        title: "新建子页面", // Stored default title; existing and new note content stay independent of UI language.
       });
       window.dispatchEvent(new CustomEvent("nowen:knowledge-tree-changed", {
         detail: { reason: "daily-record-child-created" },
       }));
       const note = await api.getNote(node.resourceId);
       openNote(note);
-      toast.success("子页面已创建");
+      toast.success(appI18n.t("dailyRecords.subpageCreated"));
     } catch (error: any) {
-      toast.error(error?.message || "创建子页面失败");
+      toast.error(appI18n.t("dailyRecords.subpageFailed"));
     } finally {
       setCreatingChild(false);
     }
@@ -443,11 +447,14 @@ export default function DailyJournalView({
       openNote(note);
     } catch (caughtError: unknown) {
       const error = caughtError as Error & { code?: string };
-      toast.error(error?.message || "打开关联页面失败");
+      toast.error(appI18n.t("dailyRecords.openLinkedFailed"));
     }
   }, [openNote]);
 
-  const monthLabel = `${selectedDateObject.getFullYear()}年${selectedDateObject.getMonth() + 1}月`;
+  const monthLabel = new Intl.DateTimeFormat(locale, { year: "numeric", month: "long" }).format(selectedDateObject);
+  const yearLabel = new Intl.DateTimeFormat(locale, { year: "numeric" }).format(selectedDateObject);
+  const weekdays = Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" })
+    .format(new Date(Date.UTC(2024, 0, index + 1))));
 
   if (loading) {
     return (
@@ -470,8 +477,8 @@ export default function DailyJournalView({
               className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-app-border/75 bg-app-surface/85 px-4 py-3 shadow-sm backdrop-blur-md"
             >
               <div>
-                <div className="text-xs font-bold text-tx-primary">日记作用域</div>
-                <div className="mt-0.5 text-[11px] text-tx-tertiary">个人沉淀与工作区协作互不覆盖</div>
+                <div className="text-xs font-bold text-tx-primary">{t("dailyRecords.scope")}</div>
+                <div className="mt-0.5 text-[11px] text-tx-tertiary">{t("dailyRecords.scopeHint")}</div>
               </div>
               <div className="flex rounded-xl border border-app-border/65 bg-app-hover/70 p-1">
                 <button
@@ -484,7 +491,7 @@ export default function DailyJournalView({
                       : "text-tx-tertiary hover:text-tx-primary",
                   )}
                 >
-                  个人日记
+                  {t("dailyRecords.personalJournal")}
                 </button>
                 <button
                   type="button"
@@ -496,7 +503,7 @@ export default function DailyJournalView({
                       : "text-tx-tertiary hover:text-tx-primary",
                   )}
                 >
-                  工作区日志
+                  {t("dailyRecords.workspaceJournal")}
                 </button>
               </div>
             </div>
@@ -507,21 +514,21 @@ export default function DailyJournalView({
               onClick={() => onDateChange(shiftLocalDateKey(selectedDate, -1))}
               className="flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-medium text-tx-secondary transition-all hover:bg-app-hover hover:text-tx-primary active:scale-95"
             >
-              <ArrowLeft size={13} /> 前一天
+              <ArrowLeft size={13} /> {t("dailyRecords.previousDay")}
             </button>
             <button
               type="button"
               onClick={() => onDateChange(today)}
               className="mx-auto rounded-xl bg-accent-primary/10 px-4 py-1.5 text-xs font-semibold text-accent-primary ring-1 ring-inset ring-accent-primary/20 transition-all hover:bg-accent-primary/18 active:scale-95"
             >
-              今天
+              {t("diary.today")}
             </button>
             <button
               type="button"
               onClick={() => onDateChange(shiftLocalDateKey(selectedDate, 1))}
               className="flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-medium text-tx-secondary transition-all hover:bg-app-hover hover:text-tx-primary active:scale-95"
             >
-              后一天 <ArrowRight size={13} />
+              {t("dailyRecords.nextDay")} <ArrowRight size={13} />
             </button>
           </div>
 
@@ -529,7 +536,7 @@ export default function DailyJournalView({
             <div className="mb-3 flex items-center gap-2">
               <h2 className="min-w-0 flex-1 text-lg font-bold tracking-tight text-tx-primary sm:text-2xl">
                 {heading.split(" ").map((part, index) => <React.Fragment key={index}>{index > 0 && " "}<span className="inline-block whitespace-nowrap">{part}</span></React.Fragment>)}
-                {isToday && <span className="ml-2 inline-block rounded-full bg-gradient-to-r from-indigo-500/15 to-violet-500/15 px-2.5 py-0.5 align-middle text-xs font-semibold text-accent-primary ring-1 ring-inset ring-accent-primary/20">今天</span>}
+                {isToday && <span className="ml-2 inline-block rounded-full bg-gradient-to-r from-indigo-500/15 to-violet-500/15 px-2.5 py-0.5 align-middle text-xs font-semibold text-accent-primary ring-1 ring-inset ring-accent-primary/20">{t("diary.today")}</span>}
               </h2>
               <div data-daily-journal-actions="" className="flex shrink-0 items-center gap-1.5">
                 {journalScope.kind === "personal" && (
@@ -539,10 +546,10 @@ export default function DailyJournalView({
                   onClick={() => void organizeArchive()}
                   disabled={organizingArchive}
                   className="ml-auto flex items-center gap-1.5 rounded-xl border border-app-border/80 bg-app-surface/85 px-2.5 py-1.5 text-xs font-medium text-tx-secondary shadow-sm transition-all hover:-translate-y-[1px] hover:border-accent-primary/40 hover:text-tx-primary disabled:opacity-60"
-                  title="将已有日记整理到个人日记 / 年 / 月目录"
+                  title={t("dailyRecords.organizeHint")}
                 >
                   {organizingArchive ? <Loader2 size={14} className="animate-spin" /> : <FolderTree size={14} />}
-                  <span className="hidden sm:inline">整理目录</span>
+                  <span className="hidden sm:inline">{t("dailyRecords.organize")}</span>
                 </button>
                   </>
                 )}
@@ -552,10 +559,10 @@ export default function DailyJournalView({
                   onClick={() => void cleanupLegacyArchive()}
                   disabled={cleaningArchive || organizingArchive}
                   className="flex items-center gap-1.5 rounded-xl border border-app-border/80 bg-app-surface/85 px-2.5 py-1.5 text-xs font-medium text-tx-secondary shadow-sm transition-all hover:-translate-y-[1px] hover:border-accent-primary/40 hover:text-tx-primary disabled:opacity-60"
-                  title="预览并安全清理迁移后遗留的空旧目录"
+                  title={t("dailyRecords.cleanupHint")}
                 >
                   {cleaningArchive ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                  <span className="hidden lg:inline">清理空目录</span>
+                  <span className="hidden lg:inline">{t("dailyRecords.cleanup")}</span>
                 </button>
                 )}
                 {journalScope.kind === "personal" && lastCleanupId && (
@@ -564,17 +571,17 @@ export default function DailyJournalView({
                     onClick={() => void restoreLegacyArchiveCleanup()}
                     disabled={restoringCleanup}
                     className="flex items-center gap-1.5 rounded-xl border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-1.5 text-xs font-semibold text-accent-primary shadow-sm transition-all hover:bg-accent-primary/18 disabled:opacity-60"
-                    title="撤销上一次旧目录清理"
+                    title={t("dailyRecords.undoCleanupHint")}
                   >
                     {restoringCleanup ? <Loader2 size={14} className="animate-spin" /> : <Undo2 size={14} />}
-                    <span className="hidden lg:inline">撤销清理</span>
+                    <span className="hidden lg:inline">{t("dailyRecords.undoCleanup")}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setReloadToken((value) => value + 1)}
                   className="rounded-xl border border-app-border/75 bg-app-surface/85 p-2 text-tx-tertiary shadow-sm transition-all hover:border-accent-primary/40 hover:text-tx-primary active:scale-95"
-                  title="刷新"
+                  title={t("dailyRecords.refresh")}
                 >
                   <RefreshCw size={15} />
                 </button>
@@ -588,10 +595,10 @@ export default function DailyJournalView({
                     <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-indigo-500/12 text-accent-primary ring-1 ring-inset ring-accent-primary/20">
                       <BookOpen size={14} />
                     </span>
-                    {isToday ? "今日日记" : "日期日记"}
+                    {t(isToday ? "journal.todayJournal" : "dailyRecords.dateJournal")}
                   </div>
                   <div className="mt-1 truncate text-[10px] text-tx-tertiary">
-                    {journalScope.kind === "workspace" ? "工作区日志" : "个人日记"} / {selectedDateObject.getFullYear()}年 / {selectedDateObject.getFullYear()}年{String(selectedDateObject.getMonth() + 1).padStart(2, "0")}月 / {selectedDate}
+                    {t(journalScope.kind === "workspace" ? "dailyRecords.workspaceJournal" : "dailyRecords.personalJournal")} / {yearLabel} / {monthLabel} / {selectedDate}
                   </div>
                 </div>
                 {journal && (
@@ -600,10 +607,10 @@ export default function DailyJournalView({
                       type="button"
                       onClick={() => setShareOpen(true)}
                       className="flex items-center gap-1.5 rounded-xl border border-app-border/80 bg-app-bg/80 px-2.5 py-1.5 text-xs font-medium text-tx-secondary shadow-sm transition-all hover:border-accent-primary/40 hover:text-tx-primary"
-                      title="分享这篇日记"
+                      title={t("dailyRecords.shareJournal")}
                     >
                       <Share2 size={13} />
-                      <span className="hidden sm:inline">分享</span>
+                      <span className="hidden sm:inline">{t("common.share")}</span>
                     </button>
                     <button
                       type="button"
@@ -611,7 +618,7 @@ export default function DailyJournalView({
                       disabled={creating}
                       className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-indigo-500/25 transition-all hover:-translate-y-[1px] hover:from-indigo-500 hover:to-violet-500 active:translate-y-[0.5px] disabled:opacity-60"
                     >
-                      打开编辑
+                      {t("dailyRecords.openEditor")}
                     </button>
                   </div>
                 )}
@@ -621,11 +628,11 @@ export default function DailyJournalView({
                   <div className="border-b border-app-border/65 px-5 py-3.5">
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <label htmlFor="journal-subtitle" className="text-[11px] font-semibold text-tx-secondary">
-                        副标题
+                        {t("dailyRecords.subtitle")}
                       </label>
                       {subtitleSaving && (
                         <span className="flex items-center gap-1 text-[10px] text-tx-tertiary">
-                          <Loader2 size={10} className="animate-spin" /> 保存中
+                          <Loader2 size={10} className="animate-spin" /> {t("common.saving")}
                         </span>
                       )}
                     </div>
@@ -642,12 +649,12 @@ export default function DailyJournalView({
                           }
                         }}
                         maxLength={200}
-                        placeholder="给这一天写个副标题…"
+                        placeholder={t("dailyRecords.subtitlePlaceholder")}
                         className="h-9 w-full rounded-xl border border-app-border/80 bg-app-bg/85 px-3.5 text-sm text-tx-primary outline-none placeholder:text-tx-tertiary/70 transition-all focus:border-accent-primary/60 focus:ring-4 focus:ring-accent-primary/12"
                       />
                     ) : (
                       <p className="text-sm text-tx-secondary">
-                        {journal.title !== selectedDate ? journal.title : "暂无副标题"}
+                        {journal.title !== selectedDate ? journal.title : t("dailyRecords.noSubtitle")}
                       </p>
                     )}
                   </div>
@@ -667,13 +674,13 @@ export default function DailyJournalView({
                       <span className="mb-2.5 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-500/12 text-accent-primary ring-1 ring-indigo-500/20">
                         <Sparkles size={20} />
                       </span>
-                      <p className="text-sm font-semibold text-tx-secondary">这一天还没有正文</p>
-                      <p className="mt-1 text-xs text-tx-tertiary">点击开始记录或整理当天的瞬间</p>
+                      <p className="text-sm font-semibold text-tx-secondary">{t("dailyRecords.emptyBody")}</p>
+                      <p className="mt-1 text-xs text-tx-tertiary">{t("dailyRecords.emptyBodyHint")}</p>
                     </button>
                   )}
                   <div className="flex items-center gap-2 border-t border-app-border/65 px-5 py-3 text-[11px] text-tx-tertiary">
                     <Clock3 size={12} />
-                    <span>{journal.updatedAt ? `更新于 ${formatAppDateTime(journal.updatedAt)}` : ""}</span>
+                    <span>{journal.updatedAt ? t("dailyRecords.updatedAt", { date: formatAppDateTime(journal.updatedAt) }) : ""}</span>
                   </div>
                 </div>
               ) : (
@@ -681,8 +688,8 @@ export default function DailyJournalView({
                   <span className="mb-3 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-500/12 text-accent-primary ring-1 ring-indigo-500/20">
                     <BookOpen size={24} />
                   </span>
-                  <p className="text-sm font-bold text-tx-primary">这一天还没有日记页面</p>
-                  <p className="mt-1 text-xs text-tx-tertiary">创建后可写长文、建立双链并添加子页面</p>
+                  <p className="text-sm font-bold text-tx-primary">{t("dailyRecords.noJournal")}</p>
+                  <p className="mt-1 text-xs text-tx-tertiary">{t("dailyRecords.noJournalHint")}</p>
                   <button
                     type="button"
                     onClick={() => void createOrOpenJournal()}
@@ -690,7 +697,7 @@ export default function DailyJournalView({
                     className="mt-4 flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-indigo-500/25 transition-all hover:-translate-y-[1px] hover:from-indigo-500 hover:to-violet-500 active:translate-y-[0.5px] disabled:opacity-60"
                   >
                     {creating ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
-                    {journalCanWrite ? "创建该日日记" : "当前角色只能查看"}
+                    {t(journalCanWrite ? "dailyRecords.createJournal" : "dailyRecords.readOnly")}
                   </button>
                 </div>
               )}
@@ -700,9 +707,9 @@ export default function DailyJournalView({
           <section>
             <div className="mb-2.5 flex items-center justify-between">
               <h3 className="flex items-center gap-2 text-sm font-bold text-tx-primary">
-                <MessageCircle size={16} className="text-violet-500" /> 当天瞬间
+                <MessageCircle size={16} className="text-violet-500" /> {t("dailyRecords.dayMoments")}
               </h3>
-              <button type="button" onClick={onWriteMoment} className="rounded-lg px-2 py-1 text-xs font-semibold text-accent-primary transition-colors hover:bg-accent-primary/10">记录瞬间</button>
+              <button type="button" onClick={onWriteMoment} className="rounded-lg px-2 py-1 text-xs font-semibold text-accent-primary transition-colors hover:bg-accent-primary/10">{t("dailyRecords.writeMoment")}</button>
             </div>
             <div className="overflow-hidden rounded-[22px] border border-app-border/75 bg-app-surface/85 shadow-sm backdrop-blur-md">
               {moments.length === 0 ? (
@@ -710,16 +717,16 @@ export default function DailyJournalView({
                   <span className="mb-2.5 inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-violet-500/12 text-violet-500 ring-1 ring-violet-500/20">
                     <MessageCircle size={20} />
                   </span>
-                  <span className="text-sm font-medium text-tx-secondary">当天还没有瞬间记录</span>
-                  <span className="mt-1 text-xs text-tx-tertiary">快速记下一句话、心情或图片</span>
+                  <span className="text-sm font-medium text-tx-secondary">{t("dailyRecords.emptyMoments")}</span>
+                  <span className="mt-1 text-xs text-tx-tertiary">{t("dailyRecords.emptyMomentsHint")}</span>
                 </button>
               ) : moments.map((item, index) => (
                 <div key={item.id} className={cn("flex items-start gap-3 px-5 py-3.5 transition-colors hover:bg-app-hover/35", index > 0 && "border-t border-app-border/65")}>
                   <span className="w-12 shrink-0 pt-0.5 font-mono text-xs tabular-nums text-tx-tertiary">{formatMomentTime(item.createdAt)}</span>
                   <span className="text-base">{moodEmoji(item.mood)}</span>
-                  <p className="min-w-0 flex-1 whitespace-pre-wrap text-sm leading-6 text-tx-secondary">{item.contentText || "媒体记录"}</p>
+                  <p className="min-w-0 flex-1 whitespace-pre-wrap text-sm leading-6 text-tx-secondary">{item.contentText || t("dailyRecords.mediaRecord")}</p>
                   {(item.media?.length || item.images?.length) ? (
-                    <span className="rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-medium text-indigo-600 dark:text-indigo-300">含媒体</span>
+                    <span className="rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-medium text-indigo-600 dark:text-indigo-300">{t("dailyRecords.hasMedia")}</span>
                   ) : null}
                 </div>
               ))}
@@ -728,12 +735,12 @@ export default function DailyJournalView({
 
           <section>
             <h3 className="mb-2.5 flex items-center gap-2 text-sm font-bold text-tx-primary">
-              <Link2 size={16} className="text-accent-primary" /> 关联页面 / 反向链接
+              <Link2 size={16} className="text-accent-primary" /> {t("dailyRecords.backlinks")}
             </h3>
             <div className="overflow-hidden rounded-[22px] border border-app-border/75 bg-app-surface/85 shadow-sm backdrop-blur-md">
               {!journal || backlinks.length === 0 ? (
                 <div className="px-5 py-9 text-center text-xs text-tx-tertiary">
-                  其他笔记链接到这一天后，会自动聚合在这里
+                  {t("dailyRecords.emptyBacklinks")}
                 </div>
               ) : backlinks.slice(0, 8).map((item, index) => (
                 <button
@@ -746,8 +753,8 @@ export default function DailyJournalView({
                     <FileText size={14} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-tx-primary">{item.title || "无标题笔记"}</div>
-                    <div className="mt-0.5 truncate text-[11px] text-tx-tertiary">{item.excerpt || item.linkText || "引用了该日日记"}</div>
+                    <div className="truncate text-sm font-semibold text-tx-primary">{item.title || t("common.untitledNote")}</div>
+                    <div className="mt-0.5 truncate text-[11px] text-tx-tertiary">{item.excerpt || item.linkText || t("dailyRecords.backlinkReference")}</div>
                   </div>
                 </button>
               ))}
@@ -759,7 +766,7 @@ export default function DailyJournalView({
           {journalScope.kind === "personal" && (
             <section className="rounded-[22px] border border-app-border/75 bg-app-surface/85 p-4 shadow-sm backdrop-blur-md">
               <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-tx-primary">
-                <BookOpen size={15} className="text-accent-primary" /> 日记档案
+                <BookOpen size={15} className="text-accent-primary" /> {t("dailyRecords.archive")}
               </h3>
               <JournalArchive
                 selectedDate={selectedDate}
@@ -771,15 +778,15 @@ export default function DailyJournalView({
 
           <section className="rounded-[22px] border border-app-border/75 bg-app-surface/85 p-4 shadow-sm backdrop-blur-md">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="flex items-center gap-2 text-sm font-bold text-tx-primary"><CalendarDays size={15} className="text-accent-primary" /> 日历</h3>
+              <h3 className="flex items-center gap-2 text-sm font-bold text-tx-primary"><CalendarDays size={15} className="text-accent-primary" /> {t("dailyRecords.calendar")}</h3>
               <div className="flex items-center gap-1">
-                <button type="button" onClick={() => onDateChange(shiftLocalMonthKey(selectedDate, -1))} className="rounded-lg p-1 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"><ChevronLeft size={14} /></button>
-                <button type="button" onClick={() => onDateChange(shiftLocalMonthKey(selectedDate, 1))} className="rounded-lg p-1 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"><ChevronRight size={14} /></button>
+                <button type="button" aria-label={t("dailyRecords.previousMonth")} onClick={() => onDateChange(shiftLocalMonthKey(selectedDate, -1))} className="rounded-lg p-1 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"><ChevronLeft size={14} /></button>
+                <button type="button" aria-label={t("dailyRecords.nextMonth")} onClick={() => onDateChange(shiftLocalMonthKey(selectedDate, 1))} className="rounded-lg p-1 text-tx-tertiary hover:bg-app-hover hover:text-tx-primary"><ChevronRight size={14} /></button>
               </div>
             </div>
             <div className="mb-3 text-sm font-semibold text-tx-primary">{monthLabel}</div>
             <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-tx-tertiary">
-              {['一','二','三','四','五','六','日'].map((day) => <span key={day} className="py-1 font-semibold">{day}</span>)}
+              {weekdays.map((day, index) => <span key={index} className="py-1 font-semibold">{day}</span>)}
               {calendarDays.map((day) => {
                 const date = parseLocalDateKey(day.key);
                 const active = day.key === selectedDate;
@@ -801,13 +808,13 @@ export default function DailyJournalView({
           </section>
 
           <section className="rounded-[22px] border border-app-border/75 bg-app-surface/85 p-4 shadow-sm backdrop-blur-md">
-            <h3 className="mb-3 text-sm font-bold text-tx-primary">当天概览</h3>
+            <h3 className="mb-3 text-sm font-bold text-tx-primary">{t("dailyRecords.overview")}</h3>
             <div className="grid grid-cols-2 gap-2.5">
               {[
-                { icon: <MessageCircle size={15} />, value: moments.length, label: "瞬间记录", tone: "bg-violet-500/12 text-violet-600 dark:text-violet-300" },
-                { icon: <BookOpen size={15} />, value: preview.length, label: "日记字数", tone: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-300" },
-                { icon: <Link2 size={15} />, value: backlinks.length, label: "关联页面", tone: "bg-sky-500/12 text-sky-600 dark:text-sky-300" },
-                { icon: <FileText size={15} />, value: children.length, label: "子页面", tone: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300" },
+                { icon: <MessageCircle size={15} />, value: moments.length, label: t("dailyRecords.momentCount"), tone: "bg-violet-500/12 text-violet-600 dark:text-violet-300" },
+                { icon: <BookOpen size={15} />, value: preview.length, label: t("dailyRecords.journalChars"), tone: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-300" },
+                { icon: <Link2 size={15} />, value: backlinks.length, label: t("dailyRecords.relatedPages"), tone: "bg-sky-500/12 text-sky-600 dark:text-sky-300" },
+                { icon: <FileText size={15} />, value: children.length, label: t("dailyRecords.subpages"), tone: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300" },
               ].map((item) => (
                 <div key={item.label} className="rounded-2xl border border-app-border/65 bg-app-bg/70 p-3 shadow-sm">
                   <span className={cn("inline-flex h-7 w-7 items-center justify-center rounded-xl", item.tone)}>{item.icon}</span>
@@ -820,8 +827,8 @@ export default function DailyJournalView({
 
           <section className="rounded-[22px] border border-app-border/75 bg-app-surface/85 p-4 shadow-sm backdrop-blur-md">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-tx-primary">子页面</h3>
-              <button type="button" onClick={() => void createChildPage()} disabled={creatingChild} className="rounded-xl bg-accent-primary/10 p-1.5 text-accent-primary transition-colors hover:bg-accent-primary/20 disabled:opacity-50">
+              <h3 className="text-sm font-bold text-tx-primary">{t("dailyRecords.subpages")}</h3>
+              <button type="button" aria-label={t("dailyRecords.addSubpage")} onClick={() => void createChildPage()} disabled={creatingChild} className="rounded-xl bg-accent-primary/10 p-1.5 text-accent-primary transition-colors hover:bg-accent-primary/20 disabled:opacity-50">
                 {creatingChild ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
               </button>
             </div>
@@ -832,7 +839,7 @@ export default function DailyJournalView({
                 disabled={!journalCanWrite}
                 className="w-full rounded-2xl border border-dashed border-app-border/80 bg-app-bg/50 px-3 py-5 text-xs text-tx-tertiary transition-colors hover:border-accent-primary/40 hover:bg-app-hover/60 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {journalCanWrite ? "在该日日记下新建工作记录或专题页面" : "当前角色只能查看子页面"}
+                {t(journalCanWrite ? "dailyRecords.emptySubpages" : "dailyRecords.readOnlySubpages")}
               </button>
             ) : (
               <div className="space-y-1">

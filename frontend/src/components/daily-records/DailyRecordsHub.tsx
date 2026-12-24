@@ -35,9 +35,9 @@ const VIEW_OPTIONS: Array<{
   icon: LucideIcon;
   colorClass: string;
 }> = [
-  { key: "moments", label: "瞬间", icon: MessageCircle, colorClass: "text-violet-500 dark:text-violet-400" },
-  { key: "calendar", label: "日历", icon: CalendarDays, colorClass: "text-fuchsia-500 dark:text-fuchsia-400" },
-  { key: "journal", label: "日记", icon: BookOpen, colorClass: "text-sky-500 dark:text-sky-400" },
+  { key: "moments", label: "dailyRecords.moments", icon: MessageCircle, colorClass: "text-violet-500 dark:text-violet-400" },
+  { key: "calendar", label: "diary.calendarTitle", icon: CalendarDays, colorClass: "text-fuchsia-500 dark:text-fuchsia-400" },
+  { key: "journal", label: "dailyRecords.journal", icon: BookOpen, colorClass: "text-sky-500 dark:text-sky-400" },
 ];
 
 export default function DailyRecordsHub() {
@@ -72,7 +72,7 @@ export default function DailyRecordsHub() {
     const value = formatCurrentTimestamp();
     try {
       await navigator.clipboard.writeText(value);
-      toast.success(`已复制 ${value}`);
+      toast.success(t("dailyRecords.copiedTimestamp", { value }));
     } catch {
       toast.info(value);
     }
@@ -107,14 +107,14 @@ export default function DailyRecordsHub() {
                 <Sparkles size={19} />
               </motion.span>
               <div className="min-w-0">
-                <h1 className="text-lg font-bold tracking-tight text-tx-primary sm:text-xl">每日记录</h1>
-                <p className="mt-0.5 text-xs text-tx-secondary">瞬间负责捕获，日记负责整理 ✨</p>
+                <h1 className="text-lg font-bold tracking-tight text-tx-primary sm:text-xl">{t("dailyRecords.hubTitle")}</h1>
+                <p className="mt-0.5 text-xs text-tx-secondary">{t("dailyRecords.hubSubtitle")}</p>
               </div>
             </div>
 
             <nav
               className="grid w-full grid-cols-3 items-center gap-1 rounded-2xl border border-app-border/75 bg-app-elevated/75 p-1 shadow-xs backdrop-blur-sm sm:flex sm:w-auto"
-              aria-label="每日记录视图"
+              aria-label={t("dailyRecords.hubViews")}
               data-daily-records-views=""
             >
               {VIEW_OPTIONS.map(({ key, label, icon: Icon, colorClass }) => {
@@ -140,7 +140,7 @@ export default function DailyRecordsHub() {
                       />
                     )}
                     <Icon size={14} className={cn("relative z-10 shrink-0", active ? "text-violet-500 dark:text-violet-300" : colorClass)} />
-                    <span className="relative z-10 truncate">{key === "calendar" ? t("diary.calendarTitle") : label}</span>
+                    <span className="relative z-10 truncate">{t(label)}</span>
                   </button>
                 );
               })}
@@ -158,7 +158,7 @@ export default function DailyRecordsHub() {
                 className="flex min-h-9 shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full border border-violet-400/35 bg-gradient-to-r from-violet-500/10 to-pink-500/10 px-3 py-1.5 text-xs font-semibold text-violet-700 shadow-xs transition-all hover:-translate-y-0.5 hover:from-violet-500/16 hover:to-pink-500/16 active:scale-95 sm:min-h-9 sm:px-3.5 dark:text-violet-300"
               >
                 <BookOpen size={13} className="text-violet-500 dark:text-violet-300" />
-                今天日记
+                {t("journal.todayJournal")}
               </button>
               <button
                 type="button"
@@ -166,22 +166,22 @@ export default function DailyRecordsHub() {
                 className="flex min-h-9 shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full border border-app-border/80 bg-app-elevated/85 px-3 py-1.5 text-xs font-medium text-tx-secondary shadow-xs transition-all hover:-translate-y-0.5 hover:border-sky-400/45 hover:bg-app-surface hover:text-tx-primary active:scale-95 sm:min-h-9 sm:px-3.5"
               >
                 <Clock3 size={13} className="text-sky-500 dark:text-sky-400" />
-                现在
+                {t("dailyRecords.now")}
               </button>
               {[
-                { label: "昨天", offset: -1 },
-                { label: "今天", offset: 0 },
-                { label: "明天", offset: 1 },
-                { label: "后天", offset: 2 },
+                { label: "diary.yesterday", offset: -1 },
+                { label: "diary.today", offset: 0 },
+                { label: "dailyRecords.tomorrow", offset: 1 },
+                { label: "dailyRecords.dayAfterTomorrow", offset: 2 },
               ].map((item) => (
                 <button
-                  key={item.label}
+                  key={t(item.label)}
                   type="button"
                   onClick={() => selectJournalDate(relativeLocalDateKey(item.offset))}
                   className="flex min-h-9 shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full border border-app-border/80 bg-app-elevated/85 px-3 py-1.5 text-xs font-medium text-tx-secondary shadow-xs transition-all hover:-translate-y-0.5 hover:border-violet-400/40 hover:bg-app-surface hover:text-tx-primary active:scale-95 sm:min-h-9 sm:px-3.5"
                 >
                   <CalendarDays size={13} className="text-fuchsia-500/80 dark:text-fuchsia-400" />
-                  {item.label}
+                  {t(item.label)}
                 </button>
               ))}
             </div>

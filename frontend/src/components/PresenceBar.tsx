@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 /**
  * Phase 2: 协作状态栏
  *
@@ -29,6 +30,7 @@ function UserAvatar({
   user: PresenceUser;
   size?: number;
 }) {
+  const { t } = useTranslation();
   const hue = useMemo(() => stringToHue(user.userId || user.username), [user.userId, user.username]);
   const initials = (user.username || "?").slice(0, 2).toUpperCase();
   return (
@@ -42,7 +44,7 @@ function UserAvatar({
         height: size,
         backgroundColor: `hsl(${hue}, 55%, 50%)`,
       }}
-      title={user.editing ? `${user.username}（正在编辑）` : user.username}
+      title={user.editing ? t("taskUiAudit.presenceEditing", { name: user.username }) : user.username}
     >
       {initials}
       {user.editing && (
@@ -63,6 +65,7 @@ export function PresenceBar({
   isConnected: boolean;
   maxVisible?: number;
 }) {
+  const { t } = useTranslation();
   // 去重：同一 userId 的多个连接（多标签页）只显示一个
   const unique = useMemo(() => {
     const seen = new Map<string, PresenceUser>();
@@ -79,10 +82,10 @@ export function PresenceBar({
       return (
         <div
           className="flex items-center gap-1 px-1.5 text-[10px] text-tx-tertiary"
-          title="实时协作未连接"
+          title={t("editorTaskAudit.presenceBar2")}
         >
           <span className="w-1.5 h-1.5 rounded-full bg-tx-tertiary/40" />
-          <span className="hidden md:inline">离线</span>
+          <span className="hidden md:inline">{t("editor.offlineStatus")}</span>
         </div>
       );
     }
@@ -94,7 +97,7 @@ export function PresenceBar({
   return (
     <div
       className="flex items-center gap-1 px-1.5"
-      title={`${unique.length} 人同时在看此笔记`}
+      title={t("taskUiAudit.presenceWatching", { count: unique.length })}
     >
       <Users size={12} className="text-tx-tertiary" />
       <div className="flex -space-x-1.5">
@@ -105,7 +108,7 @@ export function PresenceBar({
           <div
             className="shrink-0 rounded-full flex items-center justify-center text-[10px] font-semibold bg-app-hover text-tx-secondary border-2 border-app-surface"
             style={{ width: 24, height: 24 }}
-            title={`还有 ${overflow} 人`}
+            title={t("taskUiAudit.presenceMore", { count: overflow })}
           >
             +{overflow}
           </div>
@@ -122,13 +125,14 @@ export function EditingLockBanner({
 }: {
   users: PresenceUser[];
 }) {
+  const { t } = useTranslation();
   const editors = users.filter((u) => u.editing);
   if (editors.length === 0) return null;
   // 多标签页去重
   const uniqueNames = Array.from(new Set(editors.map((u) => u.username)));
   const label = uniqueNames.length === 1
-    ? `${uniqueNames[0]} 正在编辑此笔记`
-    : `${uniqueNames.slice(0, 2).join("、")} 等 ${uniqueNames.length} 人正在编辑此笔记`;
+    ? t("taskUiAudit.presenceOneEditor", { name: uniqueNames[0] })
+    : t("taskUiAudit.presenceEditors", { names: uniqueNames.slice(0, 2).join(", "), count: uniqueNames.length });
 
   return (
     <div
@@ -153,13 +157,14 @@ export function RemoteDeleteBanner({
   trashed?: boolean;
   onDismiss: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="absolute bottom-4 right-4 z-20 flex flex-col gap-2 px-3 py-2.5 rounded-lg shadow-md bg-red-50/95 dark:bg-red-900/90 border border-red-200 dark:border-red-800/50 text-xs text-red-700 dark:text-red-300 backdrop-blur-sm max-w-[220px]">
       <div className="flex items-center gap-1.5">
         <Trash2 size={12} className="shrink-0" />
         <span className="font-medium">
           {actorName ? `${actorName} ` : ""}
-          {trashed ? "已将此笔记放入回收站" : "已永久删除此笔记"}
+          {trashed ? t("editorTaskAudit.presenceBar3") : t("editorTaskAudit.presenceBar4")}
         </span>
       </div>
       <div className="flex justify-end">
@@ -167,7 +172,7 @@ export function RemoteDeleteBanner({
           onClick={onDismiss}
           className="px-2 py-0.5 rounded text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-800/30 transition-colors text-[11px]"
         >
-          关闭
+          {t("taskTransfer.close")}
         </button>
       </div>
     </div>

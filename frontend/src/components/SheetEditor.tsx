@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownAZ,
@@ -42,6 +43,7 @@ import {
   type SheetDataModel,
   type SheetTextAlign,
 } from "@/lib/sheetModel";
+import { localizeSheetMessage } from "@/lib/sheetEditorLocalization";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +57,11 @@ interface SheetEditorProps {
 type Selection = { rowId: string; columnId: string } | null;
 
 export default function SheetEditor({ noteId, onRequestClose, isFullscreen = false, onToggleFullscreen }: SheetEditorProps) {
+  const { t: translate } = useTranslation();
+  const translationRef = useRef(translate);
+  translationRef.current = translate;
+  // Stable callback so switching language never reloads a spreadsheet or interrupts saving.
+  const t = useCallback((key: string, options?: Record<string, string | number>) => translationRef.current(key, options), []);
   const [title, setTitle] = useState("轻量表格");
   const [data, setData] = useState<SheetDataModel | null>(null);
   const [canEdit, setCanEdit] = useState(false);
@@ -110,7 +117,7 @@ export default function SheetEditor({ noteId, onRequestClose, isFullscreen = fal
       }
     } catch (caughtError: unknown) {
       const error = caughtError as Error & { code?: string };
-      toast.error(error?.message || "表格加载失败");
+      toast.error(localizeSheetMessage(error?.message, t) || t("sheetEditorUi.loadFailed"));
       setSaveState("error");
     } finally {
       setLoading(false);
@@ -135,16 +142,16 @@ export default function SheetEditor({ noteId, onRequestClose, isFullscreen = fal
       debounceTimerRef.current = null;
     }
     if (!canEdit) {
-      if (notifyOnSuccess) toast.info("当前表格为只读模式");
+      if (notifyOnSuccess) toast.info(t("sheetEditorUi.readOnlyMode"));
       return;
     }
     if (saveStateRef.current === "conflict") {
-      if (notifyOnSuccess) toast.warning("表格已在其他窗口更新，请先重新加载");
+      if (notifyOnSuccess) toast.warning(t("sheetEditorUi.reloadConflict"));
       return;
     }
     if (saveStateRef.current === "saving") return;
     if (saveStateRef.current === "saved") {
-      if (notifyOnSuccess) toast.success("已保存");
+      if (notifyOnSuccess) toast.success(t("sheetEditorUi.saved"));
       return;
     }
     const snapshot = dataRef.current;
@@ -157,7 +164,7 @@ export default function SheetEditor({ noteId, onRequestClose, isFullscreen = fal
       updatedAtRef.current = result.updatedAt;
       if (revisionRef.current === revision) {
         setSaveState("saved");
-        if (notifyOnSuccess) toast.success("已保存");
+        if (notifyOnSuccess) toast.success(t("sheetEditorUi.saved"));
       } else {
         setSaveState("dirty");
       }
@@ -165,10 +172,10 @@ export default function SheetEditor({ noteId, onRequestClose, isFullscreen = fal
       const error = caughtError as Error & { code?: string };
       if (error?.code === "SHEET_CONFLICT") {
         setSaveState("conflict");
-        toast.error("表格已在其他窗口更新，请重新加载后继续编辑");
+        toast.error(t("sheetEditorUi.reloadEditConflict"));
       } else {
         setSaveState("error");
-        toast.error(error?.message || "表格保存失败");
+        toast.error(localizeSheetMessage(error?.message, t) || t("sheetEditorUi.sheetSaveFailed"));
       }
     }
   }, [canEdit, noteId]);
@@ -285,7 +292,7 @@ export default function SheetEditor({ noteId, onRequestClose, isFullscreen = fal
       URL.revokeObjectURL(href);
     } catch (caughtError: unknown) {
       const error = caughtError as Error & { code?: string };
-      toast.error(error?.message || "XLSX 导出失败");
+      toast.error(localizeSheetMessage(error?.message, t) || t("sheetEditorUi.xlsxExportFailed"));
     }
   }, [data, title]);
 
@@ -298,10 +305,10 @@ export default function SheetEditor({ noteId, onRequestClose, isFullscreen = fal
       setSelection(imported.rows[0] && imported.columns[0]
         ? { rowId: imported.rows[0].id, columnId: imported.columns[0].id }
         : null);
-      toast.success(`已导入 XLSX：${imported.rows.length} 行 × ${imported.columns.length} 列`);
+      toast.success(t("sheetEditorUi.importedXlsxDimensions", { rows: imported.rows.length, columns: imported.columns.length }));
     } catch (caughtError: unknown) {
       const error = caughtError as Error & { code?: string };
-      toast.error(error?.message || "XLSX 导入失败");
+      toast.error(localizeSheetMessage(error?.message, t) || t("sheetEditorUi.xlsxImportFailed"));
     } finally {
       if (xlsxInputRef.current) xlsxInputRef.current.value = "";
     }
@@ -316,30 +323,30 @@ export default function SheetEditor({ noteId, onRequestClose, isFullscreen = fal
       setSelection(imported.rows[0] && imported.columns[0]
         ? { rowId: imported.rows[0].id, columnId: imported.columns[0].id }
         : null);
-      toast.success(`已导入 ${imported.rows.length} 行 × ${imported.columns.length} 列`);
+      toast.success(t("sheetEditorUi.importedDimensions", { rows: imported.rows.length, columns: imported.columns.length }));
     } catch (caughtError: unknown) {
       const error = caughtError as Error & { code?: string };
-      toast.error(error?.message || "CSV 导入失败");
+      toast.error(localizeSheetMessage(error?.message, t) || t("sheetEditorUi.csvImportFailed"));
     } finally {
       if (csvInputRef.current) csvInputRef.current.value = "";
     }
   }, [canEdit, mutate]);
 
   const statusLabel = saveState === "saving"
-    ? "保存中…"
+    ? t("sheetEditorUi.saving")
     : saveState === "dirty"
-      ? "待保存"
+      ? t("sheetEditorUi.dirty")
       : saveState === "conflict"
-        ? "有冲突"
+        ? t("sheetEditorUi.conflict")
         : saveState === "error"
-          ? "保存失败"
-          : "已保存";
+          ? t("sheetEditorUi.saveFailed")
+          : t("sheetEditorUi.saved");
 
   if (loading) {
-    return <div className="flex flex-1 items-center justify-center text-tx-tertiary"><Loader2 className="mr-2 animate-spin" size={18} />加载表格…</div>;
+    return <div className="flex flex-1 items-center justify-center text-tx-tertiary"><Loader2 className="mr-2 animate-spin" size={18} />{t("sheetEditorUi.loading")}</div>;
   }
   if (!data) {
-    return <div className="flex flex-1 flex-col items-center justify-center gap-3 text-tx-secondary"><Table2 size={28} /><span>无法打开表格</span><button className="rounded-md border border-app-border px-3 py-1.5 text-sm" onClick={() => void load()}>重新加载</button></div>;
+    return <div className="flex flex-1 flex-col items-center justify-center gap-3 text-tx-secondary"><Table2 size={28} /><span>{t("sheetEditorUi.unableOpen")}</span><button className="rounded-md border border-app-border px-3 py-1.5 text-sm" onClick={() => void load()}>{t("sheetEditorUi.reload")}</button></div>;
   }
 
   return (
@@ -351,15 +358,15 @@ export default function SheetEditor({ noteId, onRequestClose, isFullscreen = fal
           {saveState === "saving" ? <Loader2 size={13} className="inline animate-spin" /> : <Save size={13} className="inline" />} {statusLabel}
         </span>
         {(saveState === "conflict" || saveState === "error") && (
-          <button className="rounded-md border border-app-border px-2 py-1 text-xs text-tx-secondary hover:bg-app-hover" onClick={() => void load()}>重新加载</button>
+          <button className="rounded-md border border-app-border px-2 py-1 text-xs text-tx-secondary hover:bg-app-hover" onClick={() => void load()}>{t("sheetEditorUi.reload")}</button>
         )}
         {onToggleFullscreen && (
           <button
             type="button"
             data-sheet-fullscreen-toggle={isFullscreen ? "exit" : "enter"}
             aria-pressed={isFullscreen}
-            aria-label={isFullscreen ? "退出全屏" : "全屏展示"}
-            title={isFullscreen ? "退出全屏" : "全屏展示"}
+            aria-label={isFullscreen ? t("sheetEditorUi.exitFullscreen") : t("sheetEditorUi.enterFullscreen")}
+            title={isFullscreen ? t("sheetEditorUi.exitFullscreen") : t("sheetEditorUi.enterFullscreen")}
             onClick={onToggleFullscreen}
             className={cn(
               "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors",
@@ -369,59 +376,59 @@ export default function SheetEditor({ noteId, onRequestClose, isFullscreen = fal
             )}
           >
             {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-            <span className="hidden sm:inline">{isFullscreen ? "退出全屏" : "全屏"}</span>
+            <span className="hidden sm:inline">{isFullscreen ? t("sheetEditorUi.exitFullscreen") : t("sheetEditorUi.fullscreen")}</span>
           </button>
         )}
-        {onRequestClose && <button className="rounded-md p-1.5 text-tx-tertiary hover:bg-app-hover" onClick={onRequestClose} aria-label="关闭表格"><X size={17} /></button>}
+        {onRequestClose && <button className="rounded-md p-1.5 text-tx-tertiary hover:bg-app-hover" onClick={onRequestClose} aria-label={t("sheetEditorUi.closeSheet")}><X size={17} /></button>}
       </header>
 
       <div className="flex flex-wrap items-center gap-1 border-b border-app-border bg-app-surface px-2 py-1.5">
-        <button disabled={!canEdit} className="sheet-tool" onClick={addRow}><Rows3 size={14} />新增行</button>
-        <button disabled={!canEdit} className="sheet-tool" onClick={addColumn}><Columns3 size={14} />新增列</button>
+        <button disabled={!canEdit} className="sheet-tool" onClick={addRow}><Rows3 size={14} />{t("sheetEditorUi.addRow")}</button>
+        <button disabled={!canEdit} className="sheet-tool" onClick={addColumn}><Columns3 size={14} />{t("sheetEditorUi.addColumn")}</button>
         <span className="mx-1 h-5 w-px bg-app-border" />
-        <button disabled={!canEdit || !selection || data.rows.length <= 1} className="sheet-tool" onClick={() => selection && mutate(d => deleteSheetRow(d, selection.rowId))}><Trash2 size={14} />删行</button>
-        <button disabled={!canEdit || !selection || data.columns.length <= 1} className="sheet-tool" onClick={() => selection && mutate(d => deleteSheetColumn(d, selection.columnId))}><Trash2 size={14} />删列</button>
+        <button disabled={!canEdit || !selection || data.rows.length <= 1} className="sheet-tool" onClick={() => selection && mutate(d => deleteSheetRow(d, selection.rowId))}><Trash2 size={14} />{t("sheetEditorUi.deleteRow")}</button>
+        <button disabled={!canEdit || !selection || data.columns.length <= 1} className="sheet-tool" onClick={() => selection && mutate(d => deleteSheetColumn(d, selection.columnId))}><Trash2 size={14} />{t("sheetEditorUi.deleteColumn")}</button>
         <span className="mx-1 h-5 w-px bg-app-border" />
-        <button disabled={!canEdit || !selectedColumn} className="sheet-tool" onClick={() => selectedColumn && mutate(d => resizeSheetColumn(d, selectedColumn.id, selectedColumn.width - 16))}><Minus size={14} />列宽</button>
-        <button disabled={!canEdit || !selectedColumn} className="sheet-tool" onClick={() => selectedColumn && mutate(d => resizeSheetColumn(d, selectedColumn.id, selectedColumn.width + 16))}><Plus size={14} />列宽</button>
-        <button disabled={!canEdit || !selectedRow} className="sheet-tool" onClick={() => selectedRow && mutate(d => resizeSheetRow(d, selectedRow.id, selectedRow.height - 4))}><Minus size={14} />行高</button>
-        <button disabled={!canEdit || !selectedRow} className="sheet-tool" onClick={() => selectedRow && mutate(d => resizeSheetRow(d, selectedRow.id, selectedRow.height + 4))}><Plus size={14} />行高</button>
+        <button disabled={!canEdit || !selectedColumn} className="sheet-tool" onClick={() => selectedColumn && mutate(d => resizeSheetColumn(d, selectedColumn.id, selectedColumn.width - 16))}><Minus size={14} />{t("sheetEditorUi.columnWidth")}</button>
+        <button disabled={!canEdit || !selectedColumn} className="sheet-tool" onClick={() => selectedColumn && mutate(d => resizeSheetColumn(d, selectedColumn.id, selectedColumn.width + 16))}><Plus size={14} />{t("sheetEditorUi.columnWidth")}</button>
+        <button disabled={!canEdit || !selectedRow} className="sheet-tool" onClick={() => selectedRow && mutate(d => resizeSheetRow(d, selectedRow.id, selectedRow.height - 4))}><Minus size={14} />{t("sheetEditorUi.rowHeight")}</button>
+        <button disabled={!canEdit || !selectedRow} className="sheet-tool" onClick={() => selectedRow && mutate(d => resizeSheetRow(d, selectedRow.id, selectedRow.height + 4))}><Plus size={14} />{t("sheetEditorUi.rowHeight")}</button>
         <span className="mx-1 h-5 w-px bg-app-border" />
-        <button disabled={!canEdit || !selectedColumn} className="sheet-tool" onClick={() => selectedColumn && mutate(d => sortSheetRows(d, selectedColumn.id, "asc"))}><ArrowUpAZ size={14} />升序</button>
-        <button disabled={!canEdit || !selectedColumn} className="sheet-tool" onClick={() => selectedColumn && mutate(d => sortSheetRows(d, selectedColumn.id, "desc"))}><ArrowDownAZ size={14} />降序</button>
+        <button disabled={!canEdit || !selectedColumn} className="sheet-tool" onClick={() => selectedColumn && mutate(d => sortSheetRows(d, selectedColumn.id, "asc"))}><ArrowUpAZ size={14} />{t("sheetEditorUi.ascending")}</button>
+        <button disabled={!canEdit || !selectedColumn} className="sheet-tool" onClick={() => selectedColumn && mutate(d => sortSheetRows(d, selectedColumn.id, "desc"))}><ArrowDownAZ size={14} />{t("sheetEditorUi.descending")}</button>
 
         <select
           className="sheet-select"
           disabled={!canEdit || !selectedColumn}
           value={selectedColumn?.type || "text"}
-          aria-label="列数据类型"
+          aria-label={t("sheetEditorUi.columnDataType")}
           onChange={(event) => selectedColumn && mutate(d => setSheetColumnType(d, selectedColumn.id, event.target.value as SheetCellType))}
         >
-          <option value="text">文本</option>
-          <option value="number">数字</option>
-          <option value="date">日期</option>
+          <option value="text">{t("sheetEditorUi.text")}</option>
+          <option value="number">{t("sheetEditorUi.number")}</option>
+          <option value="date">{t("sheetEditorUi.date")}</option>
         </select>
         <select
           className="sheet-select"
           disabled={!canEdit || !selectedColumn}
           value={selectedColumn?.align || "left"}
-          aria-label="列对齐方式"
+          aria-label={t("sheetEditorUi.columnAlignment")}
           onChange={(event) => selectedColumn && mutate(d => setSheetColumnAlignment(d, selectedColumn.id, event.target.value as SheetTextAlign))}
         >
-          <option value="left">左对齐</option>
-          <option value="center">居中</option>
-          <option value="right">右对齐</option>
+          <option value="left">{t("sheetEditorUi.alignLeft")}</option>
+          <option value="center">{t("sheetEditorUi.alignCenter")}</option>
+          <option value="right">{t("sheetEditorUi.alignRight")}</option>
         </select>
 
         <select
           className="sheet-select"
           value={searchScope}
-          aria-label="查找范围"
+          aria-label={t("sheetEditorUi.searchScope")}
           onChange={(event) => setSearchScope(event.target.value as "all" | "column")}
         >
-          <option value="all">查找全表</option>
+          <option value="all">{t("sheetEditorUi.findAll")}</option>
           <option value="column" disabled={!selectedColumn}>
-            {selectedColumn ? `仅 ${selectedColumn.title} 列` : "仅当前列"}
+            {selectedColumn ? t("sheetEditorUi.onlyColumn", { name: selectedColumn.title }) : t("sheetEditorUi.onlyCurrentColumn")}
           </option>
         </select>
 
@@ -440,8 +447,8 @@ export default function SheetEditor({ noteId, onRequestClose, isFullscreen = fal
                 setFilterQuery("");
               }
             }}
-            placeholder={searchScope === "all" ? "查找全表内容 (⌘F / Ctrl+F)" : `查找 ${selectedColumn?.title || "当前列"}`}
-            aria-label="查找表格内容"
+            placeholder={searchScope === "all" ? t("sheetEditorUi.findAllPlaceholder") : t("sheetEditorUi.findColumn", { name: selectedColumn?.title || t("sheetEditorUi.currentColumn") })}
+            aria-label={t("sheetEditorUi.findSheetContent")}
           />
           {filterQuery && (
             <span className="shrink-0 text-[11px] tabular-nums text-tx-tertiary">
@@ -450,11 +457,11 @@ export default function SheetEditor({ noteId, onRequestClose, isFullscreen = fal
           )}
           {filterQuery && matchedCells.length > 0 && (
             <>
-              <button type="button" onClick={() => jumpToMatch(-1)} aria-label="上一个匹配" title="上一个匹配 (Shift+Enter)"><ChevronUp size={12} /></button>
-              <button type="button" onClick={() => jumpToMatch(1)} aria-label="下一个匹配" title="下一个匹配 (Enter)"><ChevronDown size={12} /></button>
+              <button type="button" onClick={() => jumpToMatch(-1)} aria-label={t("sheetEditorUi.previous")} title={t("sheetEditorUi.previousShortcut")}><ChevronUp size={12} /></button>
+              <button type="button" onClick={() => jumpToMatch(1)} aria-label={t("sheetEditorUi.next")} title={t("sheetEditorUi.nextShortcut")}><ChevronDown size={12} /></button>
             </>
           )}
-          {filterQuery && <button type="button" onClick={() => setFilterQuery("")} aria-label="清除查找"><X size={12} /></button>}
+          {filterQuery && <button type="button" onClick={() => setFilterQuery("")} aria-label={t("sheetEditorUi.clearFind")}><X size={12} /></button>}
         </label>
 
         <span className="ml-auto flex items-center gap-1">
@@ -472,18 +479,18 @@ export default function SheetEditor({ noteId, onRequestClose, isFullscreen = fal
             className="hidden"
             onChange={(event) => void importXlsx(event.target.files?.[0])}
           />
-          <button disabled={!canEdit} className="sheet-tool" onClick={() => csvInputRef.current?.click()}><Upload size={14} />导入 CSV</button>
-          <button disabled={!canEdit} className="sheet-tool" onClick={() => xlsxInputRef.current?.click()}><Upload size={14} />导入 XLSX</button>
-          <button className="sheet-tool" onClick={exportCsv}><Download size={14} />导出 CSV</button>
-          <button className="sheet-tool" onClick={() => void exportXlsx()}><Download size={14} />导出 XLSX</button>
+          <button disabled={!canEdit} className="sheet-tool" onClick={() => csvInputRef.current?.click()}><Upload size={14} />{t("sheetEditorUi.importCsv")}</button>
+          <button disabled={!canEdit} className="sheet-tool" onClick={() => xlsxInputRef.current?.click()}><Upload size={14} />{t("sheetEditorUi.importXlsx")}</button>
+          <button className="sheet-tool" onClick={exportCsv}><Download size={14} />{t("sheetEditorUi.exportCsv")}</button>
+          <button className="sheet-tool" onClick={() => void exportXlsx()}><Download size={14} />{t("sheetEditorUi.exportXlsx")}</button>
         </span>
       </div>
 
       {filterQuery && (
         <div className="border-b border-app-border bg-app-surface/60 px-3 py-1 text-[11px] text-tx-tertiary">
           {matchedCells.length > 0
-            ? `已匹配 ${matchedCells.length} 个单元格（${visibleRows.length} / ${data.rows.length} 行）`
-            : `未找到包含「${filterQuery.trim()}」的单元格（0 / ${data.rows.length} 行）`}
+            ? t("sheetEditorUi.matches", { count: matchedCells.length, visible: visibleRows.length, total: data.rows.length })
+            : t("sheetEditorUi.noMatches", { query: filterQuery.trim(), total: data.rows.length })}
         </div>
       )}
 

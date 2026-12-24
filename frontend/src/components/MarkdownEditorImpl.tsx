@@ -281,21 +281,20 @@ function isMobileMarkdownViewport(): boolean {
     && window.matchMedia("(max-width: 639px)").matches;
 }
 
-function markdownSearchPhrases(language?: string) {
-  const isChinese = (language || "").toLowerCase().startsWith("zh");
-  return EditorState.phrases.of(isChinese ? {
-    Find: "查找",
-    Replace: "替换",
-    next: "下一个",
-    previous: "上一个",
-    all: "全部",
-    "match case": "区分大小写",
-    regexp: "正则",
-    "by word": "全词匹配",
-    replace: "替换",
-    "replace all": "全部替换",
-    close: "关闭",
-  } : {});
+function markdownSearchPhrases(translate: (key: string) => string) {
+  return EditorState.phrases.of({
+    Find: translate("editorExtra.find"),
+    Replace: translate("editorExtra.replace"),
+    next: translate("editorExtra.next"),
+    previous: translate("editorExtra.previous"),
+    all: translate("editorExtra.all"),
+    "match case": translate("editorExtra.matchCase"),
+    regexp: translate("editorExtra.regexp"),
+    "by word": translate("editorExtra.wholeWord"),
+    replace: translate("editorExtra.replace"),
+    "replace all": translate("editorExtra.replaceAll"),
+    close: translate("editorExtra.close"),
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -589,13 +588,13 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       let insideFence = false;
       for (let parent: typeof syntax | null = syntax; parent; parent = parent.parent) if (parent.name === "FencedCode" || parent.name === "CodeBlock") insideFence = true;
       if (view.state.doc.lineAt(selection.from).text.trim() || insideFence) {
-        toast.error("请在普通正文的空白行插入加密区域"); return;
+        toast.error(tr("editorExtra.encryptBlankLine")); return;
       }
       setEncryptedRegion({ commit: (source) => {
         if (noteRef.current.id !== noteId || viewRef.current !== view || !view.state.facet(EditorView.editable) || view.state.doc !== snapshot) throw new Error("Encrypted region changed");
         commitMarkdownEncryptedRegion(view, snapshot, selection, source);
       } });
-    } catch { toast.error(selection.empty ? "加密区域格式无效，请保留原始密文" : "请选择普通文本，暂不支持图片、附件、链接或代码块内的选区。"); }
+    } catch { toast.error(selection.empty ? tr("editorExtra.encryptInvalid") : tr("editorExtra.encryptSelection")); }
   };
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const isTitleComposingRef = useRef(false);
@@ -613,7 +612,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   useEffect(() => listenMediaUploadLifecycle((detail) => {
     if (detail.mediaType !== "video" || detail.noteId !== noteRef.current.id || !detail.result) return;
     if (detail.phase === "success") {
-      if (detail.queued) toast.info("视频已插入，等待离线同步");
+      if (detail.queued) toast.info(tr("editorExtra.videoQueued"));
       else toast.success(tr("tiptap.attachmentUploaded") || "Attachment uploaded");
     } else if (detail.phase === "error") {
       toast.error(detail.error || tr("tiptap.attachmentUploadFailed") || "Attachment upload failed");
@@ -939,7 +938,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       ...editorActions.slashItems,
       ...pluginSlashCommands.map((command): MdSlashItem => ({
         id: `plugin:${command.key}`, label: command.label, description: command.description || command.pluginId,
-        icon: <Puzzle size={16} />, category: "插件", keywords: command.keywords || [],
+        icon: <Puzzle size={16} />, category: tr("editorExtra.plugin"), keywords: command.keywords || [],
         run: () => {
           const bridge = pluginBridgeRef.current;
           if (bridge) runPluginCallback(command.pluginId, "斜杠命令", () => command.run({ noteId: note.id, editor: bridge }));
@@ -1026,7 +1025,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     input.onchange = () => {
       const files = Array.from(input.files || []);
       if (!files.length || viewRef.current !== view || pasteNoteScopeRef.current !== scope) { releaseAnchor(); return; }
-      if (!noteId) { toast.error("请先创建笔记，再上传照片"); releaseAnchor(); return; }
+      if (!noteId) { toast.error(tr("editorExtra.createBeforePhoto")); releaseAnchor(); return; }
       toast.info(tr("tiptap.imageUploading"));
       void enqueueMediaInsert(async () => {
         try {
@@ -1043,7 +1042,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
           anchor.to = end;
           toast.success(tr("tiptap.imageUploadSuccess"));
         } catch (error: unknown) {
-          toast.error(error instanceof Error ? error.message : "照片上传失败");
+          toast.error(error instanceof Error ? error.message : tr("editorExtra.photoUploadFailed"));
         } finally {
           releaseAnchor();
         }
@@ -1696,7 +1695,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         themeCompartmentRef.current.of(isDarkMode() ? oneDark : []),
         editableCompartmentRef.current.of(EditorView.editable.of(editable)),
         localizedExtensionsCompartmentRef.current.of([
-          markdownSearchPhrases(i18n.resolvedLanguage || i18n.language),
+          markdownSearchPhrases(tr),
           markdownFolding(i18n.resolvedLanguage || i18n.language),
         ]),
         searchPanelTheme,
@@ -2688,7 +2687,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     if (!view) return;
     view.dispatch({
       effects: localizedExtensionsCompartmentRef.current.reconfigure([
-        markdownSearchPhrases(i18n.resolvedLanguage || i18n.language),
+        markdownSearchPhrases(tr),
         markdownFolding(i18n.resolvedLanguage || i18n.language),
       ]),
     });
@@ -2725,7 +2724,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         const pos = Math.max(0, Math.min(block.startOffset, view.state.doc.length));
         view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
         view.focus();
-      } catch { toast.info("引用块已不存在或无权访问"); }
+      } catch { toast.info(tr("editorExtra.referenceMissing")); }
     };
     const pending = consumeBlockNavigation(note.id);
     if (pending) void jump(pending.blockId);
@@ -2867,7 +2866,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
           <span className="hidden md:inline-flex">
             <ToolbarButton
               onClick={openMarkdownSearch}
-              title="查找与替换"
+              title={tr("editorExtra.findReplace")}
             >
               <Search size={iconSize} />
             </ToolbarButton>

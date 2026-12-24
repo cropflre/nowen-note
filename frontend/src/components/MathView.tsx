@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 /**
  * MathView：KaTeX 公式预览 React 组件
  *
@@ -30,7 +31,7 @@ interface MathViewProps {
   className?: string;
   /** 编辑器场景下，被选中态视觉强化 */
   selected?: boolean;
-  /** 空内容时显示的占位文案，默认 "公式"（块级） / "公式..." （行内） */
+  /** 空内容时显示的占位文案，默认 t("editorTaskAudit.mathView2")（块级） / "公式..." （行内） */
   placeholder?: string;
 }
 
@@ -43,6 +44,7 @@ export const MathView: React.FC<MathViewProps> = ({
   selected = false,
   placeholder,
 }) => {
+  const { t } = useTranslation();
   const [html, setHtml] = useState<string>("");
   const [error, setError] = useState<string>("");
   const cancelledRef = useRef(false);
@@ -66,7 +68,7 @@ export const MathView: React.FC<MathViewProps> = ({
 
   // 空内容占位
   if (!source.trim()) {
-    const ph = placeholder ?? (display ? "公式（双击编辑）" : "公式");
+    const ph = placeholder ?? (display ? t("editorTaskAudit.mathView3") : t("editorTaskAudit.mathView2"));
     return (
       <span
         className={`math-view-placeholder ${display ? "block" : "inline"} text-tx-tertiary opacity-60 ${className ?? ""}`}
@@ -87,7 +89,7 @@ export const MathView: React.FC<MathViewProps> = ({
       >
         <span className="flex items-center gap-1 text-red-600 dark:text-red-300 text-[11px]">
           <AlertTriangle size={12} />
-          <span className="font-medium">LaTeX 错误</span>
+          <span className="font-medium">{t("sharedReader.latexError")}</span>
         </span>
         {showSourceOnError && (
           <code className="text-[11px] font-mono text-tx-secondary opacity-90 break-all">

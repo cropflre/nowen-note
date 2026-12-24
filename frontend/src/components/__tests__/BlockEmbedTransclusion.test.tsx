@@ -1,3 +1,4 @@
+import zhCN from "@/i18n/locales/zh-CN.json";
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -9,7 +10,7 @@ import { subscribeOpenInternalNoteLink } from "@/lib/blockNavigation";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string, opts?: Record<string, unknown>) => { const raw = key.startsWith("editorExtra.") ? (zhCN.editorExtra as Record<string,string>)[key.slice(12)] : undefined; return raw?.replace(/{{(\w+)}}/g, (_, field: string) => String(opts?.[field] ?? "")) || key; }, i18n: { language: "zh-CN", resolvedLanguage: "zh-CN" } }),
 }));
 
 const NOTE_ID = "11111111-1111-4111-8111-111111111111";

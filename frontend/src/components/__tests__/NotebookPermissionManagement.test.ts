@@ -15,11 +15,11 @@ const apiSource = readFileSync(
 describe("Notebook permission management", () => {
   it("uses a collaborator-first permission management hierarchy", () => {
     expect(source).toContain('type View = "overview" | "scope" | "permissions"');
-    expect(source).toContain("权限管理");
-    expect(source).toContain("分享范围");
-    expect(source).toContain("所有协作者");
-    expect(source).toContain("添加协作者");
-    expect(source).toContain("权限配置");
+    expect(source).toContain('t("notebookPermissions.title")');
+    expect(source).toContain('t("notebookPermissions.scope")');
+    expect(source).toContain('t("notebookPermissions.allCollaborators")');
+    expect(source).toContain('t("notebookPermissions.addCollaborator")');
+    expect(source).toContain('t("notebookPermissions.settings")');
   });
 
   it("supports search, selection and batch collaborator operations", () => {
@@ -42,21 +42,21 @@ describe("Notebook permission management", () => {
     expect(userPickerSource).toContain('role="listbox"');
     expect(userPickerSource).toContain('event.key === "ArrowDown"');
     expect(userPickerSource).toContain('event.key === "ArrowUp"');
-    expect(userPickerSource).toContain("正在加载人员");
-    expect(userPickerSource).toContain("没有找到匹配人员");
+    expect(userPickerSource).toContain('t("notebookPermissions.pickerLoading")');
+    expect(userPickerSource).toContain('t("notebookPermissions.pickerNoMatches")');
   });
 
   it("prevents selecting the current user, an existing collaborator or explicit rule", () => {
-    expect(source).toContain('labels[member.userId] = "已是协作者"');
-    expect(source).toContain('labels[me.id] = "你自己"');
-    expect(source).toContain('labels[entry.userId] = "已设置独立权限"');
+    expect(source).toContain('labels[member.userId] = t("notebookPermissions.alreadyMember")');
+    expect(source).toContain('labels[me.id] = t("notebookPermissions.yourself")');
+    expect(source).toContain('labels[entry.userId] = t("notebookPermissions.alreadyOverride")');
     expect(userPickerSource).toContain("disabledUserLabels[user.id]");
   });
 
   it("supports owner transfer without exposing it for workspace notebooks", () => {
     expect(source).toContain("!notebook.workspaceId");
     expect(source).toContain("notebookPermissionManagementApi.transferOwnership");
-    expect(source).toContain("转交所有者");
+    expect(source).toContain('t("notebookPermissions.transferOwner")');
     expect(apiSource).toContain("transferOwnership(");
     expect(apiSource).toContain("/transfer-owner");
   });
@@ -67,10 +67,10 @@ describe("Notebook permission management", () => {
   });
 
   it("keeps invitation, publication, comments and ACL capabilities reachable", () => {
-    expect(source).toContain("登录后持链接加入");
-    expect(source).toContain("通过公开链接访问");
-    expect(source).toContain("公开评论管理");
-    expect(source).toContain("目录级权限继承");
+    expect(source).toContain('t("notebookPermissions.inviteScope")');
+    expect(source).toContain('t("notebookPermissions.publicScope")');
+    expect(source).toContain('t("notebookPermissions.manageComments")');
+    expect(source).toContain('t("notebookPermissions.inheritanceTitle")');
     expect(source).toContain("notebookPublicationApi.setPermissionOverride");
   });
 });
