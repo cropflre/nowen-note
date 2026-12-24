@@ -210,7 +210,7 @@ test("search results include accurate match counts and notebook metadata", async
 test("Chinese search returns highlighted context and content-only metadata", async () => {
   const response = await search(OWNER_ID, "搜索");
   assert.equal(response.status, 200);
-  assert.equal(response.headers.get("x-search-literal-fallback"), "1");
+  assert.equal(response.headers.get("x-search-literal-fallback"), "0", "两个字的词也由索引给出，不逐篇扫描");
   const result = response.json.find((item) => item.id === CHINESE_NOTE_ID);
   assert.ok(result);
   assert.equal(result.matchCount, 3);
@@ -229,7 +229,7 @@ test("full-width text is searchable with half-width input", async () => {
 test("punctuation stays literal and does not admit tokenizer-only false positives", async () => {
   const response = await search(OWNER_ID, "C++");
   assert.equal(response.status, 200);
-  assert.equal(response.headers.get("x-search-literal-fallback"), "1");
+  assert.equal(response.headers.get("x-search-literal-fallback"), "0");
   assert.deepEqual(response.json.map((item) => item.id), [CPP_NOTE_ID]);
   assert.equal(response.json.some((item) => item.id === C_NOTE_ID), false);
 });

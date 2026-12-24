@@ -472,9 +472,11 @@ async function handleNotes(c: Context, next: Next, ctx: TokenAccessContext): Pro
 
 async function handleSearch(c: Context, next: Next, ctx: TokenAccessContext): Promise<void> {
   await next();
-  await replaceFilteredResponse(c, (body) => Array.isArray(body)
-    ? body.filter((item) => canRead(ctx, item?.notebookId))
-    : body);
+  const allowed = (rows: any[]) => rows.filter((item) => canRead(ctx, item?.notebookId));
+  await replaceFilteredResponse(c, (body) => {
+    if (Array.isArray(body)) return allowed(body);
+    return Array.isArray(body?.items) ? { ...body, items: allowed(body.items) } : body;
+  });
 }
 
 async function handleBlocks(c: Context, next: Next, ctx: TokenAccessContext): Promise<void> {

@@ -402,7 +402,7 @@ export function generateOpenAPISpec(): Record<string, any> {
         get: {
           tags: ["搜索"],
           summary: "全文搜索笔记",
-          description: "最多返回 100 条。目录、收藏和标签条件同时生效，并在条数上限之前收窄；带任一条件时只返回笔记，不含脑图。",
+          description: "默认返回最靠前的 100 条；传 listPageSize 后按页返回全部命中。目录、收藏和标签条件同时生效，在分页之前收窄；带任一条件时只返回笔记，不含脑图。",
           parameters: [
             { name: "q", in: "query", required: true, schema: { type: "string" } },
             { name: "workspaceId", in: "query", schema: { type: "string" }, description: "团队空间 ID；不传为个人空间" },
@@ -410,8 +410,10 @@ export function generateOpenAPISpec(): Record<string, any> {
             { name: "notebookId", in: "query", schema: { type: "string" }, description: "只搜索该笔记本及其子笔记本；同时传 treeParentId 时忽略" },
             { name: "isFavorite", in: "query", schema: { type: "string", enum: ["1"] }, description: "只搜索当前用户收藏的笔记" },
             { name: "tagIds", in: "query", schema: { type: "string" }, description: "逗号分隔的标签 ID，笔记须带有全部标签" },
+            { name: "listPageSize", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 }, description: "每页条数；传入后响应改为 { items, nextCursor }" },
+            { name: "pageAfter", in: "query", schema: { type: "string" }, description: "上一页返回的 nextCursor；翻页期间内容有变动时，同一篇可能再次出现，按 id 去重即可" },
           ],
-          responses: { "200": { description: "搜索结果" }, "403": { description: "无权访问该工作区" } },
+          responses: { "200": { description: "搜索结果数组；分页时为 { items, nextCursor }，nextCursor 为 null 表示没有更多" }, "400": { description: "分页参数无效" }, "403": { description: "无权访问该工作区" } },
         },
       },
 

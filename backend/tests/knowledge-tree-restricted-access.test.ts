@@ -160,10 +160,11 @@ test("node member permissions become an allowlist and persist in the database", 
   const searchRoutes = new Hono();
   searchRoutes.get("/", (c) => {
     c.header("X-Search-Candidate-Count", "2");
-    return c.json([
+    const rows = [
       { id: child.resourceId, title: "项目密码", snippet: "restricted" },
       { id: publicChild.resourceId, title: "公开说明", snippet: "public" },
-    ]);
+    ];
+    return c.json(c.req.query("listPageSize") ? { items: rows, nextCursor: "0.2" } : rows);
   });
 
   const offlineRoutes = new Hono();
@@ -276,6 +277,14 @@ test("node member permissions become an allowlist and persist in the database", 
     { id: child.resourceId, title: "项目密码" },
     { id: publicChild.resourceId, title: "公开说明" },
   ]);
+
+  // 搜索分页的响应外面多包了一层，同样要把看不见的结果去掉。
+  const publicHit = { id: publicChild.resourceId, title: "公开说明", snippet: "public" };
+  for (const [query, expected] of [["", [publicHit]], ["&listPageSize=2", { items: [publicHit], nextCursor: "0.2" }]] as const) {
+    const response = await api.request(`http://localhost/api/search?q=x&workspaceId=ws${query}`, { headers: deniedHeaders });
+    assert.deepEqual(await response.json(), expected);
+    assert.equal(response.headers.get("X-Search-Candidate-Count"), "1");
+  }
 
   const deniedNotebooksResponse = await api.request("http://localhost/api/notebooks?workspaceId=ws", { headers: deniedHeaders });
   assert.equal(deniedNotebooksResponse.status, 200);

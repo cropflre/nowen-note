@@ -3,16 +3,19 @@ import { Hono, type Context } from "hono";
 import type Database from "better-sqlite3";
 import { getDb } from "../db/schema";
 import { getUserWorkspaceRole } from "../middleware/acl";
+import { collectionVisibility } from "../middleware/knowledgeCapabilityGuard";
 import {
   hasKnowledgeCapability,
   resolveResourceKnowledgeAccess,
 } from "../services/knowledgeCapabilities";
 import {
-  buildFtsSearchTerm,
-  hasHanText,
-  normalizeSearchText,
-  splitSearchTerms,
-} from "../lib/searchQuery";
+  findSearchCandidates,
+  LIVE_NOTEBOOK_SQL,
+  SEARCH_WINDOW,
+  type SearchCandidate,
+  type SearchScope,
+} from "../lib/noteSearchCandidates";
+import { normalizeSearchText, splitSearchTerms } from "../lib/searchQuery";
 import {
   getSearchIndexRebuiltAt,
   inspectSearchContentText,
@@ -30,11 +33,8 @@ import searchExclusionsRouter from "./search-exclusions";
 
 const app = new Hono();
 const registeredSearchDatabases = new WeakSet<object>();
-const MAX_TERM_CANDIDATES = 1000;
-const MAX_FETCH_CANDIDATES = 500;
-// 根级文档（含根目录导入的表格与笔记）挂在隐藏兼容容器 __nowen_root_documents__:* 下，
-// 该容器常年 isDeleted = 1，必须显式放行，否则根目录文档全部无法被全局搜索检索。
-const LIVE_NOTEBOOK_SQL = `(nb.isDeleted = 0 OR nb.id LIKE '${ROOT_DOCUMENT_NOTEBOOK_PREFIX}%')`;
+/** 不分页的旧用法返回的条数。 */
+const DEFAULT_RESULT_LIMIT = 100;
 const VISIBLE_NOTEBOOK_NAME_SQL = `CASE WHEN nb.id LIKE '${ROOT_DOCUMENT_NOTEBOOK_PREFIX}%' THEN NULL ELSE nb.name END`;
 
 type MatchField = "title" | "content" | "tag" | "attachment";
@@ -57,11 +57,6 @@ type SearchRow = {
   attachmentText: string;
 };
 
-type SearchScope = {
-  sql: string;
-  params: unknown[];
-};
-
 type MatchSource = {
   field: MatchField;
   label: string;
@@ -69,7 +64,7 @@ type MatchSource = {
   priority: number;
 };
 
-type SearchResultWithScore = Omit<SearchRow, "contentText" | "tagText" | "attachmentNames" | "attachmentText"> & {
+type SearchResult = Omit<SearchRow, "contentText" | "tagText" | "attachmentNames" | "attachmentText"> & {
   resourceType: "note" | "mindmap" | "sheet" | "excel";
   snippet: string;
   titleHtml: string;
@@ -78,16 +73,14 @@ type SearchResultWithScore = Omit<SearchRow, "contentText" | "tagText" | "attach
   matchedFields: MatchField[];
   matchReason: MatchField;
   matchCount: number;
-  score: number;
 };
 
-type CandidateCollection = {
-  ids: Set<string>;
-  degraded: boolean;
-  literalFallback: boolean;
-  ftsDurationMs: number;
-  metadataDurationMs: number;
-  fallbackDurationMs: number;
+/** 已经打分的结果。摘要要逐字比对全文，很慢，只为真正返回的那几条生成。 */
+type RankedResult = {
+  id: string;
+  score: number;
+  updatedAt: string;
+  render: () => SearchResult;
 };
 
 function escapeHtml(text: string): string {
@@ -213,9 +206,7 @@ function ensureSearchSqlFunctions(db: Database.Database): void {
 
 function exclusionSearchScope(userId: string, includeExcluded: boolean): SearchScope {
   if (includeExcluded) return { sql: "1 = 1", params: [] };
-  // Materialized by SQLite as a list subquery for each candidate statement. This keeps the
-  // exclusion inside FTS/metadata/literal candidate collection, so large archives cannot consume
-  // MAX_TERM_CANDIDATES before active notes are considered.
+  // Applied while collecting candidates, so excluded archives never take up result pages.
   return {
     sql: `n.notebookId NOT IN (
       WITH RECURSIVE excluded(id, expand) AS (
@@ -357,278 +348,12 @@ function getFtsRowCount(db: Database.Database): number {
   }
 }
 
-const TERM_CANDIDATE_PAGE_SIZE = 500;
-
-function canViewSearchCandidate(
-  db: Database.Database,
-  noteId: string,
-  userId: string,
-): boolean {
-  const access = resolveResourceKnowledgeAccess("note", noteId, userId, db);
-  return hasKnowledgeCapability(access, "canView");
-}
-
-function fetchFtsTermCandidates(
-  db: Database.Database,
-  term: string,
-  scope: SearchScope,
-  userId: string,
-): { ids: Set<string>; degraded: boolean } {
-  const ids = new Set<string>();
-  const searchTerm = buildFtsSearchTerm(term);
-  if (!searchTerm) return { ids, degraded: false };
-
-  try {
-    let offset = 0;
-    while (ids.size < MAX_TERM_CANDIDATES) {
-      const rows = db.prepare(`
-        SELECT n.id
-        FROM notes_search_fts
-        JOIN notes n ON notes_search_fts.rowid = n.rowid
-        JOIN notebooks nb ON nb.id = n.notebookId
-        WHERE notes_search_fts MATCH ?
-AND ${scope.sql}
-AND n.isTrashed = 0
-AND ${LIVE_NOTEBOOK_SQL}
-        ORDER BY bm25(notes_search_fts, 8.0, 1.0), n.id ASC
-        LIMIT ? OFFSET ?
-      `).all(
-        searchTerm,
-        ...scope.params,
-        TERM_CANDIDATE_PAGE_SIZE,
-        offset,
-      ) as Array<{ id: string }>;
-      for (const row of rows) {
-        if (canViewSearchCandidate(db, row.id, userId)) ids.add(row.id);
-        if (ids.size >= MAX_TERM_CANDIDATES) break;
-      }
-      if (rows.length < TERM_CANDIDATE_PAGE_SIZE) break;
-      offset += rows.length;
-    }
-    return { ids, degraded: false };
-  } catch (error) {
-    console.warn("[search] FTS candidate lookup unavailable; enabling bounded literal fallback:", error);
-    return { ids, degraded: true };
-  }
-}
-
-function fetchMetadataTermCandidates(
-  db: Database.Database,
-  term: string,
-  scope: SearchScope,
-  userId: string,
-): Set<string> {
-  const ids = new Set<string>();
-  let offset = 0;
-  while (ids.size < MAX_TERM_CANDIDATES) {
-    const rows = db.prepare(`
-      SELECT id FROM (
-        SELECT n.id AS id
-        FROM note_tags nt
-        JOIN tags t ON t.id = nt.tagId
-        JOIN notes n ON n.id = nt.noteId
-        JOIN notebooks nb ON nb.id = n.notebookId
-        WHERE ${scope.sql}
-AND n.isTrashed = 0
-AND ${LIVE_NOTEBOOK_SQL}
-AND instr(nowen_search_normalize(COALESCE(t.name, '')), ?) > 0
-
-        UNION
-
-        SELECT n.id AS id
-        FROM attachments a
-        LEFT JOIN attachment_chunks ac ON ac.attachmentId = a.id
-        JOIN notes n ON n.id = a.noteId
-        JOIN notebooks nb ON nb.id = n.notebookId
-        WHERE ${scope.sql}
-AND n.isTrashed = 0
-AND ${LIVE_NOTEBOOK_SQL}
-AND (
-  instr(nowen_search_normalize(COALESCE(a.filename, '')), ?) > 0
-  OR instr(nowen_search_normalize(COALESCE(ac.chunkText, '')), ?) > 0
-)
-      )
-      ORDER BY id ASC
-      LIMIT ? OFFSET ?
-    `).all(
-      ...scope.params,
-      term,
-      ...scope.params,
-      term,
-      term,
-      TERM_CANDIDATE_PAGE_SIZE,
-      offset,
-    ) as Array<{ id: string }>;
-    for (const row of rows) {
-      if (canViewSearchCandidate(db, row.id, userId)) ids.add(row.id);
-      if (ids.size >= MAX_TERM_CANDIDATES) break;
-    }
-    if (rows.length < TERM_CANDIDATE_PAGE_SIZE) break;
-    offset += rows.length;
-  }
-  return ids;
-}
-
-function fetchLiteralTermCandidates(
-  db: Database.Database,
-  term: string,
-  scope: SearchScope,
-  userId: string,
-): Set<string> {
-  const ids = new Set<string>();
-  let offset = 0;
-  while (ids.size < MAX_TERM_CANDIDATES) {
-    const rows = db.prepare(`
-      SELECT n.id
-      FROM notes n
-      JOIN notebooks nb ON nb.id = n.notebookId
-      WHERE ${scope.sql}
-        AND n.isTrashed = 0
-        AND ${LIVE_NOTEBOOK_SQL}
-        AND (
-instr(nowen_search_normalize(COALESCE(n.title, '')), ?) > 0
-OR instr(nowen_search_normalize(COALESCE(n.contentText, '')), ?) > 0
-        )
-      ORDER BY n.updatedAt DESC, n.id ASC
-      LIMIT ? OFFSET ?
-    `).all(
-      ...scope.params,
-      term,
-      term,
-      TERM_CANDIDATE_PAGE_SIZE,
-      offset,
-    ) as Array<{ id: string }>;
-    for (const row of rows) {
-      if (canViewSearchCandidate(db, row.id, userId)) ids.add(row.id);
-      if (ids.size >= MAX_TERM_CANDIDATES) break;
-    }
-    if (rows.length < TERM_CANDIDATE_PAGE_SIZE) break;
-    offset += rows.length;
-  }
-  return ids;
-}
-
-function shouldUseLiteralFallback(
-  term: string,
-  ftsCandidateCount: number,
-  degraded: boolean,
-): boolean {
-  if (degraded) return true;
-  const normalized = normalizeSearchText(term);
-  const tokens = normalized.match(/[\p{L}\p{N}_]+/gu) || [];
-  const tokenizerPreservesTerm = tokens.length === 1 && tokens[0] === normalized;
-  return normalized.length < 3 || hasHanText(normalized) || !tokenizerPreservesTerm;
-}
-
-function intersectCandidateSets(sets: Set<string>[]): Set<string> {
-  if (sets.length === 0) return new Set();
-  const result = new Set(sets[0]);
-  for (let i = 1; i < sets.length; i += 1) {
-    for (const id of result) {
-      if (!sets[i].has(id)) result.delete(id);
-    }
-  }
-  return result;
-}
-
-function collectCandidates(
-  db: Database.Database,
-  terms: string[],
-  scope: SearchScope,
-  userId: string,
-): CandidateCollection {
-  const termSets: Set<string>[] = [];
-  let degraded = false;
-  let literalFallback = false;
-  let ftsDurationMs = 0;
-  let metadataDurationMs = 0;
-  let fallbackDurationMs = 0;
-
-  for (const term of terms) {
-    const ftsStarted = performance.now();
-    const fts = fetchFtsTermCandidates(db, term, scope, userId);
-    ftsDurationMs += performance.now() - ftsStarted;
-    degraded ||= fts.degraded;
-
-    const metadataStarted = performance.now();
-    const metadata = fetchMetadataTermCandidates(db, term, scope, userId);
-    metadataDurationMs += performance.now() - metadataStarted;
-
-    const ids = new Set<string>([...fts.ids, ...metadata]);
-    if (shouldUseLiteralFallback(term, fts.ids.size, fts.degraded)) {
-      literalFallback = true;
-      const fallbackStarted = performance.now();
-      for (const id of fetchLiteralTermCandidates(db, term, scope, userId)) ids.add(id);
-      fallbackDurationMs += performance.now() - fallbackStarted;
-    }
-    termSets.push(ids);
-  }
-
-  return {
-    ids: intersectCandidateSets(termSets),
-    degraded,
-    literalFallback,
-    ftsDurationMs,
-    metadataDurationMs,
-    fallbackDurationMs,
-  };
-}
-
-function filterVisibleCandidates(
-  db: Database.Database,
-  candidateIds: Set<string>,
-  userId: string,
-): Set<string> {
-  const visible = new Set<string>();
-  for (const noteId of candidateIds) {
-    const access = resolveResourceKnowledgeAccess("note", noteId, userId, db);
-    if (hasKnowledgeCapability(access, "canView")) visible.add(noteId);
-  }
-  return visible;
-}
-
-function fetchFtsScores(
-  db: Database.Database,
-  searchTerm: string,
-  scope: SearchScope,
-  candidateIds: Set<string>,
-): { scores: Map<string, number>; degraded: boolean } {
-  const scores = new Map<string, number>();
-  const ids = Array.from(candidateIds).slice(0, MAX_FETCH_CANDIDATES);
-  if (!searchTerm || ids.length === 0) return { scores, degraded: false };
-  const placeholders = ids.map(() => "?").join(",");
-
-  try {
-    const rows = db.prepare(`
-      SELECT n.id, bm25(notes_search_fts, 8.0, 1.0) AS score
-      FROM notes_search_fts
-      JOIN notes n ON notes_search_fts.rowid = n.rowid
-      JOIN notebooks nb ON nb.id = n.notebookId
-      WHERE notes_search_fts MATCH ?
-        AND ${scope.sql}
-        AND n.id IN (${placeholders})
-        AND n.isTrashed = 0
-        AND ${LIVE_NOTEBOOK_SQL}
-      ORDER BY score
-    `).all(searchTerm, ...scope.params, ...ids) as Array<{ id: string; score: number }>;
-    for (const row of rows) scores.set(row.id, Number(row.score) || 0);
-    return { scores, degraded: false };
-  } catch (error) {
-    console.warn("[search] FTS ranking unavailable; using verified literal ranking:", error);
-    return { scores, degraded: true };
-  }
-}
-
 function fetchCandidateRows(
   db: Database.Database,
-  candidateIds: Set<string>,
+  candidates: SearchCandidate[],
   userId: string,
-  scope: SearchScope,
 ): SearchRow[] {
-  const ids = Array.from(candidateIds).slice(0, MAX_FETCH_CANDIDATES);
-  if (ids.length === 0) return [];
-  const placeholders = ids.map(() => "?").join(",");
-
+  if (candidates.length === 0) return [];
   return db.prepare(`
     SELECT
       n.id,
@@ -664,12 +389,9 @@ function fetchCandidateRows(
       ), '') AS attachmentText
     FROM notes n
     JOIN notebooks nb ON nb.id = n.notebookId
-    WHERE n.id IN (${placeholders})
-      AND ${scope.sql}
-      AND n.isTrashed = 0
-      AND ${LIVE_NOTEBOOK_SQL}
-    ORDER BY n.updatedAt DESC
-  `).all(userId, ...ids, ...scope.params) as SearchRow[];
+    WHERE n.id IN (SELECT value FROM json_each(?))
+    ORDER BY n.updatedAt DESC, n.id ASC
+  `).all(userId, JSON.stringify(candidates.map((candidate) => candidate.id))) as SearchRow[];
 }
 
 function countNormalizedOccurrences(haystack: string, needle: string): number {
@@ -685,12 +407,13 @@ function countNormalizedOccurrences(haystack: string, needle: string): number {
   return count;
 }
 
-function buildSearchResult(
+/** 读原文核对并打分；有词没找到就不是命中。 */
+function rankSearchRow(
   row: SearchRow,
   terms: string[],
   normalizedQuery: string,
   ftsScore: number | undefined,
-): SearchResultWithScore | null {
+): RankedResult | null {
   const normalizedTerms = terms.map(normalizeSearchText).filter(Boolean);
   const sources: MatchSource[] = [
     { field: "title", label: "标题", text: row.title || "", priority: 0 },
@@ -738,36 +461,41 @@ function buildSearchResult(
   const hasTitle = matchedFields.includes("title");
   const hasContent = matchedFields.includes("content");
   const matchedField = hasTitle && hasContent ? "title+content" : hasTitle ? "title" : "content";
-  const snippetHtml = buildPlainSnippet(
-    primary.text,
-    terms,
-    primary.field === "title" || primary.field === "content" ? undefined : primary.label,
-  );
-
   const manualScore = primary.priority * 10
     - (primary.exactQuery ? 5 : 0)
     - Math.min(matchCount, 20) / 100;
 
   return {
-    resourceType: row.noteType === "sheet" ? "sheet" : row.noteType === "excel" ? "excel" : "note",
     id: row.id,
-    userId: row.userId,
-    notebookId: row.notebookId,
-    workspaceId: row.workspaceId,
-    title: row.title,
-    updatedAt: row.updatedAt,
-    isFavorite: row.isFavorite,
-    isPinned: row.isPinned,
-    contentFormat: row.contentFormat,
-    notebookName: row.notebookName,
-    snippet: snippetHtml,
-    titleHtml: markPlainText(row.title, terms),
-    snippetHtml,
-    matchedField,
-    matchedFields,
-    matchReason: primary.field,
-    matchCount,
     score: ftsScore ?? manualScore,
+    updatedAt: row.updatedAt,
+    render: () => {
+      const snippetHtml = buildPlainSnippet(
+        primary.text,
+        terms,
+        primary.field === "title" || primary.field === "content" ? undefined : primary.label,
+      );
+      return {
+        resourceType: row.noteType === "sheet" ? "sheet" : row.noteType === "excel" ? "excel" : "note",
+        id: row.id,
+        userId: row.userId,
+        notebookId: row.notebookId,
+        workspaceId: row.workspaceId,
+        title: row.title,
+        updatedAt: row.updatedAt,
+        isFavorite: row.isFavorite,
+        isPinned: row.isPinned,
+        contentFormat: row.contentFormat,
+        notebookName: row.notebookName,
+        snippet: snippetHtml,
+        titleHtml: markPlainText(row.title, terms),
+        snippetHtml,
+        matchedField,
+        matchedFields,
+        matchReason: primary.field,
+        matchCount,
+      };
+    },
   };
 }
 
@@ -812,7 +540,7 @@ function fetchMindMapResults(
   workspaceId: string | undefined,
   terms: string[],
   normalizedQuery: string,
-): SearchResultWithScore[] {
+): RankedResult[] {
   const normalizedTerms = terms.map(normalizeSearchText).filter(Boolean);
   if (normalizedTerms.length === 0) return [];
 
@@ -843,7 +571,7 @@ function fetchMindMapResults(
       const access = resolveResourceKnowledgeAccess("mindmap", row.id, userId, db);
       return hasKnowledgeCapability(access, "canView");
     })
-    .map((row): SearchResultWithScore | null => {
+    .map((row): RankedResult | null => {
       const titleNormalized = normalizeSearchText(row.title || "");
       const titleTermCounts = normalizedTerms.map((term) =>
         countNormalizedOccurrences(titleNormalized, term)
@@ -890,7 +618,7 @@ function fetchMindMapResults(
       const matchCount = titleCount + contentCount;
       const exact = primaryField === "title" ? titleExact : contentExact;
 
-      return {
+      const result: SearchResult = {
         resourceType: "mindmap",
         id: row.id,
         userId: row.userId,
@@ -912,12 +640,17 @@ function fetchMindMapResults(
         ],
         matchReason: primaryField,
         matchCount,
+      };
+      return {
+        id: row.id,
         score: (primaryField === "title" ? 0 : 10)
           - (exact ? 5 : 0)
           - Math.min(matchCount, 20) / 100,
+        updatedAt: row.updatedAt,
+        render: () => result,
       };
     })
-    .filter((row): row is SearchResultWithScore => Boolean(row));
+    .filter((row): row is RankedResult => Boolean(row));
 }
 
 type SheetSearchRow = {
@@ -967,7 +700,7 @@ function fetchSheetResults(
   scope: SearchScope,
   terms: string[],
   normalizedQuery: string,
-): SearchResultWithScore[] {
+): RankedResult[] {
   const normalizedTerms = terms.map(normalizeSearchText).filter(Boolean);
   if (normalizedTerms.length === 0) return [];
 
@@ -996,7 +729,7 @@ function fetchSheetResults(
       ${VISIBLE_NOTEBOOK_NAME_SQL} AS notebookName,
       sheet.data
     FROM sheets sheet
-    JOIN notes n ON n.id = sheet.noteId
+    CROSS JOIN notes n ON n.id = sheet.noteId -- 表格很少，固定从表格找笔记，不让它反过来扫全部笔记
     JOIN notebooks nb ON nb.id = n.notebookId
     WHERE ${scope.sql}
       AND n.note_type = 'sheet'
@@ -1012,7 +745,7 @@ function fetchSheetResults(
       const access = resolveResourceKnowledgeAccess("note", row.id, userId, db);
       return hasKnowledgeCapability(access, "canView");
     })
-    .map((row): SearchResultWithScore | null => {
+    .map((row): RankedResult | null => {
       const titleNormalized = normalizeSearchText(row.title || "");
       const titleTermCounts = normalizedTerms.map((term) =>
         countNormalizedOccurrences(titleNormalized, term)
@@ -1060,7 +793,7 @@ function fetchSheetResults(
       const matchCount = titleCount + contentCount;
       const exact = primaryField === "title" ? titleExact : contentExact;
 
-      return {
+      const result: SearchResult = {
         resourceType: "sheet",
         id: row.id,
         userId: row.userId,
@@ -1082,46 +815,17 @@ function fetchSheetResults(
         ],
         matchReason: primaryField,
         matchCount,
+      };
+      return {
+        id: row.id,
         score: (primaryField === "title" ? 0 : 10)
           - (exact ? 5 : 0)
           - Math.min(matchCount, 20) / 100,
+        updatedAt: row.updatedAt,
+        render: () => result,
       };
     })
-    .filter((row): row is SearchResultWithScore => Boolean(row));
-}
-
-function setSearchTimingHeaders(
-  c: Context,
-  timings: {
-    candidate: CandidateCollection;
-    candidateDurationMs: number;
-    fetchDurationMs: number;
-    rankDurationMs: number;
-    renderDurationMs: number;
-    totalDurationMs: number;
-    additionalCandidateCount?: number;
-  },
-): void {
-  const { candidate } = timings;
-  c.header("X-Search-Index-Status", candidate.degraded ? "degraded" : "ok");
-  c.header(
-    "X-Search-Candidate-Count",
-    String(candidate.ids.size + (timings.additionalCandidateCount || 0)),
-  );
-  c.header("X-Search-Literal-Fallback", candidate.literalFallback ? "1" : "0");
-  c.header(
-    "Server-Timing",
-    [
-      `candidate;dur=${timings.candidateDurationMs.toFixed(1)}`,
-      `fts;dur=${candidate.ftsDurationMs.toFixed(1)}`,
-      `metadata;dur=${candidate.metadataDurationMs.toFixed(1)}`,
-      `fallback;dur=${candidate.fallbackDurationMs.toFixed(1)}`,
-      `fetch;dur=${timings.fetchDurationMs.toFixed(1)}`,
-      `rank;dur=${timings.rankDurationMs.toFixed(1)}`,
-      `render;dur=${timings.renderDurationMs.toFixed(1)}`,
-      `total;dur=${timings.totalDurationMs.toFixed(1)}`,
-    ].join(", "),
-  );
+    .filter((row): row is RankedResult => Boolean(row));
 }
 
 app.route("/excluded-notebooks", searchExclusionsRouter);
@@ -1177,6 +881,24 @@ app.post("/rebuild", (c) => {
   }
 });
 
+type SearchPage = { paged: boolean; size: number; window: number; offset: number };
+
+/**
+ * 分页参数与 GET /api/notes 同名。游标是“第几组.组内第几条”，只数看得见的结果。
+ * 不带分页参数时返回前 100 条的数组，和以前一样。
+ */
+function parseSearchPage(c: Context): SearchPage | null {
+  const size = c.req.query("listPageSize");
+  const after = c.req.query("pageAfter");
+  if (size === undefined && after === undefined) {
+    return { paged: false, size: DEFAULT_RESULT_LIMIT, window: 0, offset: 0 };
+  }
+  const pageSize = /^\d{1,3}$/.test(size || "") ? Number(size) : 0;
+  const cursor = /^(\d{1,6})\.(\d{1,6})$/.exec(after ?? "0.0");
+  if (pageSize < 1 || pageSize > SEARCH_WINDOW || !cursor) return null;
+  return { paged: true, size: pageSize, window: Number(cursor[1]), offset: Number(cursor[2]) };
+}
+
 app.get("/", (c) => {
   const totalStarted = performance.now();
   const db = getDb();
@@ -1186,103 +908,105 @@ app.get("/", (c) => {
   const q = (c.req.query("q") || "").trim().slice(0, 200);
   const workspaceId = c.req.query("workspaceId");
   const includeExcluded = c.req.query("includeExcluded") === "1";
-  if (!q) return c.json([]);
+  const page = parseSearchPage(c);
+  if (!page) return c.json({ error: "Invalid search page" }, 400);
+  const empty = () => c.json(page.paged ? { items: [], nextCursor: null } : []);
+  if (!q) return empty();
 
   ensureSearchNotebookExclusionsTable(db);
   const tokenNotebookScope = tokenNotebookScopeFromHeader(c.req.header(TOKEN_NOTEBOOK_SCOPE_HEADER));
-  if (tokenNotebookScope && tokenNotebookScope.length === 0) return c.json([]);
+  if (tokenNotebookScope && tokenNotebookScope.length === 0) return empty();
   const baseScope = tokenNotebookScope
     ? buildTokenSearchScope(workspaceId, userId, includeExcluded, tokenNotebookScope)
     : buildSearchScope(workspaceId, userId, includeExcluded);
   if (!baseScope) return c.json({ error: "无权访问该工作区" }, 403);
 
   const terms = splitSearchTerms(q);
-  if (terms.length === 0) return c.json([]);
+  if (terms.length === 0) return empty();
   const filter = buildListFilterScope(c, db, userId);
   const scope = filter
     ? { sql: `${baseScope.sql} AND ${filter.sql}`, params: [...baseScope.params, ...filter.params] }
     : baseScope;
   const normalizedQuery = normalizeSearchText(q);
 
-  const candidateStarted = performance.now();
-  const candidate = collectCandidates(db, terms, scope, userId);
-  candidate.ids = filterVisibleCandidates(db, candidate.ids, userId);
-  const candidateDurationMs = performance.now() - candidateStarted;
+  const started = performance.now();
+  const candidates = findSearchCandidates(db, normalizedQuery, terms, scope);
+  const candidateDurationMs = performance.now() - started;
+  let fetchDurationMs = 0;
+  let rankDurationMs = 0;
+
   // 思维导图不属于任何笔记本，restricted Token 的笔记本授权不覆盖它们；带筛选条件时只找笔记。
-  const mindMapResults = tokenNotebookScope || filter ? [] : fetchMindMapResults(
-    db,
-    userId,
-    workspaceId,
-    terms,
-    normalizedQuery,
-  );
+  const others = page.window > 0 ? [] : [
+    ...(tokenNotebookScope || filter ? [] : fetchMindMapResults(db, userId, workspaceId, terms, normalizedQuery)),
+    ...fetchSheetResults(db, userId, scope, terms, normalizedQuery),
+  ];
 
-  const sheetResults = fetchSheetResults(
-    db,
-    userId,
-    scope,
-    terms,
-    normalizedQuery,
-  );
-  const additionalResultCount = mindMapResults.length
-    + sheetResults.filter((row) => !candidate.ids.has(row.id)).length;
+  // 权限只查到够用为止。看不见的笔记不占位置，也不体现在条数和游标里。
+  const canView = collectionVisibility(c, "note");
+  const items = candidates.items;
+  const visible: SearchCandidate[] = [];
+  let position = 0;
+  const readVisible = (count: number) => {
+    while (visible.length < count && position < items.length) {
+      const candidate = items[position];
+      position += 1;
+      if (canView(candidate.id)) visible.push(candidate);
+    }
+  };
 
-  if (candidate.ids.size === 0) {
-    setSearchTimingHeaders(c, {
-      candidate,
-      candidateDurationMs,
-      fetchDurationMs: 0,
-      rankDurationMs: 0,
-      renderDurationMs: 0,
-      totalDurationMs: performance.now() - totalStarted,
-      additionalCandidateCount: additionalResultCount,
-    });
-    return c.json(
-      [...mindMapResults, ...sheetResults]
-        .sort((a, b) => a.score - b.score || b.updatedAt.localeCompare(a.updatedAt))
-        .slice(0, 100)
-        .map(({ score: _score, ...row }) => row),
-    );
+  // 每 500 条候选为一组，组内读原文精确排序；一组不够一页时接着读下一组。
+  const results: RankedResult[] = [];
+  let nextCursor: string | null = null;
+  let { window, offset } = page;
+  for (; ; window += 1, offset = 0) {
+    readVisible((window + 1) * SEARCH_WINDOW + 1);
+    const batch = visible.slice(window * SEARCH_WINDOW, (window + 1) * SEARCH_WINDOW);
+    const more = visible.length > (window + 1) * SEARCH_WINDOW;
+
+    const fetchStarted = performance.now();
+    const rows = fetchCandidateRows(db, batch, userId);
+    fetchDurationMs += performance.now() - fetchStarted;
+
+    const rankStarted = performance.now();
+    const ftsScores = new Map(batch.map((candidate) => [candidate.id, candidate.ftsScore]));
+    const ranked = [
+      ...rows
+        .filter((row) => row.noteType !== "sheet")
+        .map((row) => rankSearchRow(row, terms, normalizedQuery, ftsScores.get(row.id)))
+        .filter((row): row is RankedResult => Boolean(row)),
+      ...(window === 0 ? others : []),
+    ].sort((a, b) => a.score - b.score || b.updatedAt.localeCompare(a.updatedAt));
+    rankDurationMs += performance.now() - rankStarted;
+
+    const end = offset + page.size - results.length;
+    results.push(...ranked.slice(offset, end));
+    if (results.length >= page.size) {
+      if (end < ranked.length) nextCursor = `${window}.${end}`;
+      else if (more) nextCursor = `${window + 1}.0`;
+      break;
+    }
+    if (!more) break;
   }
 
-  const fetchStarted = performance.now();
-  const rows = fetchCandidateRows(db, candidate.ids, userId, scope);
-  const fetchDurationMs = performance.now() - fetchStarted;
-
-  const rankStarted = performance.now();
-  const fts = fetchFtsScores(
-    db,
-    buildFtsSearchTerm(q),
-    scope,
-    new Set(rows.map((row) => row.id)),
-  );
-  candidate.degraded ||= fts.degraded;
-  const rankDurationMs = performance.now() - rankStarted;
-
   const renderStarted = performance.now();
-  const results = [
-    ...rows
-      .filter((row) => row.noteType !== "sheet")
-      .map((row) => buildSearchResult(row, terms, normalizedQuery, fts.scores.get(row.id)))
-      .filter((row): row is SearchResultWithScore => Boolean(row)),
-    ...mindMapResults,
-    ...sheetResults,
-  ]
-    .sort((a, b) => a.score - b.score || b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, 100)
-    .map(({ score: _score, ...row }) => row);
+  const body = results.map((result) => result.render());
   const renderDurationMs = performance.now() - renderStarted;
 
-  setSearchTimingHeaders(c, {
-    candidate,
-    candidateDurationMs,
-    fetchDurationMs,
-    rankDurationMs,
-    renderDurationMs,
-    totalDurationMs: performance.now() - totalStarted,
-    additionalCandidateCount: additionalResultCount,
-  });
-  return c.json(results);
+  const visibleIds = new Set(visible.map((candidate) => candidate.id));
+  c.header("X-Search-Index-Status", candidates.degraded ? "degraded" : "ok");
+  c.header("X-Search-Candidate-Count", String(visible.length + others.filter((row) => !visibleIds.has(row.id)).length));
+  c.header("X-Search-Literal-Fallback", candidates.scanned ? "1" : "0");
+  c.header("Server-Timing", [
+    ["candidate", candidateDurationMs],
+    ["fts", candidates.ftsDurationMs],
+    ["metadata", candidates.metadataDurationMs],
+    ["fallback", candidates.fallbackDurationMs],
+    ["fetch", fetchDurationMs],
+    ["rank", rankDurationMs],
+    ["render", renderDurationMs],
+    ["total", performance.now() - totalStarted],
+  ].map(([name, duration]) => `${name};dur=${(duration as number).toFixed(1)}`).join(", "));
+  return page.paged ? c.json({ items: body, nextCursor }) : c.json(body);
 });
 
 export default app;

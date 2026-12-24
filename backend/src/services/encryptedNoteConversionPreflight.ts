@@ -6,7 +6,10 @@ const groups = {
   history: [["note_versions", "noteId = ?"]],
   blocks: ["note_blocks_index", "note_block_documents", "note_block_records", "note_block_operations", "block_operations", "note_block_attachment_refs"].map((table) => [table, "noteId = ?"]),
   collaboration: ["note_yupdates", "note_ysnapshots", "note_y_subdocuments", "note_y_subdocument_updates", "note_y_subdocument_manifests", "yjs_operation_receipts"].map((table) => [table, "noteId = ?"]),
-  search: ["notes_fts_docsize", "notes_search_fts_docsize"].map((table) => [table, "id = (SELECT rowid FROM notes WHERE id = ?)"]),
+  search: [
+    ...["notes_fts_docsize", "notes_search_fts_docsize"].map((table) => [table, "id = (SELECT rowid FROM notes WHERE id = ?)"]),
+    ["notes_search_fts_ends", "noteRowid = (SELECT rowid FROM notes WHERE id = ?)"],
+  ],
   embeddings: [["note_embeddings", "noteId = ?"], ["embedding_queue", "noteId = ?"]],
   sync: ["sync_outbox", "sync_outbox_legacy_unbound", "sync_conflicts"].map((table) => [table, "entityType = 'note' AND entityId = ?"]),
   attachments: ["attachments", "attachment_references", "attachment_embedding_queue"].map((table) => [table, "noteId = ?"]),

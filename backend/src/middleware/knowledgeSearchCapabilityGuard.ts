@@ -28,7 +28,12 @@ export async function enforceKnowledgeSearchVisibility(c: Context, next: Next): 
   } catch {
     return;
   }
-  if (!Array.isArray(payload)) return;
+  // 分页响应是 { items, nextCursor }，不分页的旧响应直接是数组，两种都要过滤。
+  const paged = payload && typeof payload === "object" && Array.isArray((payload as any).items)
+    ? payload as { items: unknown[] }
+    : null;
+  const rows = paged ? paged.items : payload;
+  if (!Array.isArray(rows)) return;
 
   const userId = c.req.header("X-User-Id") || "";
   const db = getDb();
@@ -37,7 +42,7 @@ export async function enforceKnowledgeSearchVisibility(c: Context, next: Next): 
     userId,
     c.req.header("X-Folder-Unlock-Tokens"),
   );
-  const filtered = payload.filter((row) => {
+  const filtered = rows.filter((row) => {
     const id = row && typeof row === "object" && typeof (row as any).id === "string"
       ? (row as any).id
       : "";
@@ -49,16 +54,19 @@ export async function enforceKnowledgeSearchVisibility(c: Context, next: Next): 
       && canViewNoteThroughFolderPasswords(db, id, unlockedFolderNodeIds, { resourceType });
   });
 
-  if (filtered.length === payload.length) return;
+  if (filtered.length === rows.length) return;
   const headers = new Headers(c.res.headers);
   headers.delete("content-length");
   // The original candidate count is calculated before access filtering and could
   // reveal that hidden matches exist. Expose only the number delivered to the user.
   headers.set("X-Search-Candidate-Count", String(filtered.length));
   headers.set("content-type", "application/json; charset=UTF-8");
-  c.res = new Response(JSON.stringify(filtered), {
+  const response = new Response(JSON.stringify(paged ? { ...paged, items: filtered } : filtered), {
     status: c.res.status,
     statusText: c.res.statusText,
     headers,
   });
+  // 直接替换时 Hono 会把旧响应头抄回来，过滤前的条数又会露出去，所以先清空。
+  c.res = undefined;
+  c.res = response;
 }

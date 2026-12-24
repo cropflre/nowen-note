@@ -846,7 +846,9 @@
         { "file": "backend/tests/note-list-changes.test.ts", "case": "DCC-006: tags never reveal notes of another account and are ignored for restricted API tokens" },
         { "file": "backend/tests/unchanged-reads.test.ts", "case": "DCC-006: 别人的凭据、别的空间、API Token 和带解锁信息的请求都得到各自的完整目录" },
         { "file": "backend/tests/unchanged-reads.test.ts", "case": "DCC-006: 共享目录收回权限后，旧凭据立即失效" },
-        { "file": "frontend/src/lib/__tests__/knowledgeTreeUnchanged.test.ts", "case": "DCC-006: 换账号、换空间或解锁目录后不带旧凭据，也读不到上一个人的目录" }
+        { "file": "frontend/src/lib/__tests__/knowledgeTreeUnchanged.test.ts", "case": "DCC-006: 换账号、换空间或解锁目录后不带旧凭据，也读不到上一个人的目录" },
+        { "file": "backend/tests/search-complete-matches.test.ts", "case": "DCC-006: 翻页时看不见的笔记不出现，也看不出它们存在" },
+        { "file": "frontend/src/components/__tests__/GlobalListsRenderCost.test.tsx", "case": "DCC-006: 换账号后页面从空状态开始，旧账号留下的回调改不到新账号" }
       ]
     },
     {

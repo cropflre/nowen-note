@@ -294,6 +294,7 @@ function createNormalizedSearchFts(db: Database.Database): void {
     );
     normalizedSearchFunctionDatabases.add(db as object);
   }
+  createSearchTextEnds(db);
   db.exec(`
     CREATE VIRTUAL TABLE IF NOT EXISTS notes_search_fts USING fts5(
       title,
@@ -344,6 +345,57 @@ function createNormalizedSearchFts(db: Database.Database): void {
   `);
 }
 
+/** 规范化后的最后两个字。长正文只处理末尾一段，末尾几乎全是空白时才处理全文。 */
+function textEndSql(column: string): string {
+  const tail = `nowen_search_normalize(substr(COALESCE(${column}, ''), -200))`;
+  return `substr(CASE WHEN length(${tail}) >= 2 THEN ${tail}
+    ELSE nowen_search_normalize(COALESCE(${column}, '')) END, -2)`;
+}
+
+/**
+ * 索引按连续三个字建立，一两个字的词能当作片段开头去查，唯独查不到落在结尾的。
+ * 这张表补上标题、正文规范化后的最后两个字；不足三个字的文本也完整地留在这里。
+ */
+function createSearchTextEnds(db: Database.Database): void {
+  // 触发器里先删后插：写 OR REPLACE 会被外层语句（同步用的 ON CONFLICT 写入）的冲突策略覆盖。
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS notes_search_fts_ends (
+      noteRowid INTEGER PRIMARY KEY,
+      titleEnd TEXT NOT NULL,
+      textEnd TEXT NOT NULL
+    );
+
+    DROP TRIGGER IF EXISTS notes_search_fts_ends_ai;
+    CREATE TRIGGER notes_search_fts_ends_ai AFTER INSERT ON notes BEGIN
+      DELETE FROM notes_search_fts_ends WHERE noteRowid = new.rowid;
+      INSERT INTO notes_search_fts_ends(noteRowid, titleEnd, textEnd)
+      VALUES (new.rowid, ${textEndSql("new.title")}, ${textEndSql("new.contentText")});
+    END;
+
+    DROP TRIGGER IF EXISTS notes_search_fts_ends_ad;
+    CREATE TRIGGER notes_search_fts_ends_ad AFTER DELETE ON notes BEGIN
+      DELETE FROM notes_search_fts_ends WHERE noteRowid = old.rowid;
+    END;
+
+    DROP TRIGGER IF EXISTS notes_search_fts_ends_au;
+    CREATE TRIGGER notes_search_fts_ends_au AFTER UPDATE ON notes
+    WHEN old.title IS NOT new.title OR old.contentText IS NOT new.contentText
+    BEGIN
+      DELETE FROM notes_search_fts_ends WHERE noteRowid = new.rowid;
+      INSERT INTO notes_search_fts_ends(noteRowid, titleEnd, textEnd)
+      VALUES (new.rowid, ${textEndSql("new.title")}, ${textEndSql("new.contentText")});
+    END;
+  `);
+}
+
+function rebuildSearchTextEnds(db: Database.Database): void {
+  db.exec(`
+    DELETE FROM notes_search_fts_ends;
+    INSERT INTO notes_search_fts_ends(noteRowid, titleEnd, textEnd)
+    SELECT rowid, ${textEndSql("title")}, ${textEndSql("contentText")} FROM notes;
+  `);
+}
+
 export function rebuildNormalizedSearchFts(db: Database.Database): void {
   db.exec(`
     DROP TRIGGER IF EXISTS notes_search_ai;
@@ -370,6 +422,7 @@ export function rebuildNormalizedSearchFts(db: Database.Database): void {
            nowen_search_normalize(COALESCE(contentText, ''))
     FROM notes
   `).run();
+  rebuildSearchTextEnds(db);
 }
 
 function readSystemSetting(db: Database.Database, key: string): string | null {
@@ -414,9 +467,11 @@ function ensureSearchContentExtractorVersion(db: Database.Database): boolean {
 export function ensureNormalizedSearchFts(db: Database.Database): void {
   createNormalizedSearchFts(db);
   if (ensureSearchContentExtractorVersion(db)) return;
-  const noteCount = Number((db.prepare("SELECT COUNT(*) AS count FROM notes").get() as { count?: number })?.count) || 0;
-  const indexCount = Number((db.prepare("SELECT COUNT(*) AS count FROM notes_search_fts").get() as { count?: number })?.count) || 0;
-  if (noteCount !== indexCount) rebuildNormalizedSearchFts(db);
+  const count = (table: string) =>
+    Number((db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as { count?: number })?.count) || 0;
+  const noteCount = count("notes");
+  if (noteCount !== count("notes_search_fts")) rebuildNormalizedSearchFts(db);
+  else if (!usesQueuedSearchProjection(db) && noteCount !== count("notes_search_fts_ends")) rebuildSearchTextEnds(db);
 }
 
 export function getNormalizedSearchFtsCount(db: Database.Database): number {
