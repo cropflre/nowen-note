@@ -24,6 +24,11 @@
 
 const ATTACHMENT_PATH_PREFIXES = ["/api/attachments/", "/api/task-attachments/"];
 
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** 附件路径，到下一个 "、'、)、空白或字符串结束为止。 */
+const ATTACHMENT_PATH = `(?:${ATTACHMENT_PATH_PREFIXES.map(escapeRegExp).join("|")})[^"')\\s]*`;
+
 function isLoopbackHost(host: string): boolean {
   const lowered = host.toLowerCase();
   return lowered === "localhost"
@@ -120,10 +125,19 @@ export function rewriteRelativeAttachmentUrls(content: string | null | undefined
   //   group1: 定界符 ("、'、( 之一)
   //   group2: 完整相对路径（从 / 开始，到下一个 ", ', ), 空白 或字符串结束为止）
   // 注意：我们只针对 ATTACHMENT_PATH_PREFIXES 中的前缀做替换。
-  const prefixAlt = ATTACHMENT_PATH_PREFIXES
-    .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("|");
-  const re = new RegExp(`(["'(])((?:${prefixAlt})[^"')\\s]*)`, "g");
+  const re = new RegExp(`(["'(])(${ATTACHMENT_PATH})`, "g");
 
   return content.replace(re, (_m, delim: string, path: string) => `${delim}${origin}${path}`);
+}
+
+/**
+ * 访客存回来的正文带着上面改写出的完整地址，还原成相对路径，换域名后附件仍能打开。
+ * stored 是笔记现在的正文：主人原来就写成完整地址的保持不变。
+ */
+export function restoreRelativeAttachmentUrls(content: string, publicOrigin: string | null, stored: string): string {
+  const origin = publicOrigin?.replace(/\/+$/, "");
+  if (!origin || !content.includes(origin)) return content;
+  const re = new RegExp(`${escapeRegExp(origin)}(${ATTACHMENT_PATH})`, "g");
+  const absolute = new Set(stored.match(re));
+  return content.replace(re, (address, path: string) => (absolute.has(address) ? address : path));
 }

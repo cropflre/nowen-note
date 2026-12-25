@@ -57,7 +57,8 @@
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-001: the pages are told the version their text was stored as" },
         { "file": "backend/tests/note-title-collab-save.test.ts", "case": "DCC-001: an open page is told which version its collaborative text was stored as" },
         { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-001: 换一篇笔记会换一个编辑区，上一篇的同步状态不留在新打开的这篇上" },
-        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-001: 标题存好了，协同的正文还没送到，就不说已经保存" }
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-001: 标题存好了，协同的正文还没送到，就不说已经保存" },
+        { "file": "backend/tests/share-guest-edit.test.ts", "case": "上一次保存的回应丢了，重发同样的内容算保存成功，不会报冲突也不多存一份" }
       ]
     },
     {
@@ -669,7 +670,9 @@
         { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-004: 副栏开着的笔记在别处改了就换上新的；手里还有没存的字时照常保存，两边都不悄悄盖掉" },
         { "file": "frontend/src/components/__tests__/EditorSplitView.types.test.tsx", "case": "DCC-004: 演示文稿、Word、纯文本和各种格式的正文用各自的编辑器打开，副栏里照样能改" },
         { "file": "frontend/src/components/__tests__/EditorSplitView.types.test.tsx", "case": "DCC-004: 网页和文件夹同步来的附件在副栏里只能看，不会被当成富文本改写" },
-        { "file": "frontend/src/components/__tests__/EditorSplitView.types.test.tsx", "case": "DCC-004: 表格在副栏里显示内容，不会变成一篇看不见内容的空笔记" }
+        { "file": "frontend/src/components/__tests__/EditorSplitView.types.test.tsx", "case": "DCC-004: 表格在副栏里显示内容，不会变成一篇看不见内容的空笔记" },
+        { "file": "backend/tests/share-guest-edit.test.ts", "case": "主人只置顶、移动或改了标题时访客接着存得上，正文真被改过才算冲突" },
+        { "file": "backend/tests/share-guest-edit.test.ts", "case": "访客改标题时主人也改了标题，保留主人的并提示冲突；只改标题不动正文" }
       ]
     },
     {
@@ -1217,7 +1220,8 @@
         { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-007: 新建没送到时不抢先发后面的删除，免得已删除的笔记又冒出来" },
         { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-007: 放弃之后不再提交，也不会另外多出笔记" },
         { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-007: 加密笔记存好之后，排队的旧密文整条去掉，不会再把它原来的目录和置顶送一遍" },
-        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-007: 移入回收站的笔记不再补送，也不当成没送到的修改；恢复后打开，写过的字接着送出" }
+        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-007: 移入回收站的笔记不再补送，也不当成没送到的修改；恢复后打开，写过的字接着送出" },
+        { "file": "backend/tests/share-guest-edit.test.ts", "case": "笔记移到回收站后分享链接打不开也存不进去，恢复后照常" }
       ]
     },
     {

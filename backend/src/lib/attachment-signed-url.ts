@@ -208,7 +208,8 @@ export function verifyAttachmentAccessScope(
       return { valid: false, reason: "file_external_access_disabled", accessKind: scope.kind };
     }
     const share = db
-      .prepare("SELECT noteId, isActive, expiresAt FROM shares WHERE id = ?")
+      .prepare(`SELECT noteId, isActive, expiresAt FROM shares WHERE id = ?
+        AND NOT EXISTS (SELECT 1 FROM notes WHERE notes.id = shares.noteId AND notes.isTrashed = 1)`)
       .get(scope.subjectId) as
       | { noteId: string; isActive: number; expiresAt: string | null }
       | undefined;

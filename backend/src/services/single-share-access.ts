@@ -29,11 +29,13 @@ export type SingleShareAccessResult =
 export function findSingleShareByToken(token: string): SingleShareAccessRow | undefined {
   if (!token || token.length > 256) return undefined;
   const db = getDb();
+  // 笔记在回收站时链接打不开，恢复后照常，和思维导图、目录的链接一样。
   const noteShare = db.prepare(`
     SELECT id, 'note' AS resourceType, noteId, NULL AS mindmapId, ownerId, permission, password,
            COALESCE(credentialVersion, 1) AS credentialVersion,
            isActive, expiresAt, maxViews, viewCount
     FROM shares WHERE shareToken = ?
+      AND NOT EXISTS (SELECT 1 FROM notes WHERE notes.id = shares.noteId AND notes.isTrashed = 1)
   `).get(token) as SingleShareAccessRow | undefined;
   if (noteShare) return noteShare;
 

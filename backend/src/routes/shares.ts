@@ -4,7 +4,8 @@ import { v4 as uuid } from "uuid";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { IDENTITY_HEADERS, signShareAccessToken, verifyLoginToken, verifyShareAccessToken } from "../lib/auth-security";
-import { resolvePublicOrigin, rewriteRelativeAttachmentUrls } from "../lib/shareUrlRewrite";
+import { resolvePublicOrigin, restoreRelativeAttachmentUrls, rewriteRelativeAttachmentUrls } from "../lib/shareUrlRewrite";
+import { reportTransientPersistedImageSource, stabilizePersistedNoteContent, TransientPersistedImageSourceError } from "../lib/noteContentAttachmentIdentity";
 import { resolveNotePermission, hasPermission, getUserWorkspaceRole } from "../middleware/acl";
 import { broadcastNoteUpdated, broadcastToUser } from "../services/realtime";
 import { announceNoteSaved } from "../services/syncPushWebAnnounce";
@@ -24,6 +25,7 @@ import { parseShareManagementQuery, queryShareManagement } from "../services/sha
 import { consumeShareViewSession, findSingleShareByToken, installSingleShareGuard, resetShareViewSessions } from "../services/single-share-access";
 import { checkCredentialAttempt, getClientIp as getCredentialClientIp, hashClientIp, recordCredentialFailure, recordCredentialSuccess } from "../lib/share-credential-rate-limit";
 import { collectSharedMindMapSnapshots } from "../services/sharedMindMapSnapshots";
+import { effectiveSharePermission, fitsSharedNote, isReadOnlyShare, publicNoteContent, SHARE_EDIT_UNSUPPORTED, sharedContentRevision, type SharedNote } from "../services/sharedNoteContent";
 import { publicMindmapData } from "../services/mindmapAttachments";
 import { ensureMindmapShareSchema } from "../lib/mindmap-share-schema";
 import { wouldDropFlowchart } from "../lib/flowchartData";
@@ -202,7 +204,7 @@ sharesRouter.post("/", async (c) => {
     return c.json({ ...share, resourceType: "mindmap", hasPassword: !!passwordHash }, 201);
   }
 
-  const note = db.prepare("SELECT id, userId, title, contentFormat, note_type FROM notes WHERE id = ?").get(noteId) as any;
+  const note = db.prepare("SELECT id, userId, title, content, contentFormat, note_type AS noteType FROM notes WHERE id = ?").get(noteId) as any;
   if (!note) return c.json({ error: "笔记不存在" }, 404);
   if (note.contentFormat?.startsWith("encrypted-")) return c.json({ error: "加密笔记暂不支持公开分享", code: "ENCRYPTED_NOTE_SHARING_FORBIDDEN" }, 400);
   const folderPasswordError = requireUnlocked(c, "note", noteId!);
@@ -214,8 +216,10 @@ sharesRouter.post("/", async (c) => {
 
   const id = uuid();
   const shareToken = generateShareToken();
-  if (note.note_type === "excel" && (perm === "edit" || perm === "edit_auth")) {
-    return c.json({ error: "Excel 表格分享仅支持只读或评论权限", code: "EXCEL_SHARE_EDIT_UNSUPPORTED" }, 400);
+  if (perm !== effectiveSharePermission(perm, note)) {
+    return note.noteType === "excel"
+      ? c.json({ error: "Excel 表格分享仅支持只读或评论权限", code: "EXCEL_SHARE_EDIT_UNSUPPORTED" }, 400)
+      : c.json(SHARE_EDIT_UNSUPPORTED, 400);
   }
 
   db.prepare(`
@@ -305,11 +309,12 @@ sharesRouter.get("/note/:noteId", (c) => {
   const shares = capabilities.manage
     ? db.prepare("SELECT * FROM shares WHERE noteId = ? ORDER BY createdAt DESC").all(noteId)
     : db.prepare("SELECT * FROM shares WHERE noteId = ? AND ownerId = ? ORDER BY createdAt DESC").all(noteId, userId) as any[];
+  const note = db.prepare("SELECT content, contentFormat, note_type AS noteType FROM notes WHERE id = ?").get(noteId) as SharedNote | undefined;
 
   return c.json(shares.map((s: any) => {
     const hasPassword = !!s.password;
     delete s.password;
-    return { ...s, hasPassword };
+    return { ...s, permission: effectiveSharePermission(s.permission, note ?? {}), hasPassword };
   }));
 });
 
@@ -378,6 +383,10 @@ sharesRouter.put("/:id", async (c) => {
   if (body.permission !== undefined) {
     if (!["view", "comment", "edit", "edit_auth"].includes(body.permission)) {
       return c.json({ error: "分享权限无效" }, 400);
+    }
+    if (resourceType === "note") {
+      const note = db.prepare("SELECT content, contentFormat, note_type AS noteType FROM notes WHERE id = ?").get(share.noteId) as SharedNote | undefined;
+      if (note && body.permission !== effectiveSharePermission(body.permission, note)) return c.json(SHARE_EDIT_UNSUPPORTED, 400);
     }
     fields.push("permission = ?"); params.push(body.permission);
   }
@@ -508,7 +517,7 @@ sharedRouter.get("/:token", (c) => {
   const share = db.prepare(`
     SELECT s.id, s.noteId, s.shareToken, s.permission, s.expiresAt, s.maxViews, s.viewCount, s.isActive, s.createdAt,
            s.password,
-           n.title AS noteTitle,
+           n.title AS noteTitle, n.content, n.contentFormat, n.note_type AS noteType,
            u.username AS ownerName
     FROM shares s
     LEFT JOIN notes n ON s.noteId = n.id
@@ -526,7 +535,7 @@ sharedRouter.get("/:token", (c) => {
       resourceType: "note",
       noteTitle: share.noteTitle,
       ownerName: share.ownerName,
-      permission: share.permission,
+      permission: effectiveSharePermission(share.permission, share),
       needPassword: !!share.password,
       expiresAt: share.expiresAt,
       createdAt: share.createdAt,
@@ -677,9 +686,10 @@ sharedRouter.get("/:token/content", (c) => {
   //   这里在 HTTP 出口处统一改写成绝对 URL（基于反代头推断公网 origin），
   //   不修改数据库原始内容，保留搬域可移植性。
   const publicOrigin = resolvePublicOrigin((name) => c.req.header(name));
+  const shown = publicNoteContent(share);
   const rewrittenContent = publicOrigin
-    ? rewriteRelativeAttachmentUrls(share.content, publicOrigin)
-    : share.content;
+    ? rewriteRelativeAttachmentUrls(shown.content, publicOrigin)
+    : shown.content;
 
   // #790: Public share pages must never fetch private mind-map APIs directly.
   // Resolve only explicitly embedded maps, under the note owner's current access and
@@ -709,16 +719,21 @@ sharedRouter.get("/:token/content", (c) => {
     }
     excelData = excelRow.data;
   }
+  const sheetData = share.noteType === "sheet"
+    ? db.prepare("SELECT data FROM sheets WHERE noteId = ?").pluck().get(share.noteId) as string | undefined
+    : undefined;
 
   return c.json({
     noteId: share.noteId,
     title: share.title,
     content: rewrittenContent,
-    contentText: share.contentText,
+    contentText: shown.contentText,
     contentFormat: share.contentFormat,
+    contentRevision: sharedContentRevision(share),
     noteType: share.noteType || "normal",
     ...(excelData !== undefined ? { excelData } : {}),
-    permission: share.permission,
+    ...(sheetData !== undefined ? { sheetData } : {}),
+    permission: effectiveSharePermission(share.permission, share),
     updatedAt: share.noteUpdatedAt,
     version: share.noteVersion,
     isLocked: share.noteIsLocked ? 1 : 0, // 用于前端判断是否允许进入编辑模式
@@ -744,16 +759,19 @@ sharedRouter.put("/:token/content", async (c) => {
   const db = getDb();
   const token = c.req.param("token");
   const body = await c.req.json();
-  const { title, content, contentText, contentFormat, version, guestName, mindmapData, expectedUpdatedAt } = body as {
+  const { title, baseTitle, contentFormat, version, contentRevision, guestName, mindmapData, expectedUpdatedAt } = body as {
     title?: string;
-    content?: string;
-    contentText?: string;
+    baseTitle?: string;
     contentFormat?: string;
     version?: number;
+    contentRevision?: string;
     guestName?: string;
     mindmapData?: string;
     expectedUpdatedAt?: string;
   };
+  let content = body.content as string | undefined;
+  // 纯文本只随正文一起改，单独改会让搜索到的和看到的不一样。
+  const contentText = content === undefined ? undefined : body.contentText as string | undefined;
 
   const accessRow = findSingleShareByToken(token);
   if (!accessRow || !accessRow.isActive) return c.json({ error: "分享不存在或已失效" }, 404);
@@ -828,9 +846,11 @@ sharedRouter.put("/:token/content", async (c) => {
   `).get(token) as any;
 
   if (!share || !share.isActive) return c.json({ error: "分享不存在或已失效" }, 404);
+  const stored: SharedNote = { noteType: share.noteType, content: share.noteContent, contentFormat: share.noteContentFormat };
   if (share.noteType === "excel") {
     return c.json({ error: "Excel 表格分享不支持在线编辑", code: "EXCEL_SHARE_EDIT_UNSUPPORTED" }, 400);
   }
+  if (isReadOnlyShare(stored)) return c.json(SHARE_EDIT_UNSUPPORTED, 400);
   if (share.expiresAt && new Date(share.expiresAt) < new Date()) {
     return c.json({ error: "分享链接已过期" }, 410);
   }
@@ -887,54 +907,62 @@ sharedRouter.put("/:token/content", async (c) => {
   if (hasContentUpdate && version === undefined) {
     return c.json({ error: "缺少 version 字段，无法安全保存", code: "VERSION_REQUIRED" }, 400);
   }
-  if (version !== undefined && version !== share.noteVersion) {
+  if (!fitsSharedNote({ content, contentFormat }, stored)) {
+    return c.json({ error: "页面版本过旧，请刷新后再编辑", code: "SHARE_PAGE_OUTDATED" }, 409);
+  }
+  if (content !== undefined) {
+    const publicOrigin = resolvePublicOrigin((name) => c.req.header(name));
+    try {
+      content = stabilizePersistedNoteContent(restoreRelativeAttachmentUrls(content, publicOrigin, share.noteContent), share.noteContentFormat);
+    } catch (error) {
+      if (!(error instanceof TransientPersistedImageSourceError)) throw error;
+      reportTransientPersistedImageSource(error, { operation: "updateSharedNote", noteId: share.noteId });
+      return c.json({ error: "图片仍是临时地址，请删除这张图片后再保存", code: "TRANSIENT_IMAGE_SOURCE" }, 400);
+    }
+  }
+  // 标题和正文各自和访客动手改时的比对，旧页面没带就看版本号；服务器上已经是要写的内容，说明上次只是回应丢了。
+  const changedByOthers = (sent: string | undefined, base: string | undefined, current: string) =>
+    sent !== undefined && sent !== current && (base === undefined ? version !== share.noteVersion : base !== current);
+  if (changedByOthers(title, baseTitle, share.noteTitle)
+    || changedByOthers(content === undefined ? undefined : sharedContentRevision({ ...stored, content }), contentRevision, sharedContentRevision(stored))) {
     return c.json({ error: "内容已被他人更新，请刷新后再编辑", code: "VERSION_CONFLICT", currentVersion: share.noteVersion }, 409);
   }
 
   // 7) 写入前先存一份版本历史（保留原内容，便于回滚），changeType=guest_edit，用 changeSummary 记录访客昵称
   //    userId 暂使用笔记所有者（访客无对应 users 记录）；真正的访客身份在 changeSummary 中。
-  if (hasContentUpdate) {
-    const hasContentChange = (content !== undefined && content !== share.noteContent)
-      || (contentText !== undefined && contentText !== share.noteContentText)
-      || (contentFormat !== undefined && contentFormat !== share.noteContentFormat)
-      || (title !== undefined && title !== share.noteTitle);
-    if (hasContentChange) {
-      const versionId = uuid();
-      noteVersionsRepository.create({
-        id: versionId,
-        noteId: share.noteId,
-        userId: share.noteUserId,
-        title: share.noteTitle,
-        content: share.noteContent,
-        contentText: share.noteContentText,
-        contentFormat: share.noteContentFormat,
-        version: share.noteVersion,
-        changeType: 'guest_edit',
-        changeSummary: `访客 ${trimmedName} 编辑`,
-      });
-    }
+  const hasContentChange = (content !== undefined && content !== share.noteContent)
+    || (contentText !== undefined && contentText !== share.noteContentText)
+    || (title !== undefined && title !== share.noteTitle);
+  if (hasContentChange) {
+    noteVersionsRepository.create({
+      id: uuid(),
+      noteId: share.noteId,
+      userId: share.noteUserId,
+      title: share.noteTitle,
+      content: share.noteContent,
+      contentText: share.noteContentText,
+      contentFormat: share.noteContentFormat,
+      version: share.noteVersion,
+      changeType: 'guest_edit',
+      changeSummary: `访客 ${trimmedName} 编辑`,
+    });
+
+    // 8) 更新笔记；格式不变，上面已经核对过
+    db.prepare(`
+      UPDATE notes SET title = COALESCE(?, title), content = COALESCE(?, content), contentText = COALESCE(?, contentText),
+        version = version + 1, updatedAt = datetime('now')
+      WHERE id = ?
+    `).run(title ?? null, content ?? null, contentText ?? null, share.noteId);
+    announceNoteSaved(db, share.noteUserId, share.noteId);
   }
-
-  // 8) 更新笔记
-  const fields: string[] = [];
-  const params: any[] = [];
-  if (title !== undefined) { fields.push("title = ?"); params.push(title); }
-  if (content !== undefined) { fields.push("content = ?"); params.push(content); }
-  if (contentText !== undefined) { fields.push("contentText = ?"); params.push(contentText); }
-  if (contentFormat !== undefined) { fields.push("contentFormat = ?"); params.push(contentFormat); }
-  fields.push("version = version + 1");
-  fields.push("updatedAt = datetime('now')");
-  params.push(share.noteId);
-
-  db.prepare(`UPDATE notes SET ${fields.join(", ")} WHERE id = ?`).run(...params);
-  announceNoteSaved(db, share.noteUserId, share.noteId);
-  const updated = db.prepare("SELECT id, title, contentFormat, version, updatedAt FROM notes WHERE id = ?").get(share.noteId) as any;
+  const updated = db.prepare("SELECT id, title, content, contentFormat, version, updatedAt FROM notes WHERE id = ?").get(share.noteId) as any;
 
   return c.json({
     success: true,
     noteId: updated.id,
     title: updated.title,
     contentFormat: updated.contentFormat,
+    contentRevision: sharedContentRevision(updated),
     version: updated.version,
     updatedAt: updated.updatedAt,
     guestName: trimmedName,

@@ -223,6 +223,12 @@ test("public share attachment URLs stop working immediately after revoke", async
   const beforeRevoke = await app.request(signedRoute(signedUrl));
   assert.equal(beforeRevoke.status, 200);
 
+  db().prepare("UPDATE notes SET isTrashed = 1 WHERE id = ?").run(NOTE_ID);
+  assert.equal((await app.request(signedRoute(signedUrl))).status, 403, "笔记在回收站时旧签名也打不开");
+  assert.equal((await app.request(`/attachments/share-access?token=${SHARE_TOKEN}`)).status, 404);
+  db().prepare("UPDATE notes SET isTrashed = 0 WHERE id = ?").run(NOTE_ID);
+  assert.equal((await app.request(signedRoute(signedUrl))).status, 200);
+
   db().prepare("UPDATE shares SET isActive = 0 WHERE id = ?").run(SHARE_ID);
 
   const afterRevoke = await app.request(signedRoute(signedUrl));

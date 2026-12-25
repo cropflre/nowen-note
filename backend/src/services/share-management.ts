@@ -248,7 +248,11 @@ export function queryShareManagement(
   const rows = db.prepare(`
     SELECT
       s.id, 'note' AS resourceType, s.noteId, NULL AS mindmapId, s.ownerId, s.shareToken, s.shareType,
-      s.permission, s.password, s.expiresAt, s.maxViews, s.viewCount, s.isActive, s.createdAt, s.updatedAt,
+      -- 访客不能编辑的类型显示访客实际得到的权限，见 effectiveSharePermission
+      CASE WHEN s.permission IN ('edit', 'edit_auth')
+          AND (n.note_type IN ('ppt', 'sheet', 'excel') OR n.contentFormat IN ('ppt-json', 'html'))
+        THEN 'comment' ELSE s.permission END AS permission,
+      s.password, s.expiresAt, s.maxViews, s.viewCount, s.isActive, s.createdAt, s.updatedAt,
       n.title AS noteTitle,
       n.userId AS noteOwnerId,
       n.notebookId AS notebookId,
