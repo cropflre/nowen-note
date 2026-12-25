@@ -12,6 +12,7 @@ import { pluginInstallRequestsMigration } from "./pluginInstallRequestsMigration
 import { attachmentReferenceBackfillMigration } from "./attachmentReferenceBackfillMigration.js";
 import { syncedNoteTypeRepairMigration } from "./syncedNoteTypeRepairMigration.js";
 import { collabSavedTextMigration } from "./collabSavedTextMigration.js";
+import { misfiledRichTextRepairMigration } from "./misfiledRichTextRepairMigration.js";
 import { diaryAttachmentSyncMigration } from "./diaryAttachmentSyncMigration.js";
 import { migrationHubMigration, migrationHubRecoveryLedgerMigration } from "./migrationHubMigration.js";
 import { migrationDecisionsMigration } from "./migrationDecisionsMigration.js";
@@ -510,6 +511,7 @@ export const MIGRATIONS: Migration[] = [
   attachmentReferenceBackfillMigration,
   syncedNoteTypeRepairMigration,
   collabSavedTextMigration,
+  misfiledRichTextRepairMigration,
 ].sort((a, b) => a.version - b.version);
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

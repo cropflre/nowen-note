@@ -259,7 +259,9 @@
         { "file": "frontend/src/lib/__tests__/sharedMarkdownText.test.ts", "case": "DCC-002: text typed before the collaboration connected goes into the shared document" },
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-002: 刚送到就离开，后台把离线副本换成服务器上的最新一版才撤掉登记；没换成就留着，断网再打开仍看得到" },
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-002: 写完马上离开笔记，不等服务器写回也会在后台补齐列表和离线副本" },
-        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-002: 连不上服务器时重新打开，仍能看到自己协同写下的字" }
+        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-002: 连不上服务器时重新打开，仍能看到自己协同写下的字" },
+        { "file": "backend/tests/misfiled-rich-text-migration.test.ts", "case": "DCC-002: 升级时把存成 Markdown 或网页的富文本改回富文本，去掉后来补上的编号，不涨版本也不当成修改发出去" },
+        { "file": "backend/tests/misfiled-rich-text-migration.test.ts", "case": "DCC-002: 真正的 Markdown、网页和已经改动过的代码都不碰" }
       ]
     },
     {
