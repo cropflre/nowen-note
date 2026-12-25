@@ -22,6 +22,43 @@ const PASTED_MARKER_RE = new RegExp(
   "ig",
 );
 const FENCE_OPEN_RE = /^[ \t]{0,3}(`{3,}|~{3,})/;
+const CONTAINER_FENCE_RE = /^((?:[ \t]*>)*[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*)(`{3,}(?=[^`]*$)|~{3,})/;
+
+const indentWidth = (text: string) => text.match(/^[ \t]*/)![0].replace(/\t/g, "    ").length;
+
+/**
+ * 从第一行开始逐行传入，说明这一行和代码块的关系；普通的行返回 null。
+ * `container`：列表项或引用的第一行直接就是代码块开头（- ```js）。旧版服务器会在这种代码里加编号，仍要认出来。
+ */
+function createFenceReader(): (line: string) => "open" | "code" | "close" | "container" | null {
+  let closes: RegExp | null = null;
+  let contains: ((line: string) => boolean) | null = null;
+  return (line) => {
+    if (contains) {
+      if (contains(line)) {
+        if (closes?.test(line)) contains = closes = null;
+        return "container";
+      }
+      contains = closes = null;
+    }
+    if (closes) {
+      if (!closes.test(line)) return "code";
+      closes = null;
+      return "close";
+    }
+    const container = line.match(CONTAINER_FENCE_RE);
+    if (container?.[1].trim()) {
+      const [, prefix, fence] = container;
+      closes = new RegExp(`^[ \\t>]*${fence[0]}{${fence.length},}[ \\t]*$`);
+      contains = (text) => (prefix.includes(">") ? /^[ \t]*>/.test(text) : !text.trim() || indentWidth(text) >= prefix.length);
+      return "container";
+    }
+    const fence = line.match(FENCE_OPEN_RE)?.[1];
+    if (!fence) return null;
+    closes = new RegExp(`^[ \\t]{0,3}${fence[0]}{${fence.length},}[ \\t]*$`);
+    return "open";
+  };
+}
 
 /**
  * Locate Nowen's reserved Markdown block markers while respecting fenced code blocks.
@@ -31,54 +68,42 @@ export function findInternalMarkdownMarkerRanges(markdown: string): InternalMark
   if (!markdown || !markdown.includes("^blk")) return [];
   const ranges: InternalMarkdownMarkerRange[] = [];
   let offset = 0;
-  let fenceChar = "";
-  let fenceLength = 0;
+  const readFence = createFenceReader();
 
   while (offset <= markdown.length) {
     const newline = markdown.indexOf("\n", offset);
     const lineEnd = newline < 0 ? markdown.length : newline;
     const lineEndWithNewline = newline < 0 ? markdown.length : newline + 1;
     const line = markdown.slice(offset, lineEnd);
+    const fence = readFence(line);
 
-    if (fenceChar) {
-      const closeRe = new RegExp(`^[ \\t]{0,3}${fenceChar}{${fenceLength},}[ \\t]*$`);
-      if (closeRe.test(line)) {
-        fenceChar = "";
-        fenceLength = 0;
-      }
-    } else {
-      const opener = line.match(FENCE_OPEN_RE);
-      if (opener) {
-        fenceChar = opener[1][0];
-        fenceLength = opener[1].length;
+    if (!fence || fence === "container") {
+      const standalone = line.match(LINE_MARKER_RE);
+      if (standalone) {
+        ranges.push({
+          from: offset,
+          to: lineEndWithNewline,
+          kind: "line",
+          blockId: standalone[1],
+        });
       } else {
-        const standalone = line.match(LINE_MARKER_RE);
-        if (standalone) {
+        const inline = line.match(INLINE_MARKER_RE);
+        if (inline && inline.index != null) {
           ranges.push({
-            from: offset,
-            to: lineEndWithNewline,
-            kind: "line",
-            blockId: standalone[1],
+            from: offset + inline.index,
+            to: lineEnd,
+            kind: "inline",
+            blockId: inline[1],
           });
         } else {
-          const inline = line.match(INLINE_MARKER_RE);
-          if (inline && inline.index != null) {
+          const legacyPrefix = line.match(LEGACY_PREFIX_MARKER_RE);
+          if (legacyPrefix) {
             ranges.push({
-              from: offset + inline.index,
-              to: lineEnd,
+              from: offset,
+              to: offset + legacyPrefix[0].length,
               kind: "inline",
-              blockId: inline[1],
+              blockId: legacyPrefix[1],
             });
-          } else {
-            const legacyPrefix = line.match(LEGACY_PREFIX_MARKER_RE);
-            if (legacyPrefix) {
-              ranges.push({
-                from: offset,
-                to: offset + legacyPrefix[0].length,
-                kind: "inline",
-                blockId: legacyPrefix[1],
-              });
-            }
           }
         }
       }
@@ -89,6 +114,21 @@ export function findInternalMarkdownMarkerRanges(markdown: string): InternalMark
   }
 
   return ranges;
+}
+
+/**
+ * 去掉隐藏的块编号，其余一个字符不差：服务器补编号时行内加的是一个空格，独占一行时加的是前面那个换行。
+ * 只用来比较两份正文；给用户看的用 `projectMarkdownForUser`。
+ */
+export function withoutInternalMarkdownMarkers(markdown: string): string {
+  let text = "";
+  let copied = 0;
+  for (const { from, to, kind } of findInternalMarkdownMarkerRanges(markdown)) {
+    const start = kind === "line" ? Math.max(0, from - 1) : Math.max(from, markdown.indexOf("^", from) - 1);
+    if (start > copied) text += markdown.slice(copied, start);
+    copied = kind === "line" && from > 0 && markdown[to - 1] === "\n" ? to - 1 : to;
+  }
+  return copied ? text + markdown.slice(copied) : markdown;
 }
 
 /** Project internal Markdown into user-visible Markdown without changing persisted block identity. */
@@ -156,8 +196,7 @@ interface MarkdownReplacementAnchor {
 function findMarkdownReplacementAnchors(markdown: string): MarkdownReplacementAnchor[] {
   const anchors: MarkdownReplacementAnchor[] = [];
   let offset = 0;
-  let fenceChar = "";
-  let fenceLength = 0;
+  const readFence = createFenceReader();
 
   while (offset <= markdown.length) {
     const newline = markdown.indexOf("\n", offset);
@@ -165,30 +204,13 @@ function findMarkdownReplacementAnchors(markdown: string): MarkdownReplacementAn
     const rawLine = markdown.slice(offset, lineEnd);
     const line = rawLine.replace(/\r$/, "");
     const contentEnd = rawLine.endsWith("\r") ? lineEnd - 1 : lineEnd;
+    const fence = readFence(line);
 
-    if (fenceChar) {
-      const closeRe = new RegExp(`^[ \\t]{0,3}${fenceChar}{${fenceLength},}[ \\t]*$`);
-      if (closeRe.test(line)) {
-        fenceChar = "";
-        fenceLength = 0;
-        anchors.push({ pos: contentEnd, separateLine: true });
-      }
-    } else {
-      const opener = line.match(FENCE_OPEN_RE);
-      if (opener) {
-        fenceChar = opener[1][0];
-        fenceLength = opener[1].length;
-      } else if (line.trim()) {
-        anchors.push({ pos: contentEnd, separateLine: false });
-      }
-    }
+    if (fence === "close") anchors.push({ pos: contentEnd, separateLine: true });
+    else if (!fence && line.trim()) anchors.push({ pos: contentEnd, separateLine: false });
 
     if (newline < 0) break;
     offset = newline + 1;
-  }
-
-  if (fenceChar && markdown.length > 0) {
-    anchors.push({ pos: markdown.length, separateLine: true });
   }
   return anchors;
 }
@@ -208,7 +230,8 @@ export function restoreInternalMarkdownMarkers(
 
   const anchors = findMarkdownReplacementAnchors(visibleReplacement);
   if (anchors.length === 0) {
-    return markers.map((marker) => `^${marker.blockId}`).join("\n");
+    // 整段都是代码（没写完的，或列表项里的）时没有能放编号的地方
+    return visibleReplacement.trim() ? visibleReplacement : markers.map((marker) => `^${marker.blockId}`).join("\n");
   }
 
   const attachedCount = Math.min(markers.length, anchors.length);
@@ -245,25 +268,11 @@ export function restoreInternalMarkdownMarkers(
 export function sanitizeMarkdownClipboardText(markdown: string): string {
   if (!markdown || !markdown.includes("^blk")) return markdown;
   const lines = markdown.split("\n");
-  let fenceChar = "";
-  let fenceLength = 0;
+  const readFence = createFenceReader();
 
   return lines.map((line) => {
-    if (fenceChar) {
-      const closeRe = new RegExp(`^[ \\t]{0,3}${fenceChar}{${fenceLength},}[ \\t]*$`);
-      if (closeRe.test(line)) {
-        fenceChar = "";
-        fenceLength = 0;
-      }
-      return line;
-    }
-
-    const opener = line.match(FENCE_OPEN_RE);
-    if (opener) {
-      fenceChar = opener[1][0];
-      fenceLength = opener[1].length;
-      return line;
-    }
+    const fence = readFence(line);
+    if (fence && fence !== "container") return line;
 
     PASTED_MARKER_RE.lastIndex = 0;
     return line.replace(PASTED_MARKER_RE, (_match, left: string, _blockId: string, right: string) =>

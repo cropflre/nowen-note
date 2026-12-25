@@ -169,3 +169,75 @@ test("markers older saves wrote inside a multi-line HTML block are removed and i
     assert.ok(save(`${kept}\n\nAfter`).content.startsWith(kept));
   }
 });
+
+const A = "blk_11111111-2222-4333-8444-555555555555", B = "blk_99999999-2222-4333-8444-555555555555";
+
+test("a fence that is not closed yet gets no marker, however often it is saved", () => {
+  for (const open of ["Intro\n\n```js\nconst a = 1;", "Intro\n\n```", "Intro\n\n~~~\na\n\nb\n"]) {
+    const result = save(open);
+    assert.equal(result.content, open.replace("Intro", `Intro ^${result.blocks[0].blockId}`));
+    assert.deepEqual(result.blocks.map((block) => block.blockType), ["paragraph", "codeBlock"]);
+  }
+  // Every earlier save left one more marker at the end, inside the code
+  assert.equal(save(`\`\`\`js\nconst a = 1;\n^${A}\n^${A}\n^${B}`).content, "```js\nconst a = 1;");
+  assert.equal(save(`\`\`\`js\nconst a = 1;\n^${A}\n`).content, "```js\nconst a = 1;\n");
+  // Once the fence is closed the block gets its marker behind it, and marker-like text inside stays as written
+  const closed = save(`\`\`\`\nsample ^${A}\n^${B}\n\`\`\``);
+  assert.equal(closed.content, `\`\`\`\nsample ^${A}\n^${B}\n\`\`\`\n^${closed.blocks[0].blockId}`);
+});
+
+test("code that starts on a list item or quote line never receives markers inside", () => {
+  for (const [code, plainText, type] of [
+    ["- ```js\n  a\n\n  b\n  ```", "a\n\nb", "listItem"],
+    ["1. ~~~\n   a\n   ~~~", "a", "listItem"],
+    ["- ```js\n\ta\n\t```", "a", "listItem"],
+    ["> ```js\n> a\n> ```", "a", "blockquote"],
+    ["> - ```\n>   a\n>   ```", "a", "blockquote"],
+  ] as const) {
+    const result = save(`Intro\n\n${code}\n\nAfter`);
+    const [intro, block, after] = result.blocks;
+    assert.equal(result.content, `Intro ^${intro.blockId}\n\n${code}\n\nAfter ^${after.blockId}`);
+    assert.deepEqual([result.blocks.length, block.blockType, block.plainText], [3, type, plainText]);
+  }
+  // The item ends where the text is no longer indented, even without a closing fence
+  const open = save("- ```js\n  a\n- two\n\nAfter");
+  assert.equal(open.content, `- \`\`\`js\n  a\n- two ^${open.blocks[1].blockId}\n\nAfter ^${open.blocks[2].blockId}`);
+  // Triple backticks that close on the same line are inline code
+  const inline = save("- ```a```\n- two");
+  assert.equal(inline.content, `- \`\`\`a\`\`\` ^${inline.blocks[0].blockId}\n- two ^${inline.blocks[1].blockId}`);
+});
+
+test("markers older saves wrote into the code of a list item are removed", () => {
+  const result = save(`- \`\`\`js ^${A}\n  a ^${B}\n  \`\`\`\n- two\n^${B}\n^${B}`);
+  assert.equal(result.content, `- \`\`\`js ^${A}\n  a\n  \`\`\`\n- two ^${result.blocks[1].blockId}\n`);
+  assert.equal(result.blocks[0].blockId, A);
+  assert.equal(save(`> \`\`\`js ^${A}\n> a ^${B}\n> \`\`\` ^${B}`).content, `> \`\`\`js ^${A}\n> a\n> \`\`\``);
+  assert.equal(save(`- \`\`\`\n  a\n  \`\`\`\n^${B}\n^${B}`).content, "- ```\n  a\n  ```\n");
+});
+
+test("Windows line endings are read as line breaks", () => {
+  const result = save("One\r\n\r\n```js\r\na\r\n```\r\n\r\n| H |\r\n| --- |\r\n| x |\r\n");
+  const [one, code, table] = result.blocks;
+  assert.deepEqual(result.blocks.map((block) => [block.blockType, block.plainText]), [["paragraph", "One"], ["codeBlock", "a"], ["table", "H x"]]);
+  assert.equal(result.content, `One ^${one.blockId}\n\n\`\`\`js\na\n\`\`\`\n^${code.blockId}\n\n| H |\n| --- |\n| x | ^${table.blockId}\n`);
+  // Older saves put the marker behind the \r, which took the fence apart
+  const healed = save(`One\r ^${A}\n\r\n\`\`\`js\r ^${B}\na\r ^${B}\n\`\`\`\r ^${B}\n`);
+  assert.equal(healed.content, `One ^${healed.blocks[0].blockId}\n\n\`\`\`js\na\n\`\`\`\n^${healed.blocks[1].blockId}\n`);
+});
+
+test("a copied line gets an ID of its own", () => {
+  const result = save(`One ^${A}\n\nOne ^${A}\n\n\`\`\`\nx\n\`\`\`\n^${A}\n\nNew`);
+  const ids = result.blocks.map((block) => block.blockId);
+  assert.equal(ids[0], A);
+  assert.equal(new Set(ids).size, 4);
+  assert.equal(result.content, `One ^${A}\n\nOne ^${ids[1]}\n\n\`\`\`\nx\n\`\`\`\n^${ids[2]}\n\nNew ^${ids[3]}`);
+  // An HTML block pasted twice carries its ID in the attribute, so the copy gets a marker
+  const html = '<p style="text-align:center" data-block-id="blk_center001">Body</p>';
+  const twice = save(`${html}\n\n${html}`);
+  assert.equal(twice.content, `${html} ^blk_center001\n\n${html} ^${twice.blocks[1].blockId}`);
+  assert.notEqual(twice.blocks[1].blockId, "blk_center001");
+  // Names the user typed stay as written
+  const typed = save("One ^blk_example_text\n\nTwo ^blk_example_text\n\nNew");
+  assert.ok(typed.content.startsWith("One ^blk_example_text\n\nTwo ^blk_example_text\n\nNew ^blk_"));
+  assert.equal(new Set(typed.blocks.map((block) => block.blockId)).size, 3);
+});

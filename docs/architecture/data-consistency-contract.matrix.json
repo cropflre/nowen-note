@@ -579,7 +579,9 @@
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: another device holding an older body cannot overwrite what the web just wrote" },
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: a push right after typing keeps what the page has not written back yet" },
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: opening a note stored in another format never replaces its body" },
-        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: text typed into a note with Windows line endings is saved where the page shows it" }
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: text typed into a note with Windows line endings is saved where the page shows it" },
+        { "file": "frontend/src/lib/__tests__/noteBody.test.ts", "case": "DCC-004: 只补了隐藏编号的正文，仍然算自己送出去的那一份" },
+        { "file": "frontend/src/lib/__tests__/noteBody.test.ts", "case": "DCC-004: 看得见的字、空格和空行有一处不同，就不算同一份" }
       ]
     },
     {

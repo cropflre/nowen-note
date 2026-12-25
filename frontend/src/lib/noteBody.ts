@@ -4,6 +4,8 @@
  * 版本号变了不等于内容变了：置顶、移动会推进版本号，自己送出去却没收到回音的那一次也会。
  * 所以记下“这次修改已经包含在内”的几份内容，服务器上的正好是其中一份，接着写就不会盖掉别人的字。
  */
+import { withoutInternalMarkdownMarkers } from "@/lib/markdownUserContent";
+
 const FIELDS = ["title", "content", "contentFormat"] as const;
 
 type NoteBody = { [field in (typeof FIELDS)[number]]?: unknown };
@@ -15,7 +17,13 @@ export type NoteBodyMark = { [field in (typeof FIELDS)[number]]?: string };
 const MAX_MARKS = 100;
 const SEEN_VERSIONS = 30;
 
-export function fingerprintNoteContent(content: unknown): string | undefined {
+/** 服务器存 Markdown 时会给新段落补上隐藏编号，换行统一成 \n，存下来的和送出去的因此不逐字相同，这不算别处的修改。 */
+const comparable = (value: unknown) => (typeof value === "string"
+  ? withoutInternalMarkdownMarkers(value.includes("\r") ? value.replace(/\r\n?/g, "\n") : value)
+  : value);
+
+export function fingerprintNoteContent(value: unknown): string | undefined {
+  const content = comparable(value);
   if (typeof content !== "string") return undefined;
   let hash = 0x811c9dc5;
   for (let index = 0; index < content.length; index += 1) {
@@ -26,11 +34,12 @@ export function fingerprintNoteContent(content: unknown): string | undefined {
 }
 
 /** 纯文本由服务器从正文重新提取，和编辑器算的不逐字相同，所以不比较它。 */
-export const sameNoteBody = (left: NoteBody, right: NoteBody) => FIELDS.every((field) => left[field] === right[field]);
+export const sameNoteBody = (left: NoteBody, right: NoteBody) =>
+  FIELDS.every((field) => left[field] === right[field] || (field === "content" && comparable(left.content) === comparable(right.content)));
 
 /** 笔记上已经是这次要写的内容；没带的部分不比较。 */
 export const hasWrittenBody = (note: NoteBody, written: NoteBody) =>
-  FIELDS.every((field) => written[field] === undefined || written[field] === note[field]);
+  sameNoteBody(note, { title: written.title ?? note.title, content: written.content ?? note.content, contentFormat: written.contentFormat ?? note.contentFormat });
 
 /** 只改标题的保存没有带正文，正文沿用 `base` 的。 */
 export function markNoteBody(body: NoteBody, base?: NoteBodyMark): NoteBodyMark {

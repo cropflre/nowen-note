@@ -2,7 +2,7 @@ import { withEncryptedBlockWrite } from "./encryptedBlockWrites.js";
 import { createHash } from "node:crypto";
 import { v4 as uuid } from "uuid";
 import type Database from "better-sqlite3";
-import { stripLegacyInternalMarkdownMarkers } from "./markdownUserContent";
+import { openContainerFence, stripLegacyInternalMarkdownMarkers } from "./markdownUserContent";
 import { isEncryptedBlockLanguage } from "./encryptedNotes.js";
 
 export const SUPPORTED_NOTE_BLOCK_TYPES = [
@@ -38,6 +38,8 @@ export interface NoteBlockIndexRow {
 interface BlockCandidate extends Omit<NoteBlockIndexRow, "blockId"> {
   blockId: string | null;
   explicitBlockId: boolean;
+  /** 正文里写着的编号前面已经用过（整行复制），要换成 `blockId`。 */
+  copiedBlockId?: string;
   markerInsertOffset?: number;
   markerStyle?: "inline" | "standalone";
 }
@@ -46,9 +48,12 @@ const SUPPORTED = new Set<string>(SUPPORTED_NOTE_BLOCK_TYPES);
 const BLOCK_ID_RE = /^blk_[A-Za-z0-9_-]{6,}$/;
 const MARKDOWN_BLOCK_ID_RE = /(?:\s+|^)(\^blk_[A-Za-z0-9_-]{6,})\s*$/;
 const GENERATED_MARKDOWN_BLOCK_ID = String.raw`blk_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{8,12}`;
+const GENERATED_BLOCK_ID_RE = new RegExp(`^${GENERATED_MARKDOWN_BLOCK_ID}$`, "i");
 const GENERATED_MARKER_LINE_RE = new RegExp(String.raw`^[ \t]*\^(${GENERATED_MARKDOWN_BLOCK_ID})[ \t]*$`, "i");
 const ATTACHED_GENERATED_MARKER_RE = new RegExp(String.raw`^(.*\S)\^(${GENERATED_MARKDOWN_BLOCK_ID})[ \t]*$`, "i");
 const TRAILING_GENERATED_MARKER_RE = new RegExp(String.raw`^(.*\S)[ \t]*\^(${GENERATED_MARKDOWN_BLOCK_ID})[ \t]*$`, "i");
+// 旧版把编号加在 Windows 换行的 \r 后面
+const CR_GENERATED_MARKER_RE = new RegExp(String.raw`\r[ \t]+\^${GENERATED_MARKDOWN_BLOCK_ID}[ \t]*$`, "gim");
 const STANDALONE_MARKER_RE = /^[ \t]*\^(blk_[A-Za-z0-9_-]{6,})[ \t]*$/;
 // CommonMark 分隔线（---、***、- - -）没有文本也不带 ID：行尾加标记会让它变成普通段落
 const THEMATIC_BREAK_RE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
@@ -224,10 +229,14 @@ function cleanMarkdownText(type: NoteBlockType, value: string): string {
   return text.replace(/\s+\^blk_[A-Za-z0-9_-]{6,}\s*$/, "").trim();
 }
 
+/** 换行统一成 \n：留着 \r，代码块的开头和结尾认不出来，编号会加进代码里。 */
+const unixMarkdown = (content: string) =>
+  (content.includes("\r") ? content.replace(CR_GENERATED_MARKER_RE, "\r").replace(/\r\n?/g, "\n") : content);
+
 function normalizeGeneratedMarkdownMarkers(content: string): string {
   // 旧版无下划线块 ID 不属于当前身份体系：先从正文中物理清除，随后
   // assignCandidateIds/applyMarkdownIds 会为真实内容生成标准 blk_<uuid> 标记。
-  const legacySanitized = stripLegacyInternalMarkdownMarkers(content);
+  const legacySanitized = stripLegacyInternalMarkdownMarkers(unixMarkdown(content));
   if (!legacySanitized.includes("^blk_")) return legacySanitized;
   const lines = lineOffsets(legacySanitized);
   const edits: Array<{ from: number; to: number; insert: string }> = [];
@@ -256,6 +265,20 @@ function normalizeGeneratedMarkdownMarkers(content: string): string {
     if (expectsCodeMarker) {
       expectsCodeMarker = false;
       if (marker) continue;
+    }
+
+    const container = htmlClose || inHtml || inMath ? null : openContainerFence(line.text);
+    if (container) {
+      // 旧版把列表项和引用里的代码当成普通的行，每行都加了编号
+      let closed = false;
+      while (!closed && index + 1 < lines.length && container.contains(lines[index + 1].text)) {
+        const { text, start, end } = lines[++index];
+        const code = text.match(TRAILING_GENERATED_MARKER_RE)?.[1] ?? text;
+        if (code !== text) edits.push({ from: start, to: end, insert: code });
+        closed = container.closes(code);
+      }
+      expectsCodeMarker = closed && isEncryptedBlockLanguage(container.info);
+      continue;
     }
 
     if (!line.text.trim()) inHtml = false;
@@ -319,6 +342,13 @@ function normalizeGeneratedMarkdownMarkers(content: string): string {
     }
   }
 
+  // 代码块还没写结束行时，旧版每保存一次就在文末多加一行编号，落进了代码里
+  for (let index = lines.length - 1; fenceChar && index > 0; index--) {
+    const line = lines[index];
+    if (GENERATED_MARKER_LINE_RE.test(line.text)) edits.push({ from: line.start - 1, to: line.end, insert: "" });
+    else if (line.text.trim()) break;
+  }
+
   let normalized = legacySanitized;
   for (const edit of edits.sort((a, b) => b.from - a.from)) {
     normalized = normalized.slice(0, edit.from) + edit.insert + normalized.slice(edit.to);
@@ -348,7 +378,8 @@ function parseMarkdown(noteId: string, content: string): {
       const fenceToken = fence[2];
       let j = i + 1;
       while (j < lines.length && !new RegExp(`^${isEncryptedBlockLanguage(fence[3].trim()) ? "[ \\t>]*" : "\\s*"}${fenceToken[0]}{${fenceToken.length},}\\s*$`).test(lines[j].text)) j++;
-      if (j < lines.length) j++;
+      const closed = j < lines.length;
+      if (closed) j++;
       let markerLine = j;
       let explicitBlockId: string | null = null;
       if (markerLine < lines.length) {
@@ -377,10 +408,43 @@ function parseMarkdown(noteId: string, content: string): {
         path: String(order - 1),
         startOffset: start,
         endOffset: end,
-        markerInsertOffset: (j > i ? lines[j - 1].end : line.end),
+        // 还没写结束行：后面都是代码，加上的编号也会变成代码
+        markerInsertOffset: closed ? lines[j - 1].end : undefined,
         markerStyle: "standalone",
       });
       i = Math.max(j, i + 1);
+      continue;
+    }
+
+    const container = openContainerFence(line.text);
+    if (container) {
+      const type = classifyMarkdownLine(line.text) as NoteBlockType;
+      const { blockId } = stripMarkdownMarker(line.text);
+      const code: string[] = [];
+      let j = i + 1;
+      let closed = false;
+      for (; !closed && j < lines.length && container.contains(lines[j].text); j++) {
+        closed = container.closes(lines[j].text);
+        if (!closed) code.push(lines[j].text.replace(/^[ \t>]+/, ""));
+      }
+      // 最后的空行不属于这个列表项
+      while (!closed && j > i + 1 && !lines[j - 1].text.trim()) j--;
+      const plainText = code.join("\n").trim();
+      // 编号写在开头行会混进语言名，写在代码后面又会断开列表，所以只留在索引里
+      candidates.push({
+        noteId,
+        blockId,
+        explicitBlockId: Boolean(blockId),
+        blockType: type,
+        parentBlockId: null,
+        blockOrder: order++,
+        plainText,
+        contentHash: hashText(type, plainText),
+        path: String(order - 1),
+        startOffset: line.start,
+        endOffset: lines[j - 1].endWithNewline,
+      });
+      i = j;
       continue;
     }
 
@@ -606,21 +670,26 @@ function assignCandidateIds(
       const value = list.shift();
       if (value && !used.has(value)) reused = value;
     }
+    if (candidate.blockId && candidate.explicitBlockId) candidate.copiedBlockId = candidate.blockId;
     candidate.blockId = reused || makeBlockId();
     used.add(candidate.blockId);
   }
 }
 
 function applyMarkdownIds(content: string, candidates: BlockCandidate[]): string {
-  const inserts = candidates
-    .filter((candidate) => !candidate.explicitBlockId && candidate.markerInsertOffset != null && candidate.blockId)
-    .map((candidate) => ({
-      offset: candidate.markerInsertOffset as number,
-      text: candidate.markerStyle === "standalone" ? `\n^${candidate.blockId}` : ` ^${candidate.blockId}`,
-    }))
-    .sort((a, b) => b.offset - a.offset);
+  const edits = candidates.flatMap((candidate) => {
+    const { blockId, copiedBlockId, startOffset, endOffset } = candidate;
+    if (copiedBlockId) {
+      // 用户自己起的名字照原样留着
+      if (!GENERATED_BLOCK_ID_RE.test(copiedBlockId)) return [];
+      const offset = content.lastIndexOf(`^${copiedBlockId}`, endOffset!) + 1;
+      return offset > startOffset! ? [{ offset, length: copiedBlockId.length, text: blockId! }] : [];
+    }
+    if (candidate.explicitBlockId || candidate.markerInsertOffset == null || !blockId) return [];
+    return [{ offset: candidate.markerInsertOffset, length: 0, text: candidate.markerStyle === "standalone" ? `\n^${blockId}` : ` ^${blockId}` }];
+  }).sort((a, b) => b.offset - a.offset);
   let out = content;
-  for (const insert of inserts) out = out.slice(0, insert.offset) + insert.text + out.slice(insert.offset);
+  for (const edit of edits) out = out.slice(0, edit.offset) + edit.text + out.slice(edit.offset + edit.length);
   return out;
 }
 
@@ -683,7 +752,7 @@ export function syncNoteBlocks(
     const reparsed = parseMarkdown(noteId, normalizedContent);
     const byOrder = new Map(parsed.candidates.map((candidate) => [candidate.blockOrder, candidate.blockId]));
     reparsed.candidates.forEach((candidate) => {
-      candidate.blockId = candidate.blockId || byOrder.get(candidate.blockOrder) || makeBlockId();
+      candidate.blockId = byOrder.get(candidate.blockOrder) || candidate.blockId || makeBlockId();
       candidate.explicitBlockId = true;
     });
     candidates = reparsed.candidates;

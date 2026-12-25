@@ -4,6 +4,7 @@ import {
   projectMarkdownForUser,
   resolveInternalMarkerSyncSelection,
   resolveInternalMarkdownTypingPosition,
+  restoreInternalMarkdownMarkers,
   sanitizeMarkdownClipboardText,
 } from "../markdownUserContent";
 
@@ -85,6 +86,19 @@ describe("projectMarkdownForUser", () => {
       { kind: "inline", blockId: HEADING_ID },
       { kind: "line", blockId: CODE_ID },
     ]);
+  });
+
+  it("reads code that starts on a list item or quote line as code of that item", () => {
+    for (const code of ["- ```js\n  a\n  ```", "1. ~~~\n   a\n   ~~~", "> ```\n> a\n> ```", "- ```\n  a"]) {
+      expect(projectMarkdownForUser(`${code}\n- 二 ^${PARAGRAPH_ID}\n\n尾声 ^${HEADING_ID}`)).toBe(`${code}\n- 二\n\n尾声`);
+      expect(sanitizeMarkdownClipboardText(`${code}\n- 二 ^${PARAGRAPH_ID}\n\n尾声 ^${HEADING_ID}`)).toBe(`${code}\n- 二\n\n尾声`);
+    }
+    // 旧版服务器在这种代码里加过编号
+    expect(projectMarkdownForUser(`- \`\`\`js ^${HEADING_ID}\n  a ^${CODE_ID}\n  \`\`\`\n- 二 ^${PARAGRAPH_ID}`)).toBe("- ```js\n  a\n  ```\n- 二");
+    expect(restoreInternalMarkdownMarkers(`旧 ^${PARAGRAPH_ID}`, "- ```js\n  a\n  ```\n\n新")).toBe(`- \`\`\`js\n  a\n  \`\`\`\n\n新 ^${PARAGRAPH_ID}`);
+    for (const onlyCode of ["- ```js\n  a\n  ```", "```js\na"]) {
+      expect(restoreInternalMarkdownMarkers(`旧 ^${PARAGRAPH_ID}`, onlyCode)).toBe(onlyCode);
+    }
   });
 
   it("preserves legacy-looking text inside fenced code", () => {

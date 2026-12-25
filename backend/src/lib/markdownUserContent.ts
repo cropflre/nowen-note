@@ -21,6 +21,29 @@ const ATTACHED_STRICT_MARKER_RE = new RegExp(String.raw`\^(${STRICT_INTERNAL_BLO
 const LEGACY_PREFIX_MARKER_RE = new RegExp(String.raw`^[ \t]*\^(${LEGACY_COMPACT_BLOCK_ID})[ \t]+`, "i");
 const LEGACY_COMPACT_BLOCK_ID_RE = new RegExp(String.raw`^${LEGACY_COMPACT_BLOCK_ID}$`, "i");
 const FENCE_OPEN_RE = /^[ \t]{0,3}(`{3,}|~{3,})/;
+const CONTAINER_FENCE_RE = /^((?:[ \t]*>)*[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*)(`{3,}(?=[^`]*$)|~{3,})(.*)/;
+
+const indentWidth = (text: string) => text.match(/^[ \t]*/)![0].replace(/\t/g, "    ").length;
+
+export interface ContainerFence {
+  info: string;
+  /** 这一行还在同一个列表项或引用里；不在了，没写结束行的代码块也到此为止。 */
+  contains(line: string): boolean;
+  closes(line: string): boolean;
+}
+
+/** 列表项或引用的第一行直接就是代码块开头：- ```js */
+export function openContainerFence(line: string): ContainerFence | null {
+  const open = line.match(CONTAINER_FENCE_RE);
+  if (!open?.[1].trim()) return null;
+  const [, prefix, fence, info] = open;
+  const close = new RegExp(`^[ \\t>]*${fence[0]}{${fence.length},}[ \\t]*$`);
+  return {
+    info: info.trim(),
+    contains: (text) => (prefix.includes(">") ? /^[ \t]*>/.test(text) : !text.trim() || indentWidth(text) >= prefix.length),
+    closes: (text) => close.test(text),
+  };
+}
 
 function isLegacyCompactBlockId(blockId: string): boolean {
   return LEGACY_COMPACT_BLOCK_ID_RE.test(blockId);
@@ -52,21 +75,26 @@ export function projectMarkdownForUser(
   let offset = 0;
   let fenceChar = "";
   let fenceLength = 0;
+  let container: ContainerFence | null = null;
 
   while (offset <= markdown.length) {
     const newline = markdown.indexOf("\n", offset);
     const lineEnd = newline < 0 ? markdown.length : newline;
     const lineEndWithNewline = newline < 0 ? markdown.length : newline + 1;
     const line = markdown.slice(offset, lineEnd);
+    if (container && !container.contains(line)) container = null;
 
-    if (fenceChar) {
+    if (container?.closes(line)) {
+      container = null;
+    } else if (fenceChar) {
       const closeRe = new RegExp(`^[ \\t]{0,3}${fenceChar}{${fenceLength},}[ \\t]*$`);
       if (closeRe.test(line)) {
         fenceChar = "";
         fenceLength = 0;
       }
     } else {
-      const opener = line.match(FENCE_OPEN_RE);
+      const opener = container ? null : line.match(FENCE_OPEN_RE);
+      container ??= openContainerFence(line);
       if (opener) {
         fenceChar = opener[1][0];
         fenceLength = opener[1].length;
