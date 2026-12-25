@@ -97,6 +97,13 @@ export const noteYupdatesRepository = {
       .get(noteId) as { maxId: number | null } | undefined;
   },
 
+  /** 最后一条 update 写入的时间（毫秒）；没有 update 时为 null。 */
+  getLastUpdateAt(noteId: string): number | null {
+    const row = getDb().prepare("SELECT clock FROM note_yupdates WHERE noteId = ? ORDER BY id DESC LIMIT 1")
+      .get(noteId) as { clock: number | null } | undefined;
+    return row?.clock ?? null;
+  },
+
   /** 删除指定 ID 以下的 updates。回执按独立保留期清理，不跟随 update GC。 */
   deleteUpTo(noteId: string, maxId: number): void {
     const db = getDb();

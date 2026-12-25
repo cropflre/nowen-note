@@ -7,13 +7,15 @@ import { IDENTITY_HEADERS, signShareAccessToken, verifyLoginToken, verifyShareAc
 import { resolvePublicOrigin, rewriteRelativeAttachmentUrls } from "../lib/shareUrlRewrite";
 import { resolveNotePermission, hasPermission, getUserWorkspaceRole } from "../middleware/acl";
 import { broadcastNoteUpdated, broadcastToUser } from "../services/realtime";
-import { yDestroyDoc } from "../services/yjs";
+import { announceNoteSaved } from "../services/syncPushWebAnnounce";
+import { yFlush, yFollowStoredContent } from "../services/yjs";
+import { retireMarkdownYjsState } from "../runtime/note-format-yjs-transition";
 import { syncReferences as syncAttachmentReferences } from "../lib/attachmentRefs";
 import { syncNoteBlocks } from "../lib/noteBlocks";
 import { rebuildBlockAuthorityStore } from "../lib/blockAuthorityStore";
 import { rebuildYjsSubdocumentsIfEnabled } from "../services/yjs-subdocuments";
 import { logAudit } from "../services/audit";
-import { noteVersionsRepository, shareCommentsRepository, noteYsnapshotsRepository, noteYupdatesRepository, userSessionsRepository } from "../repositories";
+import { noteVersionsRepository, shareCommentsRepository, userSessionsRepository } from "../repositories";
 import { resolveEffectiveNoteCapabilities } from "../services/share-capabilities";
 import { createNoteCommentWithNotifications, listManagedNoteComments } from "../services/noteCommentManagement.js";
 import { IssueError } from "../services/workspaceIssues.js";
@@ -812,6 +814,9 @@ sharedRouter.put("/:token/content", async (c) => {
     });
   }
 
+  // 笔记主人在协同页面里刚打的字先写回，版本号才能说明正文有没有变。
+  if (accessRow.noteId) yFlush(accessRow.noteId);
+
   // 1) 查分享 + 笔记
   const share = db.prepare(`
     SELECT s.id AS shareId, s.noteId, s.permission, s.password, s.isActive, s.expiresAt, s.maxViews, s.viewCount,
@@ -922,6 +927,7 @@ sharedRouter.put("/:token/content", async (c) => {
   params.push(share.noteId);
 
   db.prepare(`UPDATE notes SET ${fields.join(", ")} WHERE id = ?`).run(...params);
+  announceNoteSaved(db, share.noteUserId, share.noteId);
   const updated = db.prepare("SELECT id, title, contentFormat, version, updatedAt FROM notes WHERE id = ?").get(share.noteId) as any;
 
   return c.json({
@@ -983,6 +989,8 @@ sharesRouter.post("/note/:noteId/versions/:versionId/restore", (c) => {
     return c.json({ error: "笔记不存在或无权操作" }, 404);
   }
 
+  // 协同页面里刚打的字也要进“恢复前自动备份”。
+  yFlush(noteId);
   const note = db.prepare("SELECT * FROM notes WHERE id = ?").get(noteId) as any;
   if (!note) return c.json({ error: "笔记不存在或无权操作" }, 404);
   if (note.isLocked) return c.json({ error: "笔记已锁定" }, 403);
@@ -1028,9 +1036,6 @@ sharesRouter.post("/note/:noteId/versions/:versionId/restore", (c) => {
       });
       rebuildYjsSubdocumentsIfEnabled(db, noteId, synced.content, restoredContentFormat);
     }
-    noteYupdatesRepository.deleteByNoteId(noteId);
-    noteYsnapshotsRepository.deleteByNoteId(noteId);
-
     return db.prepare(`
       SELECT id, userId, notebookId, workspaceId, title, content, contentText, isPinned,
         CASE WHEN EXISTS(SELECT 1 FROM favorites f WHERE f.noteId = notes.id AND f.userId = ?) THEN 1 ELSE 0 END AS isFavorite,
@@ -1039,9 +1044,9 @@ sharesRouter.post("/note/:noteId/versions/:versionId/restore", (c) => {
     `).get(userId, noteId) as any;
   })();
 
-  try { yDestroyDoc(noteId); } catch (e) {
-    console.warn("[shares.restoreVersion] yDestroyDoc failed:", e);
-  }
+  // 协同历史不能删：浏览器里还留着副本，删掉之后再打开，正文会变成两份。
+  if (updated.contentFormat === "markdown") yFollowStoredContent(noteId);
+  else retireMarkdownYjsState(noteId);
 
   const tags = db.prepare(`
     SELECT t.* FROM tags t

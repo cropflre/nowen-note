@@ -1,5 +1,5 @@
 import { syncReferences } from "../lib/attachmentRefs";
-import { assertEncryptedBlockCollaborationAllowed } from "../lib/encryptedBlockWrites.js";
+import { assertEncryptedBlockCollaborationAllowed, holdsEncryptedContent } from "../lib/encryptedBlockWrites.js";
 /**
  * Phase 3: Y.js CRDT 服务端
  * --------------------------------------------------------------------
@@ -30,9 +30,14 @@ import { assertEncryptedBlockCollaborationAllowed } from "../lib/encryptedBlockW
  *   - Awareness 走转发模式（服务端不维护状态）；Presence 仍由 Phase 2 管理。
  */
 
+import { createHash } from "node:crypto";
+import { v4 as uuid } from "uuid";
 import * as Y from "yjs";
 import { getDb } from "../db/schema";
-import { noteYsnapshotsRepository, noteYupdatesRepository } from "../repositories";
+import { projectMarkdownForUser } from "../lib/markdownUserContent";
+import { plainTextFromNoteContent } from "../lib/noteBlocks";
+import { editBetween, mergeEdits } from "../lib/textMerge";
+import { noteVersionsRepository, noteYsnapshotsRepository, noteYupdatesRepository } from "../repositories";
 import { logNoteWrite } from "./note-write-observability";
 import {
   reportTransientPersistedImageSource,
@@ -77,15 +82,43 @@ interface RoomState {
   persistTimer: NodeJS.Timeout | null;
   /** 最后一位编辑者（用于回写 notes 表时记录 actor） */
   lastActorUserId: string | null;
-  /** 最近一次 version++ 的时间戳（毫秒）——用于 P2-#8 版本粒度控制 */
-  lastVersionBumpAt: number;
   /** 最近一次 snapshot 兜底检查的时间戳 */
   lastPeriodicSnapshotAt: number;
   /** 当前 Y.Doc 所基于的 notes.version，用于阻止旧房间回写覆盖外部更新 */
   baseVersion: number;
+  /**
+   * 房间和 notes 上次一致时的正文；notes 里变成了别的，就是房间之外有人改过。
+   * 只有 Markdown 笔记的正文归房间管，其他格式为 null。
+   */
+  baseText: string | null;
 }
 
 const rooms = new Map<string, RoomState>();
+
+/** 房间自己产生的更新（并入别处的修改）要发给连着的页面；realtime 依赖本模块，由它注册。 */
+let sendToRoom: (noteId: string, updateBase64: string) => void = () => {};
+export function onServerYjsUpdate(send: typeof sendToRoom): void {
+  sendToRoom = send;
+}
+
+interface StoredNote {
+  userId: string;
+  title: string;
+  content: string;
+  contentFormat: string;
+  version: number;
+  updatedAt: string;
+}
+
+/** 只有不含加密内容的 Markdown 正文归协同房间管。 */
+const ownsText = (note: StoredNote | undefined): note is StoredNote =>
+  note?.contentFormat === "markdown" && !holdsEncryptedContent(note);
+
+function readStoredNote(noteId: string): StoredNote | undefined {
+  return getDb().prepare(
+    "SELECT userId, title, content, contentFormat, version, updatedAt FROM notes WHERE id = ?",
+  ).get(noteId) as StoredNote | undefined;
+}
 
 // ---------------------------------------------------------------------------
 // 持久化：从 SQLite 恢复 / 写入
@@ -97,7 +130,7 @@ const rooms = new Map<string, RoomState>();
  *   2. 再按 clock 顺序 applyUpdate(update)
  *   3. 若都没有，但 notes.content 存在 markdown 文本，则作为"种子"导入 Y.Text
  */
-function loadDocFromDb(noteId: string): Y.Doc {
+function loadDocFromDb(noteId: string): { doc: Y.Doc; replayed: number } {
   const db = getDb();
   const doc = new Y.Doc();
 
@@ -178,7 +211,7 @@ function loadDocFromDb(noteId: string): Y.Doc {
     }
   }
 
-  return doc;
+  return { doc, replayed: updates.length };
 }
 
 /** 粗略判断 content 是否为 markdown 字符串（而非 Tiptap JSON） */
@@ -262,134 +295,170 @@ function schedulePersistToNotesTable(room: RoomState) {
   }, 1500);
 }
 
+/** 写回 notes 之后房间要跟着变的部分。事务提交后才生效，回滚就当没发生过。 */
+interface PersistOutcome {
+  version: number;
+  baseText: string | null;
+  /** 并入了别处的修改：房间和连着的页面也要换成合并后的正文。 */
+  update: Uint8Array | null;
+}
+
 function persistToNotesTable(room: RoomState) {
-  const version = room.baseVersion, bumpedAt = room.lastVersionBumpAt;
-  try { getDb().transaction(() => persistNoteContent(room)).immediate(); }
-  catch (error) {
-    room.baseVersion = version;
-    room.lastVersionBumpAt = bumpedAt;
-    throw error;
+  const outcome = getDb().transaction(() => persistNoteContent(room)).immediate();
+  if (!outcome) return;
+  room.baseVersion = outcome.version;
+  room.baseText = outcome.baseText;
+  if (outcome.update) {
+    applyServerUpdate(room, outcome.update, null);
+    sendToRoom(room.noteId, bufferToBase64(outcome.update));
   }
 }
 
-function persistNoteContent(room: RoomState) {
-  const db = getDb();
-  assertEncryptedBlockCollaborationAllowed(db, room.noteId);
-  const ytext = room.doc.getText("content");
-  let markdown: string;
+/** 房间里的正文，附件地址已换成稳定的；含有临时图片地址、暂时不能落盘时返回 null。 */
+function readRoomText(room: RoomState): string | null {
   try {
-    markdown = stabilizePersistedNoteContent(ytext.toString(), "markdown");
+    return stabilizePersistedNoteContent(room.doc.getText("content").toString(), "markdown");
   } catch (error) {
     if (!(error instanceof TransientPersistedImageSourceError)) throw error;
     reportTransientPersistedImageSource(error, {
       operation: "persistYjsMarkdown",
       noteId: room.noteId,
     });
-    return;
+    return null;
   }
-  // 生成纯文本（给 FTS 用）—— 用最朴素的剥离，复杂的由前端 contentFormat 负责
-  const contentText = markdown
-    .replace(/```[\s\S]*?```/g, "")
-    .replace(/[#>*_`~\-]/g, "")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/!\[[^\]]*\]\([^)]+\)/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+}
 
-  const existing = db.prepare("SELECT version FROM notes WHERE id = ?").get(room.noteId) as
-    | { version: number }
-    | undefined;
-  if (!existing) return;
+function persistNoteContent(room: RoomState): PersistOutcome | null {
+  const db = getDb();
+  assertEncryptedBlockCollaborationAllowed(db, room.noteId);
+  const text = readRoomText(room);
+  if (text === null) return null;
+  const stored = readStoredNote(room.noteId);
+  if (!stored) return null;
 
-  if (existing.version !== room.baseVersion) {
+  let next = text;
+  if (stored.contentFormat === "markdown") {
+    next = mergeStoredText(room, text, stored);
+  } else if (stored.version !== room.baseVersion) {
+    // 笔记已经转成别的格式，房间里还是从前的 Markdown。
     logNoteWrite({
       noteId: room.noteId,
       source: "live-autosave",
       baseVersion: room.baseVersion,
-      oldVersion: existing.version,
+      oldVersion: stored.version,
       newVersion: null,
       outcome: "rejected",
       reason: "stale-yjs-room",
     });
-    return;
+    return null;
   }
 
-  // P2-#8：version 粒度控制——5 分钟内连续编辑合并为同一个 version，
-  // 避免 CRDT 下每 1.5s 就 ++ 把版本历史稀释成噪音
-  const VERSION_BUMP_INTERVAL_MS = 5 * 60 * 1000;
-  const now = Date.now();
-  const shouldBump = now - room.lastVersionBumpAt >= VERSION_BUMP_INTERVAL_MS;
+  const update = next === text ? null : draftRoomEdit(room, next);
+  // 要在写入 update 之前：还没有快照时会先存一份，那一份不含 update。
+  if (stored.contentFormat === "markdown" && next !== room.baseText) rememberSavedText(room, next);
+  if (update) persistUpdate(room.noteId, update, null);
 
-  if (shouldBump) {
-    const oldVersion = room.baseVersion;
-    const updated = db.prepare(
-      `UPDATE notes
-         SET content = ?,
-             contentText = ?,
-             version = version + 1,
-             updatedAt = datetime('now')
-       WHERE id = ? AND version = ?`,
-    ).run(markdown, contentText, room.noteId, oldVersion);
-    if (Number(updated.changes || 0) !== 1) {
-      const latest = db.prepare("SELECT version FROM notes WHERE id = ?").get(room.noteId) as
-        | { version: number }
-        | undefined;
-      logNoteWrite({
-        noteId: room.noteId,
-        source: "live-autosave",
-        baseVersion: oldVersion,
-        oldVersion: latest?.version ?? null,
-        newVersion: null,
-        outcome: "rejected",
-        reason: "optimistic-write-conflict",
-      });
-      return;
-    }
-    syncReferences(db, room.noteId, markdown);
-    room.baseVersion = oldVersion + 1;
-    room.lastVersionBumpAt = now;
-    logNoteWrite({
-      noteId: room.noteId,
-      source: "live-autosave",
-      baseVersion: oldVersion,
-      oldVersion,
-      newVersion: room.baseVersion,
-      outcome: "committed",
-    });
-  } else {
-    // 不动 version，仅更新 content / contentText / updatedAt
-    const updated = db.prepare(
-      `UPDATE notes
-         SET content = ?,
-             contentText = ?,
-             updatedAt = datetime('now')
-       WHERE id = ? AND version = ?`,
-    ).run(markdown, contentText, room.noteId, room.baseVersion);
-    if (Number(updated.changes || 0) !== 1) {
-      const latest = db.prepare("SELECT version FROM notes WHERE id = ?").get(room.noteId) as
-        | { version: number }
-        | undefined;
-      logNoteWrite({
-        noteId: room.noteId,
-        source: "live-autosave",
-        baseVersion: room.baseVersion,
-        oldVersion: latest?.version ?? null,
-        newVersion: null,
-        outcome: "rejected",
-        reason: "optimistic-write-conflict",
-      });
-      return;
-    }
-    syncReferences(db, room.noteId, markdown);
+  let version = stored.version;
+  if (next !== stored.content) {
+    // 正文每变一次就换一个版本号：别的设备凭版本号判断手里是不是最新的正文，
+    // 号不变而正文变了，它们的旧正文就会被当成最新的收下。历史版本另有 5 分钟的间隔。
+    db.prepare(`
+      UPDATE notes
+         SET content = ?, contentText = ?, version = version + 1, updatedAt = datetime('now')
+       WHERE id = ?`,
+    ).run(next, plainTextFromNoteContent(next, "markdown"), room.noteId);
+    version += 1;
+    syncReferences(db, room.noteId, next);
     logNoteWrite({
       noteId: room.noteId,
       source: "live-autosave",
       baseVersion: room.baseVersion,
-      oldVersion: room.baseVersion,
-      newVersion: room.baseVersion,
+      oldVersion: stored.version,
+      newVersion: version,
       outcome: "committed",
     });
   }
+  return { version, baseText: stored.contentFormat === "markdown" ? next : null, update };
+}
+
+/** notes 在房间之外被改过时，把两边的修改合在一起，返回两边都该有的正文。 */
+function mergeStoredText(room: RoomState, text: string, stored: StoredNote): string {
+  if (stored.content === room.baseText || stored.content === text) return text;
+  if (room.baseText === null || text === room.baseText) return stored.content;
+  const merged = mergeEdits(room.baseText, text, stored.content);
+  if (merged !== null) return merged;
+  keepInHistory(room, stored, stored.content, text);
+  return text;
+}
+
+/** 两边改了同一处，正文只能留 kept，另一份存进历史版本，用户还能找回来。 */
+function keepInHistory(room: RoomState, stored: StoredNote, content: string, kept: string): void {
+  // 只差看不见的块标记，没有东西会丢。
+  if (projectMarkdownForUser(content) === projectMarkdownForUser(kept)) return;
+  const saved = getDb().prepare("SELECT 1 FROM note_versions WHERE noteId = ? AND content = ? LIMIT 1");
+  if (!content.trim() || saved.get(room.noteId, content)) return;
+  noteVersionsRepository.create({
+    id: uuid(),
+    noteId: room.noteId,
+    userId: stored.userId,
+    title: stored.title,
+    content,
+    contentText: plainTextFromNoteContent(content, "markdown"),
+    contentFormat: "markdown",
+    version: stored.version,
+    changeType: "edit",
+    changeSummary: "同时在别处保存的内容",
+  });
+}
+
+const fingerprint = (text: string) => createHash("sha256").update(text).digest("base64url");
+
+/** 记下房间和 notes 已经一致的正文，进程重启后还分得清是谁改过。 */
+function rememberSavedText(room: RoomState, text: string): void {
+  if (noteYsnapshotsRepository.setSavedHash(room.noteId, fingerprint(text))) return;
+  writeSnapshot(room.noteId, room.doc);
+  noteYsnapshotsRepository.setSavedHash(room.noteId, fingerprint(text));
+}
+
+/**
+ * 把房间正文改成 text 所需的更新，只动不同的那一段：别人的光标和正在打的字都留在原处。
+ * 在副本上算，房间本身不动；正文相同时返回 null。
+ */
+function draftRoomEdit(room: RoomState, text: string): Uint8Array | null {
+  const edit = editBetween(room.doc.getText("content").toString(), text);
+  if (!edit) return null;
+  const draft = new Y.Doc();
+  try {
+    Y.applyUpdate(draft, Y.encodeStateAsUpdate(room.doc));
+    let update: Uint8Array | null = null;
+    draft.on("update", (produced: Uint8Array) => { update = produced; });
+    draft.transact(() => {
+      const ytext = draft.getText("content");
+      if (edit.remove > 0) ytext.delete(edit.index, edit.remove);
+      if (edit.insert) ytext.insert(edit.index, edit.insert);
+    });
+    return update;
+  } finally {
+    draft.destroy();
+  }
+}
+
+/** 已经写进更新日志的服务端更新，应用到内存里的房间。 */
+function applyServerUpdate(room: RoomState, update: Uint8Array, userId: string | null): void {
+  Y.applyUpdate(room.doc, update, "server-replace");
+  if (userId) room.lastActorUserId = userId;
+  countUpdate(room);
+}
+
+/** 让房间和 notes 重新一致；两边没有不同时什么也不写。 */
+function settleRoom(room: RoomState): void {
+  const typed = Boolean(room.persistTimer);
+  if (room.persistTimer) {
+    clearTimeout(room.persistTimer);
+    room.persistTimer = null;
+  }
+  // 其他格式的正文不归房间管，只有刚刚确实有人在房间里写过才落盘。
+  if (typed || room.baseText !== null) persistToNotesTable(room);
 }
 
 // ---------------------------------------------------------------------------
@@ -400,26 +469,7 @@ function getOrCreateRoom(noteId: string): RoomState {
   assertEncryptedBlockCollaborationAllowed(getDb(), noteId);
   const format = getDb().prepare("SELECT contentFormat FROM notes WHERE id = ?").get(noteId) as { contentFormat?: string } | undefined;
   if (format?.contentFormat?.startsWith("encrypted-")) throw new Error("ENCRYPTED_NOTE_COLLABORATION_FORBIDDEN");
-  let room = rooms.get(noteId);
-  if (!room) {
-    const doc = loadDocFromDb(noteId);
-    const noteVersion = getDb().prepare("SELECT version FROM notes WHERE id = ?").get(noteId) as
-      | { version: number }
-      | undefined;
-    room = {
-      noteId,
-      doc,
-      refCount: 0,
-      updatesSinceSnapshot: 0,
-      idleTimer: null,
-      persistTimer: null,
-      lastActorUserId: null,
-      lastVersionBumpAt: 0,
-      lastPeriodicSnapshotAt: Date.now(),
-      baseVersion: noteVersion?.version ?? 0,
-    };
-    rooms.set(noteId, room);
-  }
+  const room = rooms.get(noteId) ?? loadRoom(noteId);
   if (room.idleTimer) {
     clearTimeout(room.idleTimer);
     room.idleTimer = null;
@@ -427,26 +477,88 @@ function getOrCreateRoom(noteId: string): RoomState {
   return room;
 }
 
+function loadRoom(noteId: string): RoomState {
+  const { doc, replayed } = loadDocFromDb(noteId);
+  const stored = readStoredNote(noteId);
+  const room: RoomState = {
+    noteId,
+    doc,
+    refCount: 0,
+    updatesSinceSnapshot: replayed,
+    idleTimer: null,
+    persistTimer: null,
+    lastActorUserId: null,
+    lastPeriodicSnapshotAt: Date.now(),
+    baseVersion: stored?.version ?? 0,
+    baseText: null,
+  };
+  if (ownsText(stored)) alignLoadedRoom(room, stored);
+  rooms.set(noteId, room);
+  return room;
+}
+
+/**
+ * 刚从协同历史恢复的正文和 notes 里的不一样时，决定听谁的。
+ * 指纹是房间最后一次写进 notes 的正文：notes 还是那份，说明房间里有字没来得及写回；
+ * 房间还是那份，说明别处改过 notes。两边都变了，或旧版本留下的数据没有指纹，就听后写下的，
+ * 另一份存进历史版本。
+ */
+function alignLoadedRoom(room: RoomState, stored: StoredNote): void {
+  room.baseText = stored.content;
+  const text = readRoomText(room);
+  if (text === null) return;
+  const saved = noteYsnapshotsRepository.getSavedHash(room.noteId);
+  const storedHash = fingerprint(stored.content);
+  if (text === stored.content) {
+    if (saved !== storedHash) rememberSavedText(room, text);
+    return;
+  }
+  if (saved === storedHash) return; // 房间里的更新，加入房间时会写回 notes。
+  if (saved === null || saved !== fingerprint(text)) {
+    const typedAt = noteYupdatesRepository.getLastUpdateAt(room.noteId);
+    const storedAt = parseServerTime(stored.updatedAt);
+    if (typedAt !== null && !(typedAt < storedAt)) {
+      keepInHistory(room, stored, stored.content, text);
+      return;
+    }
+    keepInHistory(room, stored, text, stored.content);
+  }
+  replaceRoomText(room, stored.content, null);
+  rememberSavedText(room, stored.content);
+}
+
+/** SQLite 的 datetime('now') 是不带时区的 UTC；导入的数据可能是 ISO 格式。认不出来时返回 NaN。 */
+function parseServerTime(value: string): number {
+  return Date.parse(/Z$|[+-]\d{2}:?\d{2}$/.test(value) ? value : `${value.replace(" ", "T")}Z`);
+}
+
+/** 把房间正文换成 text；先写进更新日志，写不进去时房间保持原样。 */
+function replaceRoomText(room: RoomState, text: string, userId: string | null): Uint8Array | null {
+  const update = draftRoomEdit(room, text);
+  if (!update) return null;
+  persistUpdate(room.noteId, update, userId);
+  applyServerUpdate(room, update, userId);
+  return update;
+}
+
 function releaseRoom(noteId: string) {
   const room = rooms.get(noteId);
   if (!room) return;
   room.refCount = Math.max(0, room.refCount - 1);
-  if (room.refCount === 0) {
-    // 空闲计时：N 分钟后销毁内存 Doc
-    room.idleTimer = setTimeout(() => {
-      // 最后一次 flush
-      if (room.persistTimer) {
-        clearTimeout(room.persistTimer);
-        room.persistTimer = null;
-        try { persistToNotesTable(room); } catch {}
-      }
-      // 保险：再写一次 snapshot
-      try { writeSnapshot(noteId, room.doc); } catch {}
-      room.doc.destroy();
-      rooms.delete(noteId);
-    }, ROOM_IDLE_TIMEOUT_MS);
-    room.idleTimer.unref?.();
-  }
+  if (room.refCount === 0) startIdleTimer(room);
+}
+
+/** 房间没人了：N 分钟后写回最后的内容并销毁内存 Doc。 */
+function startIdleTimer(room: RoomState) {
+  if (room.idleTimer) clearTimeout(room.idleTimer);
+  room.idleTimer = setTimeout(() => {
+    try { settleRoom(room); } catch {}
+    // 保险：再写一次 snapshot
+    try { writeSnapshot(room.noteId, room.doc); } catch {}
+    room.doc.destroy();
+    rooms.delete(room.noteId);
+  }, ROOM_IDLE_TIMEOUT_MS);
+  room.idleTimer.unref?.();
 }
 
 // ---------------------------------------------------------------------------
@@ -471,6 +583,9 @@ export function yJoin(noteId: string, userId: string | null): YJoinResult {
   const room = getOrCreateRoom(noteId);
   room.refCount++;
   if (userId) room.lastActorUserId = userId;
+  try { settleRoom(room); } catch (e) {
+    console.warn(`[yjs] settle on join failed for ${noteId}:`, e);
+  }
   const state = Y.encodeStateAsUpdate(room.doc);
   return { stateBase64: bufferToBase64(state) };
 }
@@ -526,34 +641,33 @@ export function yApplyUpdate(
   } catch (e) {
     console.warn(`[yjs] persistUpdate failed for ${noteId}:`, e);
   }
-  room.updatesSinceSnapshot++;
   room.lastActorUserId = userId;
-
-  // 阈值触发快照
-  if (room.updatesSinceSnapshot >= SNAPSHOT_EVERY_N_UPDATES) {
-    try {
-      writeSnapshot(noteId, room.doc);
-      room.updatesSinceSnapshot = 0;
-      room.lastPeriodicSnapshotAt = Date.now();
-      // snapshot 之后做一次 GC（带 safety margin）
-      try { gcMergedUpdates(noteId); } catch {}
-    } catch (e) {
-      console.warn(`[yjs] writeSnapshot failed for ${noteId}:`, e);
-    }
-  } else if (Date.now() - room.lastPeriodicSnapshotAt >= PERIODIC_SNAPSHOT_INTERVAL_MS) {
-    // 兜底：长期编辑哪怕没到 N 条，也每小时合并一次
-    try {
-      writeSnapshot(noteId, room.doc);
-      room.updatesSinceSnapshot = 0;
-      room.lastPeriodicSnapshotAt = Date.now();
-      try { gcMergedUpdates(noteId); } catch {}
-    } catch {}
-  }
+  countUpdate(room);
 
   // debounce 回写 notes.content（供 FTS / REST）
   schedulePersistToNotesTable(room);
 
   return "ok";
+}
+
+/** 又多了一条更新；攒够 N 条，或者长期编辑没到 N 条但过了一小时，就合并一次快照。 */
+function countUpdate(room: RoomState): void {
+  room.updatesSinceSnapshot++;
+  if (room.updatesSinceSnapshot < SNAPSHOT_EVERY_N_UPDATES
+    && Date.now() - room.lastPeriodicSnapshotAt < PERIODIC_SNAPSHOT_INTERVAL_MS) return;
+  try {
+    compact(room);
+  } catch (e) {
+    console.warn(`[yjs] writeSnapshot failed for ${room.noteId}:`, e);
+  }
+}
+
+function compact(room: RoomState): void {
+  writeSnapshot(room.noteId, room.doc);
+  room.updatesSinceSnapshot = 0;
+  room.lastPeriodicSnapshotAt = Date.now();
+  // snapshot 之后做一次 GC（带 safety margin）
+  try { gcMergedUpdates(room.noteId); } catch {}
 }
 
 /**
@@ -586,22 +700,26 @@ export function yEncodeDiffSinceStateVector(
 export function yFlush(noteId: string) {
   const room = rooms.get(noteId);
   if (!room) return;
-  const hadPendingPersist = Boolean(room.persistTimer);
-  if (room.persistTimer) {
-    clearTimeout(room.persistTimer);
-    room.persistTimer = null;
+  try { settleRoom(room); } catch (e) {
+    console.warn(`[yjs] flush failed for ${noteId}:`, e);
   }
-  // 服务端内容替换创建的 room 没有待落盘的用户编辑；重复回写会无故递增 version，
-  // 导致紧接着执行的文档拆分撤销被误判为乐观锁冲突。
-  if (hadPendingPersist) {
-    try { persistToNotesTable(room); } catch {}
-  }
+  if (room.updatesSinceSnapshot === 0) return;
+  try { compact(room); } catch {}
+}
+
+/**
+ * notes 里的 Markdown 正文刚在房间之外改过（按块保存、工具写入、访客编辑、同步……）：
+ * 让房间和打开着它的页面换成同一份，否则页面接着写时会用旧正文盖掉刚保存的。
+ * 须在提交之后调用。没有打开的房间不用管，下次加入时会自己对齐。
+ */
+export function yFollowStoredContent(noteId: string): void {
+  const room = rooms.get(noteId);
+  if (!room) return;
   try {
-    writeSnapshot(noteId, room.doc);
-    room.updatesSinceSnapshot = 0;
-    room.lastPeriodicSnapshotAt = Date.now();
-    try { gcMergedUpdates(noteId); } catch {}
-  } catch {}
+    if (ownsText(readStoredNote(noteId))) persistToNotesTable(room);
+  } catch (e) {
+    console.warn(`[yjs] follow stored content failed for ${noteId}:`, e);
+  }
 }
 
 /**
@@ -789,92 +907,23 @@ export function yReplaceContentAsUpdate(
   //
   // 所以整体上：只要 getOrCreateRoom 不 ++，releaseRoom 不 --，语义就是干净的"偷看一眼 + 写一下"。
   let room = rooms.get(noteId);
-  let createdHere = false;
   if (!room) {
-    const doc = loadDocFromDb(noteId);
-    const noteVersion = getDb().prepare("SELECT version FROM notes WHERE id = ?").get(noteId) as
-      | { version: number }
-      | undefined;
-    room = {
-      noteId,
-      doc,
-      refCount: 0,
-      updatesSinceSnapshot: 0,
-      idleTimer: null,
-      persistTimer: null,
-      lastActorUserId: null,
-      lastVersionBumpAt: 0,
-      lastPeriodicSnapshotAt: Date.now(),
-      baseVersion: noteVersion?.version ?? 0,
-    };
-    rooms.set(noteId, room);
-    createdHere = true;
+    room = loadRoom(noteId);
+    startIdleTimer(room);
   }
-
-  let produced: Uint8Array | null = null;
-  try {
-    const noteVersion = getDb().prepare("SELECT version FROM notes WHERE id = ?").get(noteId) as
-      | { version: number }
-      | undefined;
-    if (noteVersion) room.baseVersion = noteVersion.version;
-    // 外部 whole-save 已成为新的权威基线，旧 debounce 不得在替换后继续执行。
-    if (room.persistTimer) {
-      clearTimeout(room.persistTimer);
-      room.persistTimer = null;
-    }
-    const ytext = room.doc.getText("content");
-    const current = ytext.toString();
-    if (current === markdown) {
-      return null;
-    }
-
-    // 捕获产生的增量 update：在 transact 前抓 stateVector，transact 后 encode diff
-    const preSv = Y.encodeStateVector(room.doc);
-    room.doc.transact(() => {
-      if (ytext.length > 0) ytext.delete(0, ytext.length);
-      if (markdown && markdown.length > 0) ytext.insert(0, markdown);
-    }, "server-replace");
-    produced = Y.encodeStateAsUpdate(room.doc, preSv);
-
-    // 持久化到 note_yupdates，并记一次 snapshot 阈值计数
-    try {
-      persistUpdate(noteId, produced, userId);
-    } catch (e) {
-      console.warn(`[yjs] persistUpdate (replace) failed for ${noteId}:`, e);
-    }
-    room.updatesSinceSnapshot++;
-    if (userId) room.lastActorUserId = userId;
-
-    // 到达阈值顺手合并一次 snapshot，行为与 yApplyUpdate 对齐
-    if (room.updatesSinceSnapshot >= SNAPSHOT_EVERY_N_UPDATES) {
-      try {
-        writeSnapshot(noteId, room.doc);
-        room.updatesSinceSnapshot = 0;
-        room.lastPeriodicSnapshotAt = Date.now();
-        try { gcMergedUpdates(noteId); } catch {}
-      } catch (e) {
-        console.warn(`[yjs] writeSnapshot (after replace) failed for ${noteId}:`, e);
-      }
-    }
-
-    return { updateBase64: bufferToBase64(produced) };
-  } finally {
-    // 本函数临时创建且无人订阅的 room：启动 idleTimer，保持与 releaseRoom(refCount→0) 一致的
-    // 生命周期。已有 room 不做任何处理，避免影响其现有 refCount / idleTimer。
-    if (createdHere && room.refCount === 0 && !room.idleTimer) {
-      room.idleTimer = setTimeout(() => {
-        if (room!.persistTimer) {
-          clearTimeout(room!.persistTimer);
-          room!.persistTimer = null;
-          try { persistToNotesTable(room!); } catch {}
-        }
-        try { writeSnapshot(noteId, room!.doc); } catch {}
-        room!.doc.destroy();
-        rooms.delete(noteId);
-      }, ROOM_IDLE_TIMEOUT_MS);
-      room.idleTimer.unref?.();
-    }
+  // 外部 whole-save 已成为新的权威基线，旧 debounce 不得在替换后继续执行。
+  if (room.persistTimer) {
+    clearTimeout(room.persistTimer);
+    room.persistTimer = null;
   }
+  const update = replaceRoomText(room, markdown, userId);
+  const stored = readStoredNote(noteId);
+  if (stored) {
+    room.baseVersion = stored.version;
+    room.baseText = stored.contentFormat === "markdown" ? stored.content : null;
+    if (stored.content === markdown && room.baseText !== null) rememberSavedText(room, markdown);
+  }
+  return update ? { updateBase64: bufferToBase64(update) } : null;
 }
 
 /**

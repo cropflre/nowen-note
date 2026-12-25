@@ -18,7 +18,7 @@ import {
   resolveNotePermission,
   resolveNotebookPermission,
 } from "../middleware/acl";
-import { yJoin, yLeave, yFlushAll, yEncodeDiffSinceStateVector } from "./yjs";
+import { onServerYjsUpdate, yJoin, yLeave, yFlushAll, yEncodeDiffSinceStateVector } from "./yjs";
 import { yApplyUpdateDurably } from "./yjsDurability";
 
 // ---------------- 类型 ----------------
@@ -708,6 +708,7 @@ export function broadcastYjsUpdate(noteId: string, updateBase64: string) {
     actorUserId: "server",
   });
 }
+onServerYjsUpdate(broadcastYjsUpdate);
 
 export function broadcastWorkspaceUpdated(
   workspaceId: string,

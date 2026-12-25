@@ -37,7 +37,10 @@ export function withEncryptedBlockWrite<T>(
 export function assertEncryptedBlockCollaborationAllowed(db: Database.Database, noteId: string): void {
   const note = db.prepare("SELECT content, contentFormat FROM notes WHERE id = ?").get(noteId) as
     { content: string; contentFormat: string } | undefined;
-  if (note && (note.contentFormat.startsWith("encrypted-") || /nowen-encrypted/i.test(note.content))) {
-    throw new Error("ENCRYPTED_NOTE_COLLABORATION_FORBIDDEN");
-  }
+  if (note && holdsEncryptedContent(note)) throw new Error("ENCRYPTED_NOTE_COLLABORATION_FORBIDDEN");
+}
+
+/** 整篇或局部加密的正文不能进协同房间，也不能由房间写进历史版本。 */
+export function holdsEncryptedContent(note: { content: string; contentFormat: string }): boolean {
+  return note.contentFormat.startsWith("encrypted-") || /nowen-encrypted/i.test(note.content);
 }

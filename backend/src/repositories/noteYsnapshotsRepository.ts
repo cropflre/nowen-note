@@ -60,6 +60,19 @@ export const noteYsnapshotsRepository = {
     ).run(noteId, snapshotBlob, updatesMergedTo);
   },
 
+  /** 房间最后一次写进 notes 的正文指纹；没有记录时为 null。 */
+  getSavedHash(noteId: string): string | null {
+    const row = getDb().prepare("SELECT savedHash FROM note_ysnapshots WHERE noteId = ?")
+      .get(noteId) as { savedHash: string | null } | undefined;
+    return row?.savedHash ?? null;
+  },
+
+  /** @returns 笔记还没有快照时没有地方可记，返回 false。 */
+  setSavedHash(noteId: string, savedHash: string): boolean {
+    return getDb().prepare("UPDATE note_ysnapshots SET savedHash = ? WHERE noteId = ?")
+      .run(savedHash, noteId).changes > 0;
+  },
+
   /**
    * 删除笔记的快照。
    *

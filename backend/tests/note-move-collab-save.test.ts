@@ -236,12 +236,12 @@ test("DCC-002: moving a note never lets a room that was already behind overwrite
   reset();
   typeBody("房间里的旧正文");
   yjs.yFlush(NOTE);
-  // 正文在别处改过、房间没有跟上：移动只推进版本号，不能把这次落后也一起抹平。
+  // 正文在别处改过、房间没有跟上：移动只推进版本号，不能让房间以为 notes 还是它那一份。
   db.prepare("UPDATE notes SET content = '别处写的新正文', version = version + 1 WHERE id = ?").run(NOTE);
   assert.equal((await moveTo(nodeOf("notebook", "move-b"))).status, 200);
   typeBody("，继续写");
   yjs.yFlush(NOTE);
-  assert.equal(stored().content, "别处写的新正文");
+  assert.equal(stored().content, "别处写的新正文，继续写");
 });
 
 test("DCC-004: renaming an open note after it was moved is not reported as a conflict", async () => {

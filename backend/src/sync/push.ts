@@ -149,7 +149,7 @@ export interface NoteVersionRebase {
  * Called in the acknowledgement transaction, after the sent rows leave Outbox.
  *
  * 合并推送时本机连续保存了 N 次（本机版本 +N），服务端只 +1，确认后本机版本号会
- * 改成服务端版本号；Markdown 由 Yjs 落盘、5 分钟内不涨版本，确认后版本号反而会变大。
+ * 改成服务端版本号。
  * 返回这次改号，调用方在事务提交后通知本机编辑器与 Yjs 房间沿用新版本号，
  * 否则它们手里的旧版本号会让下一次保存被判为冲突或被丢弃。
  */

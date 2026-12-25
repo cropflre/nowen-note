@@ -28,6 +28,7 @@ import {
   yApplySubdocumentUpdate,
   yDestroyDoc,
   yFlush,
+  yFollowStoredContent,
   yGetSubdocumentState,
   yPrepareSubdocuments,
   yReplaceContentAsUpdate,
@@ -698,6 +699,7 @@ app.get("/:id", (c) => {
         if (synced.changed) {
           db.prepare("UPDATE notes SET content = ?, contentText = ? WHERE id = ?")
             .run(synced.content, synced.contentText, id);
+          yFollowStoredContent(id);
           note.content = synced.content;
           note.contentText = synced.contentText;
         }

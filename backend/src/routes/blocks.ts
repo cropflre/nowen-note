@@ -8,6 +8,8 @@ import { logAudit } from "../services/audit";
 import { syncNoteLinks } from "../lib/noteLinks";
 import { rebuildBlockAuthorityStore } from "../lib/blockAuthorityStore";
 import { rebuildYjsSubdocumentsIfEnabled } from "../services/yjs-subdocuments";
+import { announceNoteSaved } from "../services/syncPushWebAnnounce";
+import { yFlush, yFollowStoredContent } from "../services/yjs";
 import {
   reportTransientPersistedImageSource,
   stabilizePersistedNoteContent,
@@ -64,6 +66,8 @@ function requireNote(c: any, noteId: string, permission: "read" | "write"):
   | { note: NoteRecord; userId: string }
   | Response {
   const userId = c.req.header("X-User-Id") || "";
+  // 协同页面里刚打的字先写回，读到的才是最新正文。
+  yFlush(noteId);
   const note = readNote(noteId);
   if (!note || note.isTrashed) return c.json({ error: "笔记不存在", code: "NOT_FOUND" }, 404);
   const resolved = resolveNotePermission(noteId, userId);
@@ -71,6 +75,12 @@ function requireNote(c: any, noteId: string, permission: "read" | "write"):
     return c.json({ error: "笔记不存在或无权限", code: "NOT_FOUND" }, 404);
   }
   return { note, userId };
+}
+
+/** 给还没有标记的块补上标记；打开着的协同页面也要拿到同样的标记，否则接着写就把它盖掉了。 */
+function indexNote(noteId: string): void {
+  ensureNoteIndexed(getDb(), noteId);
+  yFollowStoredContent(noteId);
 }
 
 function serializeResult(result: unknown): string {
@@ -211,15 +221,14 @@ function mutateMarkdown(
   action: "create" | "update" | "delete" | "move",
   params: any,
 ): { content: string; affectedBlockId: string } {
-  const db = getDb();
-  ensureNoteIndexed(db, note.id);
-  const blocks = getNoteBlocks(db, note.id, 10000);
+  // 块的位置按补过标记的正文计算，要改的也必须是同一份，否则会改到别的地方。
+  const { content: indexed, blocks } = syncNoteBlocks(getDb(), note.id, note.content || "", note.contentFormat);
   const find = (id: string): NoteBlockIndexRow => {
     const block = blocks.find((item) => item.blockId === id);
     if (!block || block.startOffset == null || block.endOffset == null) throw new Error("BLOCK_NOT_FOUND");
     return block;
   };
-  let content = note.content || "";
+  let content = indexed;
 
   if (action === "create") {
     const blockId = params.blockId || `blk_${uuid()}`;
@@ -313,6 +322,7 @@ async function performWrite(c: any, action: "create" | "update" | "delete" | "mo
     };
     storeIdempotentResult(userId, body.operationId, noteId, result);
     logAudit(userId, "note", `block_${action}`, result, { targetType: "note", targetId: noteId });
+    announceNoteSaved(db, userId, noteId);
     return c.json(result, action === "create" ? 201 : 200);
   } catch (cause) {
     if (cause instanceof EncryptedNotePayloadError) return c.json({ error: "块编辑必须完整保留加密区域", code: cause.code }, 400);
@@ -372,7 +382,7 @@ app.get("/resolve", (c) => {
   const required = requireNote(c, noteId, "read");
   if (required instanceof Response) return required;
   const db = getDb();
-  ensureNoteIndexed(db, noteId);
+  indexNote(noteId);
   const block = match[2] ? getNoteBlock(db, noteId, match[2]) : null;
   if (match[2] && !block) return c.json({ error: "引用块不存在", code: "BLOCK_NOT_FOUND" }, 404);
   const notebook = db.prepare("SELECT name FROM notebooks WHERE id = ?").get(required.note.notebookId) as
@@ -437,7 +447,7 @@ app.get("/note/:noteId", (c) => {
   const noteId = c.req.param("noteId");
   const required = requireNote(c, noteId, "read");
   if (required instanceof Response) return required;
-  ensureNoteIndexed(getDb(), noteId);
+  indexNote(noteId);
   const limit = Math.min(Math.max(parseInt(c.req.query("limit") || "500", 10) || 500, 1), 2000);
   return c.json({ noteId, blocks: getNoteBlocks(getDb(), noteId, limit) });
 });
@@ -448,7 +458,7 @@ app.get("/:noteId/:blockId/backlinks", (c) => {
   const required = requireNote(c, noteId, "read");
   if (required instanceof Response) return required;
   const userId = required.userId;
-  ensureNoteIndexed(getDb(), noteId);
+  indexNote(noteId);
   if (!getNoteBlock(getDb(), noteId, blockId)) return c.json({ error: "块不存在", code: "BLOCK_NOT_FOUND" }, 404);
   const rows = getDb().prepare(`
     SELECT nl.sourceNoteId, nl.sourceBlockId, nl.targetNoteId, nl.targetBlockId,
@@ -470,7 +480,7 @@ app.get("/:noteId/:blockId", (c) => {
   if (!BLOCK_ID_RE.test(blockId)) return c.json({ error: "无效 blockId", code: "INVALID_BLOCK_ID" }, 400);
   const required = requireNote(c, noteId, "read");
   if (required instanceof Response) return required;
-  ensureNoteIndexed(getDb(), noteId);
+  indexNote(noteId);
   const block = getNoteBlock(getDb(), noteId, blockId);
   if (!block) return c.json({ error: "块不存在", code: "BLOCK_NOT_FOUND" }, 404);
   return c.json(block);

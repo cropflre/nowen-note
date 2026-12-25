@@ -221,7 +221,12 @@
         { "file": "frontend/src/lib/__tests__/unsentEditReads.test.ts", "case": "DCC-002: 新建还没送到时，联网后接着写的内容并进同一条新建，不会先发一次注定 404 的保存" },
         { "file": "frontend/src/lib/__tests__/unsentEditReads.test.ts", "case": "DCC-002: 超时、限流和服务器出错的保存先留在本机，明确拒绝的不排队" },
         { "file": "frontend/src/lib/__tests__/mobileLocalFirstPasswordAccess.test.ts", "case": "DCC-002: Word 导入刚在服务器建好的笔记，附件直接交给服务器；本机已有的笔记仍先存本机" },
-        { "file": "frontend/src/lib/__tests__/mobileSignedInTreeCreate.test.ts", "case": "DCC-002: Word 和演示文稿能连上时在服务器建，连不上先建在本机等同步，服务器拒绝时不在本机另建" }
+        { "file": "frontend/src/lib/__tests__/mobileSignedInTreeCreate.test.ts", "case": "DCC-002: Word 和演示文稿能连上时在服务器建，连不上先建在本机等同步，服务器拒绝时不在本机另建" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-002: a Markdown block save also reaches the pages that have the note open" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-002: a Markdown block save survives reopening the note from its collaboration history" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-002: single block writes from tools also reach the open pages" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-002: a visitor's edit of a shared Markdown note reaches the owner's open page" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-002: a phone's push reaches a page that opened the note before it had any text" }
       ]
     },
     {
@@ -565,7 +570,13 @@
         { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 加密正文其实已经存下、只是回音丢了，断网又接着写，不会停在冲突上等用户处理" },
         { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-004: 断网改的标题和别处改的不一样时，由用户决定，不盖掉别处的" },
         { "file": "backend/tests/sync-v2-note-type.test.ts", "case": "DCC-004: 只有演示文稿或日记的类型写法不同，首次对账不算内容冲突" },
-        { "file": "backend/tests/sync-v2-note-type.test.ts", "case": "DCC-004: 日记在另一台设备上改过正文后仍是日记，日期不丢" }
+        { "file": "backend/tests/sync-v2-note-type.test.ts", "case": "DCC-004: 日记在另一台设备上改过正文后仍是日记，日期不丢" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: a Markdown block save keeps what another page is still typing" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: a change written straight to the stored note is merged into the open page, not dropped" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: when both sides changed the same place, the replaced text stays in version history" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: another device holding an older body cannot overwrite what the web just wrote" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: a push right after typing keeps what the page has not written back yet" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: opening a note stored in another format never replaces its body" }
       ]
     },
     {
@@ -1167,7 +1178,8 @@
         { "file": "frontend/src/lib/__tests__/nowenPackageExportScope.test.ts", "case": "在数据管理里选了个人空间，就不会导出侧栏当前打开的工作区" },
         { "file": "frontend/src/lib/__tests__/nowenPackageExportScope.test.ts", "case": "在数据管理里选了工作区，侧栏停在个人空间时导出的仍是所选工作区" },
         { "file": "frontend/src/lib/__tests__/nowenPackageUpload.test.ts", "case": "导入预览针对数据管理里选的空间，而不是侧栏当前打开的空间" },
-        { "file": "frontend/src/lib/__tests__/exportNotesOnPhone.test.ts", "case": "整库导出等文件写进手机才报完成，中途有取回进度" }
+        { "file": "frontend/src/lib/__tests__/exportNotesOnPhone.test.ts", "case": "整库导出等文件写进手机才报完成，中途有取回进度" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-008: restoring an old Markdown version is not doubled by a browser's saved copy" }
       ]
     },
     {
@@ -1449,7 +1461,11 @@
         { "file": "frontend/src/lib/__tests__/mobileNativeTreeWritesBridge.test.ts", "case": "projects durable pending trash into the offline bin" },
         { "file": "frontend/src/lib/__tests__/mobileNativeTreeWritesBridge.test.ts", "case": "does not treat a trash authorization rejection as an offline read" },
         { "file": "frontend/src/lib/__tests__/mobileLocalFirstPasswordAccess.test.ts", "case": "opens an explicitly restored ordinary personal body before the server acknowledges its folder restore" },
-        { "file": "backend/tests/knowledge-tree-root-documents.test.ts", "case": "moving folders and documents into root documents retains hidden containers" }
+        { "file": "backend/tests/knowledge-tree-root-documents.test.ts", "case": "moving folders and documents into root documents retains hidden containers" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: a collaboration history older than the stored note does not bring the old text back" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: text that only reached the collaboration history before a crash is still opened" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: text typed right before a crash wins over a later rename" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: data from older versions is settled once, keeping the replaced text" }
       ]
     },
     {

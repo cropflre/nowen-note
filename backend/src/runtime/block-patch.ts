@@ -52,6 +52,7 @@ import { isRebasedNoteVersion } from "../sync/localNoteBridge.js";
 import { logAudit } from "../services/audit.js";
 import { broadcastNoteUpdated, broadcastToUser } from "../services/realtime.js";
 import { rebuildYjsSubdocumentsIfEnabled } from "../services/yjs-subdocuments.js";
+import { yFlush, yFollowStoredContent } from "../services/yjs.js";
 
 const BLOCK_PATCH_ROUTE = Symbol.for("nowen.blocks.batchPatchRoute");
 const globals = globalThis as typeof globalThis & Record<symbol, boolean>;
@@ -468,7 +469,10 @@ async function patchBlocks(c: Context) {
       return result;
     });
 
+    // 协同页面里刚打的字先写回，版本号才能说明别处有没有改过。
+    if (isMarkdownPatch) yFlush(noteId);
     const result = transaction();
+    if (isMarkdownPatch) yFollowStoredContent(noteId);
     const actorConnectionId = c.req.header("X-Connection-Id") || undefined;
     logAudit(userId, "note", "block_patch", {
       noteId,

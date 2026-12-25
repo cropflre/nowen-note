@@ -57,6 +57,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { taskAttachmentsRepository } from "../repositories";
+import { yFollowStoredContent } from "../services/yjs";
 import { attachmentQueryService } from "../queries";
 import { resolveEffectiveNoteCapabilities } from "../services/share-capabilities";
 import { resolveNotePermission, hasPermission } from "../middleware/acl";
@@ -2072,6 +2073,7 @@ app.post("/_repair/dangling/remove", async (c) => {
   } catch (err: unknown) {
     return attachmentWriteErrorResponse(c, "repair-references", err);
   }
+  for (const { noteId } of changed) yFollowStoredContent(noteId);
 
   return c.json({
     success: true,

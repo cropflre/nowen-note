@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
-import { broadcastNoteDeleted, broadcastNoteUpdated, broadcastToUser, broadcastYjsUpdate } from "./realtime";
-import { yReplaceContentAsUpdate } from "./yjs";
+import { broadcastNoteDeleted, broadcastNoteUpdated, broadcastToUser } from "./realtime";
+import { yFollowStoredContent } from "./yjs";
 
 export interface SyncPushedNoteChange {
   noteId: string;
@@ -15,8 +15,7 @@ export interface SyncPushedNoteChange {
  * 因此不会出现在打开中的 Web 编辑器里。
  *
  * 与 REST PUT 相同：
- * - Markdown 正文写入活动 / 已持久化的 Y.Doc。否则之后打开的 Markdown 协同会话
- *   会加载旧的 CRDT 状态，并可能把旧正文写回、覆盖 Android 的修改；
+ * - 打开着的 Markdown 协同房间换成新的正文，否则页面接着写时会盖掉 Android 的修改；
  * - 广播只带版本与元数据，编辑器仍经 REST 拉取权威正文。
  *
  * 必须在事务提交后调用；任何失败都不影响已提交的数据（Pull 与补偿检查兜底）。
@@ -38,6 +37,11 @@ export function announceSyncPushedNotes(
   }
 }
 
+/** 工具、访客等不经过编辑器的保存提交后，也要让打开着的页面跟上。 */
+export function announceNoteSaved(db: Database.Database, userId: string, noteId: string): void {
+  announceSyncPushedNotes(db, userId, [{ noteId, operation: "upsert" }]);
+}
+
 function announceOne(db: Database.Database, userId: string, change: SyncPushedNoteChange): void {
   const note = db.prepare(`
     SELECT id, notebookId, workspaceId, title, content, contentText, contentFormat,
@@ -54,14 +58,7 @@ function announceOne(db: Database.Database, userId: string, change: SyncPushedNo
     return;
   }
 
-  if (note.contentFormat === "markdown" && hasYjsState(db, note.id) && !/nowen-encrypted/i.test(note.content)) {
-    try {
-      const result = yReplaceContentAsUpdate(note.id, note.content, userId);
-      if (result) broadcastYjsUpdate(note.id, result.updateBase64);
-    } catch (error) {
-      console.warn("[sync-v2] push yReplaceContentAsUpdate failed:", (error as Error)?.message || error);
-    }
-  }
+  yFollowStoredContent(note.id);
 
   if (note.isTrashed) {
     broadcastNoteDeleted(note.id, { actorUserId: userId, trashed: true });
@@ -91,12 +88,4 @@ function announceOne(db: Database.Database, userId: string, change: SyncPushedNo
     actorUserId: userId,
     actorConnectionId: null,
   } as never);
-}
-
-/** Notes without Yjs history are seeded from notes.content on first load. */
-function hasYjsState(db: Database.Database, noteId: string): boolean {
-  return !!db.prepare(`
-    SELECT 1 FROM note_ysnapshots WHERE noteId = ?
-    UNION ALL SELECT 1 FROM note_yupdates WHERE noteId = ? LIMIT 1
-  `).get(noteId, noteId);
 }

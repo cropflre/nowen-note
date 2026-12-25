@@ -148,7 +148,7 @@ describe("editor sync guards", () => {
     const editor = { id: "note-1", version: 6 };
     // 合并推送后本机 6 → 服务端 3：编辑器改用 3，下一次保存与后续远端更新都按 3 比较。
     expect(isNoteVersionRebase(editor, { noteId: "note-1", version: 3, rebasedFromVersion: 6 })).toBe(true);
-    // Markdown 5 分钟内不涨版本，确认后版本号会变大。
+    // 旧服务端的 Markdown 5 分钟内不涨版本，确认后版本号会变大。
     expect(isNoteVersionRebase({ id: "note-1", version: 2 }, { noteId: "note-1", version: 3, rebasedFromVersion: 2 })).toBe(true);
     // 编辑器之后又保存过（不再是改号前的版本），或是别的笔记、普通远端更新：都不能当作改号。
     expect(isNoteVersionRebase({ id: "note-1", version: 7 }, { noteId: "note-1", version: 3, rebasedFromVersion: 6 })).toBe(false);

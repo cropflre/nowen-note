@@ -6,7 +6,7 @@ import crypto from "crypto";
 import path from "path";
 import { resolveNotebookPermission, hasPermission } from "../middleware/acl";
 import { broadcastNoteUpdated } from "../services/realtime";
-import { yFollowVersionOnlyWrite } from "../services/yjs";
+import { yFollowStoredContent, yFollowVersionOnlyWrite } from "../services/yjs";
 import { extractAttachmentText } from "../services/attachment-indexer";
 import {
   classifyAttachmentStorageError,
@@ -276,6 +276,7 @@ function cloneIndependentNote(note: TrackedNote): string {
 }
 
 function broadcastChanged(noteId: string, userId: string, title: string, contentText: string): void {
+  yFollowStoredContent(noteId);
   try {
     const row = getDb().prepare(`SELECT version, "updatedAt" AS updatedAt FROM notes WHERE id = ?`).get(noteId) as { version: number; updatedAt: string };
     broadcastNoteUpdated(noteId, {

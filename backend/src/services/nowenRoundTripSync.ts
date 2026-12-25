@@ -11,6 +11,7 @@ import {
 } from "./attachment-storage";
 import { unusedReplacedAttachments } from "./attachment-deletion-safety";
 import { synchronizeRecoveredBlockAuthority } from "./blockAuthorityRecovery";
+import { yFollowStoredContent } from "./yjs";
 import { ensureRoundTripImportLinksSchema } from "../db/roundtripImportLinksMigration";
 import {
   importNowenPackageV2,
@@ -1318,6 +1319,7 @@ export async function importRoundTripPackageSync(
     };
   }
 
+  for (const noteId of rewrittenByNote.keys()) yFollowStoredContent(noteId);
   await removeAttachmentObjects(staleAttachmentRows, warnings);
   return {
     success: true,
