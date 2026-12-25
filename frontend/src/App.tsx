@@ -14,6 +14,7 @@ import AIMemoryCenter from "@/components/AIMemoryCenter";
 import { openAIMemory } from "@/lib/aiMemory";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import { useTranslation } from "react-i18next";
+import { useNoteLoader } from "@/hooks/useNoteLoader";
 import Sidebar from "@/components/Sidebar";
 import NotificationCenterHost from "@/components/issues/NotificationCenterHost";
 import CommentManagementCenter from "@/components/CommentManagementCenter";
@@ -741,6 +742,7 @@ function AppLayout() {
    *   3) 未来若需要业务代码编程式打开，同样 dispatch 上述事件即可。
    * 统一从外部事件驱动 setOpen(true)，组件只负责展示 + Esc 关闭。
    */
+  const { loadNote } = useNoteLoader();
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<OpenableSettingsTab | undefined>(undefined);
@@ -1011,19 +1013,24 @@ function AppLayout() {
     });
     const offOpen = bridge.onOpenNoteInMain(({ noteId }) => {
       if (!noteId) return;
-      void api.getNote(noteId).then((note) => {
-        actions.setActiveNote(note);
-        actions.setSelectedNotebook(note.notebookId);
-        actions.setViewMode("notebook");
-        actions.setMobileView("editor");
-        actions.refreshNotes();
-      }).catch(() => {});
+      void loadNote({
+        noteId,
+        summary: { title: "…", notebookId: "" },
+        request: () => api.getNote(noteId),
+        onSuccess: (note) => {
+          actions.setActiveNote(note);
+          actions.setSelectedNotebook(note.notebookId);
+          actions.setViewMode("notebook");
+          actions.setMobileView("editor");
+          actions.refreshNotes();
+        },
+      });
     });
     return () => {
       offSaved();
       offOpen();
     };
-  }, [actions]);
+  }, [actions, loadNote]);
 
   // Electron 桌面端：菜单 / 托盘动作 IPC 桥
   useDesktopMenuBridge({

@@ -365,6 +365,7 @@ export function useNoteContextActions({
         await api.updateNote(targetId, { isLocked: newVal } as any);
         actions.updateNoteInList({ id: targetId, isLocked: newVal });
         actions.updateActiveNote({ id: targetId, isLocked: newVal });
+        actions.updateNoteTab({ id: targetId, isLocked: newVal });
         break;
       }
       case "export_md":

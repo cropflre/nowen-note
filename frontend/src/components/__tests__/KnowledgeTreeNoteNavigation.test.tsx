@@ -121,10 +121,12 @@ describe.each(["tree", "desktop quick", "mobile quick"])("%s note navigation", (
   });
 
   it("opens and activates a new tab and flushes the old editor before requesting it", async () => {
-    const beforeSwitch = vi.fn();
+    // First the note being left, then the target itself: the split pane may be editing it.
+    const asked: Array<string | undefined> = [];
+    const beforeSwitch = (event: Event) => asked.push((event as CustomEvent<{ noteId?: string } | null>).detail?.noteId);
     window.addEventListener("nowen:before-note-switch", beforeSwitch);
     mocks.getNote.mockImplementation(async (id: string) => {
-      expect(beforeSwitch).toHaveBeenCalledOnce();
+      expect(asked).toEqual([undefined, "C"]);
       return note(id);
     });
     try {

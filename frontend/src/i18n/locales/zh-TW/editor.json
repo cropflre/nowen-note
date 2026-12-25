@@ -556,7 +556,11 @@
     "hideNoteListForSplit": "隱藏中間筆記列表，擴大分屏空間",
     "enableSplitEditing": "允許副屏編輯",
     "useAsReference": "切換為只讀參考",
-    "promoteSplit": "設為主編輯文件並交換主副屏"
+    "promoteSplit": "設為主編輯文件並交換主副屏",
+    "splitViewOnly": "這類內容在副屏裡只能檢視",
+    "splitEncrypted": "加密筆記要在主編輯區解鎖後才能檢視。",
+    "openInMainEditor": "在主編輯區開啟",
+    "splitTableFailed": "表格沒有載入成功，請重試。"
   },
   "mindMap": {
     "title": "心智圖",

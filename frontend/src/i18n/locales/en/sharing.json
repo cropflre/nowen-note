@@ -186,7 +186,7 @@
     "outline": "Page outline",
     "noHeadings": "This document has no headings",
     "readOnlyView": "This resource uses a dedicated read-only view",
-    "sheetTruncated": "For public page performance, only the first 300 rows × 80 columns are shown; the full data remains in the original spreadsheet.",
+    "sheetTruncated": "Only the first 300 rows × 80 columns are shown; the full data remains in the original spreadsheet.",
     "publicationMissing": "Publication not found",
     "publicationRevoked": "Publication revoked",
     "publicationExpired": "Publication link expired",

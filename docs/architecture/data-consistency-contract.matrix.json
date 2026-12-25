@@ -261,7 +261,15 @@
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-002: 写完马上离开笔记，不等服务器写回也会在后台补齐列表和离线副本" },
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-002: 连不上服务器时重新打开，仍能看到自己协同写下的字" },
         { "file": "backend/tests/misfiled-rich-text-migration.test.ts", "case": "DCC-002: 升级时把存成 Markdown 或网页的富文本改回富文本，去掉后来补上的编号，不涨版本也不当成修改发出去" },
-        { "file": "backend/tests/misfiled-rich-text-migration.test.ts", "case": "DCC-002: 真正的 Markdown、网页和已经改动过的代码都不碰" }
+        { "file": "backend/tests/misfiled-rich-text-migration.test.ts", "case": "DCC-002: 真正的 Markdown、网页和已经改动过的代码都不碰" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-002: 副栏换成只读参考时，刚写的字先交出去" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-002: 关掉页面、主栏要打开副栏这篇之前，副栏先交出刚写的字" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-002: 设为主编辑文档时等保存有了结果，带着刚写的字换过去" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-002: 服务器一直没有回音，设为主编辑文档也不会一直等，刚写的字照样带过去" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-002: 关副栏以后保存才失败，内容照样留在待发队列里" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-002: 上次没存好的草稿先放到一边，副栏写的新草稿不会盖掉它" },
+        { "file": "frontend/src/components/__tests__/OpenNoteHandOver.test.tsx", "case": "DCC-002: 打开一篇笔记之前，正在别处改这篇的编辑器先交出最后几个字" },
+        { "file": "frontend/src/components/__tests__/OpenNoteHandOver.test.tsx", "case": "DCC-002: 打开分屏会把主栏的编辑器重新装一遍，装之前先收好刚写的字" }
       ]
     },
     {
@@ -425,7 +433,8 @@
         { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-003: 离开以后才知道没送成，内容改存整篇" },
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-003: 没送到的协同修改登记在本机，服务器把它写回笔记才撤掉" },
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-003: 不打开那篇笔记，重新连上后也会把协同修改补送出去" },
-        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-003: 连不上服务器或文件夹还锁着时，未送出的协同修改原样留着" }
+        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-003: 连不上服务器或文件夹还锁着时，未送出的协同修改原样留着" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-003: 副栏没保存成功，内容留在待发队列里再送，草稿也还在" }
       ]
     },
     {
@@ -656,7 +665,11 @@
         { "file": "frontend/src/lib/__tests__/sharedMarkdownText.test.ts", "case": "DCC-004: undo only takes back this page's own typing" },
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-004: 早先的版本把断网写的字从两条路各送一次，打开后只留一份" },
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-004: 待发队列里还有这篇的正文时先不连协同，送到以后再连" },
-        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-004: 那篇笔记已经收不了协同修改时，整篇转进待同步队列，不会丢也不会盖掉别处的内容" }
+        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-004: 那篇笔记已经收不了协同修改时，整篇转进待同步队列，不会丢也不会盖掉别处的内容" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-004: 副栏开着的笔记在别处改了就换上新的；手里还有没存的字时照常保存，两边都不悄悄盖掉" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.types.test.tsx", "case": "DCC-004: 演示文稿、Word、纯文本和各种格式的正文用各自的编辑器打开，副栏里照样能改" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.types.test.tsx", "case": "DCC-004: 网页和文件夹同步来的附件在副栏里只能看，不会被当成富文本改写" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.types.test.tsx", "case": "DCC-004: 表格在副栏里显示内容，不会变成一篇看不见内容的空笔记" }
       ]
     },
     {
@@ -1038,7 +1051,9 @@
         { "file": "frontend/src/lib/__tests__/mobileLocalFirstPasswordAccess.test.ts", "case": "DCC-006: 仅此设备模式从不把附件发给服务器" },
         { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-006: 退出登录后才交出的字，或者那时才失败的保存，都留给原来的账号" },
         { "file": "frontend/src/lib/__tests__/offlineQueue.test.ts", "case": "DCC-006: 留给另一个账号的修改存进它自己的队列，现在的账号看不到，也不会替它送出去" },
-        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-006: 存好之前换了账号，确认的正文只算原来账号的离线内容" }
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-006: 存好之前换了账号，确认的正文只算原来账号的离线内容" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-006: 换了账号才关副栏，刚写的字留给原来的账号，不用新账号送出去" },
+        { "file": "frontend/src/components/__tests__/EditorSplitView.types.test.tsx", "case": "DCC-006: 加密笔记在副栏里不当正文打开，可以换到主编辑区解锁" }
       ]
     },
     {
@@ -1359,7 +1374,8 @@
         { "file": "frontend/src/lib/__tests__/noteLoadSource.test.ts", "case": "DCC-010: 网络通但服务器连不上时，和断网一样能打开缓存过的笔记" },
         { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-010: a pin made offline shows at once and says it still waits" },
         { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-010: an unreachable server queues the edit instead of calling it a conflict" },
-        { "file": "frontend/src/lib/__tests__/systemDiagnostics.test.ts", "case": "DCC-010: 协同写下还没送到的也算进待上传，别的账号的不算" }
+        { "file": "frontend/src/lib/__tests__/systemDiagnostics.test.ts", "case": "DCC-010: 协同写下还没送到的也算进待上传，别的账号的不算" },
+        { "file": "frontend/src/components/__tests__/OpenNoteHandOver.test.tsx", "case": "DCC-010: 命令面板打开笔记和别处一样，连不上服务器时用本机缓存" }
       ]
     },
     {

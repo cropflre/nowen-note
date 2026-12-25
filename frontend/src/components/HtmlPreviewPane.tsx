@@ -35,7 +35,8 @@ import { getAccessToken } from "@/lib/authSession";
 import { getAttachmentAccessSnapshot, subscribeAttachmentAccess } from "@/lib/noteAttachmentAccessBridge";
 import { hasPersistentNoteAttachmentReference, primeNoteAttachmentAccess } from "@/lib/noteAttachmentAccessPriming";
 import { resolveHtmlPreviewAssetUrls } from "@/lib/htmlPreviewAssets";
-import { detectFormat, isFullHtmlDocument } from "@/lib/detectContentFormat";
+import { isFullHtmlDocument } from "@/lib/detectContentFormat";
+export { opensInHtmlPreview } from "@/lib/detectContentFormat";
 import {
   scrollToHtmlPreviewHeading,
   syncHtmlPreviewOutline,
@@ -86,17 +87,6 @@ function sanitize(html: string): string {
 /** 带 `<style>` 或 html/head/body 页面结构的 HTML 必须放进沙箱 iframe，样式不能漏到应用页面。 */
 export function needsIsolatedHtmlFrame(content: string): boolean {
   return isFullHtmlDocument(content) || /<(?:html|head|body|style)[\s>/]/i.test(content);
-}
-
-/**
- * 打开笔记时是否默认只读预览：`contentFormat: "html"` 的笔记一律预览（编辑前须整篇转为富文本）；
- * 历史剪藏按富文本格式存下的整页网页同样预览；纯文本笔记里的 HTML 源码不算。
- */
-export function opensInHtmlPreview(note: { contentFormat?: string | null; content?: string | null }): boolean {
-  if (note.contentFormat === "plaintext") return false;
-  if (note.contentFormat === "html") return true;
-  const content = note.content || "";
-  return detectFormat(content) === "html" && isFullHtmlDocument(content);
 }
 
 /**

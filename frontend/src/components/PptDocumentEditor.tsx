@@ -38,6 +38,7 @@ import type {
   NoteEditorProps,
 } from "@/components/editors/types";
 import { useFlushOnUnmount } from "@/components/editors/useFlushOnUnmount";
+import { useNarrowEditor } from "@/components/editors/useNarrowEditor";
 import {
   PPT_LAYOUTS,
   PPT_THEMES,
@@ -56,6 +57,7 @@ import { exportPptDeckToFile, pickPptxFile } from "@/lib/pptNoteService";
 import { api } from "@/lib/api";
 import { EditorOwnContent } from "@/lib/editorOwnContent";
 import { stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
+import { isShortcutForOthers } from "@/lib/shortcutOwner";
 import {
   shouldSkipTitleChange,
   shouldSyncTitleValue,
@@ -560,6 +562,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   const ownerRef = useRef({});
   const seenContentRef = useRef<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const narrow = useNarrowEditor(rootRef, 820);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   titleRef.current = title;
@@ -919,10 +922,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         }
         return;
       }
-      if (e.key === "F5" && !e.defaultPrevented) {
-        // 分屏里可能并排两份演示文稿，只放映正在编辑的那一份。
-        const focusedDeck = document.activeElement?.closest(".ppt-editor-root");
-        if (focusedDeck && focusedDeck !== rootRef.current) return;
+      if (e.key === "F5" && !isShortcutForOthers(e, rootRef.current, ".ppt-editor-root")) {
         e.preventDefault();
         setPresenting(true);
       }
@@ -1008,7 +1008,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   const totalTextCount = useMemo(() => extractPptPlainText(deck).length, [deck]);
 
   return (
-    <div ref={rootRef} className="ppt-editor-root" data-high-contrast={highContrast ? "true" : "false"}>
+    <div ref={rootRef} className="ppt-editor-root" data-narrow={narrow} data-high-contrast={highContrast ? "true" : "false"}>
       {/* 无障碍状态播报 */}
       <div className="sr-only" role="status" aria-live="polite">
         {liveStatus}

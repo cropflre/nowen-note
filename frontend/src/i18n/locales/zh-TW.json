@@ -1345,7 +1345,7 @@
     "outline": "本頁大綱",
     "noHeadings": "目前文件沒有標題階層",
     "readOnlyView": "目前資源使用專屬唯讀檢視",
-    "sheetTruncated": "為確保公開頁效能，目前僅顯示前 300 列 × 80 欄；完整資料仍保存在原表格中。",
+    "sheetTruncated": "目前僅顯示前 300 列 × 80 欄；完整資料仍保存在原表格中。",
     "publicationMissing": "發布內容不存在",
     "publicationRevoked": "發布已撤銷",
     "publicationExpired": "發布連結已過期",
@@ -3496,7 +3496,11 @@
     "hideNoteListForSplit": "隱藏中間筆記列表，擴大分屏空間",
     "enableSplitEditing": "允許副屏編輯",
     "useAsReference": "切換為只讀參考",
-    "promoteSplit": "設為主編輯文件並交換主副屏"
+    "promoteSplit": "設為主編輯文件並交換主副屏",
+    "splitViewOnly": "這類內容在副屏裡只能檢視",
+    "splitEncrypted": "加密筆記要在主編輯區解鎖後才能檢視。",
+    "openInMainEditor": "在主編輯區開啟",
+    "splitTableFailed": "表格沒有載入成功，請重試。"
   },
   "securitySettings": {
     "folderPassword": {

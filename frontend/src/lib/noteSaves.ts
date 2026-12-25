@@ -74,9 +74,9 @@ export const getUnconfirmedSave = (noteId: string) => queue?.getUnconfirmed(note
 
 export const isNoteSaving = (noteId: string) => getUnconfirmedSave(noteId) !== null;
 
-/** 移入回收站或锁定以后不再接受正文：先让编辑器交出最后几个字。 */
-export function handOverLastWords(noteId: string, { isTrashed, isLocked }: Partial<Note>): void {
-  if (isTrashed !== 1 && isLocked !== 1) return;
+/** 让开着这篇的编辑器先交出最后几个字。给了改动时只管移入回收站和锁定：以后不再接受正文。 */
+export function handOverLastWords(noteId: string, change?: Partial<Note>): void {
+  if (change && change.isTrashed !== 1 && change.isLocked !== 1) return;
   window.dispatchEvent(new CustomEvent("nowen:before-note-switch", { detail: { noteId } }));
 }
 

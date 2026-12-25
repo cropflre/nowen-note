@@ -415,30 +415,29 @@
   cursor: not-allowed;
 }
 
-@media (max-width: 820px) {
-  .ppt-workspace {
-    flex-direction: column;
-  }
-  .ppt-sidebar {
-    width: 100%;
-    height: auto;
-    max-height: 112px;
-    border-right: none;
-    border-bottom: 1px solid var(--app-border, #e2e8f0);
-  }
-  .ppt-slide-list {
-    flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
-  }
-  .ppt-slide-thumb {
-    min-width: 148px;
-    max-width: 164px;
-  }
-  .ppt-slide-canvas {
-    padding: 18px 20px 14px;
-    min-height: 240px;
-  }
+/* 窄屏排版由 useNarrowEditor 决定：分屏时要看编辑器自己多宽，不能只看窗口 */
+.ppt-editor-root[data-narrow="true"] .ppt-workspace {
+  flex-direction: column;
+}
+.ppt-editor-root[data-narrow="true"] .ppt-sidebar {
+  width: 100%;
+  height: auto;
+  max-height: 128px;
+  border-right: none;
+  border-bottom: 1px solid var(--app-border, #e2e8f0);
+}
+.ppt-editor-root[data-narrow="true"] .ppt-slide-list {
+  flex-direction: row;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.ppt-editor-root[data-narrow="true"] .ppt-slide-thumb {
+  min-width: 148px;
+  max-width: 164px;
+}
+.ppt-editor-root[data-narrow="true"] .ppt-slide-canvas {
+  padding: 18px 20px 14px;
+  min-height: 240px;
 }
 
 @media print {
@@ -458,5 +457,13 @@
     max-width: none !important;
     width: 100% !important;
     page-break-after: always;
+  }
+}
+
+/* 打印时按纸张宽度收窄留白 */
+@media print and (max-width: 820px) {
+  .ppt-slide-canvas {
+    padding: 18px 20px 14px;
+    min-height: 240px;
   }
 }

@@ -351,16 +351,26 @@
   top: 8px;
 }
 
-@media (max-width: 768px) {
+/* 窄屏排版由 useNarrowEditor 决定：分屏时要看编辑器自己多宽，不能只看窗口 */
+.nowen-word-editor-shell[data-narrow="true"] .nowen-word-canvas {
+  padding: 8px 6px 32px;
+}
+
+.nowen-word-editor-shell[data-narrow="true"] .nowen-word-paper {
+  width: 100% !important;
+  min-height: 60vh !important;
+  padding: 20px 16px !important;
+  box-shadow: none;
+}
+
+/* 纸张自己有页边距，打印时不再叠加页面设置里的那一份 */
+@media print and (max-width: 768px) {
   .nowen-word-canvas {
     padding: 8px 6px 32px;
   }
 
   .nowen-word-paper {
-    width: 100% !important;
-    min-height: 60vh !important;
     padding: 20px 16px !important;
-    box-shadow: none;
   }
 }
 

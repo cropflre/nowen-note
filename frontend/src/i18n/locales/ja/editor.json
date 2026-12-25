@@ -556,7 +556,11 @@
     "hideNoteListForSplit": "中央のノート一覧を隠して分割表示を広げます",
     "enableSplitEditing": "サブ画面での編集を有効化",
     "useAsReference": "参照専用に切り替え",
-    "promoteSplit": "メイン文書にして分割画面を入れ替え"
+    "promoteSplit": "メイン文書にして分割画面を入れ替え",
+    "splitViewOnly": "この種類の内容はサブ画面では閲覧のみです",
+    "splitEncrypted": "暗号化ノートは、メインエディターでロックを解除すると表示できます。",
+    "openInMainEditor": "メインエディターで開く",
+    "splitTableFailed": "スプレッドシートを読み込めませんでした。もう一度お試しください。"
   },
   "mindMap": {
     "title": "マインドマップ",

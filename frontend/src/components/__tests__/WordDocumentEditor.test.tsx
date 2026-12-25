@@ -77,6 +77,32 @@ async function mountWord(note: Note) {
   };
 }
 
+it("分屏时旁边还有别的编辑器：Word 的快捷键只归正在编辑的那一篇", async () => {
+  const left = await mountWord(makeWordNote({ id: "left" }));
+  const right = await mountWord(makeWordNote({ id: "right" }));
+  const other = document.body.appendChild(document.createElement("textarea"));
+  const press = (key: string, target: EventTarget) => act(async () => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, altKey: true, bubbles: true, cancelable: true }));
+  });
+  const setups = () => [left, right].map(({ body }) => !!body.closest("[data-word-editor]")!.querySelector(`section[aria-label="${i18n.t("wordEditorUi.pageSetupPanel")}"]`));
+  try {
+    other.focus();
+    await press("p", other);
+    expect(setups()).toEqual([false, false]);
+    right.body.focus();
+    await press("p", right.body);
+    expect(setups()).toEqual([false, true]);
+    await press("p", right.body);
+    right.body.blur();
+    await press("p", document.body);
+    expect(setups()).toEqual([true, false]);
+  } finally {
+    other.remove();
+    await left.unmount();
+    await right.unmount();
+  }
+});
+
 describe("WordDocumentEditor 正文保存", () => {
   it("DCC-002: 新建 Word 文档定位光标和输入后不追加空插件块", async () => {
     const word = await mountWord(makeWordNote({ content: "", contentText: "" }));

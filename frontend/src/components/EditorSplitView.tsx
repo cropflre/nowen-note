@@ -1,5 +1,5 @@
 import EncryptedConversionEditorGuard from "./EncryptedConversionEditorGuard";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Eye, Loader2, PanelLeftClose, Pencil, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import FormatAwareEditorPane from "@/components/FormatAwareEditorPane";
@@ -9,20 +9,28 @@ import NoteLoadingSkeleton from "@/components/NoteLoadingSkeleton";
 import TiptapEditor from "@/components/TiptapEditor";
 import PlainTextEditor from "@/components/PlainTextEditor";
 import MarkdownEditor from "@/components/MarkdownEditor";
+import HtmlPreviewPane from "@/components/HtmlPreviewPane";
+import FolderSyncAttachmentPreviewPane, { isFolderSyncAttachmentNote } from "@/components/FolderSyncAttachmentPreviewPane";
 import type { NoteEditorHandle, NoteEditorUpdatePayload } from "@/components/editors/types";
-import { useApp, useAppActions, type NoteLoadingState } from "@/store/AppContext";
+import { useApp, useAppActions, type NoteLoadingState, type SyncStatus } from "@/store/AppContext";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { toast } from "@/lib/toast";
 import { canWriteNote } from "@/lib/notePermissions";
+import { editorModeForNoteEditorKind, resolveNoteEditorKind } from "@/lib/noteEditorRouting";
+import { resolveNoteViewer } from "@/lib/noteViewer";
+import { isLargeRichTextSafeNote, prepareLargeRichTextNoteForDisplay } from "@/lib/largeRichTextSafeMode";
+import { getQueue } from "@/lib/offlineQueue";
+import { realtime } from "@/lib/realtime";
 import type { Note } from "@/types";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { useNoteLoader } from "@/hooks/useNoteLoader";
 import { NoteLoadCoordinator, type NoteLoadSink } from "@/lib/noteLoadCoordinator";
 import { canApplyRevalidatedNote, loadNoteCacheFirst } from "@/lib/noteLoadSource";
-import { loadDraft } from "@/lib/draftStorage";
+import { loadDraft, reviewDraftsOnOpen } from "@/lib/draftStorage";
 import { rememberPageBody } from "@/lib/noteBody";
 import { useSettledNote } from "@/components/editorPane/useDraftRecovery";
+import { useEditorSave } from "@/components/editorPane/useEditorSave";
+import { SyncIndicator } from "@/components/editorPane/SyncIndicator";
 import {
   clampEditorSplitRatio,
   loadEditorSplitRatio,
@@ -34,6 +42,14 @@ import {
   requestEditorSplitMirror,
   UPDATE_EDITOR_SPLIT_MIRROR_EVENT,
 } from "@/lib/editorSplitMirror";
+
+const PptDocumentEditor = React.lazy(() => import("@/components/PptDocumentEditor"));
+const WordDocumentEditor = React.lazy(() => import("@/components/WordDocumentEditor"));
+const SplitTablePreview = React.lazy(() => import("@/components/SplitTablePreview"));
+
+/** 设为主编辑文档时，等手里的保存有结果最多等这么久。 */
+const PROMOTE_WAIT_MS = 3_000;
+const NOTHING = () => {};
 
 export default function EditorSplitView() {
   const { t } = useTranslation();
@@ -212,6 +228,7 @@ export default function EditorSplitView() {
           style={{ flexBasis: "var(--split-secondary)" }}
         >
           <SplitEditorPane
+            key={split.noteId}
             noteId={split.noteId}
             readOnly={effectiveReadOnly}
             duplicateDocument={duplicateDocument}
@@ -270,12 +287,44 @@ function SplitEditorPaneRuntime({
   const { t } = useTranslation();
   const [note, setNote] = useState<Note | null>(() => state.activeNote?.id === noteId ? state.activeNote : null);
   const [loadingState, setLoadingState] = useState<NoteLoadingState>(createSplitLoadingState);
-  const [syncing, setSyncing] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("idle");
+  const [lastSyncedAt, setLastSynced] = useState<string | null>(null);
+  const [promoting, setPromoting] = useState(false);
   const coordinatorRef = useRef<NoteLoadCoordinator | null>(null);
   if (!coordinatorRef.current) coordinatorRef.current = new NoteLoadCoordinator();
   const editorHandleRef = useRef<NoteEditorHandle | null>(null);
   const noteRef = useRef<Note | null>(note);
   noteRef.current = note;
+  // 保存走和主栏同一套流程，只是笔记和同步状态归这一栏自己。
+  const paneActions = useMemo(() => ({
+    ...actions,
+    updateActiveNote: (patch: Partial<Note> & { id: string }) => {
+      if (noteRef.current?.id !== patch.id) return;
+      noteRef.current = { ...noteRef.current, ...patch };
+      setNote(noteRef.current);
+    },
+    setSyncStatus,
+    setLastSynced,
+  }), [actions]);
+  const editorModeRef = useRef<"md" | "tiptap">("tiptap");
+  editorModeRef.current = editorModeForNoteEditorKind(resolveNoteEditorKind(note?.contentFormat));
+  const saveInflightRef = useRef<Promise<void> | null>(null);
+  const { handleUpdate, handleManualSync } = useEditorSave({
+    activeNoteId: note?.id ?? null,
+    activeNoteRef: noteRef,
+    viewLockedIdsRef: useRef(new Set<string>()),
+    actions: paneActions,
+    editorModeRef,
+    flagEditing: NOTHING,
+    editorHandleRef,
+    savedTimerRef: useRef(null),
+    saveInflightRef,
+    handleUpdateRef: useRef(null),
+    syncStatus,
+    t,
+    reconcileActiveNoteFromStore: async () => {},
+    collabYDocRef: useRef(null),
+  });
   useSettledNote({ noteRef, editorHandleRef, show: setNote, enabled: !duplicateDocument });
   useEffect(() => {
     if (note) rememberPageBody(note.id, note);
@@ -336,7 +385,7 @@ function SplitEditorPaneRuntime({
             hasDraft: !!loadDraft(noteId),
             pendingNoteId: null,
           })) return;
-          setNote(remote);
+          setNote(prepareLargeRichTextNoteForDisplay(remote));
           actions.updateNoteInList({
             id: remote.id,
             title: remote.title,
@@ -355,7 +404,9 @@ function SplitEditorPaneRuntime({
         },
       }),
       onSuccess: (loaded) => {
-        setNote(loaded);
+        // 这一栏也写草稿。上次没存好的先放到一边，在主编辑区打开时再问要不要恢复。
+        try { reviewDraftsOnOpen(loaded, getQueue().some((item) => item.noteId === loaded.id)); } catch { /* 本地存储不可用 */ }
+        setNote(prepareLargeRichTextNoteForDisplay(loaded));
         actions.openNoteTab({
           id: loaded.id,
           title: loaded.title,
@@ -371,12 +422,6 @@ function SplitEditorPaneRuntime({
     });
     return () => coordinator.cancel();
   }, [actions, duplicateDocument, noteId, splitSink, t]);
-
-  useEffect(() => {
-    return () => {
-      try { editorHandleRef.current?.flushSave?.(); } catch { /* ignore */ }
-    };
-  }, [noteId]);
 
   useEffect(() => {
     if (!duplicateDocument || state.activeNote?.id !== noteId) return;
@@ -395,56 +440,73 @@ function SplitEditorPaneRuntime({
     return () => window.removeEventListener(UPDATE_EDITOR_SPLIT_MIRROR_EVENT, updateMirror);
   }, [duplicateDocument, noteId]);
 
-  const handleUpdate = useCallback(async (data: NoteEditorUpdatePayload) => {
-    const current = noteRef.current;
-    if (
-      readOnly ||
-      !current ||
-      state.activeNote?.id === current.id ||
-      !canWriteNote(current) ||
-      (data._noteId && data._noteId !== current.id)
-    ) return;
-    setSyncing(true);
-    try {
-      const updated = await api.updateNote(current.id, {
-        title: data.title,
-        content: data.content ?? current.content,
-        contentText: data.contentText ?? current.contentText,
-        contentFormat: current.contentFormat,
-        version: current.version,
-      } as any);
-      // 先让编辑器认出这次保存，再写回：请求期间的新输入不能被刚返回的正文覆盖。
-      if (data._saveGeneration) {
-        editorHandleRef.current?.acknowledgeSave?.({
-          noteId: updated.id,
-          version: updated.version,
-          content: updated.content,
-          saveGeneration: data._saveGeneration,
-          preserveLocalEditor: false,
-        });
-      }
-      setNote(updated);
-      actions.updateNoteInList({
-        id: updated.id,
-        title: updated.title,
-        contentText: updated.contentText,
-        updatedAt: updated.updatedAt,
-      });
-      actions.updateNoteTab({
-        id: updated.id,
-        title: updated.title,
-        updatedAt: updated.updatedAt,
-        contentFormat: updated.contentFormat,
-        isLocked: updated.isLocked,
-        isTrashed: updated.isTrashed,
-      });
-      actions.updateActiveNote(updated);
-    } catch (err: any) {
-      toast.error(err?.message || t("editor.saveFailed"));
-    } finally {
-      setSyncing(false);
+  const flush = useCallback(() => {
+    try { editorHandleRef.current?.flushSave(); } catch { /* 编辑器已经拆下 */ }
+  }, []);
+
+  // 镜像和只读参考不保存自己的内容；变成只读之前写的那几个字除外。
+  const savesRef = useRef(!readOnly);
+  useLayoutEffect(() => {
+    if (readOnly) flush();
+    savesRef.current = !readOnly;
+  }, [flush, readOnly]);
+  const save = useCallback(async (data: NoteEditorUpdatePayload) => {
+    if (savesRef.current && noteRef.current && canWriteNote(noteRef.current)) await handleUpdate(data);
+  }, [handleUpdate]);
+
+  // 主栏要打开这篇、这篇要锁定或移入回收站、页面要关掉：先交出还没保存的字。
+  useEffect(() => {
+    const beforeSwitch = (event: Event) => {
+      const target = (event as CustomEvent<{ noteId?: string } | null>).detail?.noteId;
+      if (!target || target === noteId) flush();
+    };
+    const hidden = () => { if (document.visibilityState === "hidden") flush(); };
+    window.addEventListener("nowen:before-note-switch", beforeSwitch);
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("beforeunload", flush);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("nowen:before-note-switch", beforeSwitch);
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("beforeunload", flush);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  }, [flush, noteId]);
+
+  // 这篇在别处改过就换上新的。手里还有没存的字时照常保存，由冲突处理把两份都留下。
+  useEffect(() => {
+    if (duplicateDocument) return;
+    const follow = async () => {
+      const shown = noteRef.current;
+      flush();
+      if (saveInflightRef.current) return;
+      const fresh = await api.getNote(noteId).catch(() => null);
+      flush();
+      if (fresh && noteRef.current === shown && !saveInflightRef.current) setNote(prepareLargeRichTextNoteForDisplay(fresh));
+    };
+    return realtime.on("note:list-updated", (message: { note?: Partial<Note>; actorConnectionId?: string }) => {
+      const changed = message.note;
+      if (changed?.id !== noteId || changed.version === noteRef.current?.version) return;
+      if (!message.actorConnectionId || message.actorConnectionId !== realtime.getConnectionId()) void follow();
+    });
+  }, [duplicateDocument, flush, noteId]);
+
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  const promote = useCallback(async () => {
+    flush();
+    if (saveInflightRef.current) {
+      setPromoting(true);
+      await Promise.race([saveInflightRef.current, new Promise((resolve) => setTimeout(resolve, PROMOTE_WAIT_MS))]);
+      if (!mountedRef.current) return;
+      setPromoting(false);
+      flush(); // 等的时候又写了字
     }
-  }, [actions, readOnly, state.activeNote?.id, t]);
+    if (noteRef.current) onPromote(noteRef.current);
+  }, [flush, onPromote]);
 
   const handleOpenNote = useCallback(async (targetNoteId: string) => {
     await loadPrimaryNote({
@@ -468,26 +530,40 @@ function SplitEditorPaneRuntime({
   }, [actions, loadPrimaryNote, t]);
 
   const title = note?.id === noteId ? note.title : tabMeta?.title || t("editorTabs.noTitle");
-  const editable = !!note && canWriteNote(note) && note.id === noteId && !readOnly && state.activeNote?.id !== noteId && !note.isLocked && !note.isTrashed && !loadingState.pendingNoteId;
+  // 在目录或列表里锁定、移入回收站的，标签页上的记录先更新。
+  const closed = tabMeta ? tabMeta.isLocked || tabMeta.isTrashed : note?.isLocked || note?.isTrashed;
+  const viewer = note && (isFolderSyncAttachmentNote(note.content) && note.contentFormat !== "plaintext" ? "attachment" : resolveNoteViewer(note));
+  // 这些内容要么没有编辑器，要么编辑器得占满整个编辑区。
+  const viewOnly = viewer === "attachment" || viewer === "encrypted" || viewer === "html" || viewer === "table";
+  const editable = !!note && canWriteNote(note) && note.id === noteId && !readOnly && !viewOnly && state.activeNote?.id !== noteId && !closed && !loadingState.pendingNoteId;
+
+  const loadingEditor = (
+    <div role="status" className="flex h-full items-center justify-center gap-2 text-sm text-tx-tertiary">
+      <Loader2 size={16} className="animate-spin" />
+      {t("editor.noteLoading")}
+    </div>
+  );
 
   return (
     <EditorToolbarHost>
     <section className="flex h-full min-h-0 min-w-0 flex-col bg-app-bg">
       <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-app-border bg-app-surface/60 px-2.5">
         <div className="min-w-0 flex-1 truncate text-sm font-medium text-tx-primary">{title}</div>
-        {readOnly && (
+        {(readOnly || viewOnly) && (
           <span
             className="hidden shrink-0 rounded border border-app-border bg-app-hover px-1.5 py-0.5 text-[10px] text-tx-tertiary sm:inline-flex"
             title={duplicateDocument
               ? t("editorTabs.sameDocumentMirror", { defaultValue: "同文档只读镜像，避免两个编辑器重复保存" })
-              : t("editorTabs.readOnlyReference", { defaultValue: "只读参考" })}
+              : viewOnly ? t("editorTabs.splitViewOnly") : t("editorTabs.readOnlyReference", { defaultValue: "只读参考" })}
           >
             {duplicateDocument
               ? t("editorTabs.mirror", { defaultValue: "镜像" })
               : t("editorTabs.readOnly", { defaultValue: "只读" })}
           </span>
         )}
-        {syncing && <Loader2 size={14} className="shrink-0 animate-spin text-tx-tertiary" />}
+        {note && (editable || syncStatus !== "idle") && (
+          <SyncIndicator syncStatus={syncStatus} lastSyncedAt={lastSyncedAt} onManualSync={handleManualSync} noteId={note.id} />
+        )}
         {showHideNoteList && (
           <button
             type="button"
@@ -503,25 +579,27 @@ function SplitEditorPaneRuntime({
           type="button"
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:cursor-not-allowed disabled:opacity-40"
           onClick={onToggleReadOnly}
-          disabled={duplicateDocument}
-          aria-pressed={readOnly}
+          disabled={duplicateDocument || viewOnly}
+          aria-pressed={readOnly || viewOnly}
           title={duplicateDocument
             ? t("editorTabs.sameDocumentMirror", { defaultValue: "同文档分屏固定为只读镜像" })
-            : readOnly
-              ? t("editorTabs.enableSplitEditing", { defaultValue: "允许副屏编辑" })
-              : t("editorTabs.useAsReference", { defaultValue: "切换为只读参考" })}
+            : viewOnly
+              ? t("editorTabs.splitViewOnly")
+              : readOnly
+                ? t("editorTabs.enableSplitEditing", { defaultValue: "允许副屏编辑" })
+                : t("editorTabs.useAsReference", { defaultValue: "切换为只读参考" })}
         >
-          {readOnly ? <Eye size={14} /> : <Pencil size={14} />}
+          {readOnly || viewOnly ? <Eye size={14} /> : <Pencil size={14} />}
         </button>
         <button
           type="button"
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-tx-tertiary hover:bg-app-hover hover:text-tx-primary disabled:cursor-not-allowed disabled:opacity-40"
-          onClick={() => note && onPromote(note)}
-          disabled={!note || duplicateDocument}
+          onClick={() => void promote()}
+          disabled={!note || duplicateDocument || promoting}
           title={t("editorTabs.promoteSplit", { defaultValue: "设为主编辑文档并交换主副屏" })}
           aria-label={t("editorTabs.promoteSplit", { defaultValue: "设为主编辑文档并交换主副屏" })}
         >
-          <ArrowLeftRight size={14} />
+          {promoting ? <Loader2 size={14} className="animate-spin" /> : <ArrowLeftRight size={14} />}
         </button>
         <button
           type="button"
@@ -552,14 +630,43 @@ function SplitEditorPaneRuntime({
           />
         )}
         {note ? (
-          note.contentFormat === "plaintext" ? (
-            <PlainTextEditor key={`split-txt-${note.id}`} ref={editorHandleRef} note={note} onUpdate={handleUpdate} editable={editable} />
-          ) : note.contentFormat === "markdown" ? (
+          viewer === "encrypted" ? (
+            <div data-split-notice className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-tx-secondary">
+              {t("editorTabs.splitEncrypted")}
+              <button type="button" onClick={() => void promote()} disabled={duplicateDocument} className="rounded-md border border-app-border bg-app-surface px-3 py-1.5 text-xs text-tx-primary hover:bg-app-hover disabled:opacity-40">
+                {t("editorTabs.openInMainEditor")}
+              </button>
+            </div>
+          ) : viewer === "attachment" ? (
+            <FolderSyncAttachmentPreviewPane
+              key={`split-attachment-${note.id}-${note.version}`}
+              noteId={note.id}
+              revision={note.version}
+              content={note.content}
+              onOpenAttachmentDirectory={() => void promote()}
+            />
+          ) : viewer === "table" ? (
+            <Suspense fallback={loadingEditor}><SplitTablePreview key={`split-table-${note.id}`} note={note} /></Suspense>
+          ) : viewer === "html" ? (
+            <HtmlPreviewPane key={`split-html-${note.id}`} ref={editorHandleRef} note={note} onUpdate={save} editable={false} />
+          ) : viewer === "ppt" ? (
+            <Suspense fallback={loadingEditor}>
+              <div className="flex h-full min-h-0 flex-col">
+                <PptDocumentEditor key={`split-ppt-${note.id}`} ref={editorHandleRef} note={note} onUpdate={save} editable={editable} />
+              </div>
+            </Suspense>
+          ) : viewer === "word" ? (
+            <Suspense fallback={loadingEditor}>
+              <WordDocumentEditor key={`split-word-${note.id}`} ref={editorHandleRef} note={note} onUpdate={save} editable={editable} />
+            </Suspense>
+          ) : viewer === "plaintext" ? (
+            <PlainTextEditor key={`split-txt-${note.id}`} ref={editorHandleRef} note={note} onUpdate={save} editable={editable} />
+          ) : viewer === "markdown" || isLargeRichTextSafeNote(note) ? (
             <MarkdownEditor
               key={`split-md-${note.id}`}
               ref={editorHandleRef}
               note={note}
-              onUpdate={handleUpdate}
+              onUpdate={save}
               editable={editable}
               onOpenNote={handleOpenNote}
               ownsActiveNote={false}
@@ -569,7 +676,7 @@ function SplitEditorPaneRuntime({
               key={`split-rte-${note.id}`}
               ref={editorHandleRef}
               note={note}
-              onUpdate={handleUpdate}
+              onUpdate={save}
               editable={editable}
               onOpenNote={handleOpenNote}
               ownsActiveNote={false}

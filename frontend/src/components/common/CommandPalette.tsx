@@ -16,7 +16,10 @@ import {
   X,
 } from "lucide-react";
 import { useApp, useAppActions } from "@/store/AppContext";
+import { useNoteLoader } from "@/hooks/useNoteLoader";
+import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { api } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import { pushMindMapAppPath } from "@/lib/mindMapDeepLink";
 import { getCurrentSheetAppRoute, pushSheetAppPath } from "@/lib/sheetDeepLink";
 import { getCurrentExcelAppRoute, pushExcelAppPath } from "@/lib/excelDeepLink";
@@ -29,7 +32,7 @@ import {
   isShortcutAllowedInTarget,
   shortcutMatchesEvent,
 } from "@/lib/shortcutRegistry";
-import type { NoteListItem, SearchResult } from "@/types";
+import type { Note, NoteListItem, SearchResult } from "@/types";
 import { formatAppDate, parseServerTime } from "@/lib/dateTime";
 import { sortNotesByRecentUpdatedAt } from "@/lib/noteListGrouping";
 import MobileDrawerUxBridge from "@/components/MobileDrawerUxBridge";
@@ -64,6 +67,8 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const { t } = useTranslation();
   const { state } = useApp("activeNote", "editorFullscreen", "editorSplit", "notebooks");
   const actions = useAppActions();
+  const { loadNote, cancelNoteLoad } = useNoteLoader();
+  const { prefs } = useUserPreferences();
   const shortcutPlatform = detectShortcutPlatform();
   const shortcutSurface = detectShortcutSurface();
   const [query, setQuery] = useState("");
@@ -255,6 +260,41 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, open, shortcutPlatform, shortcutSurface]);
 
+  const openNote = useCallback(async (item: Pick<NoteListItem, "id" | "title" | "notebookId" | "contentFormat">, locateQuery = "") => {
+    const show = (note: Note) => {
+      if (locateQuery) requestSearchLocate(note.id, locateQuery);
+      actions.setActiveNote(note);
+      actions.setSelectedNotebook(note.notebookId || null);
+      actions.setViewMode("all");
+      actions.setMobileView("editor");
+      actions.setMobileSidebar(false);
+      if (prefs.enableNoteTabs) {
+        actions.openNoteTab({
+          id: note.id,
+          title: note.title,
+          notebookId: note.notebookId,
+          workspaceId: note.workspaceId,
+          contentFormat: note.contentFormat,
+          isLocked: note.isLocked,
+          isTrashed: note.isTrashed,
+          updatedAt: note.updatedAt,
+        });
+      }
+    };
+    if (state.activeNote?.id === item.id) {
+      cancelNoteLoad();
+      show(state.activeNote);
+      return;
+    }
+    await loadNote({
+      noteId: item.id,
+      summary: { title: item.title || t("remainingAiUi.untitled"), notebookId: item.notebookId, contentFormat: item.contentFormat },
+      request: () => api.getNote(item.id),
+      onSuccess: show,
+      onError: (error) => toast.error((error instanceof Error && error.message) || t("knowledgeTreeUi.openFailed")),
+    });
+  }, [actions, cancelNoteLoad, loadNote, prefs.enableNoteTabs, state.activeNote, t]);
+
   const jumpTo = useCallback(async (result: SearchResult) => {
     const locateQuery = commandOnly ? "" : normalizedQuery;
     try {
@@ -279,21 +319,11 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         pushMindMapAppPath(result.id);
         return;
       }
-      const note = await api.getNote(result.id);
-      if (note) {
-        if (locateQuery) requestSearchLocate(note.id, locateQuery);
-        actions.setActiveNote(note);
-        actions.setSelectedNotebook(note.notebookId || null);
-        actions.setViewMode("all");
-        actions.setMobileView("editor");
-        actions.setMobileSidebar(false);
-      }
-    } catch (error) {
-      console.error("[CommandPalette] open search result failed:", error);
+      await openNote(result, locateQuery);
     } finally {
       onClose();
     }
-  }, [actions, commandOnly, normalizedQuery, onClose]);
+  }, [actions, commandOnly, normalizedQuery, onClose, openNote]);
 
   const notebookNameById = useMemo(
     () => new Map(state.notebooks.map((nb) => [nb.id, nb.name])),
@@ -312,18 +342,11 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
         pushExcelAppPath(item.id);
         return;
       }
-      const note = await api.getNote(item.id);
-      if (note) {
-        actions.setActiveNote(note);
-        actions.setMobileView("editor");
-        actions.setMobileSidebar(false);
-      }
-    } catch (error) {
-      console.error("[CommandPalette] open recent note failed:", error);
+      await openNote(item);
     } finally {
       onClose();
     }
-  }, [actions, onClose]);
+  }, [actions, onClose, openNote]);
 
   const runCommand = useCallback((command: WorkspaceCommand) => {
     command.run();

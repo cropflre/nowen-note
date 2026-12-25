@@ -777,7 +777,10 @@ export function useAppActions() {
     removeNoteTab: (id: string) => dispatch({ type: "REMOVE_NOTE_TAB", payload: id }),
     clearNoteTabs: () => dispatch({ type: "CLEAR_NOTE_TABS" }),
     setNoteTabs: (v: OpenNoteTab[]) => dispatch({ type: "SET_NOTE_TABS", payload: v }),
-    splitEditor: (v: EditorSplitState) => dispatch({ type: "SPLIT_EDITOR", payload: v }),
+    splitEditor: (v: EditorSplitState) => {
+      prepareEditorSplitClose(); // 打开分屏和关闭一样，会把主栏的编辑器重新装一遍
+      dispatch({ type: "SPLIT_EDITOR", payload: v });
+    },
     closeEditorSplit: () => {
       prepareEditorSplitClose();
       dispatch({ type: "CLOSE_EDITOR_SPLIT" });

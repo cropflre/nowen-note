@@ -11,6 +11,7 @@ import {
   loadNoteCacheFirst,
 } from "@/lib/noteLoadSource";
 import { loadDraft } from "@/lib/draftStorage";
+import { handOverLastWords } from "@/lib/noteSaves";
 import { toast } from "@/lib/toast";
 import { api } from "@/lib/api";
 import {
@@ -87,6 +88,8 @@ export function useNoteLoader() {
       return Promise.resolve(undefined);
     }
 
+    // 分屏副栏可能正在改这篇，交出来以后读到的才是最新的。
+    handOverLastWords(options.noteId);
     const fetchRemote = options.request;
     return primaryNoteLoadCoordinator.run({
       ...options,

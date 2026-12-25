@@ -57,6 +57,7 @@ import type {
   NoteEditorProps,
 } from "@/components/editors/types";
 import { useFlushOnUnmount } from "@/components/editors/useFlushOnUnmount";
+import { useNarrowEditor } from "@/components/editors/useNarrowEditor";
 import { TableRowWithHeight } from "@/components/extensions/TableRowResizable";
 import {
   DEFAULT_WORD_PAGE_SETUP,
@@ -80,6 +81,7 @@ import { IndentExtension } from "@/lib/codeBlockIndent";
 import { detectFormat, markdownToTiptapJSON } from "@/lib/contentFormat";
 import { stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
 import { getRichTextExtensions } from "@/lib/richTextExtensions";
+import { isShortcutForOthers } from "@/lib/shortcutOwner";
 import { repairTiptapJson } from "@/lib/tiptapSchemaRepair";
 import {
   shouldEmitTitleUpdate,
@@ -232,6 +234,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
   const [pageSetup, setPageSetup] = useState<WordPageSetupAttrs>(() =>
     extractPageSetupFromDoc(initialDoc as { content?: Array<{ type?: string; attrs?: Record<string, unknown> }> }),
   );
+  const shellRef = useRef<HTMLDivElement>(null);
+  const narrow = useNarrowEditor(shellRef, 768);
   const [showPageSetup, setShowPageSetup] = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [showHighlightPicker, setShowHighlightPicker] = useState(false);
@@ -785,14 +789,10 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
   // 全局无障碍快捷键（Ctrl/Cmd+F 查找，Alt+P 页面设置，Alt+I 导入，Alt+E 导出，Esc 关闭面板并回正文）
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      const elsewhere = isShortcutForOthers(event, shellRef.current, '[data-word-editor="true"]');
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f") {
-        const active = document.activeElement;
-        const inOtherEditable =
-          active instanceof HTMLElement
-          && !active.closest('[data-word-editor="true"]')
-          && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable);
         const hasOpenDialog = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
-        if (!inOtherEditable && !hasOpenDialog) {
+        if (!elsewhere && !hasOpenDialog) {
           event.preventDefault();
           setSearchOpen(true);
           return;
@@ -807,7 +807,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
         announce(t("wordEditorUi.returnBody"));
         return;
       }
-      if (event.altKey && !event.ctrlKey && !event.metaKey) {
+      if (event.altKey && !event.ctrlKey && !event.metaKey && !elsewhere) {
         const key = event.key.toLowerCase();
         if (key === "p") {
           event.preventDefault();
@@ -874,6 +874,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
 
   return (
     <div
+      ref={shellRef}
+      data-narrow={narrow}
       className="nowen-word-editor-shell relative"
       data-word-editor="true"
       data-high-contrast={highContrast ? "true" : "false"}

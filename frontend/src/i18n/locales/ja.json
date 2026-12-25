@@ -1345,7 +1345,7 @@
     "outline": "ページのアウトライン",
     "noHeadings": "このドキュメントに見出しがありません",
     "readOnlyView": "このリソースは専用の読み取り専用ビューを使用しています",
-    "sheetTruncated": "公開ページのパフォーマンスを保つため、先頭 300 行 × 80 列のみを表示します。全データは元の表に保持されています。",
+    "sheetTruncated": "先頭 300 行 × 80 列のみを表示しています。全データは元の表に保持されています。",
     "publicationMissing": "公開情報が見つかりません",
     "publicationRevoked": "公開が取り消されました",
     "publicationExpired": "公開リンクの有効期限が切れています",
@@ -3496,7 +3496,11 @@
     "hideNoteListForSplit": "中央のノート一覧を隠して分割表示を広げます",
     "enableSplitEditing": "サブ画面での編集を有効化",
     "useAsReference": "参照専用に切り替え",
-    "promoteSplit": "メイン文書にして分割画面を入れ替え"
+    "promoteSplit": "メイン文書にして分割画面を入れ替え",
+    "splitViewOnly": "この種類の内容はサブ画面では閲覧のみです",
+    "splitEncrypted": "暗号化ノートは、メインエディターでロックを解除すると表示できます。",
+    "openInMainEditor": "メインエディターで開く",
+    "splitTableFailed": "スプレッドシートを読み込めませんでした。もう一度お試しください。"
   },
   "securitySettings": {
     "folderPassword": {

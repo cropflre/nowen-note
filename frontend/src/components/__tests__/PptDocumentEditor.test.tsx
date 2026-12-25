@@ -242,6 +242,18 @@ describe("PptDocumentEditor 无障碍幻灯片编辑器", () => {
       expect(overlays()).toHaveLength(1);
       expect(overlays()[0]).toContain("左边");
     });
+
+    it("分屏时光标在另一栏的正文里，F5 不会放映旁边的演示文稿", async () => {
+      await act(async () => root.render(<>
+        <textarea aria-label="另一栏正文" />
+        <PptDocumentEditor note={makePptNote({ content: deckOf("右边") })} onUpdate={vi.fn()} editable />
+      </>));
+      host.querySelector<HTMLTextAreaElement>("textarea[aria-label='另一栏正文']")!.focus();
+      const event = new KeyboardEvent("keydown", { key: "F5", bubbles: true, cancelable: true });
+      await act(async () => { document.activeElement!.dispatchEvent(event); });
+      expect(document.querySelector('[aria-label="PPT 全屏放映模式"]')).toBeNull();
+      expect(event.defaultPrevented).toBe(false);
+    });
   });
 
   it("支持默认双页初始化、新增/切换版式、大纲生成与全屏放映键盘翻页", async () => {

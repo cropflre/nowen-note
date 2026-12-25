@@ -556,7 +556,11 @@
     "hideNoteListForSplit": "Hide the middle note list to give split view more space",
     "enableSplitEditing": "Enable editing in the secondary pane",
     "useAsReference": "Switch to a read-only reference",
-    "promoteSplit": "Make this the primary document and swap the split panes"
+    "promoteSplit": "Make this the primary document and swap the split panes",
+    "splitViewOnly": "This type of content is view-only in the secondary pane",
+    "splitEncrypted": "Encrypted notes must be unlocked in the main editor before you can view them.",
+    "openInMainEditor": "Open in the main editor",
+    "splitTableFailed": "The spreadsheet could not be loaded. Please try again."
   },
   "mindMap": {
     "title": "Mind Maps",

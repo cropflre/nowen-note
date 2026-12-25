@@ -186,7 +186,7 @@
     "outline": "페이지 개요",
     "noHeadings": "이 문서에 표제가 없습니다",
     "readOnlyView": "이 리소스는 전용 읽기 전용 보기를 사용합니다",
-    "sheetTruncated": "공개 페이지의 성능을 위해 처음 300행 × 80열만 표시합니다. 전체 데이터는 원본 스프레드시트에 보존됩니다.",
+    "sheetTruncated": "처음 300행 × 80열만 표시합니다. 전체 데이터는 원본 스프레드시트에 보존됩니다.",
     "publicationMissing": "공개 항목을 찾을 수 없습니다",
     "publicationRevoked": "공개가 취소되었습니다",
     "publicationExpired": "공개 링크가 만료되었습니다",

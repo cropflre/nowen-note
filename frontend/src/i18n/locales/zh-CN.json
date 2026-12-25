@@ -1345,7 +1345,7 @@
     "outline": "本页大纲",
     "noHeadings": "当前文档没有标题层级",
     "readOnlyView": "当前资源使用专属只读视图",
-    "sheetTruncated": "为保证公开页性能，当前只展示前 300 行 × 80 列；完整数据仍保存在原表格中。",
+    "sheetTruncated": "当前只展示前 300 行 × 80 列；完整数据仍保存在原表格中。",
     "publicationMissing": "发布内容不存在",
     "publicationRevoked": "发布已撤销",
     "publicationExpired": "发布链接已过期",
@@ -3496,7 +3496,11 @@
     "hideNoteListForSplit": "隐藏中间笔记列表，扩大分屏空间",
     "enableSplitEditing": "允许副屏编辑",
     "useAsReference": "切换为只读参考",
-    "promoteSplit": "设为主编辑文档并交换主副屏"
+    "promoteSplit": "设为主编辑文档并交换主副屏",
+    "splitViewOnly": "这类内容在副屏里只能查看",
+    "splitEncrypted": "加密笔记要在主编辑区解锁后才能查看。",
+    "openInMainEditor": "在主编辑区打开",
+    "splitTableFailed": "表格没有加载出来，请重试。"
   },
   "securitySettings": {
     "folderPassword": {

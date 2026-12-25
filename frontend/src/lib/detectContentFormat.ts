@@ -69,3 +69,14 @@ export function detectFormat(content: string | null | undefined): ContentFormat 
 
   return "md";
 }
+
+/**
+ * 打开笔记时是否默认只读预览：`contentFormat: "html"` 的笔记一律预览（编辑前须整篇转为富文本）；
+ * 历史剪藏按富文本格式存下的整页网页同样预览；纯文本笔记里的 HTML 源码不算。
+ */
+export function opensInHtmlPreview(note: { contentFormat?: string | null; content?: string | null }): boolean {
+  if (note.contentFormat === "plaintext") return false;
+  if (note.contentFormat === "html") return true;
+  const content = note.content || "";
+  return detectFormat(content) === "html" && isFullHtmlDocument(content);
+}

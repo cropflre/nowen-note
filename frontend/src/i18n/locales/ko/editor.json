@@ -556,7 +556,11 @@
     "hideNoteListForSplit": "가운데 노트 목록을 숨겨 분할 화면 확장",
     "enableSplitEditing": "보조 창에서 편집 허용",
     "useAsReference": "읽기 전용 참조로 전환",
-    "promoteSplit": "이 문서를 기본 문서로 지정하고 분할 창 위치 바꾸기"
+    "promoteSplit": "이 문서를 기본 문서로 지정하고 분할 창 위치 바꾸기",
+    "splitViewOnly": "이 유형의 콘텐츠는 보조 창에서 보기만 할 수 있습니다",
+    "splitEncrypted": "암호화 노트는 기본 편집 영역에서 잠금을 해제해야 볼 수 있습니다.",
+    "openInMainEditor": "기본 편집 영역에서 열기",
+    "splitTableFailed": "스프레드시트를 불러오지 못했습니다. 다시 시도해 주세요."
   },
   "mindMap": {
     "title": "마인드맵",
