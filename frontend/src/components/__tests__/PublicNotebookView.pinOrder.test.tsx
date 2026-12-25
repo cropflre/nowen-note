@@ -424,4 +424,220 @@ describe("PublicNotebookView pinned and manual order", () => {
       "新增笔记",
     ]);
   });
+
+  it("merges partial resources and fallback notes in sortOrder without pushing fallback notes to the end", async () => {
+    getPublicTree.mockResolvedValue({
+      notebooks: [
+        { id: "nb-root", parentId: null, name: "根目录", icon: "📚", color: null, sortOrder: 0, depth: 0 },
+      ],
+      notes: [
+        {
+          id: "note-first",
+          notebookId: "nb-root",
+          title: "第一篇",
+          contentText: "",
+          contentFormat: "markdown",
+          updatedAt: "2026-12-05 08:00:00",
+          isPinned: 0,
+          sortOrder: 0,
+        },
+        {
+          id: "note-middle-fallback",
+          notebookId: "nb-root",
+          title: "缺行第二篇",
+          contentText: "",
+          contentFormat: "markdown",
+          updatedAt: "2026-12-06 08:00:00",
+          isPinned: 0,
+          sortOrder: 1,
+        },
+        {
+          id: "note-last",
+          notebookId: "nb-root",
+          title: "第三篇",
+          contentText: "",
+          contentFormat: "markdown",
+          updatedAt: "2026-12-07 08:00:00",
+          isPinned: 0,
+          sortOrder: 2,
+        },
+      ],
+      resources: [
+        {
+          nodeId: "note:note-first",
+          parentNodeId: "notebook:nb-root",
+          resourceType: "note",
+          resourceId: "note-first",
+          notebookId: "nb-root",
+          title: "第一篇",
+          contentText: "",
+          contentFormat: "markdown",
+          updatedAt: "2026-12-05 08:00:00",
+          isPinned: 0,
+          sortOrder: 0,
+          depth: 1,
+        },
+        {
+          nodeId: "note:note-last",
+          parentNodeId: "notebook:nb-root",
+          resourceType: "note",
+          resourceId: "note-last",
+          notebookId: "nb-root",
+          title: "第三篇",
+          contentText: "",
+          contentFormat: "markdown",
+          updatedAt: "2026-12-07 08:00:00",
+          isPinned: 0,
+          sortOrder: 2,
+          depth: 1,
+        },
+      ],
+    });
+
+    await act(async () => {
+      root.render(createElement(PublicNotebookView, { token: "pub-token" }));
+    });
+    await flush();
+
+    const sidebarButtons = Array.from(host.querySelectorAll("aside button[title]"));
+    expect(sidebarButtons.map((button) => button.textContent?.trim())).toEqual([
+      "第一篇",
+      "缺行第二篇",
+      "第三篇",
+    ]);
+  });
+
+  it("preserves manual folder collapse, throttles back-to-back visibility/focus events, and silently refreshes edited active note", async () => {
+    let now = 10_000;
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      getPublicTree.mockResolvedValue({
+        notebooks: [
+          { id: "nb-root", parentId: null, name: "根目录", icon: "📚", color: null, sortOrder: 0, depth: 0 },
+        ],
+        notes: [],
+        resources: [
+          {
+            nodeId: "note:active-note",
+            parentNodeId: "notebook:nb-root",
+            resourceType: "note",
+            resourceId: "active-note",
+            notebookId: "nb-root",
+            title: "初版标题",
+            contentText: "",
+            contentFormat: "markdown",
+            updatedAt: "2026-12-05 08:00:00",
+            isPinned: 0,
+            sortOrder: 0,
+            depth: 1,
+          },
+        ],
+      });
+      getPublicResource.mockResolvedValueOnce({
+        nodeId: "note:active-note",
+        parentNodeId: "notebook:nb-root",
+        resourceType: "note",
+        resourceId: "active-note",
+        notebookId: "nb-root",
+        title: "初版标题",
+        contentText: "",
+        contentFormat: "markdown",
+        updatedAt: "2026-12-05 08:00:00",
+        isPinned: 0,
+        sortOrder: 0,
+        depth: 1,
+        content: "# 初版",
+        permission: "read",
+        allowDownload: true,
+        allowComment: false,
+        allowEdit: false,
+      });
+
+      await act(async () => {
+        root.render(createElement(PublicNotebookView, { token: "pub-token" }));
+      });
+      await flush();
+
+      const folderButton = () => host.querySelector<HTMLButtonElement>("aside button[aria-expanded]");
+      expect(folderButton()?.getAttribute("aria-expanded")).toBe("true");
+      expect(host.querySelector("[data-rendered-title]")?.getAttribute("data-rendered-title")).toBe("初版标题");
+
+      // 用户手动收起根目录
+      await act(async () => {
+        folderButton()?.click();
+      });
+      expect(folderButton()?.getAttribute("aria-expanded")).toBe("false");
+
+      // 切回页面时同条目元信息未变：保留折叠状态、不重拉正文，且紧随其后的 focus 被节流
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await flush();
+      now += 100;
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await flush();
+
+      expect(getPublicTree).toHaveBeenCalledTimes(2);
+      expect(getPublicResource).toHaveBeenCalledTimes(1);
+      expect(folderButton()?.getAttribute("aria-expanded")).toBe("false");
+
+      // 超过节流窗口后切回且当前笔记已更新：静默同步最新正文并继续保持折叠状态
+      now += 2000;
+      getPublicTree.mockResolvedValue({
+        notebooks: [
+          { id: "nb-root", parentId: null, name: "根目录", icon: "📚", color: null, sortOrder: 0, depth: 0 },
+        ],
+        notes: [],
+        resources: [
+          {
+            nodeId: "note:active-note",
+            parentNodeId: "notebook:nb-root",
+            resourceType: "note",
+            resourceId: "active-note",
+            notebookId: "nb-root",
+            title: "新版标题",
+            contentText: "",
+            contentFormat: "markdown",
+            updatedAt: "2026-12-06 09:00:00",
+            isPinned: 0,
+            sortOrder: 0,
+            depth: 1,
+          },
+        ],
+      });
+      getPublicResource.mockResolvedValueOnce({
+        nodeId: "note:active-note",
+        parentNodeId: "notebook:nb-root",
+        resourceType: "note",
+        resourceId: "active-note",
+        notebookId: "nb-root",
+        title: "新版标题",
+        contentText: "",
+        contentFormat: "markdown",
+        updatedAt: "2026-12-06 09:00:00",
+        isPinned: 0,
+        sortOrder: 0,
+        depth: 1,
+        content: "# 新版",
+        permission: "read",
+        allowDownload: true,
+        allowComment: false,
+        allowEdit: false,
+      });
+
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await flush();
+
+      expect(getPublicTree).toHaveBeenCalledTimes(3);
+      expect(getPublicResource).toHaveBeenCalledTimes(2);
+      expect(folderButton()?.getAttribute("aria-expanded")).toBe("false");
+      expect(host.querySelector("[data-rendered-title]")?.getAttribute("data-rendered-title")).toBe("新版标题");
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
 });

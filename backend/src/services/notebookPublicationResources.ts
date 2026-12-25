@@ -156,6 +156,7 @@ function listAuthoritativeNoteRows(db: Database.Database, rootNotebookId: string
     JOIN notes note ON note.notebookId = published_notebooks.id
     LEFT JOIN sheets sheet ON note.note_type = 'sheet' AND sheet.noteId = note.id
     WHERE note.isTrashed = 0
+      AND COALESCE(note.contentFormat, '') NOT LIKE 'encrypted-%'
   `).all(rootNotebookId) as Array<{
     resourceId: string;
     notebookId: string;
@@ -195,26 +196,32 @@ function listAuthoritativeNoteRows(db: Database.Database, rootNotebookId: string
   }));
 }
 
+function sortTitleOf(row: ResourceRow): string {
+  return (row.noteTitle ?? row.mindmapTitle ?? row.notebookName ?? row.resourceId).toLowerCase();
+}
+
+function compareTextAsc(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function compareResourceRows(a: ResourceRow, b: ResourceRow): number {
   const pinnedA = a.rawResourceType === "note" ? a.notePinned ?? 0 : 0;
   const pinnedB = b.rawResourceType === "note" ? b.notePinned ?? 0 : 0;
-  const titleA = titleOf(a).toLowerCase();
-  const titleB = titleOf(b).toLowerCase();
   return a.depth - b.depth
     || pinnedB - pinnedA
     || a.sortOrder - b.sortOrder
-    || updatedAtOf(b).localeCompare(updatedAtOf(a))
-    || (titleA < titleB ? -1 : titleA > titleB ? 1 : 0)
-    || (a.nodeId < b.nodeId ? -1 : a.nodeId > b.nodeId ? 1 : 0);
+    || compareTextAsc(updatedAtOf(b), updatedAtOf(a))
+    || compareTextAsc(sortTitleOf(a), sortTitleOf(b))
+    || compareTextAsc(a.nodeId, b.nodeId);
 }
 
 function listMergedRows(db: Database.Database, rootNotebookId: string): ResourceRow[] {
   const rows = listRows(db, rootNotebookId);
-  const existingNoteNodes = new Set(
-    rows.filter((row) => row.rawResourceType === "note").map((row) => row.nodeId),
+  const existingNoteIds = new Set(
+    rows.filter((row) => row.rawResourceType === "note").map((row) => row.resourceId),
   );
   const missingNotes = listAuthoritativeNoteRows(db, rootNotebookId)
-    .filter((row) => !existingNoteNodes.has(row.nodeId));
+    .filter((row) => !existingNoteIds.has(row.resourceId));
   if (missingNotes.length === 0) return rows;
   return [...rows, ...missingNotes].sort(compareResourceRows);
 }
