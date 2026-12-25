@@ -476,6 +476,10 @@ function AppLayout() {
         actions.setViewMode("plugin-apps");
         actions.setEditorFullscreen(false);
         actions.setMobileSidebar(false);
+      } else if (pathname === "/favorites") {
+        actions.setViewMode("favorites");
+        actions.setEditorFullscreen(false);
+        actions.setMobileSidebar(false);
       } else if (pathname === "/trash") {
         actions.setViewMode("trash");
         actions.setEditorFullscreen(false);
@@ -527,6 +531,11 @@ function AppLayout() {
     if (currentPluginAppRoute.matched) replaceAppPathState("/");
     const currentRoute = getCurrentMindMapAppRoute();
     const currentIssueRoute = parseIssueAppPath(resolveCurrentAppPathname());
+    if (state.viewMode === "favorites") {
+      if (resolveCurrentAppPathname() !== "/favorites") replaceAppPathState("/favorites");
+      return;
+    }
+    if (resolveCurrentAppPathname() === "/favorites") replaceAppPathState("/");
     if (state.viewMode === "trash") {
       if (resolveCurrentAppPathname() !== "/trash") replaceAppPathState("/trash");
       return;
@@ -598,7 +607,7 @@ function AppLayout() {
       window.removeEventListener(MOBILE_LITE_SEARCH_FOCUS_CHANGED_EVENT, onSearchFocus);
     };
   }, [mobileLiteActive]);
-  const railVisible = railMode !== "hidden" || state.sidebarCollapsed;
+  const isFavoritesView = state.viewMode === "favorites";
   const isSheetView = sheetRoute.matched && sheetRoute.sheetId !== null;
   const isExcelView = excelRoute.matched && excelRoute.excelId !== null;
   const isMindMapDocumentView = mindMapRoute.mindMapId !== null;
@@ -616,9 +625,12 @@ function AppLayout() {
   const isFilesView = state.viewMode === "files";
   const isSharesView = state.viewMode === "shares";
   const isIssuesView = state.viewMode === "issues";
+  const hideDesktopSidebar = isFilesView || isFavoritesView || state.viewMode === "plugin-apps";
+  const railVisible = railMode !== "hidden" || state.sidebarCollapsed || hideDesktopSidebar;
   // 页面级切换淡入：同一视图内切笔记本 / 笔记不触发（见 useViewSwitchFade）。
   const appShellRef = useRef<HTMLDivElement>(null);
   const viewSurfaceKey = state.viewMode === "trash" ? "trash"
+    : isFavoritesView ? "favorites"
     : state.viewMode === "finance" ? "finance"
     : isIssuesView ? "issues"
     : isTaskView ? "tasks"
@@ -1201,7 +1213,7 @@ function AppLayout() {
       {/* 折叠 / 展开时外层宽度在 0 与内容宽度之间过渡，内层保持固定宽度，侧栏文字不会被挤压重排。
           动画结束后外层回到 width:auto，拖拽调整宽度仍是 1:1 跟手。首次渲染不播放。 */}
       <AnimatePresence initial={false}>
-        {showSidebar && !mediumNoteWorkspace && !isFilesView && state.viewMode !== "plugin-apps" && (
+        {showSidebar && !mediumNoteWorkspace && !hideDesktopSidebar && (
           <motion.div
             key="desktop-sidebar"
             className="hidden md:flex shrink-0 overflow-hidden"
@@ -1220,7 +1232,7 @@ function AppLayout() {
           </motion.div>
         )}
       </AnimatePresence>
-      {showSidebar && !mediumNoteWorkspace && !isFilesView && state.viewMode !== "plugin-apps" && <SidebarResizeHandle />}
+      {showSidebar && !mediumNoteWorkspace && !hideDesktopSidebar && <SidebarResizeHandle />}
 
       {/* ===== 主内容区 ===== */}
       <div
@@ -1229,6 +1241,11 @@ function AppLayout() {
       >
       {state.viewMode === "plugin-apps" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><MobileTopBar /><BuiltinModuleView id="apps" dashboard={pluginAppRoute.dashboard} discover={pluginAppRoute.discover} studio={pluginAppRoute.studio} studioId={pluginAppRoute.studioId} personalId={pluginAppRoute.personalId} pluginId={pluginAppRoute.pluginId} pageId={pluginAppRoute.pageId} extPluginId={pluginAppRoute.extPluginId} extPath={pluginAppRoute.extPath} /></div>
+      ) : isFavoritesView ? (
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <MobileTopBar />
+          <BuiltinModuleView id="favorites" />
+        </div>
       ) : state.viewMode === "trash" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <MobileTopBar />
@@ -1485,6 +1502,7 @@ function MobileTopBar() {
 
   if (mobileLiteActive) {
     const modeTitles: Partial<Record<typeof state.viewMode, string>> = {
+      favorites: t("mobileLite.more.favorites"),
       tasks: t("mobileLite.more.tasks"),
       mindmaps: t("mobileLite.more.mindmaps"),
       diary: t("mobileLite.more.diary"),

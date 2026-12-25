@@ -22,7 +22,6 @@ import type { Note, ViewMode } from "@/types";
 
 const NOTE_WORKSPACE_VIEWS = new Set<ViewMode>([
   "notebook",
-  "favorites",
   "trash",
   "all",
   "search",

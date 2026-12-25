@@ -31,7 +31,7 @@ export const BUILTIN_MODULES = defineModules({
   "ai-memory": { labelKey: "aiMemory.navLabel", icon: Archive, load: () => import("@/components/AIMemoryHub"), offline: false, presets: [] },
   all: { labelKey: "sidebar.allNotes", icon: Files, offline: true, presets: ["minimal", "knowledge", "office", "personal"] },
   notifications: { labelKey: "sidebar.notifications", icon: Bell, load: () => import("@/components/issues/NotificationCenter"), offline: false, presets: ["office"] },
-  favorites: { labelKey: "sidebar.favorites", icon: Star, feature: "favorites", offline: true, presets: ["minimal", "knowledge", "office", "personal"] },
+  favorites: { labelKey: "sidebar.favorites", icon: Star, load: () => import("@/features/favorites/FavoritesPage"), feature: "favorites", offline: true, presets: ["minimal", "knowledge", "office", "personal"] },
   files: { labelKey: "sidebar.fileManager", icon: FolderOpen, load: () => import("@/components/FileManager"), feature: "files", offline: true, presets: ["knowledge", "office"] },
   diary: { labelKey: "sidebar.dailyRecords", icon: NotebookPen, load: () => import("@/components/DiaryCenter"), feature: "diaries", offline: true, presets: ["personal"] },
   tasks: { labelKey: "sidebar.tasks", icon: ListTodo, load: () => import("@/components/TaskCenter"), feature: "tasks", offline: true, presets: ["office", "personal"] },

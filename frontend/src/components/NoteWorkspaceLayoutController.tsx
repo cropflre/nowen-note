@@ -36,6 +36,7 @@ interface LayoutChoice {
 const LAYOUT_ANCHOR_SELECTOR = "[data-note-workspace-layout-anchor]";
 const FOCUS_HINT_STORAGE_KEY = "nowen-note-focus-mode-hint-shown";
 const NON_NOTE_WORKSPACE_VIEWS = new Set([
+  "favorites",
   "trash",
   "tasks",
   "mindmaps",

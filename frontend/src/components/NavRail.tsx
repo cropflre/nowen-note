@@ -77,6 +77,7 @@ interface NavConfigItem {
 
 const RAIL_ICON_SIZE = 18;
 const NON_NOTE_WORKSPACE_VIEWS = new Set<ViewMode>([
+  "favorites",
   "trash",
   "tasks",
   "mindmaps",
@@ -453,6 +454,8 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
           data-note-workspace-layout-anchor=""
           className="h-10 w-10 shrink-0"
         />
+      ) : state.viewMode === "favorites" || state.viewMode === "files" || state.viewMode === "plugin-apps" ? (
+        <div className="h-10 w-10 shrink-0" aria-hidden="true" />
       ) : (
         <button
           data-mobile-drawer-rail-item=""

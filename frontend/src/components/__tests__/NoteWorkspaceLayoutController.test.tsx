@@ -224,7 +224,7 @@ describe("NoteWorkspaceLayoutController", () => {
     expect(localStorage.getItem(NOTE_WORKSPACE_LAYOUT_STORAGE_KEY)).toBe("three-column");
   });
 
-  it.each(["favorites", "tag", "search"])("keeps %s results visible in a narrow window and restores the saved base mode afterwards", (viewMode) => {
+  it.each(["tag", "search"])("keeps %s results visible in a narrow window and restores the saved base mode afterwards", (viewMode) => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
     localStorage.setItem(NOTE_WORKSPACE_LAYOUT_STORAGE_KEY, "standard");
     state.noteListCollapsed = true;
@@ -244,7 +244,7 @@ describe("NoteWorkspaceLayoutController", () => {
     expect(localStorage.getItem(NOTE_WORKSPACE_LAYOUT_STORAGE_KEY)).toBe("standard");
   });
 
-  it.each(["tasks", "mindmaps", "ai-chat", "diary", "files", "shares", "issues", "trash", "finance"])("does not expose note layout controls in %s", (viewMode) => {
+  it.each(["favorites", "tasks", "mindmaps", "ai-chat", "diary", "files", "shares", "issues", "trash", "finance"])("does not expose note layout controls in %s", (viewMode) => {
     state.viewMode = viewMode;
     act(() => root.render(<NoteWorkspaceLayoutController />));
     expect(document.querySelector('[data-testid="note-workspace-layout-trigger"]')).toBeNull();
