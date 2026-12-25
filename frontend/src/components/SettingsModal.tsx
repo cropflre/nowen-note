@@ -13,6 +13,10 @@ import wechatSponsorQr from "@/assets/sponsor/weixin.jpg";
 import alipaySponsorQr from "@/assets/sponsor/zhifubao.png";
 import qqGroupQr from "@/assets/feedback/qq-group.jpg";
 import communityQr from "@/assets/community/nowen-lab-wechat.jpg";
+import bilibiliBrand from "@/assets/community/brand-icons/bilibili.png";
+import smzdmBrand from "@/assets/community/brand-icons/smzdm.png";
+import zhihuBrand from "@/assets/community/brand-icons/zhihu.png";
+import xiaohongshuBrand from "@/assets/community/brand-icons/xiaohongshu.png";
 import ThemeToggle from "@/components/ThemeToggle";
 import SkinSwitcher from "@/components/SkinSwitcher";
 import ShareBannerEditor from "@/components/settings/ShareBannerEditor";
@@ -34,7 +38,7 @@ import WorkspaceManagement from "@/components/WorkspaceManagement";
 import WhatsNewModal from "@/components/WhatsNewModal";
 import AuthorStoryModal from "@/components/AuthorStoryModal";
 import DownloadPanel from "@/components/DownloadPanel";
-import AppGalleryDownloadLink from "@/components/settings/AppGalleryDownloadLink";
+import DouyinCommunityEntry from "@/components/settings/DouyinCommunityEntry";
 import PreferencesPanel, { type PreferencesPanelNavigationRequest } from "@/components/settings/preferences/PreferencesPanel";
 import { revealSettingsTarget } from "@/components/settings/preferences/revealSettingsTarget";
 import type { RelatedSettingsTab } from "@/components/settings/preferences/preferenceSearch";
@@ -686,7 +690,7 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-xs text-zinc-600 hover:text-accent-primary dark:text-zinc-400 dark:hover:text-accent-primary transition-colors"
             >
-              <Globe size={12} aria-hidden />
+              <img src={defaultAppIcon} alt="" aria-hidden="true" width={16} height={16} className="h-4 w-4 shrink-0 object-contain" />
               {t('about.website')}
               <ExternalLink size={11} aria-hidden />
             </a>
@@ -696,23 +700,54 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-xs text-zinc-600 hover:text-accent-primary dark:text-zinc-400 dark:hover:text-accent-primary transition-colors"
             >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="shrink-0">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="shrink-0">
                 <path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.64 7.584H.47l8.6-9.835L0 1.154h7.594l5.243 6.932 6.064-6.933ZM17.61 20.644h2.039L6.488 3.24H4.3l13.31 17.403Z" />
               </svg>
               {t('about.officialX')} · @NowenLabs
               <ExternalLink size={11} aria-hidden />
             </a>
             <a
-              href="https://apps.microsoft.com/detail/9MZ7Z6S39LL3"
+              href="https://space.bilibili.com/12468200?spm_id_from=333.33.0.0"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-xs text-zinc-600 hover:text-accent-primary dark:text-zinc-400 dark:hover:text-accent-primary transition-colors"
             >
-              <Download size={12} aria-hidden />
-              {t('about.microsoftStoreDownload')}
+              <img src={bilibiliBrand} alt="" aria-hidden="true" width={16} height={16} className="h-4 w-4 shrink-0 object-contain" />
+              {t('about.officialBilibili')}
               <ExternalLink size={11} aria-hidden />
             </a>
-            <AppGalleryDownloadLink className="inline-flex items-center gap-1 text-xs text-zinc-600 hover:text-accent-primary dark:text-zinc-400 dark:hover:text-accent-primary transition-colors" />
+            <a
+              href="https://zhiyou.smzdm.com/member/1840617884"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs text-zinc-600 hover:text-accent-primary dark:text-zinc-400 dark:hover:text-accent-primary transition-colors"
+            >
+              <img src={smzdmBrand} alt="" aria-hidden="true" width={16} height={16} className="h-4 w-4 shrink-0 object-contain" />
+              {t('about.officialSmzdm')}
+              <ExternalLink size={11} aria-hidden />
+            </a>
+            <a
+              href="https://www.zhihu.com/people/NowenLabs"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs text-zinc-600 hover:text-accent-primary dark:text-zinc-400 dark:hover:text-accent-primary transition-colors"
+            >
+              <img src={zhihuBrand} alt="" aria-hidden="true" width={16} height={16} className="h-4 w-4 shrink-0 object-contain" />
+              {t('about.officialZhihu')}
+              <ExternalLink size={11} aria-hidden />
+            </a>
+            <a
+              href="https://www.xiaohongshu.com/user/profile/5b6d5a9df7e8b974674147fb"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs text-zinc-600 hover:text-accent-primary dark:text-zinc-400 dark:hover:text-accent-primary transition-colors"
+            >
+              <img src={xiaohongshuBrand} alt="" aria-hidden="true" width={16} height={16} className="h-4 w-4 shrink-0 object-contain" />
+              {t('about.officialXiaohongshu')}
+              <ExternalLink size={11} aria-hidden />
+            </a>
+            <DouyinCommunityEntry className="inline-flex items-center gap-1 text-xs text-zinc-600 hover:text-accent-primary dark:text-zinc-400 dark:hover:text-accent-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary rounded-sm" />
+
           </div>
 
           {import.meta.env.MODE === "harmony" && (
@@ -734,135 +769,36 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
         </div>
       </motion.section>
 
-      {/* 2. 核心竞争力 2×3 价值矩阵 */}
-      <section className="space-y-2.5">
-        <div>
-          <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t('about.features')}</h3>
-          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{t('about.featuresSubtitle')}</p>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {highlights.map(({ key, titleKey, Icon, iconTone, cardTint }) => (
-            <SettingsBentoCard
-              key={key}
-              as="div"
-              interactive
-              className={cn(
-                "group/feat flex items-start gap-3 bg-gradient-to-br p-3 hover:border-zinc-300/80 dark:hover:border-zinc-700/80",
-                cardTint,
-              )}
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  "relative z-10 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ring-1 ring-inset transition-transform duration-200 motion-safe:group-hover/feat:scale-110 motion-safe:group-hover/feat:-rotate-6",
-                  iconTone,
-                )}
-              >
-                <Icon size={15} />
-              </span>
-              <div className="relative z-10 min-w-0">
-                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{t(`about.${titleKey}`)}</div>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">{t(`about.${key}`)}</p>
-              </div>
-            </SettingsBentoCard>
-          ))}
-        </div>
-      </section>
-
-      {/* 3. 弄文生态家族快捷跳转卡 */}
-      {onOpenEcosystem && (
-        <button
-          type="button"
-          onClick={onOpenEcosystem}
-          className="nowen-settings-card nowen-settings-card--interactive group/eco flex w-full items-center justify-between gap-3 rounded-2xl border-indigo-500/25 bg-gradient-to-r from-indigo-500/[0.08] via-sky-500/[0.06] to-emerald-500/[0.08] p-4 text-left hover:border-indigo-400/50 dark:from-indigo-500/[0.13] dark:via-sky-500/[0.08] dark:to-emerald-500/[0.11] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
-        >
-          <div className="flex min-w-0 items-center gap-3">
-            <span
-              aria-hidden
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500/25 to-emerald-500/20 text-indigo-600 ring-1 ring-inset ring-indigo-500/25 transition-transform duration-200 motion-safe:group-hover/eco:scale-110 motion-safe:group-hover/eco:-rotate-6 dark:text-indigo-300"
-            >
-              <Rocket size={18} />
-            </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                <span>{t("ecosystem.aboutPromoTitle")}</span>
-              </div>
-              <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-                {t("ecosystem.aboutPromoDesc")}
-              </p>
-            </div>
-          </div>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors group-hover/eco:bg-indigo-600">
-            <span>{t("ecosystem.aboutPromoAction")}</span>
-            <ArrowUpRight size={13} className="transition-transform motion-safe:group-hover/eco:translate-x-0.5 motion-safe:group-hover/eco:-translate-y-0.5" aria-hidden />
-          </span>
-        </button>
-      )}
-
-      {/* 4. 版本信息 & 在线更新卡（严格保留 DockerUpdateCenter 挂载契约） */}
+      {/* 2. 版本信息 & 在线更新卡（严格保留 DockerUpdateCenter 挂载契约） */}
       <div className="space-y-3">
         <VersionCompareCard />
         <HotUpdateStatusCard />
+        <button
+          type="button"
+          onClick={() => setShowWhatsNew(true)}
+          className="nowen-settings-card nowen-settings-card--interactive group/log flex w-full items-start justify-between gap-3 rounded-2xl border-indigo-500/20 bg-gradient-to-br from-indigo-500/[0.08] via-white to-violet-500/[0.04] p-3 text-left hover:border-indigo-400/50 dark:from-indigo-500/[0.10] dark:via-zinc-900/70 dark:to-violet-500/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-400/25 to-violet-500/15 text-indigo-700 ring-1 ring-inset ring-indigo-500/25 transition-transform duration-200 motion-safe:group-hover/log:scale-110 motion-safe:group-hover/log:-rotate-6 dark:text-indigo-300">
+              <Sparkles size={17} aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                {t('about.changelog')}
+                <ArrowUpRight size={13} className="text-indigo-600/70 transition-transform motion-safe:group-hover/log:translate-x-0.5 motion-safe:group-hover/log:-translate-y-0.5 dark:text-indigo-300/70" aria-hidden />
+              </div>
+              <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                {t('about.changelogDesc')}
+              </p>
+              <span className="mt-1 inline-flex items-center text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
+                {t('about.viewChangelog')} →
+              </span>
+            </div>
+          </div>
+        </button>
       </div>
 
-      {/* 4. 情感连接与透明演进：作者感言 + 更新日志 双列卡片 */}
-      <section className="space-y-2.5">
-        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t('about.storySectionTitle')}</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={() => setShowAuthorStory(true)}
-            className="nowen-settings-card nowen-settings-card--interactive group/story flex items-start justify-between gap-3 rounded-2xl border-amber-500/20 bg-gradient-to-br from-amber-500/[0.08] via-white to-orange-500/[0.04] p-4 text-left hover:border-amber-400/50 dark:from-amber-500/[0.10] dark:via-zinc-900/70 dark:to-orange-500/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-          >
-            <div className="flex items-start gap-3 min-w-0">
-              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400/25 to-orange-500/15 text-amber-700 ring-1 ring-inset ring-amber-500/25 transition-transform duration-200 motion-safe:group-hover/story:scale-110 motion-safe:group-hover/story:-rotate-6 dark:text-amber-300">
-                <BookOpen size={17} aria-hidden />
-              </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  {t('about.authorStory')}
-                  <ArrowUpRight size={13} className="text-amber-600/70 transition-transform motion-safe:group-hover/story:translate-x-0.5 motion-safe:group-hover/story:-translate-y-0.5 dark:text-amber-300/70" aria-hidden />
-                </div>
-                <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  {t('about.authorStoryDesc')}
-                </p>
-                <span className="mt-2 inline-flex items-center text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                  {t('about.authorStoryAction')} →
-                </span>
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowWhatsNew(true)}
-            className="nowen-settings-card nowen-settings-card--interactive group/log flex items-start justify-between gap-3 rounded-2xl border-indigo-500/20 bg-gradient-to-br from-indigo-500/[0.08] via-white to-violet-500/[0.04] p-4 text-left hover:border-indigo-400/50 dark:from-indigo-500/[0.10] dark:via-zinc-900/70 dark:to-violet-500/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
-          >
-            <div className="flex items-start gap-3 min-w-0">
-              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-400/25 to-violet-500/15 text-indigo-700 ring-1 ring-inset ring-indigo-500/25 transition-transform duration-200 motion-safe:group-hover/log:scale-110 motion-safe:group-hover/log:-rotate-6 dark:text-indigo-300">
-                <Sparkles size={17} aria-hidden />
-              </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  {t('about.changelog')}
-                  <ArrowUpRight size={13} className="text-indigo-600/70 transition-transform motion-safe:group-hover/log:translate-x-0.5 motion-safe:group-hover/log:-translate-y-0.5 dark:text-indigo-300/70" aria-hidden />
-                </div>
-                <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  {t('about.changelogDesc')}
-                </p>
-                <span className="mt-2 inline-flex items-center text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
-                  {t('about.viewChangelog')} →
-                </span>
-              </div>
-            </div>
-          </button>
-        </div>
-      </section>
-
-      {/* 5. 开源贡献者致谢墙 */}
-      <AboutContributorsCard />
-
-      {/* 6. 社区阵地（公众号 + QQ 群双列 Bento 卡） */}
+      {/* 3. 社区与反馈（公众号 + QQ 群双列 Bento 卡） */}
       <section className="space-y-2.5">
         <div>
           <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t('about.communitySectionTitle')}</h3>
@@ -938,9 +874,116 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
             </button>
           </div>
         </div>
+        <a
+          href={feedbackMailto}
+          className="group/mail flex items-center gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3.5 text-left transition-all duration-200 hover:border-sky-400/45 hover:bg-white hover:shadow-xs dark:border-zinc-800/80 dark:bg-zinc-900/50 dark:hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400" aria-hidden>
+            <Mail size={16} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+              <span>{t('about.feedback')}</span>
+              <ArrowUpRight size={12} className="text-zinc-400 group-hover/mail:text-sky-500" aria-hidden />
+            </div>
+            <p className="mt-0.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">{t('about.feedbackDesc')}</p>
+          </div>
+        </a>
       </section>
 
-      {/* 6. 温暖情感高光卡：支持持续开源 / 打赏 */}
+      {/* 4. 核心竞争力 2×3 价值矩阵 */}
+      <section className="space-y-2.5">
+        <div>
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t('about.features')}</h3>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{t('about.featuresSubtitle')}</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {highlights.map(({ key, titleKey, Icon, iconTone, cardTint }) => (
+            <SettingsBentoCard
+              key={key}
+              as="div"
+              interactive
+              className={cn(
+                "group/feat flex items-start gap-2.5 bg-gradient-to-br p-2.5 hover:border-zinc-300/80 dark:hover:border-zinc-700/80",
+                cardTint,
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "relative z-10 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ring-1 ring-inset transition-transform duration-200 motion-safe:group-hover/feat:scale-110 motion-safe:group-hover/feat:-rotate-6",
+                  iconTone,
+                )}
+              >
+                <Icon size={15} />
+              </span>
+              <div className="relative z-10 min-w-0">
+                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{t(`about.${titleKey}`)}</div>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">{t(`about.${key}`)}</p>
+              </div>
+            </SettingsBentoCard>
+          ))}
+        </div>
+      </section>
+
+      {/* 5. 弄文生态家族快捷跳转卡 */}
+      {onOpenEcosystem && (
+        <button
+          type="button"
+          onClick={onOpenEcosystem}
+          className="nowen-settings-card nowen-settings-card--interactive group/eco flex w-full items-center justify-between gap-3 rounded-2xl border-indigo-500/25 bg-gradient-to-r from-indigo-500/[0.08] via-sky-500/[0.06] to-emerald-500/[0.08] p-4 text-left hover:border-indigo-400/50 dark:from-indigo-500/[0.13] dark:via-sky-500/[0.08] dark:to-emerald-500/[0.11] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500/25 to-emerald-500/20 text-indigo-600 ring-1 ring-inset ring-indigo-500/25 transition-transform duration-200 motion-safe:group-hover/eco:scale-110 motion-safe:group-hover/eco:-rotate-6 dark:text-indigo-300"
+            >
+              <Rocket size={18} />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                <span>{t("ecosystem.aboutPromoTitle")}</span>
+              </div>
+              <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                {t("ecosystem.aboutPromoDesc")}
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors group-hover/eco:bg-indigo-600">
+            <span>{t("ecosystem.aboutPromoAction")}</span>
+            <ArrowUpRight size={13} className="transition-transform motion-safe:group-hover/eco:translate-x-0.5 motion-safe:group-hover/eco:-translate-y-0.5" aria-hidden />
+          </span>
+        </button>
+      )}
+
+      {/* 6. 开源贡献者与作者故事 */}
+      <AboutContributorsCard />
+
+      <button
+        type="button"
+        onClick={() => setShowAuthorStory(true)}
+        className="nowen-settings-card nowen-settings-card--interactive group/story flex w-full items-start justify-between gap-3 rounded-2xl border-amber-500/20 bg-gradient-to-br from-amber-500/[0.08] via-white to-orange-500/[0.04] p-3 text-left hover:border-amber-400/50 dark:from-amber-500/[0.10] dark:via-zinc-900/70 dark:to-orange-500/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+      >
+        <div className="flex items-start gap-3 min-w-0">
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400/25 to-orange-500/15 text-amber-700 ring-1 ring-inset ring-amber-500/25 transition-transform duration-200 motion-safe:group-hover/story:scale-110 motion-safe:group-hover/story:-rotate-6 dark:text-amber-300">
+            <BookOpen size={17} aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              {t('about.authorStory')}
+              <ArrowUpRight size={13} className="text-amber-600/70 transition-transform motion-safe:group-hover/story:translate-x-0.5 motion-safe:group-hover/story:-translate-y-0.5 dark:text-amber-300/70" aria-hidden />
+            </div>
+            <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              {t('about.authorStoryDesc')}
+            </p>
+            <span className="mt-1 inline-flex items-center text-[11px] font-medium text-amber-700 dark:text-amber-300">
+              {t('about.authorStoryAction')} →
+            </span>
+          </div>
+        </div>
+      </button>
+
+      {/* 7. 温暖情感高光卡：支持持续开源 / 打赏 */}
       <div className="relative overflow-hidden rounded-2xl border border-rose-500/25 bg-gradient-to-br from-rose-500/[0.08] via-white to-amber-500/[0.06] shadow-xs dark:from-rose-500/[0.12] dark:via-zinc-900/75 dark:to-amber-500/[0.08]">
         <button
           type="button"
@@ -1045,40 +1088,21 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
         </AnimatePresence>
       </div>
 
-      {/* 7. 联系与合作（紧凑双列） */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <a
-          href={feedbackMailto}
-          className="group/mail flex items-center gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3.5 text-left transition-all duration-200 hover:border-sky-400/45 hover:bg-white hover:shadow-xs dark:border-zinc-800/80 dark:bg-zinc-900/50 dark:hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
-        >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400" aria-hidden>
-            <Mail size={16} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-              <span>{t('about.feedback')}</span>
-              <ArrowUpRight size={12} className="text-zinc-400 group-hover/mail:text-sky-500" aria-hidden />
-            </div>
-            <p className="mt-0.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">{t('about.feedbackDesc')}</p>
+      <a
+        href={`mailto:${contactEmail}`}
+        className="group/biz flex items-center gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3.5 text-left transition-all duration-200 hover:border-accent-primary/45 hover:bg-white hover:shadow-xs dark:border-zinc-800/80 dark:bg-zinc-900/50 dark:hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+      >
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-primary/10 text-accent-primary" aria-hidden>
+          <Building2 size={16} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1 text-xs font-semibold text-tx-primary">
+            <span>{t('about.businessPartnerships')}</span>
+            <ArrowUpRight size={12} className="text-zinc-400 group-hover/biz:text-accent-primary" aria-hidden />
           </div>
-        </a>
-
-        <a
-          href={`mailto:${contactEmail}`}
-          className="group/biz flex items-center gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3.5 text-left transition-all duration-200 hover:border-accent-primary/45 hover:bg-white hover:shadow-xs dark:border-zinc-800/80 dark:bg-zinc-900/50 dark:hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
-        >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-primary/10 text-accent-primary" aria-hidden>
-            <Building2 size={16} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1 text-xs font-semibold text-tx-primary">
-              <span>{t('about.businessPartnerships')}</span>
-              <ArrowUpRight size={12} className="text-zinc-400 group-hover/biz:text-accent-primary" aria-hidden />
-            </div>
-            <div className="mt-0.5 truncate text-[11px] text-tx-secondary">{contactEmail}</div>
-          </div>
-        </a>
-      </div>
+          <div className="mt-0.5 truncate text-[11px] text-tx-secondary">{contactEmail}</div>
+        </div>
+      </a>
 
       {/* 8. 开源协议与底部收尾 */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200/70 bg-zinc-50/50 px-4 py-3 text-xs dark:border-zinc-800/70 dark:bg-zinc-900/40">
@@ -1996,7 +2020,14 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
         className="nowen-settings-shell relative flex h-[82dvh] max-h-[calc(100dvh-2.5rem)] min-h-0 w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-zinc-200/85 shadow-2xl dark:border-zinc-800/90 md:flex-row max-md:h-[100dvh] max-md:max-h-[100dvh] max-md:max-w-none max-md:rounded-none max-md:border-0"
         style={{ touchAction: "pan-y pinch-zoom" }}
         onClick={(e) => e.stopPropagation()}
-        onPointerDownCapture={(e) => e.stopPropagation()}
+        onPointerDownCapture={(e) => {
+          // 仅导航排序行允许指针事件进入子树；其他区域继续保留原有移动端隔离。
+          const target = e.target;
+          const sortable = target instanceof Element && target.closest("[data-navigation-module-order-item]")
+            && !target.closest("button,input,[role=switch]");
+          if (!sortable) e.stopPropagation();
+        }}
+        onPointerDown={(e) => e.stopPropagation()}
       >
         <div aria-hidden className="nowen-settings-aurora-line pointer-events-none absolute inset-x-0 top-0 z-30 h-[2px]" />
 

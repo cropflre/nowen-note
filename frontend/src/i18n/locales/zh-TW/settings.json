@@ -781,6 +781,13 @@
     "github": "GitHub 倉庫",
     "website": "Nowen 官網",
     "officialX": "官方 X",
+    "officialBilibili": "嗶哩嗶哩",
+    "officialSmzdm": "什麼值得買",
+    "officialZhihu": "知乎",
+    "officialXiaohongshu": "小紅書",
+    "officialDouyin": "抖音",
+    "douyinQrLabel": "NowenLabs 抖音碼",
+    "douyinScanHint": "開啟抖音，掃一掃關注",
     "microsoftStoreDownload": "微軟商店下載",
     "appFilingNumber": "APP 備案號",
     "license": "MIT License",
@@ -1319,7 +1326,15 @@
     "navigation": {
       "moveUp": "上移「{{name}}」",
       "moveDown": "下移「{{name}}」",
-      "dragHandle": "拖動以調整「{{name}}」的位置"
+      "dragHandle": "拖動以調整「{{name}}」的位置",
+      "railMoveTop": "移到頂部",
+      "railHide": "隱藏此模組",
+      "railShortcuts": "快捷鍵設定",
+      "railManage": "自訂導覽",
+      "railReset": "恢復預設排序",
+      "railIconsOnly": "僅顯示圖示",
+      "railShowLabels": "顯示圖示和文字",
+      "railDone": "完成"
     },
     "items": {
       "enableNoteTabs": {

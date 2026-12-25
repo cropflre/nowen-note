@@ -781,6 +781,13 @@
     "github": "GitHubリポジトリ",
     "website": "Nowen公式サイト",
     "officialX": "公式 X",
+    "officialBilibili": "Bilibili（ビリビリ）",
+    "officialSmzdm": "SMZDM",
+    "officialZhihu": "知乎（Zhihu）",
+    "officialXiaohongshu": "小紅書（RED）",
+    "officialDouyin": "抖音（Douyin）",
+    "douyinQrLabel": "NowenLabs の Douyin コード",
+    "douyinScanHint": "Douyin でスキャンしてフォロー",
     "microsoftStoreDownload": "Microsoft Storeからダウンロード",
     "appFilingNumber": "アプリ提出番号",
     "license": "MIT License",
@@ -1319,7 +1326,15 @@
     "navigation": {
       "moveUp": "{{name}} を上に移動",
       "moveDown": "{{name}} を下に移動",
-      "dragHandle": "{{name}} をドラッグして並べ替え"
+      "dragHandle": "{{name}} をドラッグして並べ替え",
+      "railMoveTop": "先頭に移動",
+      "railHide": "このモジュールを非表示",
+      "railShortcuts": "ショートカット設定",
+      "railManage": "ナビゲーションをカスタマイズ",
+      "railReset": "既定の順序に戻す",
+      "railIconsOnly": "アイコンのみ表示",
+      "railShowLabels": "アイコンと文字を表示",
+      "railDone": "完了"
     },
     "items": {
       "enableNoteTabs": {

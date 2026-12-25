@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import "./NavRail.css";
+import NavRailCustomization from "./NavRailCustomization";
 import { motion } from "framer-motion";
 import type { TFunction } from "i18next";
 import {
@@ -158,11 +159,11 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
   const { t } = useTranslation();
   const { state } = useApp();
   const actions = useAppActions();
-  const { prefs: userPrefs } = useUserPreferences();
+  const { prefs: userPrefs, setPref } = useUserPreferences();
   // 服务端开启 AI 对话归档时才显示入口（默认开启，管理员可在「设置 → AI 助手」中关闭）。
   const { siteConfig } = useSiteSettings();
   const aiAvailable = useAIConnectionAvailable();
-  const [railMode] = useRailMode();
+  const [railMode, setRailMode] = useRailMode();
   const [sidebarTextStyle] = useSidebarTextStyle();
   const classicText = sidebarTextStyle === "classic";
   const [, setMobileRailHidden] = useMobileRailHidden();
@@ -471,8 +472,21 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
       <div className={cn("my-2 border-t border-app-border/60", showLabel ? "w-8" : "w-6")} aria-hidden />
 
       <div className="nav-rail-scroll flex min-h-0 flex-1 w-full flex-col items-center">
-        <div data-nav-rail-navigation="" className="flex-1 min-h-0 w-full overflow-y-auto no-scrollbar flex flex-col items-center gap-1 px-1">
-          {orderedNavigationModuleIds.map((id) => {
+        <NavRailCustomization
+          ids={orderedNavigationModuleIds}
+          order={userPrefs.navigationModuleOrder}
+          mobile={isMobile}
+          iconOnly={!showLabel}
+          onOrder={(order) => setPref("navigationModuleOrder", order)}
+          onHide={(id) => {
+            if (id === "all") return;
+            setPref("hiddenNavigationModules", [...new Set([...userPrefs.hiddenNavigationModules, id])]);
+            if (state.viewMode === id) handleClick("all");
+          }}
+          onManage={() => { if (isMobile) actions.setMobileSidebar(false); window.dispatchEvent(new CustomEvent("nowen:open-settings", { detail: { tab: "preferences", preferencesPage: "navigation" } })); }}
+          onShortcuts={() => { if (isMobile) actions.setMobileSidebar(false); window.dispatchEvent(new CustomEvent("nowen:open-settings", { detail: { tab: "shortcuts" } })); }}
+          onToggleLabels={() => setRailMode(showLabel ? "icon" : "label")}
+          renderItem={(id) => {
             if (id === "issues") {
               if (localDeviceMode || workspaceId === "personal") return null;
               return (
@@ -504,10 +518,10 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
             if (id === "apps") return <PluginAppNavigation key="apps" showLabel={showLabel} mode="center" />;
             const item = configurableItemById.get(id);
             return item ? renderItem(item) : null;
-          })}
+          }}>
           <PluginAppNavigation showLabel={showLabel} mode="pinned" />
           <PluginNavRailItems showLabel={showLabel} onNavigate={() => actions.setMobileSidebar(false)} />
-        </div>
+        </NavRailCustomization>
 
         <div className={cn("my-2 border-t border-app-border/60", showLabel ? "w-8" : "w-6")} aria-hidden />
 

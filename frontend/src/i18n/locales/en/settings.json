@@ -781,6 +781,13 @@
     "github": "GitHub Repo",
     "website": "Nowen Website",
     "officialX": "Official X",
+    "officialBilibili": "Bilibili",
+    "officialSmzdm": "SMZDM",
+    "officialZhihu": "Zhihu",
+    "officialXiaohongshu": "Xiaohongshu",
+    "officialDouyin": "Douyin",
+    "douyinQrLabel": "NowenLabs Douyin scan code",
+    "douyinScanHint": "Scan with Douyin to follow",
     "microsoftStoreDownload": "Microsoft Store Download",
     "appFilingNumber": "App filing number",
     "license": "MIT License",
@@ -1319,7 +1326,15 @@
     "navigation": {
       "moveUp": "Move {{name}} up",
       "moveDown": "Move {{name}} down",
-      "dragHandle": "Drag to reorder {{name}}"
+      "dragHandle": "Drag to reorder {{name}}",
+      "railMoveTop": "Move to top",
+      "railHide": "Hide module",
+      "railShortcuts": "Keyboard shortcuts",
+      "railManage": "Customize navigation",
+      "railReset": "Reset default order",
+      "railIconsOnly": "Icons only",
+      "railShowLabels": "Show icons and labels",
+      "railDone": "Done"
     },
     "items": {
       "enableNoteTabs": {

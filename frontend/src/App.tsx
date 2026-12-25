@@ -715,7 +715,7 @@ function AppLayout() {
    */
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<"extensions" | "sync" | "preferences" | "ai" | undefined>(undefined);
+  const [settingsTab, setSettingsTab] = useState<"extensions" | "sync" | "preferences" | "ai" | "shortcuts" | undefined>(undefined);
   const [settingsPreferencesPage, setSettingsPreferencesPage] = useState<"navigation" | undefined>(undefined);
   useEffect(() => {
     const onOpen = () => setCommandPaletteOpen(true);
@@ -728,7 +728,7 @@ function AppLayout() {
       const detail = (event as CustomEvent<{ tab?: string; preferencesPage?: string } | null>).detail;
       const requestedTab = detail?.tab;
       setSettingsTab(
-        requestedTab === "extensions" || requestedTab === "sync" || requestedTab === "preferences" || requestedTab === "ai"
+        requestedTab === "extensions" || requestedTab === "sync" || requestedTab === "preferences" || requestedTab === "ai" || requestedTab === "shortcuts"
           ? requestedTab
           : undefined,
       );

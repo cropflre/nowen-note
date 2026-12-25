@@ -226,7 +226,7 @@ export const SETTINGS_TAB_META: Record<SettingsTabId, SettingsTabMeta> = {
     activeText: "text-pink-600 dark:text-pink-300",
     activeBar: "bg-pink-500",
     heroGlow: "from-pink-500/12 via-rose-500/6 to-transparent",
-    keywords: ["关于", "版本", "更新", "赞助", "打赏", "社区", "qq", "公众号", "开源", "贡献者", "致谢", "about", "version", "update", "sponsor", "contributor", "contributors"],
+    keywords: ["关于", "版本", "更新", "赞助", "打赏", "社区", "qq", "公众号", "开源", "贡献者", "致谢", "b站", "哔哩哔哩", "bilibili", "什么值得买", "smzdm", "知乎", "zhihu", "小红书", "小紅書", "xiaohongshu", "抖音", "douyin", "about", "version", "update", "sponsor", "contributor", "contributors"],
   },
 };
 
