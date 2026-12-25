@@ -35,6 +35,7 @@ test.before(async () => {
   yjs.onServerYjsUpdate((_noteId, updateBase64) => {
     for (const page of connected) page.receive(updateBase64);
   });
+  yjs.onYjsTextSaved((noteId, saved) => savedNotices.push({ noteId, ...saved }));
   ({ parseMarkdownPatchDocument: parseBlocks } = await import("../src/lib/markdownBlockPatch.js"));
   ({ applyMutation } = await import("../src/sync/apply.js"));
   ({ announceSyncPushedNotes: announce } = await import("../src/services/syncPushWebAnnounce.js"));
@@ -65,6 +66,7 @@ const SECOND = "第二段 ^blk_second000";
 
 function reset(content = `${FIRST}\n\n${SECOND}`): void {
   closeRooms();
+  savedNotices.length = 0;
   for (const table of ["note_versions", "note_yupdates", "note_ysnapshots", "shares", "notes"]) {
     db.prepare(`DELETE FROM ${table}`).run();
   }
@@ -73,10 +75,16 @@ function reset(content = `${FIRST}\n\n${SECOND}`): void {
 }
 
 const connected = new Set<Browser>();
+const savedNotices: Array<{ noteId: string; version: number; updatedAt: string }> = [];
 
 /** 一个浏览器：副本存在自己的 IndexedDB 里，关掉页面也不会清掉。 */
 class Browser {
   private readonly doc = new Y.Doc();
+
+  /** saved：这个浏览器从前打开时存下的副本。 */
+  constructor(saved?: Uint8Array) {
+    if (saved) Y.applyUpdate(this.doc, saved);
+  }
 
   get text(): string {
     return this.doc.getText("content").toString();
@@ -110,6 +118,12 @@ class Browser {
     const before = Y.encodeStateVector(this.doc);
     this.doc.getText("content").insert(at, text);
     this.send(Y.encodeStateAsUpdate(this.doc, before));
+  }
+
+  /** 断网时写的字只在这个浏览器里，等下次连上再补。 */
+  typeOffline(text: string, at: number): this {
+    this.doc.getText("content").insert(at, text);
+    return this;
   }
 
   private send(update: Uint8Array): void {
@@ -491,4 +505,62 @@ test("a tool's block write lands in the right paragraph when text typed before i
     stored().content.replace(/ \^blk_[\w-]+/g, "").trim(),
     "第一段\n\n刚在网页里写的一整段，还没有标记\n\n工具改过的第二段",
   );
+});
+
+// 编辑器里一次换行算一个字，房间里的 \r\n 算两个：不去掉 \r，换行越靠后，打的字离光标越远。
+const WINDOWS = "第一行\r\n\r\n第二行\r\n\r\n第三行";
+const after = (text: string, word: string) => text.indexOf(word) + word.length;
+
+test("DCC-004: text typed into a note with Windows line endings is saved where the page shows it", () => {
+  reset(WINDOWS);
+  const page = new Browser().open();
+  assert.equal(page.text, "第一行\n\n第二行\n\n第三行");
+  page.type("后面加的字", after(page.text, "第二行"));
+  yjs.yFlush(NOTE);
+  assert.equal(stored().content, "第一行\n\n第二行后面加的字\n\n第三行");
+});
+
+test("opening a note with Windows line endings does not change it", () => {
+  reset(WINDOWS);
+  new Browser().open().close();
+  yjs.yFlush(NOTE);
+  assert.deepEqual([stored().content, stored().version, keptVersions()], [WINDOWS, 1, []]);
+});
+
+test("DCC-012: Windows line endings kept by an older version are removed without moving text typed offline", () => {
+  reset(WINDOWS);
+  const old = new Y.Doc();
+  old.getText("content").insert(0, WINDOWS);
+  const saved = Y.encodeStateAsUpdate(old);
+  db.prepare("INSERT INTO note_ysnapshots (noteId, snapshot_blob, updatesMergedTo) VALUES (?, ?, 0)").run(NOTE, Buffer.from(saved));
+  const offline = new Browser(saved).typeOffline("断网时写的", after(WINDOWS, "第二行"));
+  assert.equal(new Browser().open().text, "第一行\n\n第二行\n\n第三行");
+  offline.open();
+  yjs.yFlush(NOTE);
+  assert.equal(offline.text, "第一行\n\n第二行断网时写的\n\n第三行");
+  assert.equal(stored().content, offline.text);
+});
+
+test("a tool's save with Windows line endings does not move what the page types next", () => {
+  reset("第一行\n\n第二行");
+  const page = new Browser().open();
+  db.prepare("UPDATE notes SET content = ?, version = version + 1 WHERE id = ?").run(WINDOWS, NOTE);
+  yjs.yFollowStoredContent(NOTE);
+  assert.equal(page.text, "第一行\n\n第二行\n\n第三行");
+  page.type("接着写", after(page.text, "第三行"));
+  yjs.yFlush(NOTE);
+  assert.equal(stored().content, "第一行\n\n第二行\n\n第三行接着写");
+});
+
+test("DCC-001: the pages are told the version their text was stored as", () => {
+  reset("正文");
+  const page = new Browser().open();
+  assert.deepEqual(savedNotices, []);
+  page.type("接着写");
+  yjs.yFlush(NOTE);
+  const { version } = stored();
+  const { updatedAt } = db.prepare("SELECT updatedAt FROM notes WHERE id = ?").get(NOTE);
+  assert.deepEqual(savedNotices, [{ noteId: NOTE, version, updatedAt }]);
+  yjs.yFlush(NOTE);
+  assert.equal(savedNotices.length, 1, "没有新内容就不用再通知");
 });

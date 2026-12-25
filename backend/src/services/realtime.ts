@@ -18,7 +18,7 @@ import {
   resolveNotePermission,
   resolveNotebookPermission,
 } from "../middleware/acl";
-import { onServerYjsUpdate, yJoin, yLeave, yFlushAll, yEncodeDiffSinceStateVector } from "./yjs";
+import { onServerYjsUpdate, onYjsTextSaved, yJoin, yLeave, yFlushAll, yEncodeDiffSinceStateVector } from "./yjs";
 import { yApplyUpdateDurably } from "./yjsDurability";
 
 // ---------------- 类型 ----------------
@@ -81,6 +81,7 @@ interface ServerMessage {
     | "y:sync-step2"
     | "y:update"
     | "y:ack"
+    | "y:persisted"
     | "y:awareness"
     | "force-logout";
   [key: string]: any;
@@ -446,6 +447,8 @@ function handleClientMessage(connectionId: string, msg: ClientMessage) {
           noteId,
           state: stateBase64,
           persistedAt: new Date().toISOString(),
+          // 正文在别处被改时由服务端并进共享文档，页面不用再自己重写一遍。
+          followsNotes: true,
         });
       } catch (e) {
         console.warn("[realtime] y:join failed:", e);
@@ -709,6 +712,7 @@ export function broadcastYjsUpdate(noteId: string, updateBase64: string) {
   });
 }
 onServerYjsUpdate(broadcastYjsUpdate);
+onYjsTextSaved((noteId, saved) => broadcastRoom(`note:${noteId}`, { type: "y:persisted", noteId, ...saved }));
 
 export function broadcastWorkspaceUpdated(
   workspaceId: string,

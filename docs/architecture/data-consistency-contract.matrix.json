@@ -53,7 +53,9 @@
         { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-001: 上网认证页或代理返回的页面不算服务器的答复，修改留着等会儿再送" },
         { "file": "backend/tests/sync-v2-note-type.test.ts", "case": "DCC-001: 推送演示文稿后服务器仍记为演示文稿，旧客户端当普通笔记发回来也不改" },
         { "file": "backend/tests/sync-v2-note-type.test.ts", "case": "DCC-001: 本机拉取演示文稿时保留类型，旧服务器发来普通笔记也按正文格式认出" },
-        { "file": "backend/tests/sync-v2-note-type.test.ts", "case": "DCC-001: 升级时改回被旧版同步记成普通笔记的演示文稿和日记，不涨版本也不当成修改发出去" }
+        { "file": "backend/tests/sync-v2-note-type.test.ts", "case": "DCC-001: 升级时改回被旧版同步记成普通笔记的演示文稿和日记，不涨版本也不当成修改发出去" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-001: the pages are told the version their text was stored as" },
+        { "file": "backend/tests/note-title-collab-save.test.ts", "case": "DCC-001: an open page is told which version its collaborative text was stored as" }
       ]
     },
     {
@@ -576,7 +578,8 @@
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: when both sides changed the same place, the replaced text stays in version history" },
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: another device holding an older body cannot overwrite what the web just wrote" },
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: a push right after typing keeps what the page has not written back yet" },
-        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: opening a note stored in another format never replaces its body" }
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: opening a note stored in another format never replaces its body" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: text typed into a note with Windows line endings is saved where the page shows it" }
       ]
     },
     {
@@ -1465,7 +1468,8 @@
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: a collaboration history older than the stored note does not bring the old text back" },
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: text that only reached the collaboration history before a crash is still opened" },
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: text typed right before a crash wins over a later rename" },
-        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: data from older versions is settled once, keeping the replaced text" }
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: data from older versions is settled once, keeping the replaced text" },
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: Windows line endings kept by an older version are removed without moving text typed offline" }
       ]
     },
     {

@@ -224,8 +224,30 @@ async function openNoteSocket(t: test.TestContext) {
   await next("connected");
   socket.send(JSON.stringify({ type: "subscribe", room: `note:${NOTE}` }));
   await next("presence");
-  return { received, next };
+  return { received, next, socket };
 }
+
+test("DCC-001: an open page is told which version its collaborative text was stored as", async (t) => {
+  resetNote();
+  const { received, next, socket } = await openNoteSocket(t);
+  socket.send(JSON.stringify({ type: "y:join", noteId: NOTE }));
+  // 正文在别处被改时由服务端并进共享文档，页面看到这个标记就不用自己重写。
+  assert.equal((await next("y:sync")).followsNotes, true);
+
+  typeBody("协同正文");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(received.some((message) => message.type === "y:persisted"), false, "还没写进 notes 就不能说存好了");
+
+  yjs.yFlush(NOTE);
+  assert.equal(stored().content, "协同正文");
+  const { updatedAt } = db.prepare("SELECT updatedAt FROM notes WHERE id = ?").get(NOTE) as { updatedAt: string };
+  assert.deepEqual(await next("y:persisted"), { type: "y:persisted", noteId: NOTE, version: stored().version, updatedAt });
+
+  // 没有新内容时不重复通知。
+  yjs.yFlush(NOTE);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(received.filter((message) => message.type === "y:persisted").length, 1);
+});
 
 test("DCC-004: renaming in the directory tells the open editor its new title and version", async (t) => {
   resetNote();

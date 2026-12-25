@@ -20,8 +20,9 @@ import { assertEncryptedBlockCollaborationAllowed, holdsEncryptedContent } from 
  *     { type: "y:update", noteId, update: <base64> }      提交 Y update
  *     { type: "y:awareness", noteId, update: <base64> }   提交 awareness update
  *   服务端 → 客户端
- *     { type: "y:sync",   noteId, state: <base64> }       初次同步：整个 Y doc 的 state
+ *     { type: "y:sync",   noteId, state: <base64>, followsNotes }  初次同步：整个 Y doc 的 state
  *     { type: "y:update", noteId, update: <base64>, actorConnectionId }
+ *     { type: "y:persisted", noteId, version, updatedAt }  正文写进了 notes，成为第 version 版
  *     { type: "y:awareness", noteId, update: <base64>, actorConnectionId }
  *
  * 取舍：
@@ -101,6 +102,12 @@ export function onServerYjsUpdate(send: typeof sendToRoom): void {
   sendToRoom = send;
 }
 
+/** 房间正文写进 notes 以后，告诉连着的页面存成了第几版。 */
+let tellTextSaved: (noteId: string, saved: { version: number; updatedAt: string }) => void = () => {};
+export function onYjsTextSaved(tell: typeof tellTextSaved): void {
+  tellTextSaved = tell;
+}
+
 interface StoredNote {
   userId: string;
   title: string;
@@ -114,10 +121,17 @@ interface StoredNote {
 const ownsText = (note: StoredNote | undefined): note is StoredNote =>
   note?.contentFormat === "markdown" && !holdsEncryptedContent(note);
 
+/**
+ * 房间里换行只用 \n：编辑器把一次换行算一个字，\r\n 在房间里却占两个，越往后打的字离光标越远。
+ * 导入的 Windows 文件带着 \r\n，只差换行符不算改过，正文真的变了才会存成 \n。
+ */
+const unixLines = (text: string) => (text.includes("\r") ? text.replace(/\r\n?/g, "\n") : text);
+
 function readStoredNote(noteId: string): StoredNote | undefined {
-  return getDb().prepare(
+  const note = getDb().prepare(
     "SELECT userId, title, content, contentFormat, version, updatedAt FROM notes WHERE id = ?",
   ).get(noteId) as StoredNote | undefined;
+  return note?.contentFormat === "markdown" ? { ...note, content: unixLines(note.content) } : note;
 }
 
 // ---------------------------------------------------------------------------
@@ -216,15 +230,15 @@ function loadDocFromDb(noteId: string): { doc: Y.Doc; replayed: number } {
 
 /** 粗略判断 content 是否为 markdown 字符串（而非 Tiptap JSON） */
 function inferMarkdownSeed(content: string | null | undefined, contentText: string | null | undefined): string {
-  if (!content) return contentText || "";
+  if (!content) return unixLines(contentText || "");
   const trimmed = content.trim();
-  if (!trimmed) return contentText || "";
+  if (!trimmed) return unixLines(contentText || "");
   // JSON 风格（Tiptap）：以 { 开头并包含 "type" 字段
   if (trimmed.startsWith("{") && /"type"\s*:/.test(trimmed)) {
     // 无法无损反序列化，回退到纯文本作为只读种子（用户编辑后会覆盖）
-    return contentText || "";
+    return unixLines(contentText || "");
   }
-  return content;
+  return unixLines(content);
 }
 
 /** 追加持久化一条 update；新协议同时原子写入 operation receipt。 */
@@ -299,6 +313,8 @@ function schedulePersistToNotesTable(room: RoomState) {
 interface PersistOutcome {
   version: number;
   baseText: string | null;
+  /** 正文写进了 notes 的时间；没有新内容时为 null。 */
+  savedAt: string | null;
   /** 并入了别处的修改：房间和连着的页面也要换成合并后的正文。 */
   update: Uint8Array | null;
 }
@@ -312,12 +328,13 @@ function persistToNotesTable(room: RoomState) {
     applyServerUpdate(room, outcome.update, null);
     sendToRoom(room.noteId, bufferToBase64(outcome.update));
   }
+  if (outcome.savedAt) tellTextSaved(room.noteId, { version: outcome.version, updatedAt: outcome.savedAt });
 }
 
 /** 房间里的正文，附件地址已换成稳定的；含有临时图片地址、暂时不能落盘时返回 null。 */
 function readRoomText(room: RoomState): string | null {
   try {
-    return stabilizePersistedNoteContent(room.doc.getText("content").toString(), "markdown");
+    return unixLines(stabilizePersistedNoteContent(room.doc.getText("content").toString(), "markdown"));
   } catch (error) {
     if (!(error instanceof TransientPersistedImageSourceError)) throw error;
     reportTransientPersistedImageSource(error, {
@@ -353,21 +370,22 @@ function persistNoteContent(room: RoomState): PersistOutcome | null {
     return null;
   }
 
-  const update = next === text ? null : draftRoomEdit(room, next);
+  const update = next === text && !room.doc.getText("content").toString().includes("\r") ? null : draftRoomEdit(room, next);
   // 要在写入 update 之前：还没有快照时会先存一份，那一份不含 update。
   if (stored.contentFormat === "markdown" && next !== room.baseText) rememberSavedText(room, next);
   if (update) persistUpdate(room.noteId, update, null);
 
   let version = stored.version;
+  let savedAt: string | null = null;
   if (next !== stored.content) {
     // 正文每变一次就换一个版本号：别的设备凭版本号判断手里是不是最新的正文，
     // 号不变而正文变了，它们的旧正文就会被当成最新的收下。历史版本另有 5 分钟的间隔。
-    db.prepare(`
+    ({ version, updatedAt: savedAt } = db.prepare(`
       UPDATE notes
          SET content = ?, contentText = ?, version = version + 1, updatedAt = datetime('now')
-       WHERE id = ?`,
-    ).run(next, plainTextFromNoteContent(next, "markdown"), room.noteId);
-    version += 1;
+       WHERE id = ?
+   RETURNING version, updatedAt`,
+    ).get(next, plainTextFromNoteContent(next, "markdown"), room.noteId) as { version: number; updatedAt: string });
     syncReferences(db, room.noteId, next);
     logNoteWrite({
       noteId: room.noteId,
@@ -378,7 +396,7 @@ function persistNoteContent(room: RoomState): PersistOutcome | null {
       outcome: "committed",
     });
   }
-  return { version, baseText: stored.contentFormat === "markdown" ? next : null, update };
+  return { version, savedAt, baseText: stored.contentFormat === "markdown" ? next : null, update };
 }
 
 /** notes 在房间之外被改过时，把两边的修改合在一起，返回两边都该有的正文。 */
@@ -425,8 +443,9 @@ function rememberSavedText(room: RoomState, text: string): void {
  * 在副本上算，房间本身不动；正文相同时返回 null。
  */
 function draftRoomEdit(room: RoomState, text: string): Uint8Array | null {
-  const edit = editBetween(room.doc.getText("content").toString(), text);
-  if (!edit) return null;
+  const current = room.doc.getText("content").toString();
+  if (current === text) return null;
+  const edit = editBetween(unixLines(current), text);
   const draft = new Y.Doc();
   try {
     Y.applyUpdate(draft, Y.encodeStateAsUpdate(room.doc));
@@ -434,8 +453,13 @@ function draftRoomEdit(room: RoomState, text: string): Uint8Array | null {
     draft.on("update", (produced: Uint8Array) => { update = produced; });
     draft.transact(() => {
       const ytext = draft.getText("content");
-      if (edit.remove > 0) ytext.delete(edit.index, edit.remove);
-      if (edit.insert) ytext.insert(edit.index, edit.insert);
+      // 旧版本留下的 \r 一个个删：整段重写的话，别的浏览器断网时写的字就找不到原来的位置了。
+      for (let at = current.lastIndexOf("\r"); at >= 0; at = at ? current.lastIndexOf("\r", at - 1) : -1) {
+        ytext.delete(at, 1);
+        if (current[at + 1] !== "\n") ytext.insert(at, "\n");
+      }
+      if (edit?.remove) ytext.delete(edit.index, edit.remove);
+      if (edit?.insert) ytext.insert(edit.index, edit.insert);
     });
     return update;
   } finally {
@@ -794,7 +818,7 @@ export function canRetireRoomForEncryption(noteId: string, version: number, cont
   // Only a settled Markdown room whose complete text matches the stored source.
   // Never flush, cancel a pending write, or infer rich-text content from Y.Text.
   return room.refCount === 0 && !room.persistTimer && room.baseVersion === version
-    && format === "markdown" && room.doc.share.get("content")?.toString() === content;
+    && format === "markdown" && room.doc.share.get("content")?.toString() === unixLines(content);
 }
 
 export function getYjsStats() {
@@ -916,12 +940,13 @@ export function yReplaceContentAsUpdate(
     clearTimeout(room.persistTimer);
     room.persistTimer = null;
   }
-  const update = replaceRoomText(room, markdown, userId);
+  const text = unixLines(markdown);
+  const update = replaceRoomText(room, text, userId);
   const stored = readStoredNote(noteId);
   if (stored) {
     room.baseVersion = stored.version;
     room.baseText = stored.contentFormat === "markdown" ? stored.content : null;
-    if (stored.content === markdown && room.baseText !== null) rememberSavedText(room, markdown);
+    if (stored.content === text && room.baseText !== null) rememberSavedText(room, text);
   }
   return update ? { updateBase64: bufferToBase64(update) } : null;
 }
@@ -938,7 +963,7 @@ export function ySeedIfEmpty(noteId: string, markdown: string) {
     releaseRoom(noteId);
     return;
   }
-  ytext.insert(0, markdown || "");
+  ytext.insert(0, unixLines(markdown || ""));
   // 导入事务会产生一个 update，通过 observer 机制不会自动持久化这里，手动写一次 snapshot
   try { writeSnapshot(noteId, room.doc); } catch {}
   releaseRoom(noteId);
