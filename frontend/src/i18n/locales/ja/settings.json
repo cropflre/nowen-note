@@ -811,7 +811,16 @@
     "feedbackQqGroupDesc": "スキャンしてNowen開発コミュニティに参加し、より迅速な返信を受けましょう",
     "feedbackQqGroupNumber": "QQグループ：{{number}}",
     "communityQrTitle": "Nowenオープンソースラボ",
-    "communityQrDesc": "スキャンして公式アカウントをフォローし、リリース情報やヒントを確認してください"
+    "communityQrDesc": "スキャンして公式アカウントをフォローし、リリース情報やヒントを確認してください",
+    "contributorsTitle": "オープンソース貢献者",
+    "contributorsSubtitle": "コードの提供、バグ修正、Nowen Note の改善に携わるすべての仲間に感謝します",
+    "contributorsCount": "{{count}} 名の貢献者",
+    "contributorsViewAll": "すべて表示",
+    "contributorRoleCreator": "作者",
+    "contributorCommitsOne": "{{count}} コミット",
+    "contributorCommits": "{{count}} コミット",
+    "contributorsJoinHint": "コード、翻訳、ドキュメント、フィードバックはいずれも大切な貢献です",
+    "contributorsJoinAction": "貢献に参加"
   },
   "whatsNew": {
     "title": "新機能",

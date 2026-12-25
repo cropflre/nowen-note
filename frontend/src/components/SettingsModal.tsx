@@ -52,6 +52,7 @@ import { CustomFont } from "@/types";
 import { cn } from "@/lib/utils";
 import { detectShortcutSurface } from "@/lib/shortcutRegistry";
 import HotUpdateStatusCard from "./settings/HotUpdateStatusCard";
+import AboutContributorsCard from "./settings/AboutContributorsCard";
 import NowenEcosystemPanel from "./settings/NowenEcosystemPanel";
 import LogsSettingsPanel from "./settings/LogsSettingsPanel";
 import DiagnosticsPanel from "./settings/DiagnosticsPanel";
@@ -858,7 +859,10 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
         </div>
       </section>
 
-      {/* 5. 社区阵地（公众号 + QQ 群双列 Bento 卡） */}
+      {/* 5. 开源贡献者致谢墙 */}
+      <AboutContributorsCard />
+
+      {/* 6. 社区阵地（公众号 + QQ 群双列 Bento 卡） */}
       <section className="space-y-2.5">
         <div>
           <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t('about.communitySectionTitle')}</h3>

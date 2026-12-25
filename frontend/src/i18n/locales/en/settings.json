@@ -811,7 +811,16 @@
     "feedbackQqGroupDesc": "Scan to join the Nowen dev community for faster replies",
     "feedbackQqGroupNumber": "QQ group: {{number}}",
     "communityQrTitle": "Nowen Open Source Lab",
-    "communityQrDesc": "Scan to follow the official account for release news & tips"
+    "communityQrDesc": "Scan to follow the official account for release news & tips",
+    "contributorsTitle": "Open Source Contributors",
+    "contributorsSubtitle": "Thank you to everyone who ships code, fixes bugs, and helps build Nowen Note",
+    "contributorsCount": "{{count}} contributors",
+    "contributorsViewAll": "View all",
+    "contributorRoleCreator": "Creator",
+    "contributorCommitsOne": "{{count}} commit",
+    "contributorCommits": "{{count}} commits",
+    "contributorsJoinHint": "Code, translations, docs, and feedback all make Nowen better",
+    "contributorsJoinAction": "Contribute"
   },
   "whatsNew": {
     "title": "What's New",

@@ -6068,7 +6068,16 @@
     "feedbackQqGroupDesc": "스캔하여 Nowen 개발 커뮤니티에 가입해 빠른 응답 받기",
     "feedbackQqGroupNumber": "QQ 그룹: {{number}}",
     "communityQrTitle": "Nowen 오픈소스 랩",
-    "communityQrDesc": "공식 계정을 스캔하여 출시 소식 및 팁 받기"
+    "communityQrDesc": "공식 계정을 스캔하여 출시 소식 및 팁 받기",
+    "contributorsTitle": "오픈소스 기여자",
+    "contributorsSubtitle": "코드 기여, 버그 수정, Nowen Note 발전에 함께해 주신 모든 분들께 감사드립니다",
+    "contributorsCount": "{{count}}명의 기여자",
+    "contributorsViewAll": "전체 보기",
+    "contributorRoleCreator": "작성자",
+    "contributorCommitsOne": "{{count}} 커밋",
+    "contributorCommits": "{{count}} 커밋",
+    "contributorsJoinHint": "코드, 번역, 문서, 피드백 모두 소중한 기여입니다",
+    "contributorsJoinAction": "기여하기"
   },
   "whatsNew": {
     "title": "새 기능 소개",

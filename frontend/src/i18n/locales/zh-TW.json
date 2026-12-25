@@ -6068,7 +6068,16 @@
     "feedbackQqGroupDesc": "掃碼加入 nowen 開發交流群，問題響應更快",
     "feedbackQqGroupNumber": "QQ群：{{number}}",
     "communityQrTitle": "Nowen 開源實驗室",
-    "communityQrDesc": "掃碼關注公眾號，第一時間獲取版本更新與玩法教程"
+    "communityQrDesc": "掃碼關注公眾號，第一時間獲取版本更新與玩法教程",
+    "contributorsTitle": "開源貢獻者",
+    "contributorsSubtitle": "感謝每一位提交程式碼、修復問題與共建 Nowen Note 的夥伴",
+    "contributorsCount": "{{count}} 位貢獻者",
+    "contributorsViewAll": "檢視全部",
+    "contributorRoleCreator": "作者",
+    "contributorCommitsOne": "{{count}} 次提交",
+    "contributorCommits": "{{count}} 次提交",
+    "contributorsJoinHint": "程式碼、翻譯、文件與建議都是寶貴的貢獻",
+    "contributorsJoinAction": "參與貢獻"
   },
   "whatsNew": {
     "title": "更新日誌",
