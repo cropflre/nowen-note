@@ -2,22 +2,15 @@ import React, { forwardRef, useCallback, useEffect, useMemo, useRef } from "reac
 import LargeMarkdownSafeEditor from "@/components/LargeMarkdownSafeEditor";
 import LargeRichTextSafeViewer from "@/components/LargeRichTextSafeViewer";
 import MarkdownEditorImpl from "@/components/MarkdownEditorImpl";
-import type {
-  NoteEditorHandle,
-  NoteEditorHeading,
-  NoteEditorProps,
-  NoteEditorUpdatePayload,
-} from "@/components/editors/types";
+import type { NoteEditorHandle, NoteEditorHeading, NoteEditorProps } from "@/components/editors/types";
+import { useBlockPatchSaves } from "@/components/editors/useBlockPatchSaves";
 import { normalizeToMarkdown } from "@/lib/contentFormat";
 import { shouldUseLargeMarkdownOptimizedMode } from "@/lib/largeMarkdownSafety";
 import { isLargeRichTextSafeNote } from "@/lib/largeRichTextSafeMode";
 import { mergeMarkdownEditorHeadings } from "@/lib/markdownEditorOutline";
-import { createBlockPatchOperationId, patchMarkdownBlocks } from "@/lib/blockPatchApi";
+import { patchMarkdownBlocks } from "@/lib/blockPatchApi";
 import { planMarkdownBlockPatch } from "@/lib/markdownBlockPatchPlanner";
-import {
-  shouldFallbackTiptapBlockPatchToWholeSave,
-  shouldRetryTiptapBlockPatch,
-} from "@/lib/tiptapBlockPatchRuntime";
+import type { SendBlockPatch } from "@/lib/noteBlockSave";
 import { useAppActions } from "@/store/AppContext";
 import { isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 
@@ -30,6 +23,11 @@ function MarkdownPatchAppActionsBridge({ target }: { target: React.MutableRefObj
     return () => { if (target.current === actions) target.current = null; };
   }, [actions, target]);
   return null;
+}
+
+function planBlockSave(base: string, next: string): SendBlockPatch | null {
+  const plan = planMarkdownBlockPatch(base, next);
+  return plan && ((noteId, request) => patchMarkdownBlocks(noteId, { ...request, operations: plan.operations }));
 }
 
 export {
@@ -54,13 +52,6 @@ const MarkdownEditor = forwardRef<NoteEditorHandle, MarkdownEditorProps>(
   function MarkdownEditor(props, forwardedRef) {
     const innerRef = useRef<NoteEditorHandle | null>(null);
     const appActionsRef = useRef<AppActions | null>(null);
-    const propsRef = useRef(props);
-    propsRef.current = props;
-    const lifecycleRef = useRef(0);
-    const inflightRef = useRef(false);
-    const queuedPayloadRef = useRef<NoteEditorUpdatePayload | null>(null);
-    const drainAfterVersionRef = useRef<number | null>(null);
-    const processPayloadRef = useRef<(payload: NoteEditorUpdatePayload) => void>(() => undefined);
     const { note, onHeadingsChange } = props;
     const richTextSafeMode = isLargeRichTextSafeNote(note);
 
@@ -82,21 +73,24 @@ const MarkdownEditor = forwardRef<NoteEditorHandle, MarkdownEditorProps>(
       && props.isGuest !== true
       && !props.yDoc;
 
-    useEffect(() => {
-      lifecycleRef.current += 1;
-      inflightRef.current = false;
-      queuedPayloadRef.current = null;
-      drainAfterVersionRef.current = null;
-    }, [note.id]);
+    const { save, discard } = useBlockPatchSaves({
+      note,
+      enabled: blockPatchEnabled,
+      onUpdate: props.onUpdate,
+      editorRef: innerRef,
+      actionsRef: appActionsRef,
+      plan: planBlockSave,
+    });
 
-    const assignRef = useCallback((handle: NoteEditorHandle | null) => {
+    const assignRef = useCallback((inner: NoteEditorHandle | null) => {
+      const handle = inner && { ...inner, discardPending: () => { discard(); inner.discardPending?.(); } };
       innerRef.current = handle;
       if (typeof forwardedRef === "function") {
         forwardedRef(handle);
       } else if (forwardedRef) {
         forwardedRef.current = handle;
       }
-    }, [forwardedRef]);
+    }, [discard, forwardedRef]);
 
     const handleHeadingsChange = useCallback((headings: NoteEditorHeading[]) => {
       if (!onHeadingsChange) return;
@@ -104,108 +98,7 @@ const MarkdownEditor = forwardRef<NoteEditorHandle, MarkdownEditorProps>(
       onHeadingsChange(mergeMarkdownEditorHeadings(headings, markdown));
     }, [normalizedMarkdown, onHeadingsChange]);
 
-    const processPayload = useCallback((payload: NoteEditorUpdatePayload) => {
-      const currentProps = propsRef.current;
-      const currentNote = currentProps.note;
-      if (inflightRef.current) {
-        queuedPayloadRef.current = payload;
-        return;
-      }
-      const actions = appActionsRef.current;
-      if (!blockPatchEnabled || !actions || typeof payload.content !== "string" || payload.title !== currentNote.title) {
-        currentProps.onUpdate(payload);
-        return;
-      }
-      const plan = planMarkdownBlockPatch(currentNote.content, payload.content);
-      if (!plan) {
-        currentProps.onUpdate(payload);
-        return;
-      }
-      const lifecycle = lifecycleRef.current;
-      const operationId = createBlockPatchOperationId();
-      inflightRef.current = true;
-      actions.setSyncStatus("saving");
-      const request = { expectedNoteVersion: currentNote.version, operationId, operations: plan.operations };
-      void (async () => {
-        try {
-          let result;
-          try {
-            result = await patchMarkdownBlocks(currentNote.id, request);
-          } catch (error) {
-            if (!shouldRetryTiptapBlockPatch(error)) throw error;
-            result = await patchMarkdownBlocks(currentNote.id, request);
-          }
-          if (lifecycleRef.current !== lifecycle || propsRef.current.note.id !== currentNote.id) return;
-          const latest = propsRef.current.note;
-          const updated = {
-            ...latest,
-            title: result.title || latest.title,
-            content: result.content,
-            contentText: result.contentText,
-            contentFormat: result.contentFormat || latest.contentFormat,
-            notebookId: result.notebookId ?? latest.notebookId,
-            version: result.version,
-            updatedAt: result.updatedAt,
-          };
-          // 先让编辑器认出这次保存，再写回：排队期间的新输入不能被刚确认的旧正文覆盖。
-          if (payload._saveGeneration) {
-            innerRef.current?.acknowledgeSave?.({
-              noteId: updated.id,
-              version: updated.version,
-              content: updated.content,
-              saveGeneration: payload._saveGeneration,
-              preserveLocalEditor: false,
-            });
-          }
-          actions.setActiveNote(updated);
-          actions.updateNoteInList({
-            id: updated.id,
-            title: updated.title,
-            contentText: updated.contentText,
-            updatedAt: updated.updatedAt,
-            version: updated.version,
-            notebookId: updated.notebookId,
-          } as any);
-          actions.updateNoteTab({
-            id: updated.id,
-            title: updated.title,
-            updatedAt: updated.updatedAt,
-            contentFormat: updated.contentFormat,
-            isLocked: updated.isLocked,
-            isTrashed: updated.isTrashed,
-            notebookId: updated.notebookId,
-          });
-          actions.setSyncStatus("saved");
-          actions.setLastSynced(new Date().toISOString());
-          inflightRef.current = false;
-          if (queuedPayloadRef.current) drainAfterVersionRef.current = result.version;
-        } catch (error) {
-          if (lifecycleRef.current !== lifecycle || propsRef.current.note.id !== currentNote.id) return;
-          inflightRef.current = false;
-          const latestPayload = queuedPayloadRef.current || payload;
-          queuedPayloadRef.current = null;
-          drainAfterVersionRef.current = null;
-          if (shouldFallbackTiptapBlockPatchToWholeSave(error)) {
-            propsRef.current.onUpdate(latestPayload);
-          } else {
-            actions.setSyncStatus("error");
-            console.warn("[markdown-block-patch] confirmed save unavailable; local content preserved", error);
-          }
-        }
-      })();
-    }, [blockPatchEnabled]);
-    processPayloadRef.current = processPayload;
-
-    useEffect(() => {
-      const targetVersion = drainAfterVersionRef.current;
-      if (targetVersion == null || note.version < targetVersion || inflightRef.current) return;
-      const queued = queuedPayloadRef.current;
-      drainAfterVersionRef.current = null;
-      queuedPayloadRef.current = null;
-      if (queued) processPayloadRef.current(queued);
-    }, [note.content, note.version]);
-
-    const runtimeProps = { ...props, onUpdate: processPayload };
+    const runtimeProps = { ...props, onUpdate: save };
 
     if (richTextSafeMode) {
       return (

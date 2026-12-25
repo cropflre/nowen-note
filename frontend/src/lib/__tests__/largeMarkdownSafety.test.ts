@@ -6,7 +6,6 @@ import {
   LARGE_MARKDOWN_SEARCH_TEXT_LIMIT,
   LARGE_MARKDOWN_THRESHOLDS,
   buildLargeMarkdownSearchText,
-  computeSingleTextChange,
   extractLargeMarkdownHeadings,
   shouldUseLargeMarkdownOptimizedMode,
   shouldUseLargeMarkdownSafeMode,
@@ -76,14 +75,5 @@ describe("large Markdown progressive editor routing", () => {
     );
     expect(searchText.startsWith("START-")).toBe(true);
     expect(searchText.endsWith("-END")).toBe(true);
-  });
-
-  it("compacts a local edit to one replacement range", () => {
-    expect(computeSingleTextChange("alpha beta", "alpha brave beta")).toEqual({
-      from: 6,
-      deleteCount: 0,
-      insert: "brave ",
-    });
-    expect(computeSingleTextChange("same", "same")).toBeNull();
   });
 });

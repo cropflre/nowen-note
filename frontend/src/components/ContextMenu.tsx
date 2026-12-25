@@ -402,7 +402,7 @@ function MoveContextNoteModal({
       rememberLastMoveNotebook(sourceWorkspaceId, selectedId);
       actions.updateNoteInList({ id: note.id, notebookId: selectedId });
       if (state.activeNote?.id === note.id) {
-        actions.setActiveNote({ ...state.activeNote, notebookId: selectedId } as any);
+        actions.updateActiveNote({ id: note.id, notebookId: selectedId });
         actions.setSelectedNotebook(selectedId);
       }
       actions.refreshNotebooks();

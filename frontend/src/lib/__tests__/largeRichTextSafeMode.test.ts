@@ -3,8 +3,6 @@ import type { Note } from "@/types";
 import {
   clearEditorRuntimeDecisionCache,
   getEditorRuntimeDecisionForNote,
-  getLargeDocumentOriginalFormat,
-  isLargeDocumentCollaborationBlocked,
   isLargeRichTextSafeNote,
   LARGE_RICH_TEXT_THRESHOLDS,
   prepareLargeRichTextNoteForDisplay,
@@ -53,7 +51,6 @@ describe("large rich-text runtime safety", () => {
     expect(rawContent.length).toBeLessThan(20 * 1024);
     expect(prepared).toBe(original);
     expect(isLargeRichTextSafeNote(prepared)).toBe(false);
-    expect(isLargeDocumentCollaborationBlocked(original.id)).toBe(false);
     expect(getEditorRuntimeDecisionForNote(prepared)?.mode).toBe("normal");
   });
 
@@ -90,7 +87,6 @@ describe("large rich-text runtime safety", () => {
     expect(prepared.contentFormat).toBe("tiptap-json");
     expect(getEditorRuntimeDecisionForNote(prepared)?.mode).toBe("viewport-optimized");
     expect(isLargeRichTextSafeNote(prepared)).toBe(false);
-    expect(isLargeDocumentCollaborationBlocked(original.id)).toBe(false);
   });
 
   it("keeps larger rich text editable in lightweight mode", () => {
@@ -105,7 +101,7 @@ describe("large rich-text runtime safety", () => {
     expect(isLargeRichTextSafeNote(prepared)).toBe(false);
   });
 
-  it("routes genuinely pathological Tiptap content to the safe viewer without modifying raw content", () => {
+  it("DCC-002: 超长富文本换用大文档界面，正文和格式都不变，存回去的还是富文本", () => {
     const rawContent = tiptapText(LARGE_RICH_TEXT_THRESHOLDS.serializedCharacters);
     const original = makeNote({ content: rawContent });
 
@@ -114,11 +110,32 @@ describe("large rich-text runtime safety", () => {
     expect(prepared).not.toBe(original);
     expect(prepared.content).toBe(rawContent);
     expect(prepared.contentText).toBe(original.contentText);
-    expect(prepared.contentFormat).toBe("markdown");
+    expect(prepared.contentFormat).toBe("tiptap-json");
     expect(isLargeRichTextSafeNote(prepared)).toBe(true);
-    expect(getLargeDocumentOriginalFormat(prepared)).toBe("tiptap-json");
-    expect(isLargeDocumentCollaborationBlocked(original.id)).toBe(true);
     expect(getEditorRuntimeDecisionForNote(prepared)?.mode).toBe("emergency-readonly");
+  });
+
+  it("DCC-002: 演示文稿、加密笔记和网页再大也用各自的界面，不当成超长富文本", () => {
+    const filler = "x".repeat(LARGE_RICH_TEXT_THRESHOLDS.serializedCharacters);
+    for (const [contentFormat, content] of [
+      ["ppt-json", `{"version":1,"slides":[{"id":"s1","notes":"${filler}"}]}`],
+      ["encrypted-note-v1", `{"version":1,"payload":{"ciphertext":"${filler}"}}`],
+      ["encrypted-note-v2", `{"version":2,"payload":{"ciphertext":"${filler}"}}`],
+      ["html", `<!DOCTYPE html><html><body>${filler}</body></html>`],
+      // 早期剪藏把整页网页按富文本格式存下，打开时同样是网页预览。
+      ["tiptap-json", `<!-- clipper --><!DOCTYPE html><html><body>${filler}</body></html>`],
+    ]) {
+      const prepared = prepareLargeRichTextNoteForDisplay(makeNote({ id: `own-${contentFormat}-${content.length}`, content, contentFormat }));
+      expect(isLargeRichTextSafeNote(prepared), contentFormat).toBe(false);
+      expect(prepared.contentFormat).toBe(contentFormat);
+    }
+  });
+
+  it("DCC-002: 开着的超长富文本在别处换了格式，就不再用大文档界面打开它", () => {
+    const large = makeNote({ content: tiptapText(LARGE_RICH_TEXT_THRESHOLDS.serializedCharacters) });
+    const shown = prepareLargeRichTextNoteForDisplay(large);
+    expect(isLargeRichTextSafeNote({ ...shown, content: "# 标题", contentFormat: "markdown", version: 2 })).toBe(false);
+    expect(isLargeRichTextSafeNote({ ...shown, title: "改了标题", version: 2 })).toBe(true);
   });
 
   it("protects structurally extreme Tiptap JSON even below the size threshold", () => {
@@ -131,7 +148,6 @@ describe("large rich-text runtime safety", () => {
 
     expect(rawContent.length).toBeLessThan(LARGE_RICH_TEXT_THRESHOLDS.serializedCharacters);
     expect(isLargeRichTextSafeNote(prepareLargeRichTextNoteForDisplay(original))).toBe(true);
-    expect(isLargeDocumentCollaborationBlocked(original.id)).toBe(true);
   });
 
   it("does not apply compact-JSON line heuristics to legacy HTML", () => {
@@ -143,7 +159,6 @@ describe("large rich-text runtime safety", () => {
     });
 
     expect(prepareLargeRichTextNoteForDisplay(original)).toBe(original);
-    expect(isLargeDocumentCollaborationBlocked(original.id)).toBe(false);
   });
 
   it("leaves native Markdown on an editable progressive path", () => {
@@ -157,28 +172,27 @@ describe("large rich-text runtime safety", () => {
     const prepared = prepareLargeRichTextNoteForDisplay(markdown);
 
     expect(isLargeRichTextSafeNote(prepared)).toBe(false);
-    expect(isLargeDocumentCollaborationBlocked(markdown.id)).toBe(false);
     expect(getEditorRuntimeDecisionForNote(prepared)?.mode).toBe("lightweight-edit");
     expect(getEditorRuntimeDecisionForNote(prepared)?.capabilities.editable).toBe(true);
   });
 
-  it("removes a stale collaboration block after the note becomes small again", () => {
+  it("leaves the large-document view after the note becomes small again", () => {
     const large = makeNote({
       id: "note-resized",
       content: tiptapText(LARGE_RICH_TEXT_THRESHOLDS.serializedCharacters),
     });
     const protectedNote = prepareLargeRichTextNoteForDisplay(large);
-    expect(isLargeDocumentCollaborationBlocked(large.id)).toBe(true);
+    expect(isLargeRichTextSafeNote(protectedNote)).toBe(true);
 
     const small = makeNote({
       id: large.id,
       content: '{"type":"doc","content":[]}',
-      contentFormat: getLargeDocumentOriginalFormat(protectedNote),
+      contentFormat: protectedNote.contentFormat,
     });
     const prepared = prepareLargeRichTextNoteForDisplay(small);
 
     expect(prepared).toBe(small);
     expect(isLargeRichTextSafeNote(prepared)).toBe(false);
-    expect(isLargeDocumentCollaborationBlocked(large.id)).toBe(false);
+    expect(isLargeRichTextSafeNote(prepareLargeRichTextNoteForDisplay({ ...protectedNote, content: small.content }))).toBe(false);
   });
 });

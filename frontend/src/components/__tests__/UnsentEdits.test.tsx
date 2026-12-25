@@ -7,10 +7,12 @@ import OfflineSyncRuntime from "@/components/OfflineSyncRuntime";
 import UnsentEdits from "@/components/settings/UnsentEdits";
 import { enqueue, getQueue, updateItem } from "@/lib/offlineQueue";
 import { requestedSettingsTab } from "@/lib/settingsTarget";
+import { getYjsPersistenceName } from "@/lib/yjsPersistenceName";
+import { forgetUnsentCollab, rememberUnsentCollab } from "@/lib/yjsUnsentNotes";
 
 const mocks = vi.hoisted(() => ({
-  confirm: vi.fn(), retry: vi.fn(), sync: vi.fn(), saveAs: vi.fn(), discard: vi.fn(), saveFile: vi.fn(),
-  removeNoteFromList: vi.fn(), removeNoteTab: vi.fn(), setActiveNote: vi.fn(), activeNote: null as null | { id: string },
+  confirm: vi.fn(), retry: vi.fn(), sync: vi.fn(), saveAs: vi.fn(), discard: vi.fn(), saveFile: vi.fn(), deliver: vi.fn(),
+  removeNoteFromList: vi.fn(), updateNoteInList: vi.fn(), removeNoteTab: vi.fn(), setActiveNote: vi.fn(), activeNote: null as null | { id: string },
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 vi.mock("@/components/ui/confirm", () => ({ confirm: mocks.confirm }));
@@ -26,12 +28,18 @@ vi.mock("@/lib/syncEngine", async (importOriginal) => ({
 vi.mock("@/lib/conflictResolution", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/conflictResolution")>(), saveUnsentEditAsNote: mocks.saveAs, discardUnsentEdit: mocks.discard,
 }));
+vi.mock("@/lib/yjsUnsentDelivery", () => ({ deliverUnsentCollab: mocks.deliver, readUnsentText: async (name: string) => `${name.slice(-1)} 的协同正文` }));
 vi.mock("@/hooks/useNetworkStatus", () => ({ useNetworkStatus: () => undefined }));
 vi.mock("@/store/AppContext", () => ({
   useAppActions: () => mocks,
   useAppStateRef: () => ({ current: { activeNote: mocks.activeNote } }),
 }));
 
+const readText = (blob: Blob) => new Promise<string>((resolve) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result));
+  reader.readAsText(blob);
+});
 let host: HTMLDivElement;
 let root: Root;
 const edit = (noteId: string, body: Record<string, unknown> = { version: 1, title: noteId, content: "写了字" }) => {
@@ -143,8 +151,29 @@ describe("没有送到服务器的修改", () => {
     await press(host, "导出副本");
     const [blob, name] = mocks.saveFile.mock.calls[0] as [Blob, string];
     expect(name).toMatch(/^nowen-unsent-changes-.*\.json$/);
-    const text = await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsText(blob); });
-    expect(text).toContain("只在这台设备上的字");
+    expect(await readText(blob)).toContain("只在这台设备上的字");
+  });
+
+  it("DCC-003: 协同写下还没送到的也列出来，可以重试，导出时带着正文；别的账号的不显示", async () => {
+    localStorage.setItem("nowen-token", `x.${btoa(JSON.stringify({ userId: "alice" }))}.x`);
+    const name = getYjsPersistenceName("d", "alice");
+    rememberUnsentCollab(name, "d");
+    rememberUnsentCollab(getYjsPersistenceName("e", "bob"), "e");
+    await show();
+    expect([...host.querySelectorAll("[data-unsent-edit]")].map((item) => item.getAttribute("data-unsent-edit"))).toEqual(["d"]);
+    expect(row("d").textContent).toContain("缓存里的d");
+    expect(row("d").textContent).toContain("等待上传");
+    await press(row("d"), "重试");
+    expect(mocks.deliver).toHaveBeenCalledWith(expect.objectContaining({ userId: "alice" }), mocks.updateNoteInList);
+    expect(mocks.toast.info).toHaveBeenLastCalledWith("还是没有送到，原因见每条说明");
+
+    await press(host, "导出副本");
+    expect(JSON.parse(await readText(mocks.saveFile.mock.calls[0][0]))).toMatchObject({ collaborative: [{ noteId: "d", content: "d 的协同正文" }] });
+
+    mocks.deliver.mockImplementationOnce(async () => forgetUnsentCollab(name));
+    await press(host, "全部重试");
+    expect(mocks.toast.success).toHaveBeenLastCalledWith("修改都已送到服务器");
+    expect(host.textContent).toBe("");
   });
 });
 

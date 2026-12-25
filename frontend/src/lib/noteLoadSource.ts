@@ -4,6 +4,8 @@ import { assertConversionNote } from "./encryptedNotes/conversionBarrier";
 import type { Note } from "@/types";
 import { pendingEncryptedNote } from "./encryptedNotes/pendingNote";
 import { hasUnsentEdit, isWaitingForCreate, withUnsentEdit } from "./offlineQueue";
+import { getUnconfirmedSave, isNoteSaving } from "./noteSaves";
+import { missedSave, withSavingEdit } from "./noteSyncSafety";
 import { getBaseUrl } from "@/lib/api";
 import { rememberServerBody } from "./noteBody";
 import { KNOWLEDGE_TREE_PASSWORD_NOTES_LOCKED_EVENT } from "./knowledgeTreePassword";
@@ -146,9 +148,10 @@ export async function loadNoteCacheFirst({
   // 仅此设备模式断网时也不能先挂载旧的 WebView 缓存，否则编辑器可能把它回写到本机。
   const nativeRead = isAndroidNativeRuntime();
   // 合上了没送到的修改的内容不是服务器的版本，不能写回缓存；服务器的原文在读取时已经存过。
-  const hadUnsentEdit = hasUnsentEdit(noteId);
+  const saving = getUnconfirmedSave(noteId);
+  const hadUnsentEdit = !!saving || hasUnsentEdit(noteId);
   const persistRemote = async (note: Note) => {
-    if (!hadUnsentEdit && !hasUnsentEdit(noteId)) await persistDetail(note);
+    if (!hadUnsentEdit && !hasUnsentEdit(noteId) && !isNoteSaving(noteId)) await persistDetail(note);
   };
   const pending = nativeRead ? null : pendingEncryptedNote(noteId);
   if (pending) return pending;
@@ -172,7 +175,7 @@ export async function loadNoteCacheFirst({
         }
       }
     }
-    if (!cacheStale) {
+    if (!cacheStale && !missedSave(saving, cached)) {
       // Start freshness revalidation immediately. Runtime/media preparation is best-effort by default;
       // custom callers can still explicitly provide a blocking prerequisite through beforeUseCached.
       void fetchRemote()
@@ -202,7 +205,7 @@ export async function loadNoteCacheFirst({
       assertCurrent(cached);
       // 缓存里只存服务器的版本；编辑器从这一份改起，保存时才判断得出别处有没有改过正文。
       if (!isWaitingForCreate(noteId)) rememberServerBody(cached);
-      return withUnsentEdit(cached);
+      return withSavingEdit(withUnsentEdit(cached));
     }
   }
 

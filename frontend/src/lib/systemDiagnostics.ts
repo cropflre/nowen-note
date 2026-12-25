@@ -6,6 +6,7 @@ import { createHttpRequestError } from "./httpError";
 import { getOfflineStorageStats, isReady as isLocalStoreReady } from "./localStore";
 import { isAndroidNativeRuntime, isMobileLocalMode } from "./mobileLocalMode";
 import { getFailedQueueItems, getQueue, getQueueLength } from "./offlineQueue";
+import { waitingCollabNotes } from "./yjsUnsentNotes";
 import { getResolvedApiBaseUrl, isLoopbackServerHostname } from "./serverUrl";
 import { getLastSyncAt, getSyncSummary } from "./syncEngine";
 import { fetchSyncDiagnostics, fetchSyncSettings, type PersonalAttachmentDiagnostics } from "./syncLocalApi";
@@ -212,7 +213,7 @@ export async function collectDiagnostics(): Promise<DiagnosticSnapshot> {
       localDatabase: storage ?? { state: "error", usedBytes: null },
       sync: {
         mode: "web",
-        pendingChanges: getQueueLength(),
+        pendingChanges: getQueueLength() + waitingCollabNotes().length,
         conflicts: summary.versionConflicts,
         lastSyncAt: safeTime(lastSyncAt),
         lastErrorCode: getFailedQueueItems().length > 0 ? "PUSH_FAILED" : null,

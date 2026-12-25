@@ -13,6 +13,7 @@ import {
   type NoteFormatConversionRequest,
 } from "@/lib/noteFormatConversion";
 import { isProtectedNotePayload } from "@/lib/encryptedNotes/blockDocument";
+import { isOfficeNote } from "@/lib/noteTypeIcon";
 import type { TFunction } from "i18next";
 import type { Setter } from "./types";
 
@@ -52,7 +53,7 @@ export function useNoteFormatConversion({
     targetFormat,
   }: NoteFormatConversionRequest) => {
     const initialNote = activeNoteRef.current;
-    if (!initialNote || initialNote.id !== noteId || initialNote.contentFormat === "plaintext" || modeSwitchInflightRef.current) return;
+    if (!initialNote || initialNote.id !== noteId || initialNote.contentFormat === "plaintext" || isOfficeNote(initialNote) || modeSwitchInflightRef.current) return;
     if (initialNote.isLocked || viewLockedIdsRef.current.has(noteId)) {
       toast.warning(t("editorOps.convertLocked"));
       return;
@@ -94,7 +95,7 @@ export function useNoteFormatConversion({
       } as any);
 
       activeNoteRef.current = updated;
-      actions.setActiveNote(updated);
+      actions.updateActiveNote(updated);
       actions.updateNoteInList({
         id: updated.id,
         contentText: updated.contentText,
@@ -138,7 +139,7 @@ export function useNoteFormatConversion({
           contentText: snapshot.contentText,
         };
         activeNoteRef.current = restored;
-        actions.setActiveNote(restored);
+        actions.updateActiveNote(restored);
         try {
           saveDraft({
             noteId,
@@ -221,7 +222,7 @@ export function useNoteFormatConversion({
           setEditorMode("tiptap");
           editorModeRef.current = "tiptap";
         }
-        actions.setActiveNote(persisted);
+        actions.updateActiveNote(persisted);
         return;
       }
       actions.setSyncStatus("saving");
@@ -236,7 +237,7 @@ export function useNoteFormatConversion({
       clearForcedModeFromUrl();
       setEditorMode("tiptap");
       editorModeRef.current = "tiptap";
-      actions.setActiveNote(updated);
+      actions.updateActiveNote(updated);
       actions.updateNoteInList({
         id: updated.id,
         contentText: updated.contentText,

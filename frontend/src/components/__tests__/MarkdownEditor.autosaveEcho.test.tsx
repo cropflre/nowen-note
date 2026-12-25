@@ -277,7 +277,7 @@ describe("Markdown 块级保存的确认不覆盖排队中的输入", () => {
   function Host({ initial }: { initial: Note }) {
     const [note, setNote] = useState(initial);
     blockPatch.actions ??= {
-      setActiveNote: setNote,
+      updateActiveNote: (patch: Partial<Note>) => setNote((current) => ({ ...current, ...patch })),
       updateNoteInList() {},
       updateNoteTab() {},
       setSyncStatus() {},

@@ -19,13 +19,21 @@ interface SaveWaiter<TPayload, TResult extends VersionedSaveResult> {
   reject: (reason: unknown) => void;
 }
 
+type SaveSender<TResult extends VersionedSaveResult> = (version: number) => Promise<TResult>;
+
 interface PendingBatch<TPayload, TResult extends VersionedSaveResult> {
   payload: TPayload;
+  /**
+   * Own way of sending exactly this payload, e.g. as a block patch. Dropped once another payload is merged in
+   * or the attempt fails; the payload is sent as a whole then.
+   */
+  send?: SaveSender<TResult>;
   waiters: Array<SaveWaiter<TPayload, TResult>>;
 }
 
 interface QueueState<TPayload, TResult extends VersionedSaveResult> {
   confirmedVersion: number;
+  sending: PendingBatch<TPayload, TResult> | null;
   pending: PendingBatch<TPayload, TResult> | null;
   running: Promise<void> | null;
 }
@@ -63,10 +71,11 @@ export class LatestOnlyVersionedSaveQueue<TPayload, TResult extends VersionedSav
     key: string;
     baseVersion: number;
     payload: TPayload;
+    send?: SaveSender<TResult>;
   }): Promise<VersionedSaveEnvelope<TPayload, TResult>> {
     let state = this.states.get(input.key);
     if (!state) {
-      state = { confirmedVersion: input.baseVersion, pending: null, running: null };
+      state = { confirmedVersion: input.baseVersion, sending: null, pending: null, running: null };
       this.states.set(input.key, state);
     } else if (!state.running && !state.pending) {
       state.confirmedVersion = Math.max(state.confirmedVersion, input.baseVersion);
@@ -76,9 +85,10 @@ export class LatestOnlyVersionedSaveQueue<TPayload, TResult extends VersionedSav
       const waiter: SaveWaiter<TPayload, TResult> = { resolve, reject };
       if (state!.pending) {
         state!.pending.payload = this.mergePayload(state!.pending.payload, input.payload);
+        state!.pending.send = undefined;
         state!.pending.waiters.push(waiter);
       } else {
-        state!.pending = { payload: input.payload, waiters: [waiter] };
+        state!.pending = { payload: input.payload, send: input.send, waiters: [waiter] };
       }
       this.start(input.key, state!);
     });
@@ -86,6 +96,23 @@ export class LatestOnlyVersionedSaveQueue<TPayload, TResult extends VersionedSav
 
   getConfirmedVersion(key: string): number | undefined {
     return this.states.get(key)?.confirmedVersion;
+  }
+
+  /** What was handed over but not confirmed yet, together with the version it is built on. */
+  getUnconfirmed(key: string): { version: number; payload: TPayload } | null {
+    const state = this.states.get(key);
+    const batches = [state?.sending, state?.pending].filter((batch) => !!batch);
+    if (!state || batches.length === 0) return null;
+    return {
+      version: state.confirmedVersion,
+      payload: batches.map((batch) => batch!.payload).reduce(this.mergePayload),
+    };
+  }
+
+  /** Resolves once nothing handed over for this key is on its way any more, whatever became of it. */
+  async whenIdle(key: string): Promise<void> {
+    const state = this.states.get(key);
+    while (state?.running) await state.running;
   }
 
   private start(key: string, state: QueueState<TPayload, TResult>): void {
@@ -109,12 +136,22 @@ export class LatestOnlyVersionedSaveQueue<TPayload, TResult extends VersionedSav
     while (state.pending) {
       const batch = state.pending;
       state.pending = null;
+      state.sending = batch;
       const baseVersion = state.confirmedVersion;
 
       let result: TResult;
       try {
-        result = await this.send(key, batch.payload, baseVersion);
+        result = await (batch.send ? batch.send(baseVersion) : this.send(key, batch.payload, baseVersion));
       } catch (error) {
+        state.sending = null;
+        if (batch.send) {
+          // Nothing else may overtake it: put it back in front, now as a whole save.
+          const next = this.readPending(state);
+          state.pending = next
+            ? { payload: this.mergePayload(batch.payload, next.payload), waiters: [...batch.waiters, ...next.waiters] }
+            : { payload: batch.payload, waiters: batch.waiters };
+          continue;
+        }
         this.rejectBatch(batch, error, baseVersion);
         const pending = this.readPending(state);
         if (pending) {
@@ -124,6 +161,7 @@ export class LatestOnlyVersionedSaveQueue<TPayload, TResult extends VersionedSav
         return;
       }
 
+      state.sending = null;
       const locallyPreserved = result.__syncPending === true;
       if (!Number.isFinite(result.version) || (!locallyPreserved && result.version <= baseVersion)) {
         const error = new Error("Server did not confirm a newer version") as Error & {

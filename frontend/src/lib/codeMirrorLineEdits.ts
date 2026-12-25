@@ -20,18 +20,15 @@ function sourceLines(doc: Text): SourceLine[] {
   });
 }
 
-/** 全部核对通过后用一次事务写入；协同模式下同时切断 Yjs 的撤销合并，保证一步撤回。 */
+/** 全部核对通过后用一次事务写入，一步就能撤回。 */
 export function applyCodeMirrorLineEdits(
   view: EditorView,
   edits: readonly EditorLineEdit[],
-  undoManager?: { stopCapturing: () => void } | null,
 ): boolean {
   if (view.state.readOnly || !view.state.facet(EditorView.editable)) return false;
   const changes = lineEditsToSourceChanges(sourceLines(view.state.doc), edits);
   if (!changes || changes.length === 0) return false;
-  undoManager?.stopCapturing();
   view.dispatch({ changes, userEvent: "input.novel", annotations: isolateHistory.of("full") });
-  undoManager?.stopCapturing();
   return true;
 }
 

@@ -35,6 +35,8 @@ import "@/i18n";
 import { dropFailedUpload, getFailedUploads, keepFailedUpload } from "@/lib/failedUploads";
 import { enqueue, getQueue, updateItem } from "@/lib/offlineQueue";
 import { UploadRequestError } from "@/lib/uploadRequest";
+import { getYjsPersistenceName } from "@/lib/yjsPersistenceName";
+import { rememberUnsentCollab } from "@/lib/yjsUnsentNotes";
 
 const MARK = "MARKER-9c1e";
 const settings = (extra = {}) => ({
@@ -178,6 +180,16 @@ describe("诊断报告", () => {
     expect(text).not.toContain(MARK);
     expect(text).not.toMatch(/https?:|example\.com|@/);
     expect(JSON.parse(text)).toMatchObject({ format: "nowen-diagnostics", sync: { lastErrorCode: "UNKNOWN" }, admin: { attachmentStorage: { driver: "other", code: "UNKNOWN" } } });
+  });
+
+  it("DCC-010: 协同写下还没送到的也算进待上传，别的账号的不算", async () => {
+    env.android = false;
+    localStorage.clear();
+    localStorage.setItem("nowen-token", `x.${btoa(JSON.stringify({ userId: "alice" }))}.x`);
+    rememberUnsentCollab(getYjsPersistenceName("n1", "alice"), "n1");
+    rememberUnsentCollab(getYjsPersistenceName("n2", "bob"), "n2");
+    expect((await inspect()).item("pending")).toMatchObject({ message: "pendingSome", values: { count: 1 } });
+    localStorage.clear();
   });
 
   it("网页版写明没送到的修改和附件各是什么原因、有几处，不带标题和文件名", async () => {

@@ -13,7 +13,7 @@ const body = (content: string, version: number) => ({
   id: "note-1", userId: "u", notebookId: "book", title: "标题", content, contentText: content, contentFormat: "markdown", version,
   createdAt: "2026-12-24 00:00:00", updatedAt: `2026-12-24 00:00:0${version}`,
 }) as Note;
-const actions = { setActiveNote: vi.fn() };
+const actions = { updateActiveNote: vi.fn() };
 const typed = { content: "" };
 const discardPending = vi.fn();
 let root: Root;
@@ -54,7 +54,7 @@ describe("冲突处理完时，编辑器里又写了字", () => {
     act(() => root.render(<Harness note={body("打开时的", 3)} />));
     settle(body("送去的", 4), "送去的");
     expect(current.current).toMatchObject({ version: 4, content: "打开时的", updatedAt: "2026-12-24 00:00:04" });
-    expect(actions.setActiveNote).toHaveBeenCalledWith(expect.objectContaining({ version: 4 }));
+    expect(actions.updateActiveNote).toHaveBeenCalledWith(expect.objectContaining({ version: 4 }));
     expect(discardPending).not.toHaveBeenCalled();
     expect(getQueue()).toEqual([]);
   });
@@ -73,7 +73,7 @@ describe("冲突处理完时，编辑器里又写了字", () => {
     act(() => root.render(<Harness note={body("打开时的", 3)} />));
     settle(body("别处写的", 5), "送去的");
     expect(discardPending).toHaveBeenCalled();
-    expect(actions.setActiveNote).toHaveBeenLastCalledWith(expect.objectContaining({ version: 5, content: "别处写的" }));
+    expect(actions.updateActiveNote).toHaveBeenLastCalledWith(expect.objectContaining({ version: 5, content: "别处写的" }));
     expect(getQueue()).toEqual([]);
   });
 });
@@ -95,7 +95,7 @@ describe("另一个标签页处理了待发队列里的修改", () => {
     typed.content = "这里写的，又接着写";
     open();
     await settledElsewhere("这里写的", body("这里写的", 4));
-    expect(actions.setActiveNote).toHaveBeenCalledWith(expect.objectContaining({ version: 4 }));
+    expect(actions.updateActiveNote).toHaveBeenCalledWith(expect.objectContaining({ version: 4 }));
     expect(discardPending).not.toHaveBeenCalled();
     expect(getQueue()).toEqual([]);
   });
@@ -111,6 +111,6 @@ describe("另一个标签页处理了待发队列里的修改", () => {
     typed.content = "这里写的";
     open();
     await settledElsewhere("那边写的", body("那边写的", 4));
-    expect(actions.setActiveNote).not.toHaveBeenCalled();
+    expect(actions.updateActiveNote).not.toHaveBeenCalled();
   });
 });

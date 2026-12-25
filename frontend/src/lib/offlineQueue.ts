@@ -19,6 +19,7 @@ import { keepEarliestTitleBase } from "./noteTitleBase";
 import {
   addNoteBodyMark, getServerBodyAt, hasPageBodies, isKnownNoteBody, isPageBody, markNoteBody, PAGE_ID, rememberPageBody, type NoteBodyMark,
 } from "./noteBody";
+import { forgetUnsentCollabNote } from "./yjsUnsentNotes";
 import i18n from "i18next";
 
 export type OfflineMutationType = "createNote" | "updateNote" | "deleteNote";
@@ -160,9 +161,8 @@ export function generateLocalNoteId(): string {
   return typeof randomUUID === "function" ? randomUUID.call(globalThis.crypto) : uuidV4Fallback();
 }
 
-function persistQueue(items: OfflineQueueItem[]): boolean {
+function persistQueue(items: OfflineQueueItem[], key = getOfflineQueueStorageKey()): boolean {
   try {
-    const key = getOfflineQueueStorageKey();
     if (items.length === 0) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify(items));
     return true;
@@ -172,9 +172,8 @@ function persistQueue(items: OfflineQueueItem[]): boolean {
   }
 }
 
-export function getQueue(): OfflineQueueItem[] {
+export function getQueue(key = getOfflineQueueStorageKey()): OfflineQueueItem[] {
   try {
-    const key = getOfflineQueueStorageKey();
     let items = readQueueFromKey(key);
     if (items.length === 0) {
       const legacy = readQueueFromKey(LEGACY_STORAGE_KEY);
@@ -235,6 +234,10 @@ export const hasUnsentEdit = (noteId: string) =>
 const editOf = (item: OfflineQueueItem): Record<string, unknown> => ({ ...item.body, ...item.localPayload });
 
 const carriesText = (item: OfflineQueueItem) => typeof editOf(item).content === "string";
+
+/** 有正文还排着队没送到服务器；只改了置顶、标题这些的不算。 */
+export const hasUnsentText = (noteId: string) =>
+  getQueue().some((item) => item.noteId === noteId && item.type !== "deleteNote" && carriesText(item));
 
 /**
  * 队列里这篇笔记的几份正文中，本页接着写时已经包含在内的：本页写的，和本页编辑器显示过的。
@@ -318,20 +321,20 @@ function withSentBody(item: OfflineQueueItem, sent: OfflineQueueItem["body"]): O
 }
 
 /** 存不进本机就不能说“已存本机”，要让调用方按保存失败处理。 */
-function persistNewEdit(items: OfflineQueueItem[]): void {
-  if (!persistQueue(items)) throw new Error(i18n.t("unsentEdits.storageFull"));
+function persistNewEdit(items: OfflineQueueItem[], scope: string): void {
+  if (!persistQueue(items, scope)) throw new Error(i18n.t("unsentEdits.storageFull"));
   notifyListeners();
 }
 
 const noteOf = (item: OfflineQueueItem) => (item.note ? { note: item.note } : {});
 
-/** `sent`：请求已经发出去过，只是没收到回音。 */
+/** `sent`：请求已经发出去过，只是没收到回音。`scope`：修改属于哪个账号，默认是现在登录的这个。 */
 export function enqueue(
   item: Omit<OfflineQueueItem, "id" | "enqueuedAt" | "retryCount">,
-  { sent = false }: { sent?: boolean } = {},
+  { sent = false, scope = getOfflineQueueStorageKey() }: { sent?: boolean; scope?: string } = {},
 ): void {
-  assertConversionMutation(item.noteId, item.body);
-  let queue = getQueue();
+  assertConversionMutation(item.noteId, item.body, scope);
+  let queue = getQueue(scope);
   const newItem: OfflineQueueItem = {
     ...item,
     id: generateId(),
@@ -361,7 +364,8 @@ export function enqueue(
       (queued) => queued.noteId !== newItem.noteId || queued.type !== "updateNote",
     );
     next.push(newItem);
-    persistNewEdit(next);
+    persistNewEdit(next, scope);
+    forgetUnsentCollabNote(newItem.noteId);
     return;
   }
 
@@ -372,7 +376,7 @@ export function enqueue(
   if (conflictIndex !== -1) {
     const body = { ...notePropertiesOf(queue[conflictIndex].body), ...newItem.body };
     queue[conflictIndex] = { ...queue[conflictIndex], ...noteOf(newItem), body, localPayload: body };
-    persistNewEdit(queue);
+    persistNewEdit(queue, scope);
     return;
   }
 
@@ -389,7 +393,7 @@ export function enqueue(
         editedAfterCreate: true,
         ...(withText ? { writer: PAGE_ID } : {}),
       };
-      persistNewEdit(queue);
+      persistNewEdit(queue, scope);
       return;
     }
     // 别的标签页新建并写过的笔记：带上不可能对得上的版本号，送到时由服务器判为冲突，两份都保留。
@@ -406,7 +410,7 @@ export function enqueue(
       // 换成在更新的一版上改的，旧的那几份就不再算数：别处把内容改回去也是一次修改。
       if (Number(body?.version) > Number(existing.body?.version)) delete existing.knownBodies;
       queue[updateIndex] = withKnownBodies({ ...existing, ...noteOf(newItem), url: newItem.url, method: newItem.method, body, retryCount: 0 });
-      persistNewEdit(queue);
+      persistNewEdit(queue, scope);
       return;
     }
   }
@@ -421,7 +425,7 @@ export function enqueue(
   }
 
   queue.push(withKnownBodies(newItem));
-  persistNewEdit(queue);
+  persistNewEdit(queue, scope);
 }
 
 export function dequeue(itemId: string): void {
@@ -433,6 +437,7 @@ export function dequeue(itemId: string): void {
 /** 服务器确认笔记已删除后，按 noteId 精准移除对应的全部队列记录。 */
 export function discardNoteQueueItems(noteIds: readonly string[]): number {
   if (noteIds.length === 0) return 0;
+  noteIds.forEach(forgetUnsentCollabNote);
   const ids = new Set(noteIds);
   const queue = getQueue();
   const next = queue.filter((item) => !ids.has(item.noteId));
@@ -718,12 +723,13 @@ export function retryFailedQueueItems(): number {
   return changed;
 }
 
-export function exportQueueDiagnostics(): string {
+export function exportQueueDiagnostics(extra: Record<string, unknown> = {}): string {
   return JSON.stringify({
     generatedAt: new Date().toISOString(),
     storageKey: getOfflineQueueStorageKey(),
     pending: getQueueLength(),
     items: getQueue(),
+    ...extra,
   }, null, 2);
 }
 

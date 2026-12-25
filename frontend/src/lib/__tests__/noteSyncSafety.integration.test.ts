@@ -6,8 +6,11 @@ import { markOfflineNoteSnapshot, clearOfflineNoteSnapshot } from "@/lib/offline
 import {
   installNoteSyncSafety,
   NOTE_SYNC_PENDING_EVENT,
+  rememberSharedSave,
 } from "@/lib/noteSyncSafety";
 import { enqueue, getQueue, isBuiltOn } from "@/lib/offlineQueue";
+import type { BlockPatchResult } from "@/lib/blockPatchApi";
+import { saveNoteBlocks } from "@/lib/noteBlockSave";
 import type { Note } from "@/types";
 
 const INSTALL_KEY = "__NOWEN_NOTE_SYNC_SAFETY_V1__";
@@ -119,6 +122,27 @@ describe("installed note sync safety", () => {
     expect(getQueue()).toEqual([]);
   });
 
+  it("DCC-004: 没收到回音的那次保存，服务器已经补上隐藏编号，接着写也不会多出冲突副本", async () => {
+    const stored = "A ^blk_11111111-1111-4111-8111-111111111111";
+    // 编辑器里还没有编号：先是同一份内容再送一遍，再是接着写了一个字
+    for (const [content, saves] of [["A", 1], ["AB", 2]] as const) {
+      const put = vi.fn().mockRejectedValueOnce(versionConflict(5)).mockResolvedValueOnce(note(6, `AB${stored.slice(1)}`));
+      transport.getNote = vi.fn().mockResolvedValueOnce(note(4, "")).mockResolvedValue(note(5, stored));
+      transport.updateNote = put;
+      installNoteSyncSafety();
+      await api.getNote("note-1");
+      enqueue({
+        type: "updateNote", noteId: "note-1", url: "/notes/note-1", method: "PUT",
+        body: { version: 4, title: "Title", content: "A", contentText: "A", contentFormat: "markdown" },
+      }, { sent: true });
+      const saved = await api.updateNote("note-1", { version: 4, title: "Title", content, contentText: content, contentFormat: "markdown" });
+      expect(saved).not.toHaveProperty("__syncPending");
+      expect(put).toHaveBeenCalledTimes(saves);
+      expect(getQueue()).toEqual([]);
+      (window as unknown as Record<string, () => void>)[INSTALL_KEY]();
+    }
+  });
+
   it("DCC-004: recognises its own save although the server derives the plain text differently", async () => {
     const put = vi.fn().mockRejectedValue(versionConflict(5));
     transport.getNote = vi.fn().mockResolvedValue({ ...note(5, "AB"), contentText: "derived by the server" });
@@ -165,6 +189,37 @@ describe("installed note sync safety", () => {
     await expect(api.updateNote("note-1", { isPinned: 1 })).resolves.toMatchObject({
       isPinned: 1, content: "body", version: 4, userId: "user-1", __offlineQueued: true,
     });
+  });
+
+  it("DCC-002: 只送几块存好以后断网置顶，拿到的不是打开时的旧正文", async () => {
+    transport.getNote = vi.fn().mockResolvedValue(note(4, "打开时"));
+    transport.updateNote = vi.fn().mockImplementation(async (_id: string, data: Record<string, unknown>) => {
+      queued(data);
+      return { id: "note-1", version: 1, ...data, __offlineQueued: true };
+    });
+    installNoteSyncSafety();
+    const opened = await api.getNote("note-1");
+    await saveNoteBlocks(opened, { title: "Title", content: "打开时又写了" }, async (_id, { expectedNoteVersion }) => ({
+      content: "打开时又写了", contentText: "打开时又写了", version: expectedNoteVersion + 1, updatedAt: "2026-07-11T00:00:00.000Z",
+    } as BlockPatchResult));
+    await expect(api.updateNote("note-1", { isPinned: 1 })).resolves.toMatchObject({ isPinned: 1, content: "打开时又写了", version: 5 });
+  });
+
+  it("DCC-002: 协同的正文写回笔记以后断网置顶，拿到的是写回的那一版，不是打开时的旧正文", async () => {
+    transport.getNote = vi.fn().mockResolvedValue(note(4, "打开时的正文"));
+    transport.updateNote = vi.fn().mockImplementation(async (_id: string, data: Record<string, unknown>) => {
+      queued(data);
+      return { id: "note-1", version: 1, ...data, __offlineQueued: true };
+    });
+    installNoteSyncSafety();
+    // 没有读过这篇就不知道其余的字段，记不成完整的一版
+    expect(rememberSharedSave("note-1", { content: "协同写的", contentText: "协同写的", version: 6, updatedAt: "2026-07-11 00:00:00" })).toBeNull();
+    await api.getNote("note-1");
+    expect(rememberSharedSave("note-1", { content: "协同写的", contentText: "协同写的", version: 6, updatedAt: "2026-07-11 00:00:00" }))
+      .toMatchObject({ title: "Title", content: "协同写的", version: 6, notebookId: "notebook-1" });
+    // 更早的写回晚到，不倒退
+    expect(rememberSharedSave("note-1", { content: "协同", contentText: "协同", version: 5, updatedAt: "2026-07-11 00:00:00" })).toBeNull();
+    await expect(api.updateNote("note-1", { isPinned: 1 })).resolves.toMatchObject({ isPinned: 1, content: "协同写的", version: 6 });
   });
 
   it("DCC-004: a property saved directly is not changed back by the older queued edit", async () => {

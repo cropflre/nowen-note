@@ -14,7 +14,7 @@ vi.mock("@/lib/exportService", () => ({}));
 vi.mock("@/lib/workspaceRefreshBridge", () => ({ emitKnowledgeTreeRefresh: vi.fn() }));
 
 const actions = {
-  addNotebook: vi.fn(), setSelectedNotebook: vi.fn(), setActiveNote: vi.fn(),
+  addNotebook: vi.fn(), setSelectedNotebook: vi.fn(), setActiveNote: vi.fn(), updateActiveNote: vi.fn(),
   addNoteToList: vi.fn(), setMobileView: vi.fn(), refreshNotebooks: vi.fn(),
 };
 const state = { notebooks: [], viewMode: "all", activeNote: { id: "a", notebookId: "original" } };
@@ -73,6 +73,6 @@ it.each([true, false])("DCC-002: 批量移动按当前文档自身的写入结�
     noteIds: ["b", "a"], noteTitle: "", notebookId: "original", sourceWorkspaceId: null,
   }));
   await act(async () => { await context.handleMoveNote("target"); });
-  if (success) expect(actions.setActiveNote).toHaveBeenCalledWith({ id: "a", notebookId: "target" });
-  else expect(actions.setActiveNote).not.toHaveBeenCalled();
+  if (success) expect(actions.updateActiveNote).toHaveBeenCalledWith({ id: "a", notebookId: "target" });
+  else expect(actions.updateActiveNote).not.toHaveBeenCalled();
 });

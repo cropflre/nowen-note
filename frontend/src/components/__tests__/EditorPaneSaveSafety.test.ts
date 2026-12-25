@@ -3,6 +3,10 @@ import path from "node:path";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
+import * as Y from "yjs";
+import { hasUnsavedEditorChanges, isFetchedRemoteNoteNewer, isNoteVersionRebase, isRemoteVersionNewer } from "@/lib/editorSyncGuards";
+import { replaceSharedText } from "@/lib/textChanges";
+import { getCurrentEditorSnapshot } from "../editorPane/editorSnapshot";
 
 const editorPaneSource = readFileSync(
   path.resolve(__dirname, "../EditorPane.tsx"),
@@ -62,11 +66,7 @@ describe("EditorPane save safety", () => {
       "return api.updateNote(currentNote.id, payload);",
     );
 
-    // 大文档安全模式会把 contentFormat 替换为展示格式，保存时必须写回原始格式
-    expect(saveSource).toContain(
-      "const persistContentFormat = getLargeDocumentOriginalFormat(currentNote) || currentNote.contentFormat;",
-    );
-    expect(sendOnce).toContain("payload.contentFormat = persistContentFormat");
+    expect(sendOnce).toContain("payload.contentFormat = currentNote.contentFormat");
   });
 
   it("keeps contentFormat in all offline fallback payloads", () => {
@@ -85,7 +85,7 @@ describe("EditorPane save safety", () => {
     expect(pageHideFallback).toContain("contentFormat: note.contentFormat");
     expect(saveFailureFallback).toContain("contentFormat: note.contentFormat");
     expect(saveSource.match(/enqueueOfflineMutation\(/g)).toHaveLength(1);
-    expect(saveSource.match(/\bkeepForRetry\(currentNote, currentNote\.version, /g)).toHaveLength(2);
+    expect(saveSource.match(/\bkeepForRetry\(currentNote, currentNote\.version, /g)).toHaveLength(3);
   });
 
   it("DCC-004: opening a synced native note requests a refresh without saving the rendering", () => {
@@ -123,7 +123,7 @@ describe("EditorPane save safety", () => {
     const fetchNoteSyncReceipt = vi.fn(async () => ({ phase: "conflict" }));
     const run = runInNewContext(ts.transpile(source + "\nhandleManualSync", { target: ts.ScriptTarget.ES2022 }), {
       useCallback: (fn: unknown) => fn, editorModeRef: { current: "tiptap" }, editorHandleRef: { current: editor }, activeNoteRef: { current: old },
-      syncStatus: "idle", saveInflightRef, savedTimerRef: { current: null },
+      syncStatus: "idle", saveInflightRef, savedTimerRef: { current: null }, collabYDocRef: { current: null }, isOpen: () => true, scope: "account",
       actions: { setActiveNote: vi.fn(), updateNoteTab: vi.fn(), updateNoteInList: vi.fn(), setSyncStatus: vi.fn(), setLastSynced: vi.fn() },
       api, triggerSyncNow, isMobileSyncEnabled, fetchNoteSyncReceipt, hasNativeSyncLocalAdminAdapter: () => true,
       reconcileActiveNoteFromStore: vi.fn(), toast, t: (key: string) => key,
@@ -204,7 +204,7 @@ describe("EditorPane save safety", () => {
       "const scheduleSave = useCallback",
     );
 
-    expect(updateListener).toContain('if (!collabEnabledRef.current || /nowen-encrypted/i.test(text))');
+    expect(updateListener).toContain('if (!sharedText.isShared() || /nowen-encrypted/i.test(text))');
     expect(updateListener).toContain("scheduleSave();");
     expect(emitSave).toContain("title !== noteRef.current.title");
   });
@@ -290,6 +290,106 @@ describe("EditorPane save safety", () => {
     expect(indicator).toMatch(
       /displayStatus === "idle" && \(\s*lastSyncedAt\s*\?\s*<>\{android \? t\("coreUiI18n\.savedOnDevice"\) : t\('editor\.synced'\)\}/,
     );
+  });
+});
+
+describe("正文走协同时", () => {
+  const note = { id: "n", version: 3, title: "标题", content: "第一段\n\n第二段", contentText: "第一段\n\n第二段", contentFormat: "markdown" };
+
+  /** 编辑器显示共享文档里的 text；title 是标题框里的字。 */
+  function openShared({ text = note.content, title = note.title, followsNotes = true, shared = true } = {}) {
+    const doc = new Y.Doc();
+    const body = doc.getText("content");
+    body.insert(0, text);
+    const calls = {
+      updateActiveNote: vi.fn(), deferRemoteReconcile: vi.fn(), recaptureCleanBaseline: vi.fn(), saveDraft: vi.fn(), enqueueOfflineMutation: vi.fn(),
+      getNote: vi.fn(),
+    };
+    const saveInflightRef: { current: Promise<void> | null } = { current: null };
+    const syncStatusRef = { current: "saving" };
+    const context = {
+      activeNoteRef: { current: note }, viewLockedIdsRef: { current: new Set() }, saveInflightRef, syncStatusRef,
+      collabYDocRef: { current: doc }, collabSyncedRef: { current: true },
+      collabProviderRef: { current: { followsNotes: () => followsNotes, requestResync: vi.fn(), getStatus: () => "synced" } },
+      editorHandleRef: { current: { isShared: () => shared, getSnapshot: () => ({ content: body.toString(), contentText: body.toString(), title }) } },
+      editorCleanBaselineRef: { current: null }, editorModeRef: { current: "md" },
+      lastAutoAppliedRemoteRef: { current: null }, deferredRemoteRef: { current: null }, clearDeferredRemote: vi.fn(),
+      actions: { updateActiveNote: calls.updateActiveNote, updateNoteInList: vi.fn(), updateNoteTab: vi.fn(), setLastSynced: vi.fn() },
+      api: { getNote: calls.getNote }, normalizeToMarkdown: (content: string) => content,
+      hasUnsavedEditorChanges, isFetchedRemoteNoteNewer, isNoteVersionRebase, isRemoteVersionNewer, getCurrentEditorSnapshot, replaceSharedText,
+      navigator: { onLine: false }, getLocalRepository: () => null, console: { warn: vi.fn() }, Date, ...calls,
+    };
+    const run = <T,>(source: string, name: string) =>
+      runInNewContext(ts.transpile(`${source}\n${name}`, { target: ts.ScriptTarget.ES2022 }), context) as T;
+    const guards = sourceBetween(editorPaneSource, "function hasUnsavedEdits(", "function persistCurrentEditorSnapshotDraft(")
+      + sourceBetween(editorPaneSource, "function hasLocalUnsavedChanges(", "/**");
+    const receive = run<(message: { noteId: string; version: number }) => Promise<void>>(
+      guards + sourceBetween(editorPaneSource, "function getCollabMarkdownSnapshot(", "async function checkActiveNoteRemoteVersion"),
+      "applyRemoteNoteUpdate",
+    );
+    const leavePage = run<() => void>(guards + sourceBetween(editorPaneSource, "const flushToLocal = () => {", "const onPageHide"), "flushToLocal");
+    return {
+      ...calls, body, saveInflightRef, syncStatusRef, leavePage,
+      /** 服务器说这篇有了新的一版。 */
+      receive: async (fresh: Partial<typeof note>) => {
+        calls.getNote.mockResolvedValue({ ...note, version: 4, ...fresh });
+        await receive({ noteId: note.id, version: 4 });
+      },
+    };
+  }
+
+  it("DCC-004: 别处的修改由服务器并进共享文档，页面只换标题和版本，不拿整篇盖掉刚写的字", async () => {
+    const page = openShared({ text: "第一段，正在写\n\n第二段" });
+    await page.receive({ title: "别处改的标题", content: "第一段\n\n第二段，别处写的" });
+    expect(page.body.toString()).toBe("第一段，正在写\n\n第二段");
+    expect(page.updateActiveNote).toHaveBeenCalledWith(expect.objectContaining({ title: "别处改的标题", version: 4 }));
+    expect(page.deferRemoteReconcile).not.toHaveBeenCalled();
+    // 这时编辑器里的字比那一版多，不能记成“没有改过”的样子
+    expect(page.recaptureCleanBaseline).not.toHaveBeenCalled();
+  });
+
+  it("DCC-004: 正在改的标题先留着，存好以后再换成服务器上的", async () => {
+    const typing = openShared({ title: "标题刚改" });
+    await typing.receive({ title: "别处改的标题" });
+    const saving = openShared();
+    saving.saveInflightRef.current = Promise.resolve();
+    await saving.receive({ title: "别处改的标题" });
+    for (const page of [typing, saving]) {
+      expect(page.updateActiveNote).not.toHaveBeenCalled();
+      expect(page.deferRemoteReconcile).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("DCC-004: 早先的服务器不会并进共享文档，由页面写进去，只改有差别的地方", async () => {
+    const page = openShared({ followsNotes: false });
+    const place = Y.createRelativePositionFromTypeIndex(page.body, 2);
+    const theirs = "开头多一段\n\n第一段\n\n第二段，别处写的";
+    await page.receive({ content: theirs });
+    // 还显示着“保存中”，等它结束再换
+    expect(page.deferRemoteReconcile).toHaveBeenCalledTimes(1);
+    expect(page.body.toString()).toBe(note.content);
+
+    page.syncStatusRef.current = "idle";
+    await page.receive({ content: theirs });
+    expect(page.body.toString()).toBe(theirs);
+    expect(Y.createAbsolutePositionFromRelativePosition(place, page.body.doc!)?.index).toBe("开头多一段\n\n".length + 2);
+  });
+
+  it("DCC-004: 断网关掉页面时，共享文档里的正文不再排队送一遍；标题没存好就留作草稿", () => {
+    const typed = openShared({ text: "第一段，正在写\n\n第二段" });
+    typed.leavePage();
+    expect(typed.saveDraft).not.toHaveBeenCalled();
+    expect(typed.enqueueOfflineMutation).not.toHaveBeenCalled();
+
+    const renamed = openShared({ title: "标题刚改" });
+    renamed.leavePage();
+    expect(renamed.saveDraft).toHaveBeenCalledWith(expect.objectContaining({ title: "标题刚改" }));
+    expect(renamed.enqueueOfflineMutation).not.toHaveBeenCalled();
+
+    const plain = openShared({ text: "第一段，正在写\n\n第二段", title: "标题刚改", shared: false });
+    plain.leavePage();
+    expect(plain.saveDraft).toHaveBeenCalledWith(expect.objectContaining({ title: "标题刚改" }));
+    expect(plain.enqueueOfflineMutation.mock.calls[0][0].body).toMatchObject({ title: "标题刚改", content: "第一段，正在写\n\n第二段", version: 3 });
   });
 });
 

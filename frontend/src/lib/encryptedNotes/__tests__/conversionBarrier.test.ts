@@ -60,6 +60,12 @@ it("late autosaves cannot restore drafts or enqueue plaintext, while encrypted u
   expect(getQueue()).toEqual([]);
   enqueue({ noteId: "note", type: "updateNote", method: "PUT", url: "/notes/note", body: note });
   expect(getQueue()).toHaveLength(1);
+
+  // 退出登录后编辑器才交出的明文要存回原来那个账号的队列，同样要被拦住。
+  const scope = getOfflineQueueStorageKey();
+  localStorage.removeItem("nowen-token");
+  expect(() => enqueue({ noteId: "note", type: "updateNote", method: "PUT", url: "/notes/note", body: original }, { scope })).toThrow("converted_note");
+  expect(getQueue(scope)).toHaveLength(1);
 });
 
 it("retains a legacy late queue entry for explicit recovery and never replays its plaintext", async () => {

@@ -1,6 +1,17 @@
 // Format detection must stay independent of editor schemas and converters.
 export type ContentFormat = "md" | "tiptap-json" | "html" | "empty";
 
+/** 检测是否为完整 HTML 文档（包含 DOCTYPE 或 <html> 标签）
+ *  兼容旧数据：早期 fullpage 模式可能在文档前面拼了 HTML 注释（<!-- clipper-xxx -->），
+ *  需要先跳过这些注释再检测。
+ */
+export function isFullHtmlDocument(content: string): boolean {
+  // 跳过开头的 HTML 注释
+  const stripped = content.trimStart().replace(/^(\s*<!--[\s\S]*?-->\s*)+/, "");
+  const lower = stripped.slice(0, 30).toLowerCase();
+  return lower.startsWith("<!doctype") || lower.startsWith("<html");
+}
+
 /**
  * 启发式判断内容格式：
  * - 空串 / "{}" -> empty

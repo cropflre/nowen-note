@@ -683,7 +683,7 @@ export default function KnowledgeTreeNodeMenu({
     setNote(next);
     actions.updateNoteInList({ id: current.id, ...patch } as any);
     if (patch.isLocked !== undefined) actions.updateNoteTab({ id: current.id, isLocked: patch.isLocked });
-    if (state.activeNote?.id === current.id) actions.setActiveNote({ ...state.activeNote, ...patch } as any);
+    actions.updateActiveNote({ id: current.id, ...patch });
     actions.refreshNotes();
   };
 

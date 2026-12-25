@@ -17,6 +17,7 @@ import {
 import { setServerNoteReader } from "@/lib/serverNote";
 import { saveDraft } from "@/lib/draftStorage";
 import { isUntouchedTitleWrite, keepEarliestTitleBase } from "@/lib/noteTitleBase";
+import { getUnconfirmedSave } from "@/lib/noteSaves";
 import { beginNoteReceiptWrite, acknowledgeRestNoteReceipt, markNoteReceiptPending, markNoteReceiptError } from "@/lib/noteSyncReceipt";
 
 const INSTALL_KEY = "__NOWEN_NOTE_SYNC_SAFETY_V1__" as const;
@@ -77,6 +78,21 @@ function rememberConfirmedNote(note: unknown, noteId?: string): note is Note {
   return true;
 }
 
+/** 只送改动几块的保存不经过 `api.updateNote`，得到确认以后也要和整篇保存一样记下来。 */
+export function rememberSavedNote(saved: Note): void {
+  clearOfflineNoteSnapshot(saved.id);
+  rememberConfirmedNote(saved, saved.id);
+}
+
+/** 协同的正文写回笔记以后，也是服务器确认过的一版；标题等其余字段沿用上一次确认的。没有上一次就返回空。 */
+export function rememberSharedSave(noteId: string, saved: Pick<Note, "content" | "contentText" | "version" | "updatedAt">): Note | null {
+  const confirmed = confirmedNotes.get(noteId);
+  if (!confirmed || confirmed.version > saved.version) return null;
+  const note = { ...confirmed, ...saved };
+  rememberSavedNote(note);
+  return note;
+}
+
 export function getQueuedNoteUpdates(noteId: string): OfflineQueueItem[] {
   return getQueue().filter((item) => item.noteId === noteId && item.type === "updateNote");
 }
@@ -90,6 +106,23 @@ export function isServerBodyUntouched(noteId: string, baseVersion: number, serve
   const sent = getQueuedNoteUpdates(noteId).filter((item) => isOwnEdit(item)).flatMap((item) => item.knownBodies ?? []);
   return isKnownNoteBody(server, [...(base ? [base] : []), ...sent, ...getPageBodies(noteId, baseVersion)]);
 }
+
+/**
+ * 保存还没得到回音就重新打开这篇：服务器和缓存给的都是旧的，接着写会把刚写的那一段盖掉，所以要合上去。
+ * 别处刚改过正文时原样给出，没送到的那一份由服务器判为冲突，两边都留着。
+ */
+export function withSavingEdit(note: Note): Note {
+  const saving = getUnconfirmedSave(note.id);
+  if (!saving) return note;
+  const { title = note.title, content, contentText = note.contentText, contentFormat = note.contentFormat } = saving.payload;
+  if (content === undefined) return { ...note, title };
+  if (note.version > saving.version && !isServerBodyUntouched(note.id, saving.version, note)) return note;
+  return { ...note, title, content, contentText, contentFormat, version: Math.max(note.version, saving.version) };
+}
+
+/** 读之前就在路上的那次保存，读的时候刚好存好了，读到的还是它之前的那一版。 */
+export const missedSave = (before: ReturnType<typeof getUnconfirmedSave>, note: Note) =>
+  !!before && note.version <= before.version && !getUnconfirmedSave(note.id);
 
 // Added to every request on its way out; they are not part of what the user changed.
 const TRANSPORT_FIELDS = new Set(["version", "baseTitle", "writeSource", "encryptedBlocksVersion"]);
@@ -460,7 +493,12 @@ export function installNoteSyncSafety(): void {
     return note;
   }
   setServerNoteReader(readServerNote);
-  api.getNote = async (noteId) => withUnsentEdit(await readServerNote(noteId));
+  api.getNote = async (noteId) => {
+    const saving = getUnconfirmedSave(noteId);
+    let note = await readServerNote(noteId);
+    if (missedSave(saving, note)) note = await readServerNote(noteId);
+    return withSavingEdit(withUnsentEdit(note));
+  };
 
   /** 置顶、收藏、移动这类修改不带正文，也没有版本号要核对。 */
   async function updateNoteProperties(noteId: string, data: NoteMutation): Promise<Note> {

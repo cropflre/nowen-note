@@ -100,6 +100,24 @@ describe("attachments of a note that only the server has so far", () => {
   });
 });
 
+describe("closing a note that is still being edited", () => {
+  it("DCC-002: 移入回收站或锁定之前，编辑器里最后几个字先写进本机", async () => {
+    const { repository } = setup();
+    const written: unknown[] = [];
+    Object.assign(repository.notes, { update: vi.fn(async (_noteId: string, fields: Partial<Note>) => { written.push(fields); }) });
+    const editor = (event: Event) => {
+      expect((event as CustomEvent).detail).toEqual({ noteId: "ordinary" });
+      void api.updateNote("ordinary", { version: 1, content: "最后几个字" });
+    };
+    window.addEventListener("nowen:before-note-switch", editor);
+    await api.updateNote("ordinary", { isTrashed: 1 });
+    await api.updateNote("ordinary", { isLocked: 1 });
+    window.removeEventListener("nowen:before-note-switch", editor);
+    const typed = expect.objectContaining({ content: "最后几个字" });
+    expect(written).toEqual([typed, { isTrashed: 1 }, typed, { isLocked: 1 }]);
+  });
+});
+
 describe("signed-in Android folder password access", () => {
   it("opens an explicitly restored ordinary personal body before the server acknowledges its folder restore", async () => {
     const { repository, remoteTree, authorize } = setup();

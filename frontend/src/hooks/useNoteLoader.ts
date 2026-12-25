@@ -15,7 +15,6 @@ import { toast } from "@/lib/toast";
 import { api } from "@/lib/api";
 import {
   getEditorRuntimeDecisionForNote,
-  getLargeDocumentOriginalFormat,
   prepareLargeRichTextNoteForDisplay,
 } from "@/lib/largeRichTextSafeMode";
 
@@ -132,8 +131,7 @@ export function useNoteLoader() {
             actions.updateNoteTab({
               id: remote.id,
               title: remote.title,
-              // Keep tab metadata truthful even though activeNote may use a runtime routing override.
-              contentFormat: getLargeDocumentOriginalFormat(displayNote),
+              contentFormat: remote.contentFormat,
               isLocked: remote.isLocked,
               isTrashed: remote.isTrashed,
               updatedAt: remote.updatedAt,

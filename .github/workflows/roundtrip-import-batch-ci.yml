@@ -120,7 +120,8 @@ jobs:
           src/lib/__tests__/markdownAnalysis.test.ts
           src/lib/__tests__/markdownAnalysisClient.test.ts
           src/lib/__tests__/markdownYTextSync.test.ts
-          src/lib/__tests__/markdownYTextRuntime.test.ts
+          src/lib/__tests__/sharedMarkdownText.test.ts
+          src/components/__tests__/MarkdownEditor.collaboration.test.tsx
           src/lib/__tests__/proseMirrorPlainTextRuntime.test.ts
           src/lib/__tests__/tiptapDerivedRuntime.test.ts
           src/lib/__tests__/tiptapBlockPatchPlanner.test.ts

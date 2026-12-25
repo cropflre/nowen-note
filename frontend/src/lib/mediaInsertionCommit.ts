@@ -69,6 +69,9 @@ function clearPending(key: string): PendingCommit | undefined {
   return pending;
 }
 
+/** 这篇有刚插进去、还在等正文保存的视频。 */
+export const isAwaitingMediaCommit = (noteId: string): boolean => [...pendingCommits.values()].some((pending) => pending.noteId === noteId);
+
 /** Called only after the target note's content write succeeds or is durably queued offline. */
 export function confirmMediaNotePersistence(noteId: string, content: string, disposition: "saved" | "queued" = "saved"): void {
   if (typeof window === "undefined") return;

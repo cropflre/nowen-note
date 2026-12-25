@@ -100,6 +100,7 @@ type Action =
   | { type: "REMOVE_NOTEBOOK"; payload: string }
   | { type: "SET_NOTES"; payload: NoteListItem[] }
   | { type: "SET_ACTIVE_NOTE"; payload: Note | null }
+  | { type: "UPDATE_ACTIVE_NOTE"; payload: Partial<Note> & { id: string } }
   | { type: "SET_TAGS"; payload: Tag[] }
   | { type: "SET_SELECTED_NOTEBOOK"; payload: string | null }
   | { type: "SET_SELECTED_KNOWLEDGE_TREE_PARENT"; payload: string | null | undefined }
@@ -322,6 +323,11 @@ function reduce(state: AppState, action: Action): AppState {
       return { ...state, notes: action.payload.filter(isConversionNoteSafe) };
     case "SET_ACTIVE_NOTE":
       return action.payload && !isConversionNoteSafe(action.payload) ? state : { ...state, activeNote: action.payload };
+    case "UPDATE_ACTIVE_NOTE": {
+      if (state.activeNote?.id !== action.payload.id) return state;
+      const activeNote = { ...state.activeNote, ...action.payload };
+      return isConversionNoteSafe(activeNote) ? { ...state, activeNote } : state;
+    }
     case "SET_TAGS":
       return { ...state, tags: action.payload };
     case "SET_SELECTED_NOTEBOOK":
@@ -582,7 +588,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!window.dispatchEvent(new Event("nowen:encrypted-note-before-leave", { cancelable: true }))) return;
     }
     let changedFields = "";
-    if (action.type === "SET_ACTIVE_NOTE") {
+    if (action.type === "SET_ACTIVE_NOTE" || action.type === "UPDATE_ACTIVE_NOTE") {
       const previous = current.activeNote;
       const next = action.payload;
       if (previous && next) {
@@ -729,7 +735,10 @@ export function useAppActions() {
     updateNotebook: (v: Partial<Notebook> & { id: string }) => dispatch({ type: "UPDATE_NOTEBOOK", payload: v }),
     removeNotebook: (id: string) => dispatch({ type: "REMOVE_NOTEBOOK", payload: id }),
     setNotes: (v: NoteListItem[]) => dispatch({ type: "SET_NOTES", payload: v }),
+    /** 打开一篇笔记，或者关掉当前这篇。 */
     setActiveNote: (v: Note | null) => dispatch({ type: "SET_ACTIVE_NOTE", payload: v }),
+    /** 把修改或请求的结果写回还开着的那一篇；用户已经换到别的笔记时什么也不做。 */
+    updateActiveNote: (v: Partial<Note> & { id: string }) => dispatch({ type: "UPDATE_ACTIVE_NOTE", payload: v }),
     setTags: (v: Tag[]) => dispatch({ type: "SET_TAGS", payload: v }),
     setSelectedNotebook: (v: string | null) => dispatch({ type: "SET_SELECTED_NOTEBOOK", payload: v }),
     setSelectedKnowledgeTreeParent: (v: string | null | undefined) => dispatch({

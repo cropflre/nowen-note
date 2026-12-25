@@ -24,9 +24,21 @@ vi.mock("../VirtualRichTextSectionEditor", () => ({
     blocks: unknown[];
     onSave: (sectionDocJson: string) => void;
     onCancel: () => void;
+    onDirtyChange?: (dirty: boolean, getSnapshot: () => string | null) => void;
   }) {
     return (
       <div data-mock-section-editor={props.section.id}>
+        <button
+          type="button"
+          data-mock-section-type="true"
+          onClick={() =>
+            props.onDirtyChange?.(true, () =>
+              JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "刚写进这一节的字" }] }] }),
+            )
+          }
+        >
+          type
+        </button>
         <button
           type="button"
           data-mock-section-save="true"
@@ -258,6 +270,22 @@ describe("LargeRichTextSafeViewer (Tier 2 virtual rich text & Tier 3 virtual pla
     // Unedited blocks outside the first 120-block section are preserved intact
     expect(savedDoc.content.length).toBe(1_402 - 120 + 1);
     expect(savedDoc.content.at(-1).attrs.blockId).toBe("p-1399");
+  });
+
+  it("DCC-002: leaving while a section is being edited hands over what was typed there", () => {
+    const note = buildLargeRichTextNote(1_200);
+    const onUpdate = vi.fn();
+    act(() => { root.render(<LargeRichTextSafeViewer note={note} onUpdate={onUpdate} editable={true} />); });
+    act(() => {
+      container.querySelector("[data-virtual-block-index='0']")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    act(() => { container.querySelector<HTMLButtonElement>("[data-mock-section-type='true']")!.click(); });
+    expect(onUpdate).not.toHaveBeenCalled();
+
+    act(() => { root.render(null); });
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(onUpdate.mock.calls[0][0]).toMatchObject({ _noteId: note.id, title: note.title });
+    expect(JSON.parse(onUpdate.mock.calls[0][0].content).content[0].content[0].text).toBe("刚写进这一节的字");
   });
 
   it("switches to Tier 3 true virtualized plain-text view on toggle without mounting a textarea", () => {

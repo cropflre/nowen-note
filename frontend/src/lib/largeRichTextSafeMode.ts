@@ -5,6 +5,7 @@ import {
   type EditorRuntimeDecision,
 } from "@/lib/editorRuntimePolicy";
 import { setActiveEditorRuntimeDecision } from "@/lib/editorRuntimeStore";
+import { isFullHtmlDocument } from "@/lib/detectContentFormat";
 
 /** Compatibility export retained for tests and callers of the previous emergency-only policy. */
 export const LARGE_RICH_TEXT_THRESHOLDS = {
@@ -23,15 +24,13 @@ export interface RuntimeEditorPolicyNote extends Note {
 }
 
 /**
- * Runtime-only marker used when a pathological non-Markdown note must not enter Tiptap.
+ * Runtime-only marker used when a pathological rich-text note must not enter Tiptap.
  *
- * The original content is kept untouched in memory. Only contentFormat is overridden so
- * EditorPane selects the Markdown adapter, which then renders LargeRichTextSafeViewer.
- * Nothing here is persisted to the server.
+ * EditorPane hands a marked note to LargeRichTextSafeViewer. Content and contentFormat stay as they
+ * are stored: whatever saves the note writes back the format it carries.
  */
 export interface RuntimeLargeRichTextSafeNote extends RuntimeEditorPolicyNote {
   __nowenLargeRichTextSafeMode: true;
-  __nowenOriginalContentFormat: string;
 }
 
 interface RuntimeDecisionCacheEntry {
@@ -39,7 +38,6 @@ interface RuntimeDecisionCacheEntry {
   decision: EditorRuntimeDecision;
 }
 
-const collaborationBlockedNoteIds = new Set<string>();
 const runtimeDecisionCache = new Map<string, RuntimeDecisionCacheEntry>();
 const MAX_RUNTIME_DECISION_CACHE_ENTRIES = 32;
 
@@ -84,10 +82,19 @@ function resolveCachedRuntimeDecision(note: Note, contentFormat: string): Editor
   return decision;
 }
 
+const contentFormatOf = (note: Note) => note.contentFormat || "tiptap-json";
+
+/** 会由富文本编辑器打开的笔记。网页、演示文稿和加密笔记各有自己的界面，再大也不经过它。 */
+const opensInRichTextEditor = (note: Note) =>
+  contentFormatOf(note) === "tiptap-json" && !isFullHtmlDocument(note.content || "");
+
+/** 标记跟着打开的笔记走；这篇在别处换了格式以后标记就不算数了。 */
 export function isLargeRichTextSafeNote(
   note: Note | null | undefined,
 ): note is RuntimeLargeRichTextSafeNote {
-  return !!note && (note as RuntimeLargeRichTextSafeNote).__nowenLargeRichTextSafeMode === true;
+  return !!note
+    && (note as RuntimeLargeRichTextSafeNote).__nowenLargeRichTextSafeMode === true
+    && contentFormatOf(note) === "tiptap-json";
 }
 
 export function getEditorRuntimeDecisionForNote(
@@ -96,65 +103,23 @@ export function getEditorRuntimeDecisionForNote(
   if (!note) return null;
   const runtime = (note as RuntimeEditorPolicyNote).__nowenEditorRuntimeDecision;
   if (runtime) return runtime;
-  const originalFormat = isLargeRichTextSafeNote(note)
-    ? note.__nowenOriginalContentFormat
-    : (note.contentFormat || "tiptap-json");
-  return resolveCachedRuntimeDecision(note, originalFormat);
+  return resolveCachedRuntimeDecision(note, contentFormatOf(note));
 }
 
 export function prepareLargeRichTextNoteForDisplay(note: Note): Note {
-  const originalFormat = isLargeRichTextSafeNote(note)
-    ? note.__nowenOriginalContentFormat
-    : (note.contentFormat || "tiptap-json");
-
   // Complexity profiling scans the complete serialized document. Cache by note version and a
   // lightweight content fingerprint so returning to A after A → B does not repeat the scan.
-  const decision = resolveCachedRuntimeDecision(note, originalFormat);
+  const decision = resolveCachedRuntimeDecision(note, contentFormatOf(note));
   setActiveEditorRuntimeDecision(note.id, decision);
 
-  const shouldProtect = originalFormat !== "markdown" && decision.mode === "emergency-readonly";
-  if (!shouldProtect) {
-    collaborationBlockedNoteIds.delete(note.id);
-
-    // Remove stale emergency routing when a previously pathological note becomes smaller again.
-    if (isLargeRichTextSafeNote(note)) {
-      return {
-        ...note,
-        contentFormat: originalFormat,
-        __nowenLargeRichTextSafeMode: undefined,
-        __nowenOriginalContentFormat: undefined,
-        __nowenEditorRuntimeDecision: decision,
-      } as unknown as RuntimeEditorPolicyNote;
-    }
-
-    if (decision.mode === "normal") return note;
-    return {
-      ...note,
-      __nowenEditorRuntimeDecision: decision,
-    } as RuntimeEditorPolicyNote;
-  }
-
-  collaborationBlockedNoteIds.add(note.id);
+  const safeMode = decision.mode === "emergency-readonly" && opensInRichTextEditor(note);
+  // The second check drops a stale marker when a previously pathological note becomes smaller again.
+  if (decision.mode === "normal" && !isLargeRichTextSafeNote(note)) return note;
   return {
     ...note,
-    // Runtime routing override only. The raw Tiptap/HTML payload remains in `content`.
-    contentFormat: "markdown",
-    __nowenLargeRichTextSafeMode: true,
-    __nowenOriginalContentFormat: originalFormat,
+    __nowenLargeRichTextSafeMode: safeMode || undefined,
     __nowenEditorRuntimeDecision: decision,
-  } as RuntimeLargeRichTextSafeNote;
-}
-
-export function isLargeDocumentCollaborationBlocked(
-  noteId: string | null | undefined,
-): boolean {
-  return !!noteId && collaborationBlockedNoteIds.has(noteId);
-}
-
-export function getLargeDocumentOriginalFormat(note: Note): string | undefined {
-  return isLargeRichTextSafeNote(note)
-    ? note.__nowenOriginalContentFormat
-    : note.contentFormat;
+  } as RuntimeEditorPolicyNote;
 }
 
 export function clearEditorRuntimeDecisionCache(): void {

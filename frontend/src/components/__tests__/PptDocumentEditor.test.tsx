@@ -149,6 +149,101 @@ describe("PptDocumentEditor 无障碍幻灯片编辑器", () => {
     expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ title: "本机新标题", _noteId: initialNote.id }));
   });
 
+  describe("与其他设备、关闭编辑器的配合", () => {
+    const deckOf = (...titles: string[]) => serializePptDeckJson({
+      version: 1, aspectRatio: "16:9", theme: "classic-light",
+      slides: titles.map((title, index) => ({ ...createSlide("title-body", { title, bullets: [] }), id: `slide-${index + 1}` })),
+    });
+    const slideTitle = () => host.querySelector<HTMLInputElement>('input[aria-label="幻灯片标题"]')!;
+    const slideList = () => [...host.querySelectorAll('[role="option"]')].map((option) => option.textContent);
+    const lastSaved = (onUpdate: ReturnType<typeof vi.fn>) => {
+      const payload = onUpdate.mock.calls.at(-1)![0];
+      return JSON.parse(payload.content).slides.map((slide: { title: string }) => slide.title);
+    };
+
+    it("DCC-004: slides changed on another device are shown and survive the next local edit", async () => {
+      const onUpdate = vi.fn();
+      const editor = React.createRef<React.ComponentRef<typeof PptDocumentEditor>>();
+      const note = makePptNote({ content: deckOf("开场", "正文"), version: 3 });
+      const render = (current: Note) => <PptDocumentEditor ref={editor} note={current} onUpdate={onUpdate} editable />;
+      await act(async () => root.render(render(note)));
+      await act(async () => host.querySelectorAll<HTMLElement>('[role="option"]')[1].click());
+
+      await act(async () => root.render(render({ ...note, content: deckOf("开场", "正文", "另一台设备加的一页"), version: 4 })));
+      expect(slideList()).toHaveLength(3);
+      expect(slideTitle().value).toBe("正文");
+
+      await act(async () => setControlValue(slideTitle(), "正文改过"));
+      await act(async () => editor.current?.flushSave());
+      expect(lastSaved(onUpdate)).toEqual(["开场", "正文改过", "另一台设备加的一页"]);
+    });
+
+    it("DCC-004: a late echo of an earlier deck save does not undo newer typing", async () => {
+      const onUpdate = vi.fn();
+      const editor = React.createRef<React.ComponentRef<typeof PptDocumentEditor>>();
+      const note = makePptNote({ content: deckOf("开场"), version: 3 });
+      const render = (current: Note) => <PptDocumentEditor ref={editor} note={current} onUpdate={onUpdate} editable />;
+      await act(async () => root.render(render(note)));
+      await act(async () => setControlValue(slideTitle(), "开场一"));
+      await act(async () => editor.current?.flushSave());
+      const first = onUpdate.mock.calls[0][0];
+      expect(first._saveGeneration).toBeGreaterThan(0);
+
+      await act(async () => setControlValue(slideTitle(), "开场一二"));
+      await act(async () => editor.current?.acknowledgeSave?.({
+        noteId: note.id, version: 4, content: first.content, saveGeneration: first._saveGeneration, preserveLocalEditor: true,
+      }));
+      await act(async () => root.render(render({ ...note, content: first.content, version: 4 })));
+      expect(slideTitle().value).toBe("开场一二");
+      await act(async () => editor.current?.flushSave());
+      expect(lastSaved(onUpdate)).toEqual(["开场一二"]);
+    });
+
+    it("DCC-002: closing the deck editor right after typing still hands over the last words", async () => {
+      const onUpdate = vi.fn();
+      await act(async () => root.render(<PptDocumentEditor note={makePptNote({ content: deckOf("开场") })} onUpdate={onUpdate} editable />));
+      await act(async () => setControlValue(slideTitle(), "刚打完就关"));
+      expect(onUpdate).not.toHaveBeenCalled();
+      await act(async () => root.render(<div />));
+      expect(onUpdate).toHaveBeenCalledTimes(1);
+      expect(lastSaved(onUpdate)).toEqual(["刚打完就关"]);
+    });
+
+    it("只读时切换高对比只改显示，不改演示文稿", async () => {
+      const onUpdate = vi.fn();
+      const editor = React.createRef<React.ComponentRef<typeof PptDocumentEditor>>();
+      const note = makePptNote({ content: deckOf("开场") });
+      await act(async () => root.render(<PptDocumentEditor ref={editor} note={note} onUpdate={onUpdate} editable={false} />));
+      const contrast = [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("无障碍"))!;
+      await act(async () => contrast.click());
+      await act(async () => editor.current?.flushSave());
+      expect(onUpdate).not.toHaveBeenCalled();
+      expect(editor.current?.getSnapshot?.()?.content).toBe(note.content);
+      expect(host.querySelector('[data-ppt-theme="high-contrast"]')).toBeTruthy();
+    });
+
+    it("两份演示文稿并排时，F5 只放映正在编辑的那一份", async () => {
+      await act(async () => root.render(<>
+        <PptDocumentEditor note={makePptNote({ id: "left", content: deckOf("左边") })} onUpdate={vi.fn()} editable />
+        <PptDocumentEditor note={makePptNote({ id: "right", content: deckOf("右边") })} onUpdate={vi.fn()} editable />
+      </>));
+      const overlays = () => [...document.querySelectorAll('[aria-label="PPT 全屏放映模式"]')].map((overlay) => overlay.textContent);
+      const press = (key: string) => act(async () => {
+        (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      });
+      host.querySelectorAll<HTMLInputElement>('input[aria-label="幻灯片标题"]')[1].focus();
+      await press("F5");
+      expect(overlays()).toHaveLength(1);
+      expect(overlays()[0]).toContain("右边");
+      await press("Escape");
+      expect(overlays()).toHaveLength(0);
+      (document.activeElement as HTMLElement | null)?.blur();
+      await press("F5");
+      expect(overlays()).toHaveLength(1);
+      expect(overlays()[0]).toContain("左边");
+    });
+  });
+
   it("支持默认双页初始化、新增/切换版式、大纲生成与全屏放映键盘翻页", async () => {
     const onUpdate = vi.fn();
     const onHeadingsChange = vi.fn();

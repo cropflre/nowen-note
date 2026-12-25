@@ -14,7 +14,9 @@ import {
   type ProviderUser,
 } from "@/lib/yjsProvider";
 import { realtime } from "@/lib/realtime";
-import { isLargeDocumentCollaborationBlocked } from "@/lib/largeRichTextSafeMode";
+import { isNoteSaving } from "@/lib/noteSaves";
+import { hasUnsentText, subscribe } from "@/lib/offlineQueue";
+import { deliverUnsentCollab } from "@/lib/yjsUnsentDelivery";
 import { useAppActions } from "@/store/AppContext";
 
 export interface UseYDocOptions {
@@ -33,6 +35,7 @@ const IDLE_DURABILITY: ProviderDurabilityState = {
 };
 
 export interface UseYDocResult {
+  /** 可以接到编辑器上的共享文档；服务器还没回应、本机又没有未送出的修改时为空。 */
   doc: Y.Doc | null;
   provider: NowenYjsProvider | null;
   status: ProviderStatus | "idle";
@@ -56,10 +59,12 @@ export function useYDoc({ noteId, user, enabled }: UseYDocOptions): UseYDocResul
   });
 
   const currentRef = useRef<{ doc: Y.Doc; provider: NowenYjsProvider } | null>(null);
-  const largeDocumentBlocked = isLargeDocumentCollaborationBlocked(noteId);
+  const [queueChecks, setQueueChecks] = useState(0);
 
   useEffect(() => {
-    if (!enabled || !noteId || !user || largeDocumentBlocked) {
+    // 普通保存里还有这篇没送到的字：送到以后再连，免得同一处修改从两条路各到一次。
+    const queued = enabled && !!noteId && hasUnsentText(noteId);
+    if (!enabled || !noteId || !user || queued) {
       if (currentRef.current) {
         try { currentRef.current.provider.destroy(); } catch {}
         try { currentRef.current.doc.destroy(); } catch {}
@@ -72,7 +77,7 @@ export function useYDoc({ noteId, user, enabled }: UseYDocOptions): UseYDocResul
         synced: false,
         durability: IDLE_DURABILITY,
       });
-      return;
+      return queued ? subscribe(() => { if (!hasUnsentText(noteId)) setQueueChecks((checks) => checks + 1); }) : undefined;
     }
 
     realtime.connect();
@@ -109,6 +114,8 @@ export function useYDoc({ noteId, user, enabled }: UseYDocOptions): UseYDocResul
           currentActions.setSyncStatus("queued");
           break;
         case "saved":
+          // 接上共享文档以前写的字走普通保存，那边还没送到就不能说已经保存。
+          if (isNoteSaving(noteId) || hasUnsentText(noteId)) break;
           currentActions.setSyncStatus("saved");
           if (durability.lastPersistedAt) {
             currentActions.setLastSynced(durability.lastPersistedAt);
@@ -137,18 +144,25 @@ export function useYDoc({ noteId, user, enabled }: UseYDocOptions): UseYDocResul
           : prev,
       );
     });
+    // 服务器没有回应，本机却留着没送出的修改：先接上本机这份，才看得到自己写过的字。
+    const offRestored = provider.on("restored", () => {
+      setState((prev) => prev.provider === provider ? { ...prev, doc } : prev);
+    });
     const offDurability = provider.on("durability", applyDurability);
 
     return () => {
       offStatus();
       offSynced();
+      offRestored();
       offDurability();
+      const unsettled = provider.hasUnsettledText();
       try { provider.destroy(); } catch {}
       try { doc.destroy(); } catch {}
       if (currentRef.current?.provider === provider) currentRef.current = null;
+      if (unsettled) void deliverUnsentCollab(user, actionsRef.current.updateNoteInList);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [noteId, enabled, largeDocumentBlocked, user?.userId, user?.username]);
+  }, [noteId, enabled, user?.userId, user?.username, queueChecks]);
 
   return state;
 }

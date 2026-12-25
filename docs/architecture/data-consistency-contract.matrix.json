@@ -55,7 +55,9 @@
         { "file": "backend/tests/sync-v2-note-type.test.ts", "case": "DCC-001: 本机拉取演示文稿时保留类型，旧服务器发来普通笔记也按正文格式认出" },
         { "file": "backend/tests/sync-v2-note-type.test.ts", "case": "DCC-001: 升级时改回被旧版同步记成普通笔记的演示文稿和日记，不涨版本也不当成修改发出去" },
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-001: the pages are told the version their text was stored as" },
-        { "file": "backend/tests/note-title-collab-save.test.ts", "case": "DCC-001: an open page is told which version its collaborative text was stored as" }
+        { "file": "backend/tests/note-title-collab-save.test.ts", "case": "DCC-001: an open page is told which version its collaborative text was stored as" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-001: 换一篇笔记会换一个编辑区，上一篇的同步状态不留在新打开的这篇上" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-001: 标题存好了，协同的正文还没送到，就不说已经保存" }
       ]
     },
     {
@@ -228,7 +230,36 @@
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-002: a Markdown block save survives reopening the note from its collaboration history" },
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-002: single block writes from tools also reach the open pages" },
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-002: a visitor's edit of a shared Markdown note reaches the owner's open page" },
-        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-002: a phone's push reaches a page that opened the note before it had any text" }
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-002: a phone's push reaches a page that opened the note before it had any text" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-002: 关掉笔记时编辑器交出的最后几个字照样保存，不去动当前页面的状态" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-002: 超长富文本点一下同步，或者没保存成功留着再送，存的都还是富文本格式" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-002: 演示文稿和 Word 文档有自己的正文格式，不能当富文本转成 Markdown" },
+        { "file": "frontend/src/components/__tests__/LargeRichTextSafeViewer.test.tsx", "case": "DCC-002: leaving while a section is being edited hands over what was typed there" },
+        { "file": "frontend/src/components/__tests__/PptDocumentEditor.test.tsx", "case": "DCC-002: closing the deck editor right after typing still hands over the last words" },
+        { "file": "frontend/src/lib/__tests__/largeRichTextSafeMode.test.ts", "case": "DCC-002: 超长富文本换用大文档界面，正文和格式都不变，存回去的还是富文本" },
+        { "file": "frontend/src/lib/__tests__/largeRichTextSafeMode.test.ts", "case": "DCC-002: 演示文稿、加密笔记和网页再大也用各自的界面，不当成超长富文本" },
+        { "file": "frontend/src/lib/__tests__/largeRichTextSafeMode.test.ts", "case": "DCC-002: 开着的超长富文本在别处换了格式，就不再用大文档界面打开它" },
+        { "file": "frontend/src/lib/__tests__/mobileLocalFirstPasswordAccess.test.ts", "case": "DCC-002: 移入回收站或锁定之前，编辑器里最后几个字先写进本机" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-002: 只送几块存好以后断网置顶，拿到的不是打开时的旧正文" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-002: 协同的正文写回笔记以后断网置顶，拿到的是写回的那一版，不是打开时的旧正文" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-002: 没收到回音就用同一个编号再问一次，不会写成两份" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-002: 没收到回音的内容记成本页写过的，之后不会被当成别人的修改" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-002: 前一次还没送完时写的字，确认后接着送，并从确认过的正文算起" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-002: 前一次还没送完时先写字再改标题，写的字不会丢" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-002: 前一次还没送完就离开，后来写的字马上交出去，旧的没送成也不再单独送" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-002: 编辑器换个位置重新装上时，从已经送出的那份正文接着写" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-002: 离开时编辑器交出的最后几个字改存整篇" },
+        { "file": "frontend/src/components/__tests__/EditorLastWords.test.tsx", "case": "DCC-002: 交出刚写的字，只交一次" },
+        { "file": "frontend/src/components/__tests__/EditorLastWords.test.tsx", "case": "DCC-002: 打开别的笔记时先变成只读，刚写的字照样交出来" },
+        { "file": "frontend/src/components/__tests__/EditorLastWords.test.tsx", "case": "DCC-002: 刚改的标题也交出来" },
+        { "file": "frontend/src/components/__tests__/MarkdownEditor.collaboration.test.tsx", "case": "DCC-002: 打开后马上写的字，协同接上以后还在，也送进了共享文档" },
+        { "file": "frontend/src/components/__tests__/SharedTextSaved.test.tsx", "case": "DCC-002: 页面、列表、标签页和离线副本都换成写回的那一版，还没存好的标题不算在内" },
+        { "file": "frontend/src/lib/__tests__/reopenWhileSaving.test.ts", "case": "DCC-002: 刚写完就移入回收站，编辑器先交出最后几个字，等它们送完再移，不会被拒收" },
+        { "file": "frontend/src/lib/__tests__/reopenWhileSaving.test.ts", "case": "DCC-002: 刚写完就锁定，编辑器先交出最后几个字，等它们送完再锁，不会被拒收" },
+        { "file": "frontend/src/lib/__tests__/sharedMarkdownText.test.ts", "case": "DCC-002: text typed before the collaboration connected goes into the shared document" },
+        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-002: 刚送到就离开，后台把离线副本换成服务器上的最新一版才撤掉登记；没换成就留着，断网再打开仍看得到" },
+        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-002: 写完马上离开笔记，不等服务器写回也会在后台补齐列表和离线副本" },
+        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-002: 连不上服务器时重新打开，仍能看到自己协同写下的字" }
       ]
     },
     {
@@ -384,7 +415,15 @@
         { "file": "frontend/src/lib/__tests__/offlineQueue.test.ts", "case": "DCC-003: 断网先改了标题，接着写的加密正文不带标题，合到一起两处都还在" },
         { "file": "frontend/src/lib/encryptedNotes/__tests__/saveNote.test.ts", "case": "DCC-003: 断网时改过的标题跟着下一次保存送到，不随排队的那条一起清掉" },
         { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-003: 旧版本断网保存的加密笔记因为带着目录和锁定状态被拒绝，升级后只送改过的内容" },
-        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-003: 断网写过之后恢复网络马上接着写，别处置顶过也直接存好，断网时改的标题一起送到" }
+        { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-003: 断网写过之后恢复网络马上接着写，别处置顶过也直接存好，断网时改的标题一起送到" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-003: 离开以后保存失败，送出的内容留在待发队列里再送" },
+        { "file": "frontend/src/components/__tests__/UnsentEdits.test.tsx", "case": "DCC-003: 协同写下还没送到的也列出来，可以重试，导出时带着正文；别的账号的不显示" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-003: 几块改动没存成，不管什么原因都改存整篇" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-003: 整篇也没存成，交给编辑区照普通保存处理，后来写的字一起带上" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-003: 离开以后才知道没送成，内容改存整篇" },
+        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-003: 没送到的协同修改登记在本机，服务器把它写回笔记才撤掉" },
+        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-003: 不打开那篇笔记，重新连上后也会把协同修改补送出去" },
+        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-003: 连不上服务器或文件夹还锁着时，未送出的协同修改原样留着" }
       ]
     },
     {
@@ -581,7 +620,41 @@
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: opening a note stored in another format never replaces its body" },
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-004: text typed into a note with Windows line endings is saved where the page shows it" },
         { "file": "frontend/src/lib/__tests__/noteBody.test.ts", "case": "DCC-004: 只补了隐藏编号的正文，仍然算自己送出去的那一份" },
-        { "file": "frontend/src/lib/__tests__/noteBody.test.ts", "case": "DCC-004: 看得见的字、空格和空行有一处不同，就不算同一份" }
+        { "file": "frontend/src/lib/__tests__/noteBody.test.ts", "case": "DCC-004: 看得见的字、空格和空行有一处不同，就不算同一份" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-004: 离开以后保存才有结果，不把页面拉回旧笔记，也不改它的同步状态" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-004: 正文走协同时，标题没保存成功也不把正文再排队送一遍" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-004: 正文走协同时，手动同步等协同送达，不再用普通保存把正文送一遍" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-004: 正文走协同时，标题存好后换上的是服务器那一版的正文，不把旧正文配上新版本号" },
+        { "file": "frontend/src/components/__tests__/EditorPaneSaveSafety.test.ts", "case": "DCC-004: 别处的修改由服务器并进共享文档，页面只换标题和版本，不拿整篇盖掉刚写的字" },
+        { "file": "frontend/src/components/__tests__/EditorPaneSaveSafety.test.ts", "case": "DCC-004: 正在改的标题先留着，存好以后再换成服务器上的" },
+        { "file": "frontend/src/components/__tests__/EditorPaneSaveSafety.test.ts", "case": "DCC-004: 早先的服务器不会并进共享文档，由页面写进去，只改有差别的地方" },
+        { "file": "frontend/src/components/__tests__/EditorPaneSaveSafety.test.ts", "case": "DCC-004: 断网关掉页面时，共享文档里的正文不再排队送一遍；标题没存好就留作草稿" },
+        { "file": "frontend/src/components/__tests__/PptDocumentEditor.test.tsx", "case": "DCC-004: slides changed on another device are shown and survive the next local edit" },
+        { "file": "frontend/src/components/__tests__/PptDocumentEditor.test.tsx", "case": "DCC-004: a late echo of an earlier deck save does not undo newer typing" },
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-004: 没收到回音的那次保存，服务器已经补上隐藏编号，接着写也不会多出冲突副本" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-004: 离开以后才存好，只更新列表和标签页，不动当前页面" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-004: 恢复旧版本以后，还在等的字不再送，在路上的那份不写回页面" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-004: 打开的是本机副本、还没和服务器核对过时，不只送几块" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-004: 更早的正文还在待发队列里时，服务器没有底稿，不只送几块" },
+        { "file": "frontend/src/components/__tests__/MarkdownEditor.collaboration.test.tsx", "case": "DCC-004: 别人同时写的字留着，撤销也只撤自己的" },
+        { "file": "frontend/src/components/__tests__/MarkdownEditor.collaboration.test.tsx", "case": "DCC-004: 普通保存还没有结果时先不接，之后重新取一次共享正文，不会写成两遍" },
+        { "file": "frontend/src/components/__tests__/MarkdownEditor.collaboration.test.tsx", "case": "DCC-004: 离线时排着队的正文送到以前，也不接" },
+        { "file": "frontend/src/lib/__tests__/reopenWhileSaving.test.ts", "case": "DCC-004: 服务器给的还是旧的，看到的是刚写的，接着写不会把它盖掉" },
+        { "file": "frontend/src/lib/__tests__/reopenWhileSaving.test.ts", "case": "DCC-004: 本机缓存里还是旧的，看到的是刚写的，接着写不会把它盖掉" },
+        { "file": "frontend/src/lib/__tests__/reopenWhileSaving.test.ts", "case": "DCC-004: 读的时候刚好存好了，不拿保存之前的那一版" },
+        { "file": "frontend/src/lib/__tests__/reopenWhileSaving.test.ts", "case": "DCC-004: 核对缓存的权限时刚好存好了，也不拿缓存里的旧内容" },
+        { "file": "frontend/src/lib/__tests__/reopenWhileSaving.test.ts", "case": "DCC-004: 别处刚改过正文就原样给出，没送到的那一份留着由冲突处理" },
+        { "file": "frontend/src/lib/__tests__/reopenWhileSaving.test.ts", "case": "DCC-004: 别处只改了置顶，看到的是刚写的，置顶也在" },
+        { "file": "frontend/src/lib/__tests__/reopenWhileSaving.test.ts", "case": "DCC-004: 服务器已经收到前一份，后一份还排着，看到的是后一份" },
+        { "file": "frontend/src/lib/__tests__/reopenWhileSaving.test.ts", "case": "DCC-004: 路上的只是标题时，正文和版本号都用读到的那一份" },
+        { "file": "frontend/src/lib/__tests__/sharedMarkdownText.test.ts", "case": "DCC-004: 只改有差别的地方，别人同时写下的字留在原来的位置" },
+        { "file": "frontend/src/lib/__tests__/sharedMarkdownText.test.ts", "case": "DCC-004: keeps both what was typed here and what others changed meanwhile" },
+        { "file": "frontend/src/lib/__tests__/sharedMarkdownText.test.ts", "case": "DCC-004: text already stored through a normal save is not added twice" },
+        { "file": "frontend/src/lib/__tests__/sharedMarkdownText.test.ts", "case": "DCC-004: Windows line endings left in the shared document do not move what is typed next" },
+        { "file": "frontend/src/lib/__tests__/sharedMarkdownText.test.ts", "case": "DCC-004: undo only takes back this page's own typing" },
+        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-004: 早先的版本把断网写的字从两条路各送一次，打开后只留一份" },
+        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-004: 待发队列里还有这篇的正文时先不连协同，送到以后再连" },
+        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-004: 那篇笔记已经收不了协同修改时，整篇转进待同步队列，不会丢也不会盖掉别处的内容" }
       ]
     },
     {
@@ -668,7 +741,8 @@
         { "file": "backend/tests/unchanged-reads.test.ts", "case": "DCC-005: 笔记列表没有任何改动时不再逐条读取，有改动时照常返回变化的部分" },
         { "file": "backend/tests/unchanged-reads.test.ts", "case": "事务没有提交时不给凭据，回滚后的凭据与事务前不同也不会误判" },
         { "file": "frontend/src/lib/__tests__/knowledgeTreeUnchanged.test.ts", "case": "只有部分变化时，没变的节点仍是原来的对象，顺序和完整目录树一致" },
-        { "file": "frontend/src/lib/__tests__/nativeBatchWrites.test.ts", "case": "首次同步一整页只发少量原生调用，结果与服务器一致" }
+        { "file": "frontend/src/lib/__tests__/nativeBatchWrites.test.ts", "case": "首次同步一整页只发少量原生调用，结果与服务器一致" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-005: 和整篇保存排同一个队，接在它推进到的版本后面" }
       ]
     },
     {
@@ -959,7 +1033,10 @@
         { "file": "frontend/src/components/__tests__/TiptapEditor.uploadRetry.test.tsx", "case": "DCC-006: 上传途中换了笔记，文件留给原来的笔记，回来后放到光标处" },
         { "file": "frontend/src/lib/__tests__/failedUploads.test.ts", "case": "DCC-006: never sends or shows another account's file" },
         { "file": "frontend/src/lib/__tests__/failedUploads.test.ts", "case": "DCC-006: an upload that finishes after the account changed is not put into the note" },
-        { "file": "frontend/src/lib/__tests__/mobileLocalFirstPasswordAccess.test.ts", "case": "DCC-006: 仅此设备模式从不把附件发给服务器" }
+        { "file": "frontend/src/lib/__tests__/mobileLocalFirstPasswordAccess.test.ts", "case": "DCC-006: 仅此设备模式从不把附件发给服务器" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-006: 退出登录后才交出的字，或者那时才失败的保存，都留给原来的账号" },
+        { "file": "frontend/src/lib/__tests__/offlineQueue.test.ts", "case": "DCC-006: 留给另一个账号的修改存进它自己的队列，现在的账号看不到，也不会替它送出去" },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-006: 存好之前换了账号，确认的正文只算原来账号的离线内容" }
       ]
     },
     {
@@ -1122,7 +1199,8 @@
         { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-007: a note deleted on the server during the first download is not uploaded again as a new note" },
         { "file": "frontend/src/lib/__tests__/offlineQueueRetry.test.ts", "case": "DCC-007: 新建没送到时不抢先发后面的删除，免得已删除的笔记又冒出来" },
         { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-007: 放弃之后不再提交，也不会另外多出笔记" },
-        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-007: 加密笔记存好之后，排队的旧密文整条去掉，不会再把它原来的目录和置顶送一遍" }
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-007: 加密笔记存好之后，排队的旧密文整条去掉，不会再把它原来的目录和置顶送一遍" },
+        { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-007: 移入回收站的笔记不再补送，也不当成没送到的修改；恢复后打开，写过的字接着送出" }
       ]
     },
     {
@@ -1278,7 +1356,8 @@
         { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-010: 网页版保存失败仍进离线队列，不走手机的自动重存" },
         { "file": "frontend/src/lib/__tests__/noteLoadSource.test.ts", "case": "DCC-010: 网络通但服务器连不上时，和断网一样能打开缓存过的笔记" },
         { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-010: a pin made offline shows at once and says it still waits" },
-        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-010: an unreachable server queues the edit instead of calling it a conflict" }
+        { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-010: an unreachable server queues the edit instead of calling it a conflict" },
+        { "file": "frontend/src/lib/__tests__/systemDiagnostics.test.ts", "case": "DCC-010: 协同写下还没送到的也算进待上传，别的账号的不算" }
       ]
     },
     {
@@ -1384,7 +1463,8 @@
         {
           "file": "frontend/src/lib/__tests__/useNoteSyncReceipt.nativeWiring.test.tsx",
           "case": "updates the real editor badge after a committed Android edit"
-        }
+        },
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-011: 确认以后先让编辑器认出自己写的正文，再更新页面、列表和离线缓存" }
       ]
     },
     {

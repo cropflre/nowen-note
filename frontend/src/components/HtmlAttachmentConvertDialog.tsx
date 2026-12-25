@@ -16,7 +16,7 @@ import {
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import { canWriteNote } from "@/lib/notePermissions";
 import { cn } from "@/lib/utils";
-import { useApp, useAppActions } from "@/store/AppContext";
+import { useAppActions } from "@/store/AppContext";
 import type { Note } from "@/types";
 import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
@@ -85,7 +85,6 @@ export default function HtmlAttachmentConvertDialog({
   onClose,
 }: HtmlAttachmentConvertDialogProps) {
   const { t } = useTranslation();
-  const { state } = useApp();
   const actions = useAppActions();
   const [phase, setPhase] = useState<Phase>("loading");
   const [note, setNote] = useState<Note | null>(null);
@@ -168,7 +167,7 @@ export default function HtmlAttachmentConvertDialog({
     if (sourceChanged) {
       try {
         const latest = await api.getNote(noteId);
-        if (state.activeNote?.id === noteId) actions.setActiveNote(latest);
+        actions.updateActiveNote(latest);
         actions.updateNoteInList({
           id: latest.id,
           title: latest.title,

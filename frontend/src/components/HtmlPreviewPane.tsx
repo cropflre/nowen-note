@@ -35,7 +35,7 @@ import { getAccessToken } from "@/lib/authSession";
 import { getAttachmentAccessSnapshot, subscribeAttachmentAccess } from "@/lib/noteAttachmentAccessBridge";
 import { hasPersistentNoteAttachmentReference, primeNoteAttachmentAccess } from "@/lib/noteAttachmentAccessPriming";
 import { resolveHtmlPreviewAssetUrls } from "@/lib/htmlPreviewAssets";
-import { detectFormat } from "@/lib/detectContentFormat";
+import { detectFormat, isFullHtmlDocument } from "@/lib/detectContentFormat";
 import {
   scrollToHtmlPreviewHeading,
   syncHtmlPreviewOutline,
@@ -81,17 +81,6 @@ const PURIFY_CONFIG: DOMPurify.Config = {
 /** 清洗 HTML：移除 XSS 向量，保留排版 */
 function sanitize(html: string): string {
   return DOMPurify.sanitize(html, PURIFY_CONFIG as Record<string, unknown>);
-}
-
-/** 检测是否为完整 HTML 文档（包含 DOCTYPE 或 <html> 标签）
- *  兼容旧数据：早期 fullpage 模式可能在文档前面拼了 HTML 注释（<!-- clipper-xxx -->），
- *  需要先跳过这些注释再检测。
- */
-export function isFullHtmlDocument(content: string): boolean {
-  // 跳过开头的 HTML 注释
-  const stripped = content.trimStart().replace(/^(\s*<!--[\s\S]*?-->\s*)+/, "");
-  const lower = stripped.slice(0, 30).toLowerCase();
-  return lower.startsWith("<!doctype") || lower.startsWith("<html");
 }
 
 /** 带 `<style>` 或 html/head/body 页面结构的 HTML 必须放进沙箱 iframe，样式不能漏到应用页面。 */

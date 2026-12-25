@@ -32,7 +32,7 @@ export function useNoteOrganization({
     if (!activeNote || notebookId === activeNote.notebookId) return;
     try {
       const updated = await api.updateNote(activeNote.id, { notebookId } as any);
-      actions.setActiveNote(updated);
+      actions.updateActiveNote(updated);
       actions.updateNoteInList({ id: updated.id, notebookId: updated.notebookId });
       actions.updateNoteTab({ id: updated.id, notebookId: updated.notebookId, updatedAt: updated.updatedAt });
       setShowMoveDropdown(false);

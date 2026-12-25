@@ -68,6 +68,79 @@ describe("LatestOnlyVersionedSaveQueue", () => {
     expect(queue.getConfirmedVersion("n1")).toBe(12);
   });
 
+  it("单独的写法（块级保存）排在同一个队列里，后面的整篇保存接着它推进到的版本", async () => {
+    const patched = deferred<{ version: number }>();
+    const send = vi.fn(async (_key: string, _payload: { content?: string; title?: string }, version: number) => ({ version: version + 1 }));
+    const queue = new LatestOnlyVersionedSaveQueue(send, (previous, next) => ({ ...previous, ...next }));
+    const sendPatch = vi.fn<[number], Promise<{ version: number }>>(() => patched.promise);
+
+    const patch = queue.enqueue({ key: "n1", baseVersion: 4, payload: { title: "标题", content: "甲" }, send: sendPatch });
+    const whole = queue.enqueue({ key: "n1", baseVersion: 4, payload: { content: "甲乙" } });
+    expect(sendPatch).toHaveBeenCalledWith(4);
+    expect(send).not.toHaveBeenCalled();
+    patched.resolve({ version: 5 });
+    await Promise.all([patch, whole]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith("n1", { content: "甲乙" }, 5);
+  });
+
+  it("排队时又有新内容，块级保存说不全了，改送合并后的整篇", async () => {
+    const first = deferred<{ version: number }>();
+    const send = vi.fn((_key: string, _payload: { content?: string; title?: string }, version: number) =>
+      (version === 4 ? first.promise : Promise.resolve({ version: version + 1 })));
+    const queue = new LatestOnlyVersionedSaveQueue(send, (previous, next) => ({ ...previous, ...next }));
+    const sendPatch = vi.fn(async (version: number) => ({ version: version + 1 }));
+
+    const saves = [
+      queue.enqueue({ key: "n1", baseVersion: 4, payload: { content: "甲" } }),
+      queue.enqueue({ key: "n1", baseVersion: 4, payload: { content: "甲乙" }, send: sendPatch }),
+      queue.enqueue({ key: "n1", baseVersion: 4, payload: { title: "新标题" } }),
+    ];
+    first.resolve({ version: 5 });
+    await Promise.all(saves);
+    expect(sendPatch).not.toHaveBeenCalled();
+    expect(send).toHaveBeenLastCalledWith("n1", { content: "甲乙", title: "新标题" }, 5);
+  });
+
+  it("说得出哪篇还有没确认的内容：在路上的和排队的合在一起，得到回音或失败后就没有了", async () => {
+    const first = deferred<{ version: number }>();
+    const second = deferred<{ version: number }>();
+    const send = vi.fn((_key: string, _payload: { content?: string; title?: string }, version: number) =>
+      (version === 4 ? first.promise : second.promise));
+    const queue = new LatestOnlyVersionedSaveQueue(send, (previous, next) => ({ ...previous, ...next }));
+    expect(queue.getUnconfirmed("n1")).toBeNull();
+
+    const one = queue.enqueue({ key: "n1", baseVersion: 4, payload: { title: "标题", content: "甲" } });
+    expect(queue.getUnconfirmed("n1")).toEqual({ version: 4, payload: { title: "标题", content: "甲" } });
+    const two = queue.enqueue({ key: "n1", baseVersion: 4, payload: { content: "甲乙" } });
+    expect(queue.getUnconfirmed("n1")).toEqual({ version: 4, payload: { title: "标题", content: "甲乙" } });
+    expect(queue.getUnconfirmed("n2")).toBeNull();
+
+    first.resolve({ version: 5 });
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(queue.getUnconfirmed("n1")).toEqual({ version: 5, payload: { content: "甲乙" } });
+    second.reject(new Error("offline"));
+    await expect(Promise.all([one, two])).rejects.toThrow("offline");
+    expect(queue.getUnconfirmed("n1")).toBeNull();
+  });
+
+  it("只送改动部分没送成时原位改送整篇，排在后面的并进来，不会有别的保存抢在前面", async () => {
+    const patch = deferred<{ version: number }>();
+    const send = vi.fn(async (_key: string, _payload: { content?: string; title?: string }, version: number) => ({ version: version + 1 }));
+    const queue = new LatestOnlyVersionedSaveQueue(send, (previous, next) => ({ ...previous, ...next }));
+
+    const alone = queue.enqueue({ key: "n1", baseVersion: 4, payload: { content: "甲" }, send: async () => { throw new Error("conflict"); } });
+    await expect(alone).resolves.toMatchObject({ baseVersion: 4, result: { version: 5 } });
+    expect(send).toHaveBeenLastCalledWith("n1", { content: "甲" }, 4);
+
+    const first = queue.enqueue({ key: "n1", baseVersion: 5, payload: { content: "甲乙" }, send: () => patch.promise });
+    const second = queue.enqueue({ key: "n1", baseVersion: 5, payload: { title: "标题" } });
+    patch.reject(new Error("conflict"));
+    await expect(Promise.all([first, second])).resolves.toMatchObject([{ result: { version: 6 } }, { result: { version: 6 } }]);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith("n1", { content: "甲乙", title: "标题" }, 5);
+  });
+
   it("allows different notes to save independently", async () => {
     const gates = new Map<string, ReturnType<typeof deferred<{ version: number }>>>();
     const bothStarted = deferred<void>();

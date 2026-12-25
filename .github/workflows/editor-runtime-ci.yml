@@ -16,7 +16,6 @@ on:
       - "frontend/src/lib/tiptapBlockPatchRuntime.ts"
       - "frontend/src/lib/blockPatchApi.ts"
       - "frontend/src/lib/largeMarkdownSafety.ts"
-      - "frontend/src/lib/largeMarkdownSafetyRuntime.ts"
       - "frontend/src/lib/markdownAnalysis.ts"
       - "frontend/src/lib/markdownAnalysisClient.ts"
       - "frontend/src/lib/markdownAnalysis.worker.ts"
@@ -26,7 +25,7 @@ on:
       - "frontend/src/lib/markdownPreviewSegments.ts"
       - "frontend/src/lib/editorPerformanceBudget.ts"
       - "frontend/src/lib/markdownYTextSync.ts"
-      - "frontend/src/lib/markdownYTextSyncRuntimeState.ts"
+      - "frontend/src/lib/sharedMarkdown*.ts"
       - "frontend/src/lib/largeRichTextSafeMode.ts"
       - "frontend/src/lib/phaseAPerfDiagnostics.ts"
       - "frontend/src/lib/codeBlockHighlightPlugin.ts"
@@ -44,7 +43,7 @@ on:
       - "frontend/src/components/BlockEmbedExtension.tsx"
       - "frontend/src/components/TiptapEditorRuntime.tsx"
       - "frontend/src/components/LargeMarkdownSafeEditor.tsx"
-      - "frontend/src/components/LargeMarkdownSafeEditorRuntime.tsx"
+      - "frontend/src/components/MarkdownEditorImpl.tsx"
       - "frontend/src/components/ResizableImageView.tsx"
       - "frontend/src/components/VideoExtensionRuntime.tsx"
       - "frontend/src/components/MermaidViewRuntime.tsx"
@@ -64,6 +63,8 @@ on:
       - "scripts/generate-editor-performance-fixtures.mjs"
       - "scripts/generate-large-markdown-fixture.mjs"
       - "frontend/src/lib/__tests__/markdownYText*.test.ts"
+      - "frontend/src/lib/__tests__/sharedMarkdown*.test.ts"
+      - "frontend/src/components/__tests__/MarkdownEditor.collaboration.test.tsx"
       - "frontend/src/lib/__tests__/proseMirrorPlainTextRuntime.test.ts"
       - "frontend/src/lib/__tests__/tiptapDerivedRuntime.test.ts"
       - "frontend/src/lib/__tests__/tiptapBlockPatch*.test.ts"
@@ -92,7 +93,6 @@ on:
       - "frontend/src/lib/tiptapBlockPatchRuntime.ts"
       - "frontend/src/lib/blockPatchApi.ts"
       - "frontend/src/lib/largeMarkdownSafety.ts"
-      - "frontend/src/lib/largeMarkdownSafetyRuntime.ts"
       - "frontend/src/lib/markdownAnalysis.ts"
       - "frontend/src/lib/markdownAnalysisClient.ts"
       - "frontend/src/lib/markdownAnalysis.worker.ts"
@@ -102,7 +102,7 @@ on:
       - "frontend/src/lib/markdownPreviewSegments.ts"
       - "frontend/src/lib/editorPerformanceBudget.ts"
       - "frontend/src/lib/markdownYTextSync.ts"
-      - "frontend/src/lib/markdownYTextSyncRuntimeState.ts"
+      - "frontend/src/lib/sharedMarkdown*.ts"
       - "frontend/src/lib/largeRichTextSafeMode.ts"
       - "frontend/src/lib/phaseAPerfDiagnostics.ts"
       - "frontend/src/lib/codeBlockHighlightPlugin.ts"
@@ -120,7 +120,7 @@ on:
       - "frontend/src/components/BlockEmbedExtension.tsx"
       - "frontend/src/components/TiptapEditorRuntime.tsx"
       - "frontend/src/components/LargeMarkdownSafeEditor.tsx"
-      - "frontend/src/components/LargeMarkdownSafeEditorRuntime.tsx"
+      - "frontend/src/components/MarkdownEditorImpl.tsx"
       - "frontend/src/components/ResizableImageView.tsx"
       - "frontend/src/components/VideoExtensionRuntime.tsx"
       - "frontend/src/components/MermaidViewRuntime.tsx"
@@ -140,6 +140,8 @@ on:
       - "scripts/generate-editor-performance-fixtures.mjs"
       - "scripts/generate-large-markdown-fixture.mjs"
       - "frontend/src/lib/__tests__/markdownYText*.test.ts"
+      - "frontend/src/lib/__tests__/sharedMarkdown*.test.ts"
+      - "frontend/src/components/__tests__/MarkdownEditor.collaboration.test.tsx"
       - "frontend/src/lib/__tests__/proseMirrorPlainTextRuntime.test.ts"
       - "frontend/src/lib/__tests__/tiptapDerivedRuntime.test.ts"
       - "frontend/src/lib/__tests__/tiptapBlockPatch*.test.ts"
@@ -205,7 +207,8 @@ jobs:
           src/lib/__tests__/markdownPreviewSegments.test.ts
           src/lib/__tests__/editorPerformanceBudget.test.ts
           src/lib/__tests__/markdownYTextSync.test.ts
-          src/lib/__tests__/markdownYTextRuntime.test.ts
+          src/lib/__tests__/sharedMarkdownText.test.ts
+          src/components/__tests__/MarkdownEditor.collaboration.test.tsx
           src/lib/__tests__/proseMirrorPlainTextRuntime.test.ts
           src/lib/__tests__/tiptapDerivedRuntime.test.ts
           src/lib/__tests__/tiptapBlockPatchPlanner.test.ts

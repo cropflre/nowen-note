@@ -111,7 +111,7 @@ export default function EditorPaneRuntime() {
   }, [activeNote?.id, t]);
 
   const handleApplied = (updated: Note) => {
-    actions.setActiveNote(updated);
+    actions.updateActiveNote(updated);
     actions.updateNoteInList({
       id: updated.id,
       title: updated.title,

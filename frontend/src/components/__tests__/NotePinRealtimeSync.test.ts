@@ -14,7 +14,7 @@ describe("realtime note pin synchronization", () => {
 
   it("updates the active note when pinning it from the directory list", () => {
     expect(actionSource).toContain(
-      "actions.setActiveNote({ ...state.activeNote, isPinned: newVal });",
+      "actions.updateActiveNote({ id: targetId, isPinned: newVal });",
     );
   });
 

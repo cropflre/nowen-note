@@ -48,7 +48,7 @@ export default function RemoteImageLocalizationPanel() {
     if (changedActive) {
       try {
         const latest = await api.getNote(activeId);
-        actions.setActiveNote(latest);
+        actions.updateActiveNote(latest);
       } catch {
         // The list refresh still updates navigation; editor can reload manually.
       }

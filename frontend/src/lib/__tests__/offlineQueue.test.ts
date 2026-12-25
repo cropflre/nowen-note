@@ -6,6 +6,7 @@ import {
   enqueue,
   flushQueue,
   generateLocalNoteId,
+  getOfflineQueueStorageKey,
   getQueue,
   getQueueLength,
   replaceItem,
@@ -51,6 +52,21 @@ describe("offlineQueue reliability", () => {
     localStorage.clear();
     seedIdentity();
     clearQueue();
+  });
+
+  it("DCC-006: 留给另一个账号的修改存进它自己的队列，现在的账号看不到，也不会替它送出去", async () => {
+    const signIn = (userId: string) => localStorage.setItem("nowen-token", `x.${btoa(JSON.stringify({ userId }))}.x`);
+    signIn("alice");
+    enqueueUpdate("note-1", 1);
+    const alice = getOfflineQueueStorageKey();
+    signIn("bob");
+    enqueue({ type: "updateNote", noteId: "note-1", url: "/notes/note-1", method: "PUT", body: { title: "后来的标题", version: 1 } }, { scope: alice });
+    expect(getQueue()).toEqual([]);
+    const fetchFn = vi.fn();
+    await flushQueue(fetchFn);
+    expect(fetchFn).not.toHaveBeenCalled();
+    signIn("alice");
+    expect(getQueue()).toEqual([expect.objectContaining({ body: expect.objectContaining({ title: "后来的标题", content: "{}" }) })]);
   });
 
   it("marks a VERSION_CONFLICT update as conflict without replaying currentVersion", async () => {

@@ -10,7 +10,7 @@ const fixture = vi.hoisted(() => ({
   snapshot: null as { content: string; contentText: string } | null,
   acknowledgeSave: vi.fn(),
   actions: {
-    setActiveNote: vi.fn(),
+    updateActiveNote: vi.fn(),
     updateNoteInList: vi.fn(),
     updateNoteTab: vi.fn(),
     setSyncStatus: vi.fn(),
@@ -210,7 +210,7 @@ describe("Tiptap Block Patch runtime shell", () => {
     }));
 
     expect(wholeSave).not.toHaveBeenCalled();
-    expect(fixture.actions.setActiveNote).toHaveBeenCalledWith(expect.objectContaining({
+    expect(fixture.actions.updateActiveNote).toHaveBeenCalledWith(expect.objectContaining({
       id: current.id,
       content: committedContent,
       contentText: "Committed",
@@ -285,7 +285,7 @@ describe("Tiptap Block Patch runtime shell", () => {
       version: 2,
       content: nextContent,
     }));
-    expect(fixture.actions.setActiveNote).toHaveBeenCalledWith(expect.objectContaining({
+    expect(fixture.actions.updateActiveNote).toHaveBeenCalledWith(expect.objectContaining({
       id: current.id,
       version: 2,
       content: nextContent,
@@ -423,12 +423,12 @@ describe("Tiptap Block Patch runtime shell", () => {
     await act(async () => {
       root.render(<TiptapEditorRuntime note={second} onUpdate={vi.fn()} />);
     });
-    fixture.actions.setActiveNote.mockClear();
+    fixture.actions.updateActiveNote.mockClear();
 
     resolveFetch(patchResponse(first, nextContent));
     await act(async () => flushAsync());
 
-    expect(fixture.actions.setActiveNote).not.toHaveBeenCalled();
+    expect(fixture.actions.updateActiveNote).not.toHaveBeenCalled();
     expect(fixture.acknowledgeSave).not.toHaveBeenCalled();
   });
 });

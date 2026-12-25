@@ -4,7 +4,8 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { detectFormat } from "@/lib/contentFormat";
-import { isFullHtmlDocument, opensInHtmlPreview } from "@/components/HtmlPreviewPane";
+import { opensInHtmlPreview } from "@/components/HtmlPreviewPane";
+import { isFullHtmlDocument } from "@/lib/detectContentFormat";
 
 const editorPaneSource = readFileSync(
   path.resolve(__dirname, "../EditorPane.tsx"),
@@ -39,7 +40,7 @@ function previewGate(name: string, context: Record<string, unknown>): unknown {
 }
 
 describe("EditorPane native Markdown collaboration", () => {
-  it("keeps normal saves active until the CRDT document has synced", () => {
+  it("keeps normal saves active until the CRDT document has synced and then joins in place", () => {
     expect(useYDocSource).toContain(
       "doc: initialSynced ? doc : null",
     );
@@ -50,9 +51,7 @@ describe("EditorPane native Markdown collaboration", () => {
 
     expect(start).toBeGreaterThanOrEqual(0);
     expect(end).toBeGreaterThan(start);
-    expect(editorPaneSource.slice(start, end)).toContain(
-      "key={collabYDoc ? `md-native-y-${activeNote.id}` : `md-native-${activeNote.id}`}",
-    );
+    expect(editorPaneSource.slice(start, end)).toContain("key={`md-native-${activeNote.id}`}");
     expect(editorPaneSource.slice(start, end)).toContain("yDoc={collabYDoc}");
   });
   it("renders clipped HTML in preview on the first frame and while switching notes", () => {

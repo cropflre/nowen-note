@@ -28,14 +28,11 @@ import type {
   NoteEditorHandle,
   NoteEditorProps,
 } from "@/components/editors/types";
+import { useFlushOnUnmount } from "@/components/editors/useFlushOnUnmount";
 import VirtualRichTextSectionEditor from "@/components/VirtualRichTextSectionEditor";
 import { formatEditorByteSize } from "@/lib/editorComplexityProfile";
 import { tableCellBackgroundCss, tableCellTextColor } from "@/lib/tableCellBackground";
-import {
-  getEditorRuntimeDecisionForNote,
-  getLargeDocumentOriginalFormat,
-  type RuntimeLargeRichTextSafeNote,
-} from "@/lib/largeRichTextSafeMode";
+import { getEditorRuntimeDecisionForNote } from "@/lib/largeRichTextSafeMode";
 import type { EditorComplexityReason } from "@/lib/editorRuntimePolicy";
 import {
   buildPrefixOffsets,
@@ -548,12 +545,11 @@ const LargeRichTextSafeViewer = forwardRef<
   forwardedRef,
 ) {
   const { t, i18n } = useTranslation();
-  const safeNote = note as RuntimeLargeRichTextSafeNote;
-  const decision = useMemo(() => getEditorRuntimeDecisionForNote(safeNote), [safeNote]);
+  const decision = useMemo(() => getEditorRuntimeDecisionForNote(note), [note]);
   const profile = decision?.profile;
   const locale = i18n.resolvedLanguage || i18n.language;
   const numberFormatter = useMemo(() => new Intl.NumberFormat(locale), [locale]);
-  const originalFormat = getLargeDocumentOriginalFormat(safeNote) || "tiptap-json";
+  const originalFormat = note.contentFormat || "tiptap-json";
   const canEdit = editable !== false;
 
   const initialParsed = useMemo(
@@ -800,19 +796,22 @@ const LargeRichTextSafeViewer = forwardRef<
     });
   };
 
-  useImperativeHandle(forwardedRef, () => ({
-    flushSave: () => {
-      if (sectionDirtyRef.current.dirty && sectionDirtyRef.current.section) {
-        const snap = sectionDirtyRef.current.getSnapshot();
-        if (snap) {
-          const spliced = spliceEditedSection(blocks, sectionDirtyRef.current.section, snap);
-          if (spliced) {
-            sectionDirtyRef.current.dirty = false;
-            commitBlocks(spliced.nextBlocks, spliced.nextContent, spliced.nextContentText);
-          }
+  const flushPendingSave = useCallback(() => {
+    if (sectionDirtyRef.current.dirty && sectionDirtyRef.current.section) {
+      const snap = sectionDirtyRef.current.getSnapshot();
+      if (snap) {
+        const spliced = spliceEditedSection(blocks, sectionDirtyRef.current.section, snap);
+        if (spliced) {
+          sectionDirtyRef.current.dirty = false;
+          commitBlocks(spliced.nextBlocks, spliced.nextContent, spliced.nextContentText);
         }
       }
-    },
+    }
+  }, [blocks, commitBlocks]);
+  useFlushOnUnmount(flushPendingSave);
+
+  useImperativeHandle(forwardedRef, () => ({
+    flushSave: flushPendingSave,
     discardPending: () => {
       sectionDirtyRef.current = { dirty: false, section: null, getSnapshot: () => null };
       setEditingSection(null);
@@ -837,7 +836,7 @@ const LargeRichTextSafeViewer = forwardRef<
     },
     isReady: () => true,
     appendMarkdown: () => false,
-  }), [blocks, commitBlocks]);
+  }), [blocks, flushPendingSave]);
 
   const displayPlainText = useMemo(
     () => liveContentTextRef.current || (blocks.length > 0 ? serializeBlocksToPlainText(blocks) : "") || t("markdown.largeDocument.noPlainText"),

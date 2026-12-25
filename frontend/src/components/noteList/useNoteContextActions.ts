@@ -181,9 +181,7 @@ export function useNoteContextActions({
       const updated = await api.updateNote(targetId, { colorMark: nextColor });
       actions.updateNoteInList({ id: targetId, colorMark: updated.colorMark ?? nextColor });
       actions.updateNoteTab({ id: targetId, colorMark: updated.colorMark ?? nextColor } as unknown as Partial<import("@/store/AppContext").OpenNoteTab> & { id: string; });
-      if (state.activeNote?.id === targetId) {
-        actions.setActiveNote({ ...state.activeNote, colorMark: updated.colorMark ?? nextColor });
-      }
+      actions.updateActiveNote({ id: targetId, colorMark: updated.colorMark ?? nextColor });
       emitKnowledgeTreeRefresh("note-color-mark-changed");
       return;
     }
@@ -351,9 +349,7 @@ export function useNoteContextActions({
         const newVal = targetNote.isPinned === 1 ? 0 : 1;
         await api.updateNote(targetId, { isPinned: newVal } as any);
         actions.updateNoteInList({ id: targetId, isPinned: newVal });
-        if (state.activeNote?.id === targetId) {
-          actions.setActiveNote({ ...state.activeNote, isPinned: newVal });
-        }
+        actions.updateActiveNote({ id: targetId, isPinned: newVal });
         break;
       }
       case "toggle_fav": {
@@ -368,9 +364,7 @@ export function useNoteContextActions({
         const newVal = targetNote.isLocked === 1 ? 0 : 1;
         await api.updateNote(targetId, { isLocked: newVal } as any);
         actions.updateNoteInList({ id: targetId, isLocked: newVal });
-        if (state.activeNote?.id === targetId) {
-          actions.setActiveNote({ ...state.activeNote, isLocked: newVal });
-        }
+        actions.updateActiveNote({ id: targetId, isLocked: newVal });
         break;
       }
       case "export_md":
@@ -632,7 +626,7 @@ export function useNoteContextActions({
     // 批量移动允许部分成功，失败的笔记仍留在原目录。
     const activeIndex = state.activeNote ? ids.indexOf(state.activeNote.id) : -1;
     if (state.activeNote && results[activeIndex]?.status === "fulfilled") {
-      actions.setActiveNote({ ...state.activeNote, notebookId: targetNotebookId });
+      actions.updateActiveNote({ id: state.activeNote.id, notebookId: targetNotebookId });
     }
 
     setMoveModal(null);

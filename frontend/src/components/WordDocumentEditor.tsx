@@ -56,6 +56,7 @@ import type {
   NoteEditorHeading,
   NoteEditorProps,
 } from "@/components/editors/types";
+import { useFlushOnUnmount } from "@/components/editors/useFlushOnUnmount";
 import { TableRowWithHeight } from "@/components/extensions/TableRowResizable";
 import {
   DEFAULT_WORD_PAGE_SETUP,
@@ -507,12 +508,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
     }
   }, [editor, emitHeadings, flushSaveNow, note.content, note.id, note.title, note.version]);
 
-  // 卸载前刷出未保存修改
-  useEffect(() => {
-    return () => {
-      flushSaveNow();
-    };
-  }, [flushSaveNow]);
+  useFlushOnUnmount(flushSaveNow);
 
   // 持久化无障碍高对比开关
   useEffect(() => {

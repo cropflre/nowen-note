@@ -123,12 +123,6 @@ describe("行编辑：CodeMirror", () => {
     expect(applyCodeMirrorLineEdits(locked, [text(1, 2, "不禁", "")])).toBe(false);
   });
 
-  it("协同模式前后都切断撤销合并", () => {
-    const stopCapturing = vi.fn();
-    expect(applyCodeMirrorLineEdits(create("他不禁愣住。"), [text(1, 2, "不禁", "")], { stopCapturing })).toBe(true);
-    expect(stopCapturing).toHaveBeenCalledTimes(2);
-  });
-
   it("定位时选中命中片段；没有列信息时选中整段行", () => {
     const editor = create("甲\n他不禁愣住。\n丙丙");
     expect(revealCodeMirrorLines(editor, { startLine: 2, column: 2, length: 2 })).toBe(true);

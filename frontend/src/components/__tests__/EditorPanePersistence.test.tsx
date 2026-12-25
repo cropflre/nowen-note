@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TFunction } from "i18next";
+import * as Y from "yjs";
 import type { Note } from "@/types";
 import type { SyncStatus } from "@/store/AppContext";
 import type { NoteDraft } from "@/lib/draftStorage";
@@ -12,6 +13,8 @@ import { useNoteAI } from "../editorPane/useNoteAI";
 import { useNoteFormatConversion } from "../editorPane/useNoteFormatConversion";
 import { useRenamedNoteRefresh } from "../editorPane/useRenamedNoteRefresh";
 import { toast } from "@/lib/toast";
+import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
+import { isLargeRichTextSafeNote, prepareLargeRichTextNoteForDisplay } from "@/lib/largeRichTextSafeMode";
 
 const api = vi.hoisted(() => ({
   updateNote: vi.fn(), updateNoteConfirmed: vi.fn(), getNote: vi.fn(), aiChat: vi.fn(),
@@ -34,6 +37,8 @@ const phone = vi.hoisted(() => ({ repository: null as object | null }));
 vi.mock("@/lib/localRepository", () => ({ getLocalRepository: () => phone.repository }));
 vi.mock("@/lib/noteSyncSafety", () => safety);
 vi.mock("@/lib/syncEngine", () => ({ syncNow }));
+const collab = vi.hoisted(() => ({ deliver: vi.fn(), getDurabilityState: vi.fn() }));
+vi.mock("@/lib/yjsProvider", () => ({ getYjsProvider: () => collab }));
 vi.mock("@/lib/offlineQueue", () => ({
   enqueue: queue.enqueue, getQueue: () => queue.items, isWaitingForCreate: queue.waitingForCreate, isVersionConflict: () => false,
   subscribe: (listener: () => void) => { queue.listeners.add(listener); return () => queue.listeners.delete(listener); },
@@ -59,13 +64,14 @@ function mountPane(
   note = initial,
   pendingDraft: NoteDraft | null = null,
   initialStatus: SyncStatus = "idle",
-  liveDocument: object | null = null,
+  liveDocument: Y.Doc | null = null,
 ) {
   dispose?.();
-  const activeNoteRef = { current: note };
+  const activeNoteRef: { current: Note | null } = { current: note };
   const editor = { getSnapshot: vi.fn(() => edit), acknowledgeSave: vi.fn(), discardPending: vi.fn(), flushSave: vi.fn() };
+  const editorHandleRef: { current: NoteEditorHandle | null } = { current: editor as unknown as NoteEditorHandle };
   const actions = {
-    setActiveNote: vi.fn(), setSyncStatus: vi.fn(), updateNoteInList: vi.fn(),
+    setActiveNote: vi.fn(), updateActiveNote: vi.fn(), setSyncStatus: vi.fn(), updateNoteInList: vi.fn(),
     updateNoteTab: vi.fn(), setLastSynced: vi.fn(),
   };
   const handleUpdateRef = { current: null as null | ((data: NoteEditorUpdatePayload) => Promise<void>) };
@@ -75,7 +81,7 @@ function mountPane(
   const options = {
     activeNoteRef, handleUpdateRef, savedTimerRef,
     actions: actions as unknown as Parameters<typeof useEditorSave>[0]["actions"],
-    editorHandleRef: { current: editor as unknown as NoteEditorHandle },
+    editorHandleRef,
     editorModeRef: { current: "md" as "md" | "tiptap" },
     saveInflightRef: { current: null },
     collabYDocRef: { current: liveDocument },
@@ -110,13 +116,18 @@ function mountPane(
     act(() => root.unmount());
     if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
   };
+  // 换到别的笔记：编辑区连同编辑器一起拆掉。
+  const leave = () => {
+    act(() => root.unmount());
+    editorHandleRef.current = null;
+  };
   const show = (nextView: Partial<typeof view>) => {
     view = { ...view, ...nextView };
     act(() => root.render(<Pane />));
   };
   return {
     activeNoteRef, actions, editor, save: handleUpdateRef.current!, restore, convert,
-    manualSync, aiTitle, setEditorMode, editorModeRef: options.editorModeRef, reconcile, show,
+    manualSync, aiTitle, setEditorMode, editorModeRef: options.editorModeRef, reconcile, show, leave,
   };
 }
 
@@ -127,6 +138,7 @@ beforeEach(() => {
   queue.items = [];
   queue.listeners.clear();
   phone.repository = null;
+  localStorage.clear();
 });
 afterEach(() => {
   dispose?.();
@@ -142,7 +154,7 @@ describe("EditorPane persistence", () => {
     await pane.save(edit);
     await pane.restore();
     expect(api.updateNote).not.toHaveBeenCalled();
-    expect(pane.actions.setActiveNote).not.toHaveBeenCalled();
+    expect(pane.actions.updateActiveNote).not.toHaveBeenCalled();
     expect(drafts.clearDraft).not.toHaveBeenCalled();
   });
 
@@ -154,10 +166,115 @@ describe("EditorPane persistence", () => {
     });
     await pane.save({ ...edit, _saveGeneration: 1 });
     expect(api.updateNote).toHaveBeenCalledWith(initial.id, expect.objectContaining({ version: 7, contentFormat: "markdown" }));
-    expect(pane.actions.setActiveNote).toHaveBeenCalledTimes(1);
-    expect(pane.actions.setActiveNote).toHaveBeenCalledWith(expect.objectContaining({ version: 7, content: "edited" }));
+    expect(pane.actions.updateActiveNote).toHaveBeenCalledTimes(1);
+    expect(pane.actions.updateActiveNote).toHaveBeenCalledWith(expect.objectContaining({ version: 7, content: "edited" }));
     expect(pane.editor.acknowledgeSave).not.toHaveBeenCalled();
     expect(pane.activeNoteRef.current).toBe(next);
+  });
+
+  it("DCC-002: 关掉笔记时编辑器交出的最后几个字照样保存，不去动当前页面的状态", async () => {
+    const pane = mountPane();
+    // 关掉标签页或切到别的页面：编辑区还在，笔记已经是空的。
+    pane.activeNoteRef.current = null;
+    pane.show({});
+    api.updateNote.mockResolvedValueOnce({ ...initial, ...edit, version: 8 });
+    await pane.save(edit);
+    expect(api.updateNote).toHaveBeenCalledWith(initial.id, expect.objectContaining({ content: "edited", version: 7 }));
+    expect(pane.actions.updateNoteInList).toHaveBeenCalledWith(expect.objectContaining({ id: initial.id, contentText: "edited" }));
+    expect(drafts.clearDraft).toHaveBeenCalledWith(initial.id);
+    expect(pane.actions.setSyncStatus).not.toHaveBeenCalled();
+    expect(pane.actions.setLastSynced).not.toHaveBeenCalled();
+    // 交出来的不是刚关掉的那一篇，就还是不收。
+    await pane.save({ ...edit, _noteId: "elsewhere" });
+    expect(api.updateNote).toHaveBeenCalledTimes(1);
+  });
+
+  it("DCC-004: 离开以后保存才有结果，不把页面拉回旧笔记，也不改它的同步状态", async () => {
+    const pane = mountPane();
+    let answer!: (note: Note) => void;
+    api.updateNote.mockReturnValueOnce(new Promise<Note>((resolve) => { answer = resolve; }));
+    const saving = pane.save({ ...edit, _saveGeneration: 1 });
+    pane.leave();
+    pane.actions.updateActiveNote.mockClear();
+    pane.actions.setSyncStatus.mockClear();
+    answer({ ...initial, ...edit, version: 8 });
+    await saving;
+    expect(pane.actions.setActiveNote).not.toHaveBeenCalled();
+    expect(pane.actions.updateActiveNote).not.toHaveBeenCalled();
+    expect(pane.actions.setSyncStatus).not.toHaveBeenCalled();
+    expect(pane.actions.updateNoteInList).toHaveBeenCalledWith(expect.objectContaining({ id: initial.id, contentText: "edited" }));
+    expect(drafts.clearDraft).toHaveBeenCalledWith(initial.id);
+  });
+
+  it("DCC-003: 离开以后保存失败，送出的内容留在待发队列里再送", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    for (const data of [edit, { title: "Renamed", _noteId: initial.id }]) {
+      const pane = mountPane();
+      let fail!: (reason: unknown) => void;
+      api.updateNote.mockReturnValueOnce(new Promise<Note>((_, reject) => { fail = reject; }));
+      const saving = pane.save(data);
+      pane.leave();
+      pane.actions.setSyncStatus.mockClear();
+      fail(Object.assign(new Error("Payload too large"), { status: 413 }));
+      await saving;
+      const body = queue.enqueue.mock.lastCall![0].body;
+      expect(body).toMatchObject({ title: data.title, version: 7, contentFormat: "markdown" });
+      // 只改了标题就只送标题：手里没有正文，不能拿旧的去盖。
+      expect("content" in body && body.content).toBe("content" in data && "edited");
+      expect(pane.actions.setSyncStatus).not.toHaveBeenCalled();
+    }
+    expect(queue.enqueue).toHaveBeenCalledTimes(2);
+  });
+
+  it("DCC-006: 退出登录后才交出的字，或者那时才失败的保存，都留给原来的账号", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const signIn = (userId: string) => localStorage.setItem("nowen-token", `x.${btoa(JSON.stringify({ userId }))}.x`);
+    signIn("alice");
+    const alice = getOfflineQueueStorageKey();
+
+    // 退出登录先清掉令牌，编辑区随后才拆掉。
+    const closing = mountPane();
+    localStorage.removeItem("nowen-token");
+    closing.leave();
+    await closing.save(edit);
+    expect(api.updateNote).not.toHaveBeenCalled();
+    expect(queue.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ noteId: initial.id, body: expect.objectContaining({ content: "edited", version: 7 }) }),
+      { sent: false, scope: alice },
+    );
+
+    signIn("alice");
+    const pane = mountPane();
+    let fail!: (reason: unknown) => void;
+    api.updateNote.mockReturnValueOnce(new Promise<Note>((_, reject) => { fail = reject; }));
+    const saving = pane.save(edit);
+    signIn("bob");
+    fail(Object.assign(new Error("未授权"), { status: 401 }));
+    await saving;
+    expect(queue.enqueue).toHaveBeenCalledTimes(2);
+    expect(queue.enqueue).toHaveBeenLastCalledWith(expect.objectContaining({ noteId: initial.id }), { sent: true, scope: alice });
+
+    // 手机的保存进本机库，不排进网页版的队列；文字已经留在草稿里。
+    signIn("alice");
+    phone.repository = {};
+    const onPhone = mountPane();
+    localStorage.removeItem("nowen-token");
+    drafts.saveDraft.mockClear();
+    await onPhone.save(edit);
+    expect(api.updateNote).toHaveBeenCalledTimes(1);
+    expect(queue.enqueue).toHaveBeenCalledTimes(2);
+    expect(drafts.saveDraft).toHaveBeenCalledWith(expect.objectContaining({ noteId: initial.id, content: "edited" }));
+  });
+
+  it("DCC-004: 正文走协同时，标题没保存成功也不把正文再排队送一遍", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const pane = mountPane(initial, null, "idle", new Y.Doc());
+    Object.assign(pane.editor, { isShared: () => true });
+    api.updateNote.mockRejectedValueOnce(new Error("HTTP 500"));
+    await pane.save({ title: "Renamed", _noteId: initial.id });
+    const body = queue.enqueue.mock.lastCall![0].body;
+    expect(body).toMatchObject({ title: "Renamed", baseTitle: "Title", version: 7 });
+    expect(body).not.toHaveProperty("content");
   });
 
   it("DCC-004: preserves the latest editor snapshot instead of overwriting a conflicting body", async () => {
@@ -176,21 +293,21 @@ describe("EditorPane persistence", () => {
 
   it("DCC-004: only a title edit on a live document tells the server which title it replaced", async () => {
     const titleOnly = { title: "Renamed", _noteId: initial.id };
-    const sentPayload = async (data: NoteEditorUpdatePayload, liveDocument: object | null) => {
+    const sentPayload = async (data: NoteEditorUpdatePayload, liveDocument: Y.Doc | null) => {
       const pane = mountPane(initial, null, "idle", liveDocument);
       api.updateNote.mockResolvedValueOnce({ ...initial, ...data, version: 9 });
       await pane.save(data);
       return api.updateNote.mock.lastCall![1];
     };
 
-    expect(await sentPayload(titleOnly, {})).toMatchObject({ title: "Renamed", baseTitle: "Title", version: 7 });
+    expect(await sentPayload(titleOnly, new Y.Doc())).toMatchObject({ title: "Renamed", baseTitle: "Title", version: 7 });
     // 正文没绑定协同文档时，采用新版本号会让本机旧正文盖掉别处的新正文，必须保留完整的版本检查。
     expect(await sentPayload(titleOnly, null)).not.toHaveProperty("baseTitle");
-    expect(await sentPayload(edit, {})).not.toHaveProperty("baseTitle");
+    expect(await sentPayload(edit, new Y.Doc())).not.toHaveProperty("baseTitle");
   });
 
   it("DCC-004: an AI title on a live document also states the title it replaced", async () => {
-    const sentPayload = async (liveDocument: object | null) => {
+    const sentPayload = async (liveDocument: Y.Doc | null) => {
       const pane = mountPane(initial, null, "idle", liveDocument);
       api.aiChat.mockResolvedValueOnce("生成的标题");
       api.updateNote.mockResolvedValueOnce({ ...initial, title: "生成的标题", version: 9 });
@@ -198,7 +315,7 @@ describe("EditorPane persistence", () => {
       return api.updateNote.mock.lastCall![1];
     };
 
-    expect(await sentPayload({})).toMatchObject({ title: expect.stringContaining("生成的标题"), baseTitle: "Title", version: 7 });
+    expect(await sentPayload(new Y.Doc())).toMatchObject({ title: expect.stringContaining("生成的标题"), baseTitle: "Title", version: 7 });
     expect(await sentPayload(null)).not.toHaveProperty("baseTitle");
   });
 
@@ -292,7 +409,7 @@ describe("EditorPane persistence", () => {
     api.updateNote.mockRejectedValueOnce(new Error("HTTP 500"));
     await pane.save(edit);
     // 请求可能已经送到，只是没有收到回应，所以要记下送出过的正文。
-    expect(queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ noteId: initial.id, type: "updateNote" }), { sent: true });
+    expect(queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ noteId: initial.id, type: "updateNote" }), expect.objectContaining({ sent: true }));
     await vi.advanceTimersByTimeAsync(60_000);
     expect(api.updateNote).toHaveBeenCalledOnce();
   });
@@ -309,11 +426,34 @@ describe("EditorPane persistence", () => {
   });
 
   it("does not carry a failure over to the next note", () => {
-    const pane = mountPane(initial, null, "error");
+    const pane = mountPane();
+    pane.show({ status: "error" });
     expect(pane.actions.setSyncStatus).not.toHaveBeenCalled();
     pane.show({ noteId: next.id });
     expect(pane.actions.setSyncStatus).toHaveBeenLastCalledWith("idle");
     expect(pane.actions.setLastSynced).not.toHaveBeenCalled();
+  });
+
+  it("DCC-001: 换一篇笔记会换一个编辑区，上一篇的同步状态不留在新打开的这篇上", async () => {
+    for (const status of ["error", "queued", "saving", "saved"] as const) {
+      const pane = mountPane(next, null, status);
+      expect(pane.actions.setSyncStatus.mock.calls, status).toEqual([["idle"]]);
+    }
+
+    // 上一篇刚存好，离开以后它的计时不能再把新一篇的状态改回去。
+    vi.useFakeTimers();
+    try {
+      const left = mountPane();
+      api.updateNote.mockResolvedValueOnce({ ...initial, ...edit, version: 8 });
+      await left.save(edit);
+      expect(left.actions.setSyncStatus).toHaveBeenLastCalledWith("saved");
+      left.leave();
+      left.actions.setSyncStatus.mockClear();
+      vi.advanceTimersByTime(10_000);
+      expect(left.actions.setSyncStatus).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("DCC-004: manual save hands a conflict to conflict handling instead of overwriting the other device", async () => {
@@ -330,14 +470,36 @@ describe("EditorPane persistence", () => {
   });
 
   it("DCC-004: manual save outside collaboration notices a newer remote body it never loaded", async () => {
-    const pane = mountPane();
-    pane.editorModeRef.current = "tiptap";
-    api.getNote.mockResolvedValueOnce({ ...initial, version: 8, content: "remote", contentText: "remote" });
-    safety.isServerBodyUntouched.mockReturnValue(false);
+    // Markdown 没连上协同时，和富文本一样要先看别处有没有改过正文。
+    for (const editorMode of ["tiptap", "md"] as const) {
+      safety.preserveNoteSyncConflictSnapshot.mockClear();
+      const pane = mountPane();
+      pane.editorModeRef.current = editorMode;
+      api.getNote.mockResolvedValueOnce({ ...initial, version: 8, content: "remote", contentText: "remote" });
+      safety.isServerBodyUntouched.mockReturnValue(false);
+      await pane.manualSync();
+      expect(safety.isServerBodyUntouched).toHaveBeenLastCalledWith(initial.id, 7, expect.objectContaining({ version: 8, content: "remote" }));
+      expect(api.updateNoteConfirmed).not.toHaveBeenCalled();
+      expect(safety.preserveNoteSyncConflictSnapshot).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("DCC-002: 超长富文本点一下同步，或者没保存成功留着再送，存的都还是富文本格式", async () => {
+    const content = `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"${"字".repeat(1_000_000)}"}]}]}`;
+    const note = prepareLargeRichTextNoteForDisplay({ ...initial, content, contentFormat: "tiptap-json" });
+    expect(isLargeRichTextSafeNote(note)).toBe(true);
+    const pane = mountPane(note);
+    pane.editor.getSnapshot.mockReturnValue({ ...edit, content });
+
+    api.getNote.mockResolvedValueOnce({ ...note, title: "改名之前", contentFormat: "tiptap-json" });
+    api.updateNoteConfirmed.mockResolvedValueOnce({ ...note, contentFormat: "tiptap-json", version: 8 });
     await pane.manualSync();
-    expect(safety.isServerBodyUntouched).toHaveBeenCalledWith(initial.id, 7, expect.objectContaining({ version: 8, content: "remote" }));
-    expect(api.updateNoteConfirmed).not.toHaveBeenCalled();
-    expect(safety.preserveNoteSyncConflictSnapshot).toHaveBeenCalledTimes(1);
+    expect(api.updateNoteConfirmed.mock.calls[0][1].contentFormat).toBe("tiptap-json");
+
+    pane.activeNoteRef.current = note;
+    api.updateNote.mockRejectedValueOnce(Object.assign(new Error("bad gateway"), { status: 502 }));
+    await pane.save({ ...edit, content, _noteId: note.id });
+    expect(queue.enqueue.mock.calls[0][0].body.contentFormat).toBe("tiptap-json");
   });
 
   it("manual save still writes when only the version moved on, and drops the superseded queue item", async () => {
@@ -352,6 +514,54 @@ describe("EditorPane persistence", () => {
     expect(pane.actions.setSyncStatus).toHaveBeenLastCalledWith("saved");
   });
 
+  it("DCC-004: 正文走协同时，手动同步等协同送达，不再用普通保存把正文送一遍", async () => {
+    const pane = mountPane(initial, null, "idle", new Y.Doc());
+    Object.assign(pane.editor, { isShared: () => true });
+    collab.deliver.mockResolvedValueOnce(true);
+    await pane.manualSync();
+    expect(pane.editor.flushSave).toHaveBeenCalled();
+    expect(pane.actions.setSyncStatus.mock.calls).toEqual([["saving"], ["saved"]]);
+
+    // 连不上时修改还在本机，不能说成已经同步。
+    collab.deliver.mockResolvedValueOnce(false);
+    await pane.manualSync();
+    expect(pane.actions.setSyncStatus).toHaveBeenLastCalledWith("queued");
+    expect(toast.info).toHaveBeenCalledWith("editor.queued");
+    expect(api.updateNoteConfirmed).not.toHaveBeenCalled();
+    expect(queue.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("DCC-004: 正文走协同时，标题存好后换上的是服务器那一版的正文，不把旧正文配上新版本号", async () => {
+    const pane = mountPane(initial, null, "idle", new Y.Doc());
+    Object.assign(pane.editor, { isShared: () => true });
+    api.updateNote.mockResolvedValueOnce({ ...initial, title: "Renamed", content: "协同写回的", contentText: "协同写回的", version: 9 });
+    await pane.save({ title: "Renamed", _noteId: initial.id });
+    expect(pane.actions.updateActiveNote).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Renamed", content: "协同写回的", contentText: "协同写回的", version: 9 }));
+  });
+
+  it("DCC-001: 标题存好了，协同的正文还没送到，就不说已经保存", async () => {
+    const pane = mountPane(initial, null, "idle", new Y.Doc());
+    for (const [durability, shown] of [
+      [{ dirty: true, status: "local" }, "queued"], [{ dirty: true, status: "saving" }, "saving"], [{ dirty: false, status: "saved" }, "saved"],
+    ] as const) {
+      collab.getDurabilityState.mockReturnValue(durability);
+      api.updateNote.mockResolvedValueOnce({ ...initial, title: "Renamed", version: 8 });
+      await pane.save({ title: "Renamed", _noteId: initial.id });
+      expect(pane.actions.setSyncStatus).toHaveBeenLastCalledWith(shown);
+      pane.activeNoteRef.current = initial;
+    }
+    expect(pane.actions.setLastSynced).toHaveBeenCalledTimes(1);
+  });
+
+  it("DCC-002: 演示文稿和 Word 文档有自己的正文格式，不能当富文本转成 Markdown", async () => {
+    for (const office of [{ noteType: "ppt", contentFormat: "ppt-json" }, { noteType: "word", contentFormat: "tiptap-json" }]) {
+      mountPane({ ...initial, ...office } as Note);
+      await act(async () => { window.dispatchEvent(new CustomEvent("test:convert", { detail: { noteId: initial.id, targetFormat: "markdown" } })); });
+    }
+    expect(api.getNote).not.toHaveBeenCalled();
+    expect(api.updateNoteConfirmed).not.toHaveBeenCalled();
+  });
+
   it("abandons HTML conversion if a different note opens during the read", async () => {
     const html = { ...initial, contentFormat: "html" as const, content: "<p>before</p>" };
     const pane = mountPane(html);
@@ -363,6 +573,6 @@ describe("EditorPane persistence", () => {
     expect(api.getNote).toHaveBeenCalledWith(initial.id);
     expect(api.updateNoteConfirmed).not.toHaveBeenCalled();
     expect(pane.setEditorMode).not.toHaveBeenCalled();
-    expect(pane.actions.setActiveNote).not.toHaveBeenCalled();
+    expect(pane.actions.updateActiveNote).not.toHaveBeenCalled();
   });
 });

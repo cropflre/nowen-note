@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
-import { useApp, useAppActions } from "@/store/AppContext";
+import { useAppActions } from "@/store/AppContext";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { useTranslation } from "react-i18next";
@@ -27,7 +27,6 @@ export default function RenameContextNoteModal({
   initialTitle = "",
   onClose,
 }: RenameContextNoteModalProps) {
-  const { state } = useApp("activeNote");
   const actions = useAppActions();
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -148,15 +147,7 @@ export default function RenameContextNoteModal({
         ...(updated?.updatedAt ? { updatedAt: updated.updatedAt } : {}),
       });
 
-      const currentActiveNote = state.activeNote;
-      if (currentActiveNote && currentActiveNote.id === note.id) {
-        actions.setActiveNote({
-          ...currentActiveNote,
-          title: nextTitle,
-          ...(typeof updated?.version === "number" ? { version: updated.version } : {}),
-          ...(updated?.updatedAt ? { updatedAt: updated.updatedAt } : {}),
-        });
-      }
+      actions.updateActiveNote(listPatch);
 
       actions.refreshNotes();
       toast.success(copy.success);

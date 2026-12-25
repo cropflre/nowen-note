@@ -438,9 +438,7 @@ function SplitEditorPaneRuntime({
         isLocked: updated.isLocked,
         isTrashed: updated.isTrashed,
       });
-      if (state.activeNote?.id === updated.id) {
-        actions.setActiveNote(updated);
-      }
+      actions.updateActiveNote(updated);
     } catch (err: any) {
       toast.error(err?.message || t("editor.saveFailed"));
     } finally {

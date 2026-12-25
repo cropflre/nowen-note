@@ -47,7 +47,7 @@ export function useNoteActions({
     if (!activeNote || activeNote.isTrashed) return;
     haptic.light();
     const updated = await api.updateNote(activeNote.id, { isFavorite: activeNote.isFavorite ? 0 : 1 } as any);
-    actions.setActiveNote(updated);
+    actions.updateActiveNote(updated);
     actions.updateNoteInList({ id: updated.id, isFavorite: updated.isFavorite });
   }, [activeNote, actions]);
 
@@ -67,7 +67,7 @@ export function useNoteActions({
     if (!activeNote || activeNote.isTrashed) return;
     haptic.light();
     const updated = await api.updateNote(activeNote.id, { isPinned: activeNote.isPinned ? 0 : 1 } as any);
-    actions.setActiveNote(updated);
+    actions.updateActiveNote(updated);
     actions.updateNoteInList({ id: updated.id, isPinned: updated.isPinned });
   }, [activeNote, actions]);
 
@@ -78,7 +78,7 @@ export function useNoteActions({
     const nextColor = updated.colorMark ?? colorMark;
     const nextNote = { ...updated, colorMark: nextColor };
     activeNoteRef.current = nextNote;
-    actions.setActiveNote(nextNote);
+    actions.updateActiveNote(nextNote);
     actions.updateNoteInList({ id: updated.id, colorMark: nextColor });
     actions.updateNoteTab({ id: updated.id, colorMark: nextColor } as unknown as Partial<import("@/store/AppContext").OpenNoteTab> & { id: string; });
     try {
@@ -99,7 +99,7 @@ export function useNoteActions({
       return;
     }
     const updated = await api.updateNote(activeNote.id, { isLocked: activeNote.isLocked ? 0 : 1 } as any);
-    actions.setActiveNote(updated);
+    actions.updateActiveNote(updated);
     actions.updateNoteInList({ id: updated.id, isLocked: updated.isLocked });
     actions.updateNoteTab({ id: updated.id, isLocked: updated.isLocked, updatedAt: updated.updatedAt });
     if (!updated.isLocked) {

@@ -37,6 +37,7 @@ import type {
   NoteEditorHeading,
   NoteEditorProps,
 } from "@/components/editors/types";
+import { useFlushOnUnmount } from "@/components/editors/useFlushOnUnmount";
 import {
   PPT_LAYOUTS,
   PPT_THEMES,
@@ -53,6 +54,8 @@ import {
 } from "@/office";
 import { exportPptDeckToFile, pickPptxFile } from "@/lib/pptNoteService";
 import { api } from "@/lib/api";
+import { EditorOwnContent } from "@/lib/editorOwnContent";
+import { stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
 import {
   shouldSkipTitleChange,
   shouldSyncTitleValue,
@@ -553,26 +556,61 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   const composingRef = useRef(false);
   const pendingTimerRef = useRef<number | null>(null);
   const pendingDirtyRef = useRef(false);
+  const ownContentRef = useRef(new EditorOwnContent());
+  const ownerRef = useRef({});
+  const seenContentRef = useRef<string | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   titleRef.current = title;
   deckRef.current = deck;
   activeIndexRef.current = activeIndex;
 
+  const emitSave = useCallback(
+    (nextDeck: PptDeckIR, nextTitle: string) => {
+      const content = serializePptDeckJson(nextDeck);
+      const contentText = extractPptPlainText(nextDeck);
+      // 父组件写回的是规范化后的正文，两种形式都要认得出来。
+      let echoed = content;
+      try { echoed = stabilizeNoteContentForPersistence(content, "ppt-json"); } catch { /* 父组件会拒绝保存，不会有回声 */ }
+      onUpdate({
+        title: nextTitle,
+        content,
+        contentText,
+        _noteId: noteIdRef.current,
+        _saveGeneration: ownContentRef.current.emit(noteIdRef.current, ownerRef.current, content, echoed),
+      });
+    },
+    [onUpdate],
+  );
+
+  const flushPendingSave = useCallback(() => {
+    if (pendingTimerRef.current) {
+      window.clearTimeout(pendingTimerRef.current);
+      pendingTimerRef.current = null;
+    }
+    if (!pendingDirtyRef.current) return;
+    pendingDirtyRef.current = false;
+    emitSave(deckRef.current, titleRef.current);
+  }, [emitSave]);
+  const flushPendingSaveRef = useRef(flushPendingSave);
+  flushPendingSaveRef.current = flushPendingSave;
+
+  // 版本号单独变化时跟上新版本号；须排在下面的正文同步之前。
+  useEffect(() => {
+    ownContentRef.current.observe(note.id, note.content, note.version);
+  }, [note.id, note.content, note.version]);
+
   // 同步外部 note 切换或刷新
   useEffect(() => {
-    const isSameNote = noteIdRef.current === note.id;
-    noteIdRef.current = note.id;
-    if (!isSameNote) {
-      if (pendingTimerRef.current) {
-        window.clearTimeout(pendingTimerRef.current);
-        pendingTimerRef.current = null;
-      }
-      pendingDirtyRef.current = false;
+    const noteChanged = noteIdRef.current !== note.id;
+    const opening = seenContentRef.current === null;
+    const contentChanged = seenContentRef.current !== note.content;
+    seenContentRef.current = note.content;
+    if (noteChanged) {
+      flushPendingSaveRef.current();
+      noteIdRef.current = note.id;
       setTitle(note.title || "");
-      const parsed = parsePptDeckJson(note.content, note.title);
-      setDeck(parsed);
-      setActiveIndex(0);
       setPresenting(false);
     } else if (
       !pendingDirtyRef.current &&
@@ -584,21 +622,31 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     ) {
       setTitle(note.title || "");
     }
-  }, [note.id, note.title, note.content]);
 
-  const emitSave = useCallback(
-    (nextDeck: PptDeckIR, nextTitle: string) => {
-      const content = serializePptDeckJson(nextDeck);
-      const contentText = extractPptPlainText(nextDeck);
-      onUpdate({
-        title: nextTitle,
-        content,
-        contentText,
-        _noteId: noteIdRef.current,
-      });
-    },
-    [onUpdate],
-  );
+    if (!noteChanged && !contentChanged) return;
+    const incoming = { id: note.id, content: note.content, version: note.version };
+    // 写回的是本编辑器早先发出的旧正文时保留现状，否则会丢掉之后的修改。
+    if (!noteChanged && ownContentRef.current.isStaleEcho(incoming, ownerRef.current, pendingDirtyRef.current)) return;
+    ownContentRef.current.adopt(incoming, ownerRef.current);
+    if (!noteChanged && (opening || note.content === serializePptDeckJson(deckRef.current))) return;
+
+    // 另一台设备、另一个窗口或版本恢复改了内容：不跟上的话，下一次保存会把那边的改动盖掉。
+    if (pendingTimerRef.current) {
+      window.clearTimeout(pendingTimerRef.current);
+      pendingTimerRef.current = null;
+    }
+    pendingDirtyRef.current = false;
+    undoStackRef.current = [];
+    const shownSlideId = deckRef.current.slides[activeIndexRef.current]?.id;
+    const next = parsePptDeckJson(note.content, note.title);
+    deckRef.current = next;
+    setDeck(next);
+    setActiveIndex((index) => {
+      if (noteChanged) return 0;
+      const sameSlide = next.slides.findIndex((slide) => slide.id === shownSlideId);
+      return sameSlide >= 0 ? sameSlide : Math.min(index, Math.max(0, next.slides.length - 1));
+    });
+  }, [note.id, note.title, note.content, note.version]);
 
   const scheduleSave = useCallback(
     (nextDeck: PptDeckIR, nextTitle: string) => {
@@ -612,43 +660,27 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       });
       pendingDirtyRef.current = true;
       if (pendingTimerRef.current) window.clearTimeout(pendingTimerRef.current);
-      pendingTimerRef.current = window.setTimeout(() => {
-        pendingTimerRef.current = null;
-        pendingDirtyRef.current = false;
-        emitSave(deckRef.current, titleRef.current);
-      }, SAVE_DEBOUNCE_MS);
+      pendingTimerRef.current = window.setTimeout(() => flushPendingSaveRef.current(), SAVE_DEBOUNCE_MS);
     },
-    [emitSave, onLocalUpdate],
+    [onLocalUpdate],
   );
 
-  useEffect(() => {
-    return () => {
-      if (pendingTimerRef.current) {
-        window.clearTimeout(pendingTimerRef.current);
-      }
-    };
-  }, []);
+  useFlushOnUnmount(flushPendingSave);
 
   useImperativeHandle(
     ref,
     () => ({
-      flushSave: () => {
-        if (pendingTimerRef.current) {
-          window.clearTimeout(pendingTimerRef.current);
-          pendingTimerRef.current = null;
-        }
-        if (pendingDirtyRef.current) {
-          pendingDirtyRef.current = false;
-          emitSave(deckRef.current, titleRef.current);
-        }
-      },
+      flushSave: flushPendingSave,
       discardPending: () => {
         if (pendingTimerRef.current) {
           window.clearTimeout(pendingTimerRef.current);
           pendingTimerRef.current = null;
         }
         pendingDirtyRef.current = false;
+        // 调用方已取走当前内容：之后外部写回的早先正文要能载入。
+        ownContentRef.current.handOver(serializePptDeckJson(deckRef.current));
       },
+      acknowledgeSave: (ack) => ownContentRef.current.acknowledge(ack),
       getSnapshot: () => ({
         title: titleRef.current,
         content: serializePptDeckJson(deckRef.current),
@@ -723,7 +755,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         return true;
       },
     }),
-    [editable, emitSave, scheduleSave],
+    [editable, flushPendingSave, scheduleSave],
   );
 
   // 将每页幻灯片同步到右侧“大纲”面板，支持点击跳转
@@ -748,6 +780,8 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
 
   const safeActiveIndex = Math.min(activeIndex, Math.max(0, deck.slides.length - 1));
   const currentSlide = deck.slides[safeActiveIndex] || deck.slides[0];
+  // 只读时不能把高对比配色写进演示文稿，只改这里的显示。
+  const shownTheme: PptThemeId = highContrast && !editable ? "high-contrast" : deck.theme;
 
   const updateDeck = useCallback(
     (updater: (prev: PptDeckIR) => PptDeckIR, announce?: string) => {
@@ -850,8 +884,10 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       } catch {
         // ignore
       }
-      if (next) {
+      if (next && editable) {
         updateDeck((d) => ({ ...d, theme: "high-contrast" }), t("pptEditor.highContrastEnabled"));
+      } else if (next) {
+        setLiveStatus(t("pptEditor.highContrastEnabled"));
       } else {
         setLiveStatus(t("pptEditor.highContrastDisabled"));
       }
@@ -883,7 +919,10 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         }
         return;
       }
-      if (e.key === "F5") {
+      if (e.key === "F5" && !e.defaultPrevented) {
+        // 分屏里可能并排两份演示文稿，只放映正在编辑的那一份。
+        const focusedDeck = document.activeElement?.closest(".ppt-editor-root");
+        if (focusedDeck && focusedDeck !== rootRef.current) return;
         e.preventDefault();
         setPresenting(true);
       }
@@ -969,7 +1008,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   const totalTextCount = useMemo(() => extractPptPlainText(deck).length, [deck]);
 
   return (
-    <div className="ppt-editor-root" data-high-contrast={highContrast ? "true" : "false"}>
+    <div ref={rootRef} className="ppt-editor-root" data-high-contrast={highContrast ? "true" : "false"}>
       {/* 无障碍状态播报 */}
       <div className="sr-only" role="status" aria-live="polite">
         {liveStatus}
@@ -1312,7 +1351,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
                 slide={currentSlide}
                 slideIndex={safeActiveIndex}
                 totalSlides={deck.slides.length}
-                themeId={deck.theme}
+                themeId={shownTheme}
                 editable={editable}
                 onPatchSlide={patchCurrentSlide}
                 onPickImage={() => imageInputRef.current?.click()}
@@ -1366,7 +1405,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
               slide={currentSlide}
               slideIndex={safeActiveIndex}
               totalSlides={deck.slides.length}
-              themeId={deck.theme}
+              themeId={shownTheme}
               editable={false}
               presenting
             />

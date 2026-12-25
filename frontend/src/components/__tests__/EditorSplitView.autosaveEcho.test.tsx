@@ -71,7 +71,7 @@ describe("分屏副栏自动保存的回声不覆盖新输入", () => {
       getBoundingClientRect: { configurable: true, value: () => new DOMRect() },
     });
     stubs.state = { editorSplit: { noteId: "secondary", direction: "right" }, activeNote: makeNote("primary"), openNoteTabs: [], searchQuery: "" };
-    stubs.actions = { setActiveNote: vi.fn(), updateNoteInList: vi.fn(), updateNoteTab: vi.fn(), openNoteTab: vi.fn(), setSyncStatus: vi.fn(), setLastSynced: vi.fn() };
+    stubs.actions = { setActiveNote: vi.fn(), updateActiveNote: vi.fn(), updateNoteInList: vi.fn(), updateNoteTab: vi.fn(), openNoteTab: vi.fn(), setSyncStatus: vi.fn(), setLastSynced: vi.fn() };
     stubs.patch.mockReset();
     stubs.update.mockReset();
     stubs.update.mockImplementation(() => new Promise((resolve) => { finishSave = resolve; }));
@@ -132,7 +132,9 @@ describe("分屏副栏自动保存的回声不覆盖新输入", () => {
     await act(async () => { view().dispatch({ changes: { from: 1, insert: "乙" } }); });
     await autosave();
 
-    expect((stubs.actions as { setActiveNote: unknown }).setActiveNote).not.toHaveBeenCalled();
+    const { setActiveNote, updateActiveNote } = stubs.actions as Record<string, ReturnType<typeof vi.fn>>;
+    expect(setActiveNote).not.toHaveBeenCalled();
+    expect(updateActiveNote.mock.calls.filter(([patch]) => patch.id !== "secondary")).toEqual([]);
     expect(stubs.patch).not.toHaveBeenCalled();
     expect(stubs.update).toHaveBeenLastCalledWith("secondary", expect.objectContaining({ content: saved.replace("甲", "甲乙"), version: 2 }));
   });

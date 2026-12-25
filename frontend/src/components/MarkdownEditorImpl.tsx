@@ -83,8 +83,6 @@ import {
 import { languages } from "@codemirror/language-data";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { tags as t } from "@lezer/highlight";
-import { yCollab } from "y-codemirror.next";
-import * as Y from "yjs";
 
 import { useTranslation } from "react-i18next";
 import { isImeKeyEvent } from "@/lib/ime";
@@ -205,6 +203,7 @@ import {
   type MediaPickerAnchorEventDetail,
 } from "@/lib/mediaExperience";
 import type { NoteEditorHandle, NoteEditorHeading, NoteEditorProps } from "@/components/editors/types";
+import { useFlushOnUnmount } from "@/components/editors/useFlushOnUnmount";
 import type { FormatMenuPayload } from "@/lib/desktopBridge";
 import { shouldHandleFormatEvent } from "@/lib/formatEventTarget";
 import { NoteLinkMenu, type NoteSearchResult, type NoteLinkBlockItem, type NoteLinkSelectionOptions } from "@/components/NoteLinkExtension";
@@ -244,6 +243,7 @@ import MarkdownPluginContextMenu, { type MarkdownPluginContextMenuHandle } from 
 import { useAIAssistantAnchor, type AIApplyOutcome } from "@/hooks/useAIAssistantAnchor";
 import { createMarkdownEditorActionAdapter } from "@/lib/editorActions/markdownAdapter";
 import { applyCodeMirrorLineEdits, revealCodeMirrorLines, revealPreviewLines } from "@/lib/codeMirrorLineEdits";
+import { SharedMarkdownEditor } from "@/lib/sharedMarkdownEditor";
 import { notifyEditorContentChanged } from "@/lib/editorContentEvents";
 import { MarkdownWordStats } from "@/components/MarkdownWordStats";
 import type { WordStatsHandle } from "@/components/tiptap/WordStatsDisplay";
@@ -569,7 +569,6 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         setEncryptedRegion({ initialContent: selected, commit: (source) => {
           if (noteRef.current.id !== noteId || viewRef.current !== view || noteRef.current.isTrashed) throw new Error("Encrypted selection changed");
           selected.commit(source);
-          collabUndoManagerRef.current?.clear();
         } });
         return;
       }
@@ -590,11 +589,8 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   const isTitleComposingRef = useRef(false);
   const lastEmittedTitleRef = useRef(note.title);
 
-  /** Phase 3: �Ƿ����� CRDT Эͬģʽ��y-codemirror.next �й��ĵ��� */
-  const collabEnabled = !!(yDoc && awareness);
-  const collabEnabledRef = useRef(collabEnabled);
-  collabEnabledRef.current = collabEnabled;
-  const collabUndoManagerRef = useRef<Y.UndoManager | null>(null);
+  /** 接上共享文档以后正文由它同步；没接上时走普通保存。 */
+  const [sharedText] = useState(() => new SharedMarkdownEditor());
 
   // �� ref ׷���� note / callbacks�������� CM6 listener ���õ����ڱհ�
   const noteRef = useRef(note);
@@ -968,10 +964,9 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       : titleRef.current?.value || noteRef.current.title;
     lastEmittedContentRef.current = md;
     lastEmittedTitleRef.current = title;
-    // P0-#2 �޸���CRDT ģʽ�� content ��ȫ�ɷ���� Y.Doc �йܳ־û���
-    // �������ٷ� content ���� yjs �� debounce ��д����"���߸���ǰ��"�ľ�̬��
-    // ������ meta��title��������˫д��ͻ��
-    if (collabEnabledRef.current && !/nowen-encrypted/i.test(md)) {
+    // 接上共享文档后正文已经从那里送出，这里只送标题，否则两条路会互相覆盖。
+    // 加密内容不进共享文档，仍然整篇保存。
+    if (sharedText.isShared() && !/nowen-encrypted/i.test(md)) {
       if (title !== noteRef.current.title) {
         onUpdateRef.current({ title, _noteId: noteRef.current.id });
       }
@@ -980,9 +975,10 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       let echoed = md;
       try { echoed = stabilizeNoteContentForPersistence(md, "markdown"); } catch { /* 父组件会拒绝保存，不会有回声 */ }
       const _saveGeneration = ownContentRef.current.emit(noteRef.current.id, view, md, echoed);
+      sharedText.sent(md);
       onUpdateRef.current({ content: md, contentText: plain, title, _noteId: noteRef.current.id, _saveGeneration });
     }
-  }, []);
+  }, [sharedText]);
 
   const scheduleSave = useCallback(() => {
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
@@ -1019,6 +1015,31 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     onUpdateRef.current({ title, _noteId: noteRef.current.id });
   }, []);
 
+  const flushPendingSave = useCallback(() => {
+    const title = isTitleComposingRef.current
+      ? noteRef.current.title
+      : titleRef.current?.value || noteRef.current.title;
+    const mode = resolveEditorLifecycleSave({
+      hasPendingContent: !!debounceTimer.current,
+      title,
+      noteTitle: noteRef.current.title,
+      lastEmittedTitle: lastEmittedTitleRef.current,
+      isTitleComposing: isTitleComposingRef.current,
+    });
+    if (mode === "none") return;
+    if (debounceTimer.current) {
+      clearTimeout(debounceTimer.current);
+      debounceTimer.current = null;
+    }
+    if (mode === "content") {
+      emitSave();
+      return;
+    }
+    lastEmittedTitleRef.current = title;
+    onUpdateRef.current({ title, _noteId: noteRef.current.id });
+  }, [emitSave]);
+  useFlushOnUnmount(flushPendingSave);
+
   /**
    * �Ը������¶����ʽ API��
    *   - flushSave(): �л��༭�� / �л��ʼ�ʱ������ pending �� debounce ����д��ȥ��
@@ -1027,29 +1048,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   useImperativeHandle(
     ref,
     () => ({
-      flushSave: () => {
-        const title = isTitleComposingRef.current
-          ? noteRef.current.title
-          : titleRef.current?.value || noteRef.current.title;
-        const mode = resolveEditorLifecycleSave({
-          hasPendingContent: !!debounceTimer.current,
-          title,
-          noteTitle: noteRef.current.title,
-          lastEmittedTitle: lastEmittedTitleRef.current,
-          isTitleComposing: isTitleComposingRef.current,
-        });
-        if (mode === "none") return;
-        if (debounceTimer.current) {
-          clearTimeout(debounceTimer.current);
-          debounceTimer.current = null;
-        }
-        if (mode === "content") {
-          emitSave();
-          return;
-        }
-        lastEmittedTitleRef.current = title;
-        onUpdateRef.current({ title, _noteId: noteRef.current.id });
-      },
+      flushSave: flushPendingSave,
       discardPending: () => {
         // �л��༭��ʱ���÷������� PUT����� debounce �����������
         if (debounceTimer.current) {
@@ -1086,9 +1085,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         if (!view || !editable || view.state.doc.toString() !== original) return false;
         try {
           const changes = agentMarkdownChanges(original, edits, provenance);
-          collabUndoManagerRef.current?.stopCapturing();
           view.dispatch({ changes, userEvent: "input.agent", annotations: isolateHistory.of("full") });
-          collabUndoManagerRef.current?.stopCapturing();
           return true;
         } catch { return false; }
       },
@@ -1239,8 +1236,8 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         requestAnimationFrame(reveal);
         return true;
       },
-      applyLineEdits: (edits) => Boolean(viewRef.current)
-        && applyCodeMirrorLineEdits(viewRef.current!, edits, collabUndoManagerRef.current),
+      applyLineEdits: (edits) => Boolean(viewRef.current) && applyCodeMirrorLineEdits(viewRef.current!, edits),
+      isShared: sharedText.isShared,
     }),
     [editable, emitSave],
   );
@@ -1251,25 +1248,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     if (!hostRef.current) return;
     if (viewRef.current) return; // �����ظ�����
 
-    // Phase 3��CRDT ģʽ�£���ʼ doc ���� yDoc.getText("content")������Ϊ���ַ���������� sync �����䣩
-    // ע�⣺��ʱ yDoc ���ܻ�û synced��doc ���ǿյġ���yCollab ��չ���� applyUpdate ���Զ���ӳ�� CM��
-    //
-    // ��ȫ׼��CRDT ��֧��**��**�� normalizeToMarkdown(note.content) ���ף���������
-    // "�ͻ��˱������� �� CM diff �� yText �� �ͻ��˷� update��ͬʱ�����Ҳ seed �� yText ��
-    // sync ���� applyUpdate" ��˫�����Ӿ�̬������� yText �������ظ�/���ҡ�
-    //
-    // RTE��MD �л�������Ǩ���� EditorPane.toggleEditorMode ��ǰ����ɣ�
-    // �л�ǰ�Ȱ� Tiptap JSON �淶��Ϊ markdown д�ط���� notes.content��
-    // CRDT ������ʱ����� inferMarkdownSeed �� markdown ��֧��һ���԰ѽṹ�� MD
-    // ע�� yText��y:sync �������ܿ�����ȷ���ݡ�
-    let initialDoc: string;
-    if (collabEnabled && yDoc) {
-      initialDoc = yDoc.getText("content").toString();
-      // yText ���վ����գ��� y:sync
-      if (!initialDoc) initialDoc = "";
-    } else {
-      initialDoc = normalizeToMarkdown(note.content, note.contentText);
-    }
+    const initialDoc = normalizeToMarkdown(note.content, note.contentText);
 
     const saveKeymap = keymap.of([
       {
@@ -1296,7 +1275,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       });
       scanWhenIdle(update.view);
       // Encrypted regions use the normal ciphertext save path; Yjs rejects them.
-      if (!collabEnabledRef.current || /nowen-encrypted/i.test(text)) {
+      if (!sharedText.isShared() || /nowen-encrypted/i.test(text)) {
         scheduleSave();
       }
 
@@ -1397,14 +1376,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       doc: initialDoc,
       extensions: [
         attachmentNoteCompartmentRef.current.of(markdownLivePreviewNoteId.of(isGuest ? null : note.id)),
-        // Phase 3: CRDT Эͬ��չ�������ã�
-        // yCollab ������ڿ�ǰ��λ�ã������ȴ��� doc ���
-        // P3-#14����ʽ���� UndoManager �ó������Ȱ�����ϲ���350ms window��
-        ...(collabEnabled && yDoc && awareness
-          ? [yCollab(yDoc.getText("content"), awareness, {
-            undoManager: (collabUndoManagerRef.current = new Y.UndoManager(yDoc.getText("content"), { captureTimeout: 350 })),
-          })]
-          : []),
+        sharedText.extension,
 
         // �����༭����
         lineNumbers({
@@ -1830,7 +1802,6 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         previewDebounceRef.current = null;
       }
       view.destroy();
-      collabUndoManagerRef.current?.destroy(); collabUndoManagerRef.current = null;
       viewRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1851,10 +1822,22 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    if (sharedText.isShared()) {
+      // 正文以共享文档为准，写回来的 note.content 只是它存下的一份。
+      if (titleRef.current && shouldSyncTitleValue({
+        inputValue: titleRef.current.value,
+        noteTitle: note.title,
+        isComposing: isTitleComposingRef.current,
+        lastEmittedTitle: lastEmittedTitleRef.current,
+      })) {
+        titleRef.current.value = note.title;
+      }
+      return;
+    }
     const isSwitchingNote = lastSyncedNoteIdRef.current !== note.id;
     // 写回的是本编辑器早先发出的旧正文（回声晚于新输入、别的请求带回旧版本）时什么都不动，
     // 尤其不能取消等待中的自动保存。
-    if (!isSwitchingNote && !collabEnabledRef.current && ownContentRef.current.isStaleEcho(
+    if (!isSwitchingNote && ownContentRef.current.isStaleEcho(
       note,
       view,
       debounceTimer.current !== null || view.composing,
@@ -1878,28 +1861,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       debounceTimer.current = null;
     }
 
-    // Phase 3: CRDT ģʽ���ĵ��� yCollab �йܣ���Ҫ�ֶ� dispatch setContent��
-    // ������������ update ����Զ��״̬��ֻ����ͳ��/���ˢ�¡�
     if (isSwitchingNote) unfoldAll(view);
-
-    if (collabEnabledRef.current) {
-      if (isSwitchingNote) {
-        lastSyncedNoteIdRef.current = note.id;
-        setViewMode(normalizeMarkdownViewModeForMobile(defaultViewMode, isMobileMarkdownViewport()));
-      }
-      const currentDoc = view.state.doc.toString();
-      setPreviewMarkdown(currentDoc);
-      scanNow(view);
-      if (titleRef.current && shouldSyncTitleValue({
-        inputValue: titleRef.current.value,
-        noteTitle: note.title,
-        isComposing: isTitleComposingRef.current,
-        lastEmittedTitle: isSwitchingNote ? undefined : lastEmittedTitleRef.current,
-      })) {
-        titleRef.current.value = note.title;
-      }
-      return;
-    }
 
     // �л��ʼ�ʱ������д�������±ʼǵ� content �϶�Ҫ����Ӧ�ã�
     if (isSwitchingNote) {
@@ -1987,6 +1949,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     }
 
     ownContentRef.current.adopt(note, view);
+    sharedText.loaded(view.state.doc.toString());
     setPreviewMarkdown(nextDoc);
     scanNow(view);
 
@@ -1997,7 +1960,13 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     // ���� content ������ version���� TiptapEditor ����һ�µ����塣
     // ���� EditorPane ����� content������ effect ���Ƶ��������
     // ����� lastEmittedContentRef �����������"�Լ�д���ֱ� setContent ����"��
-  }, [note.id, note.content, note.contentText, defaultViewMode]);
+  }, [note.id, note.content, note.contentText, defaultViewMode, sharedText]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !yDoc) return;
+    return sharedText.connect({ view, noteId: note.id, doc: yDoc, awareness });
+  }, [note.id, yDoc, awareness, sharedText]);
 
   // ---------- ���ⵥ��ͬ�� ----------
   //

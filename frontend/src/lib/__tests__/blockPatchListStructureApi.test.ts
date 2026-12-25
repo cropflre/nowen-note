@@ -10,7 +10,7 @@ import {
   type BlockPatchListItemNode,
 } from "@/lib/blockPatchApi";
 import type { TiptapPatchTextBlockNode } from "@/lib/tiptapBlockPatchNode";
-import { shouldFallbackTiptapBlockPatchToWholeSave } from "@/lib/tiptapBlockPatchRuntime";
+import { shouldRetryTiptapBlockPatch } from "@/lib/tiptapBlockPatchRuntime";
 
 function paragraph(blockId: string, text: string): TiptapPatchTextBlockNode {
   return {
@@ -93,10 +93,10 @@ describe("list item structure Block Patch API", () => {
     }]);
   });
 
-  it("treats a rejected list structure patch as a safe whole-save fallback", () => {
+  it("does not send a rejected list structure patch again", () => {
     const error = new BlockPatchRequestError("unsupported list structure");
     error.code = "LIST_STRUCTURE_INVALID";
     error.status = 400;
-    expect(shouldFallbackTiptapBlockPatchToWholeSave(error)).toBe(true);
+    expect(shouldRetryTiptapBlockPatch(error)).toBe(false);
   });
 });

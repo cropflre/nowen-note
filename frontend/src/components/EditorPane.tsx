@@ -106,7 +106,8 @@ import {
   nextEditorMode,
   type EditorMode,
 } from "@/lib/editorMode";
-import { getLargeDocumentOriginalFormat, isLargeRichTextSafeNote } from "@/lib/largeRichTextSafeMode";
+import { isLargeRichTextSafeNote } from "@/lib/largeRichTextSafeMode";
+import { replaceSharedText } from "@/lib/textChanges";
 import { is409Error, isAborted } from "@/lib/optimisticLockApi";
 import { enqueue as enqueueOfflineMutation } from "@/lib/offlineQueue";
 import { getLocalRepository } from "@/lib/localRepository";
@@ -128,7 +129,7 @@ import {
   type EditorCleanBaseline,
 } from "@/lib/editorSyncGuards";
 import { canWriteNote } from "@/lib/notePermissions";
-import { resolveNoteVisualKind } from "@/lib/noteTypeIcon";
+import { isOfficeNote, NOTE_VISUAL_META, resolveNoteVisualKind } from "@/lib/noteTypeIcon";
 import { DEFAULT_OUTLINE_WIDTH, clampOutlineWidth, getSavedOutlineWidth, persistOutlineWidth } from "@/lib/outlinePanelWidth";
 import NoteThemeMenuSelect from "@/components/NoteThemeMenuSelect";
 import CjkTypographyMenuActions from "@/components/CjkTypographyMenuActions";
@@ -142,6 +143,7 @@ import { useAgentRequests } from "./editorPane/useAgentRequests";
 import { useNoteFormatConversion } from "./editorPane/useNoteFormatConversion";
 import { useDraftRecovery } from "./editorPane/useDraftRecovery";
 import { getCurrentEditorSnapshot } from "./editorPane/editorSnapshot";
+import { useSharedTextSaved } from "./editorPane/useSharedTextSaved";
 import { useEditorSave } from "./editorPane/useEditorSave";
 import { useRenamedNoteRefresh } from "./editorPane/useRenamedNoteRefresh";
 import { useNoteActions } from "./editorPane/useNoteActions";
@@ -759,7 +761,7 @@ function OrdinaryEditorPane({
 
       // ���� version / updatedAt��������� handleUpdate ���� 409
       if (updated && activeNoteRef.current?.id === noteId) {
-        actions.setActiveNote({
+        actions.updateActiveNote({
           ...activeNoteRef.current,
           content: normalizedMd,
           contentText: normalizedText,
@@ -801,7 +803,7 @@ function OrdinaryEditorPane({
       // �ع� activeNote�����Ȿ�� content �ѱ� normalizedMd ���ǵ� editorMode û��
       // ������ Tiptap �� markdown �� JSON ���� �� �༭���Ӿ����ң�
       if (preSwitchNote && activeNoteRef.current?.id === (preSwitchNote as any).id) {
-        actions.setActiveNote(preSwitchNote as any);
+        actions.updateActiveNote(preSwitchNote);
       }
       try { toast.error(t("editor.modeSwitch.failRollback")); } catch { /* ignore */ }
       return false;
@@ -840,14 +842,9 @@ function OrdinaryEditorPane({
     const flushToLocal = () => {
       const note = activeNoteRef.current;
       if (!note || note.isLocked || viewLockedIdsRef.current.has(note.id)) return;
-      let snap: { content: string; contentText: string } | null = null;
-      try {
-        snap = editorHandleRef.current?.getSnapshot?.() ?? null;
-      } catch { /* ignore */ }
-      if (!snap || typeof snap.content !== "string") return;
-      if (!hasUnsavedEditorChanges({
-        note, snapshot: snap, baseline: editorCleanBaselineRef.current, editorMode: editorModeRef.current,
-      })) return;
+      const snap = getCurrentEditorSnapshot(editorHandleRef);
+      if (!snap || !hasUnsavedEdits(note, snap)) return;
+      const title = snap.title ?? note.title;
       // 1) �ݸ壨ͬ����������������
       try {
         saveDraft({
@@ -856,7 +853,7 @@ function OrdinaryEditorPane({
           ...(note.contentFormat === "plaintext" ? { contentFormat: "plaintext" as const } : {}),
           content: snap.content,
           contentText: snap.contentText || "",
-          title: note.title,
+          title,
           baseVersion: note.version,
           savedAt: Date.now(),
         });
@@ -866,6 +863,8 @@ function OrdinaryEditorPane({
       // 因此在线时只保留草稿，避免将旧版本快照留待下次自动重放。
       if (navigator.onLine) return;
       if (getLocalRepository()) return;
+      // 共享文档里的正文恢复网络后由它自己送出，再走一遍普通保存会多出一份。
+      if (editorHandleRef.current?.isShared?.()) return;
 
       try {
         enqueueOfflineMutation({
@@ -874,7 +873,7 @@ function OrdinaryEditorPane({
           url: `/notes/${note.id}`,
           method: "PUT",
           body: {
-            title: note.title,
+            title,
             content: snap.content,
             contentText: snap.contentText,
             contentFormat: note.contentFormat,
@@ -1009,15 +1008,20 @@ function OrdinaryEditorPane({
     return () => { cancelled = true; };
   }, [selfUser]);
 
+  /** 编辑器里还有没交给保存的修改。正文接上共享文档以后由它收发，并在本机留着，这里只剩标题要看。 */
+  function hasUnsavedEdits(note: Note, snapshot: { content: string; contentText: string; title?: string }): boolean {
+    if (editorHandleRef.current?.isShared?.()) return (snapshot.title ?? note.title) !== note.title;
+    return hasUnsavedEditorChanges({
+      note, snapshot, baseline: editorCleanBaselineRef.current, editorMode: editorModeRef.current,
+    });
+  }
+
   function persistCurrentEditorSnapshotDraft(): void {
     const current = activeNoteRef.current;
     if (!current || current.isLocked || viewLockedIdsRef.current.has(current.id)) return;
     const snapshot = getCurrentEditorSnapshot(editorHandleRef);
-    if (!snapshot) return;
+    if (!snapshot || !hasUnsavedEdits(current, snapshot)) return;
     const title = snapshot.title ?? current.title;
-    if (!hasUnsavedEditorChanges({
-      note: current, snapshot, baseline: editorCleanBaselineRef.current, editorMode: editorModeRef.current,
-    })) return;
     try {
       saveDraft({
         noteId: current.id,
@@ -1126,16 +1130,6 @@ function OrdinaryEditorPane({
     }
   }
 
-  function writeMarkdownToCollabYDoc(markdown: string) {
-    const yDoc = collabYDocRef.current;
-    if (!yDoc) return;
-    const yText = yDoc.getText("content");
-    yDoc.transact(() => {
-      yText.delete(0, yText.length);
-      if (markdown) yText.insert(0, markdown);
-    });
-  }
-
   function logSkippedRemoteApply(reason: string, noteId: string, remoteVersion: number) {
     const local = activeNoteRef.current;
     const yText = getCollabMarkdownSnapshot();
@@ -1151,7 +1145,7 @@ function OrdinaryEditorPane({
   }
 
   function applyFetchedRemoteNote(fresh: Note) {
-    actions.setActiveNote(fresh);
+    actions.updateActiveNote(fresh);
     actions.updateNoteInList({
       id: fresh.id,
       title: fresh.title,
@@ -1193,7 +1187,7 @@ function OrdinaryEditorPane({
     if (!prefetched && cur && isNoteVersionRebase(cur, msg)) {
       const rebased = { ...cur, version: msg.version };
       activeNoteRef.current = rebased;
-      actions.setActiveNote(rebased);
+      actions.updateActiveNote(rebased);
       actions.updateNoteInList({ id: msg.noteId, version: msg.version });
       return;
     }
@@ -1226,17 +1220,23 @@ function OrdinaryEditorPane({
         return;
       }
 
-      const freshMarkdown = normalizeToMarkdown(fresh.content, fresh.contentText);
-      const currentYText = getCollabMarkdownSnapshot();
-      const yTextAlreadyFresh = currentYText !== null && currentYText === freshMarkdown;
-      if (!yTextAlreadyFresh && hasLocalUnsavedChanges()) {
+      // 服务器会把别处的修改并进共享文档，页面不用写正文，也不用等正在写的字停下来；标题仍要各自保存。
+      const followed = collabProviderRef.current?.followsNotes() === true;
+      const shared = followed && editorHandleRef.current?.isShared?.() === true;
+      const freshMarkdown = collabDoc && !followed ? normalizeToMarkdown(fresh.content, fresh.contentText) : null;
+      const yTextAlreadyFresh = freshMarkdown !== null && getCollabMarkdownSnapshot() === freshMarkdown;
+      const snapshot = shared ? getCurrentEditorSnapshot(editorHandleRef) : null;
+      const unsaved = shared
+        ? !!saveInflightRef.current || (!!snapshot && hasUnsavedEdits(latest, snapshot))
+        : !yTextAlreadyFresh && hasLocalUnsavedChanges();
+      if (unsaved) {
         logSkippedRemoteApply("local-unsaved", msg.noteId, fresh.version);
         deferRemoteReconcile(msg.noteId, !!prefetched, resolved);
         return;
       }
 
-      if (collabDoc && !yTextAlreadyFresh) {
-        writeMarkdownToCollabYDoc(freshMarkdown);
+      if (collabDoc && freshMarkdown !== null && !yTextAlreadyFresh) {
+        replaceSharedText(collabDoc.getText("content"), freshMarkdown);
       }
 
       // A chosen cloud body may match an old local save. Release the editor's
@@ -1247,7 +1247,7 @@ function OrdinaryEditorPane({
       lastAutoAppliedRemoteRef.current = applyKey;
       applyFetchedRemoteNote(fresh);
       if (deferredRemoteRef.current?.noteId === fresh.id) clearDeferredRemote();
-      recaptureCleanBaseline(fresh.id, fresh.content);
+      if (!shared) recaptureCleanBaseline(fresh.id, fresh.content);
     } catch (e) {
       console.warn("[EditorPane] auto apply remote note failed:", e);
     }
@@ -1290,7 +1290,7 @@ function OrdinaryEditorPane({
       if (!isFetchedRemoteNoteNewer(latest, fresh, resolved)) {
         const starred = withFetchedFavorite(latest, fresh);
         if (starred) {
-          actions.setActiveNote(starred);
+          actions.updateActiveNote(starred);
           actions.updateNoteInList({ id: starred.id, isFavorite: starred.isFavorite });
         }
         if (deferredRemoteRef.current?.noteId === cur.id) clearDeferredRemote();
@@ -1459,6 +1459,7 @@ function OrdinaryEditorPane({
     user: selfUser,
     enabled: collabReady,
   });
+  useSharedTextSaved({ provider: collabProvider, activeNoteRef, editorHandleRef, actions });
 
   /**
    * collabYDoc �� ref ����
@@ -1603,8 +1604,10 @@ function OrdinaryEditorPane({
   // NoteList/Sidebar �������л� activeNote ǰ�������¼������� Tiptap �յ��� note.id ��
   // ������ɱʼǵ� debounce�������л�ǰ 500ms �ڵı༭û����⡣
   useEffect(() => {
-    const onBeforeNoteSwitch = () => {
+    const onBeforeNoteSwitch = (event: Event) => {
       const noteId = activeNoteRef.current?.id ?? null;
+      const leaving = (event as CustomEvent<{ noteId?: string } | null>).detail?.noteId;
+      if (leaving && leaving !== noteId) return;
       if (noteId && skipNextSwitchFlushForNoteIdRef.current === noteId) {
         skipNextSwitchFlushForNoteIdRef.current = null;
         return;
@@ -1816,7 +1819,7 @@ const moveToTrash = useCallback(async () => {
 
   const handleTagsChange = useCallback((tags: Tag[]) => {
     if (!activeNote) return;
-    actions.setActiveNote({ ...activeNote, tags });
+    actions.updateActiveNote({ id: activeNote.id, tags });
     api.getTags().then(actions.setTags).catch(console.error);
   }, [activeNote, actions]);
   const handleOpenNoteRef = useRef(handleOpenNote);
@@ -2725,10 +2728,10 @@ const moveToTrash = useCallback(async () => {
             disabled={effectiveLocked || activeNote.isTrashed === 1 || !canWriteNote(activeNote)}
             onChange={setNoteColorMark}
           />
-          {activeNote.contentFormat === "plaintext" ? <span className="text-xs text-tx-secondary">TXT</span> : (() => {
+          {activeNote.contentFormat === "plaintext" ? <span className="text-xs text-tx-secondary">TXT</span>
+            : isOfficeNote(activeNote) ? <span className="shrink-0 text-xs text-tx-secondary">{t(NOTE_VISUAL_META[resolveNoteVisualKind(activeNote)].labelKey)}</span> : (() => {
             const isLargeRichTextSafe = isLargeRichTextSafeNote(activeNote);
-            const displayFormat = getLargeDocumentOriginalFormat(activeNote) || activeNote.contentFormat;
-            const isDisplayMarkdown = displayFormat === "markdown";
+            const isDisplayMarkdown = activeNote.contentFormat === "markdown";
             return <button
             type="button"
             data-note-format-switch=""
@@ -2981,7 +2984,7 @@ const moveToTrash = useCallback(async () => {
                 >
                   <div className="px-3 py-2 border-b border-app-border">
                     <div className="flex items-center justify-between gap-2 text-[11px] text-tx-tertiary">
-                      <span>{(getLargeDocumentOriginalFormat(activeNote) || activeNote.contentFormat) === "plaintext" ? t("note.format.plainText") : (getLargeDocumentOriginalFormat(activeNote) || activeNote.contentFormat) === "markdown" ? t('note.format.markdown') : t('note.format.richText')}</span>
+                      <span>{activeNote.contentFormat === "plaintext" ? t("note.format.plainText") : isOfficeNote(activeNote) ? t(NOTE_VISUAL_META[resolveNoteVisualKind(activeNote)].labelKey) : activeNote.contentFormat === "markdown" ? t('note.format.markdown') : t('note.format.richText')}</span>
                       {noteIsHtml && <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-blue-500">HTML</span>}
                     </div>
                     <div className="mt-1">
@@ -3214,11 +3217,10 @@ const moveToTrash = useCallback(async () => {
               content={activeNote.content}
               onOpenAttachmentDirectory={() => setShowAttachmentsPanel(true)}
             />
-          ) : activeNote.contentFormat === "markdown" ? (
+          ) : activeNote.contentFormat === "markdown" || isLargeRichTextSafeNote(activeNote) ? (
             <MarkdownEditor
-              // useYDoc only exposes the document after y:sync. Remount at that point so
-              // CodeMirror gains yCollab without disabling normal saves while unsynced.
-              key={collabYDoc ? `md-native-y-${activeNote.id}` : `md-native-${activeNote.id}`}
+              // 共享文档连上以后编辑器原地接入；重建会丢掉连上之前写的字和光标。
+              key={`md-native-${activeNote.id}`}
               ref={editorHandleRef}
               note={activeNote}
               onUpdate={handleUpdate}
@@ -3300,9 +3302,7 @@ const moveToTrash = useCallback(async () => {
             </React.Suspense>
           ) : editorMode === "md" ? (
             <MarkdownEditor
-              // Phase 3: key �� CRDT ����̬���л� provider ʱǿ���ؽ��༭����
-              // ���� yCollab ��չ������ʱ���� yText ������״̬����
-              key={collabYDoc ? `md-y-${activeNote.id}` : `md-${activeNote.id}`}
+              key={`md-${activeNote.id}`}
               ref={editorHandleRef}
               note={activeNote}
               onUpdate={handleUpdate}
@@ -3434,7 +3434,7 @@ const moveToTrash = useCallback(async () => {
                   contentFormat: activeNote.contentFormat,
                   version: latest.version,
                 });
-                actions.setActiveNote(updated);
+                actions.updateActiveNote(updated);
                 actions.updateNoteInList({ id: updated.id, title: updated.title, updatedAt: updated.updatedAt });
                 actions.updateNoteTab({
                   id: updated.id,
@@ -3461,7 +3461,7 @@ const moveToTrash = useCallback(async () => {
                   }
                 }
                 const updatedNote = await api.getNote(activeNote.id);
-                actions.setActiveNote(updatedNote);
+                actions.updateActiveNote(updatedNote);
                 api.getTags().then(actions.setTags).catch(console.error);
                 return true;
               } catch (err) {
@@ -3512,7 +3512,7 @@ const moveToTrash = useCallback(async () => {
             try { editorHandleRef.current?.discardPending?.(); } catch { /* ignore */ }
             try { clearDraft(updated.id); } catch { /* ignore */ }
             skipNextSwitchFlushForNoteIdRef.current = updated.id;
-            actions.setActiveNote(updated);
+            actions.updateActiveNote(updated);
             actions.updateNoteInList({
               id: updated.id,
               title: updated.title,

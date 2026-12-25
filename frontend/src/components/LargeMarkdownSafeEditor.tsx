@@ -40,7 +40,6 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { AlertTriangle, Code2, Eye, FileText, Gauge, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import * as Y from "yjs";
 
 import TagInput from "@/components/TagInput";
 import { MarkdownPreview } from "@/components/MarkdownPreview";
@@ -48,6 +47,7 @@ import type {
   NoteEditorHandle,
   NoteEditorProps,
 } from "@/components/editors/types";
+import { useFlushOnUnmount } from "@/components/editors/useFlushOnUnmount";
 import { normalizeToMarkdown } from "@/lib/contentFormat";
 import { EditorOwnContent } from "@/lib/editorOwnContent";
 import { stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
@@ -56,7 +56,6 @@ import { markdownFolding } from "@/lib/markdownFolding";
 import { scrollMarkdownPreviewToPosition } from "@/lib/markdownPreviewOutline";
 import {
   buildLargeMarkdownSearchText,
-  computeSingleTextChange,
   formatLargeMarkdownSize,
 } from "@/lib/largeMarkdownSafety";
 import {
@@ -77,6 +76,7 @@ import {
 } from "@/lib/editorRuntimePolicy";
 import { cn } from "@/lib/utils";
 import { applyCodeMirrorLineEdits, revealCodeMirrorLines } from "@/lib/codeMirrorLineEdits";
+import { SharedMarkdownEditor } from "@/lib/sharedMarkdownEditor";
 import { notifyEditorContentChanged } from "@/lib/editorContentEvents";
 import { parseMarkdownLines } from "@/lib/novelEngine";
 
@@ -160,6 +160,7 @@ const LargeMarkdownSafeEditor = forwardRef<
     isGuest = false,
     searchQuery,
     yDoc,
+    awareness,
   },
   forwardedRef,
 ) {
@@ -177,10 +178,9 @@ const LargeMarkdownSafeEditor = forwardRef<
   const contentVersionRef = useRef(0);
   const dirtyRef = useRef(false);
   const ownContentRef = useRef(new EditorOwnContent());
+  const [sharedText] = useState(() => new SharedMarkdownEditor());
   const isSettingContentRef = useRef(false);
   const lastNoteIdRef = useRef(note.id);
-  const lastSyncedContentRef = useRef("");
-  const localYOriginRef = useRef<object>({});
   const onUpdateRef = useRef(onUpdate);
   const onLocalUpdateRef = useRef(onLocalUpdate);
   const onHeadingsChangeRef = useRef(onHeadingsChange);
@@ -201,16 +201,10 @@ const LargeMarkdownSafeEditor = forwardRef<
   onLocalUpdateRef.current = onLocalUpdate;
   onHeadingsChangeRef.current = onHeadingsChange;
 
-  const normalizedNoteContent = useMemo(
+  const initialMarkdown = useMemo(
     () => normalizeToMarkdown(note.content, note.contentText),
     [note.content, note.contentText],
   );
-
-  const initialMarkdown = useMemo(() => {
-    if (!yDoc) return normalizedNoteContent;
-    const collaborativeText = yDoc.getText("content").toString();
-    return collaborativeText || normalizedNoteContent;
-  }, [normalizedNoteContent, yDoc]);
 
   const runtimeDecision = useMemo(() => resolveEditorRuntimeDecision({
     content: initialMarkdown,
@@ -272,21 +266,12 @@ const LargeMarkdownSafeEditor = forwardRef<
     const markdownText = view.state.doc.toString();
     const title = titleRef.current?.value || note.title;
 
-    if (yDoc) {
-      const yText = yDoc.getText("content");
-      const previous = lastSyncedContentRef.current;
-      const change = computeSingleTextChange(previous, markdownText);
-      if (change) {
-        yDoc.transact(() => {
-          if (change.deleteCount > 0) yText.delete(change.from, change.deleteCount);
-          if (change.insert) yText.insert(change.from, change.insert);
-        }, localYOriginRef.current);
-      }
-      lastSyncedContentRef.current = markdownText;
-    } else {
+    // 接上共享文档后正文已经从那里送出；加密内容不进共享文档，仍然整篇保存。
+    if (!sharedText.isShared() || /nowen-encrypted/i.test(markdownText)) {
       // 父组件写回的是规范化后的正文，两种形式都要认得出来。
       let echoed = markdownText;
       try { echoed = stabilizeNoteContentForPersistence(markdownText, "markdown"); } catch { /* 父组件会拒绝保存，不会有回声 */ }
+      sharedText.sent(markdownText);
       onUpdateRef.current({
         title,
         content: markdownText,
@@ -294,10 +279,12 @@ const LargeMarkdownSafeEditor = forwardRef<
         _noteId: note.id,
         _saveGeneration: ownContentRef.current.emit(note.id, view, markdownText, echoed),
       });
+    } else if (title !== note.title) {
+      onUpdateRef.current({ title, _noteId: note.id });
     }
 
     dirtyRef.current = false;
-  }, [currentSearchText, note.id, note.title, yDoc]);
+  }, [currentSearchText, note.id, note.title, sharedText]);
   emitSaveRef.current = emitSave;
 
   const scheduleSave = useCallback(() => {
@@ -308,14 +295,26 @@ const LargeMarkdownSafeEditor = forwardRef<
     }, 1_200);
   }, []);
 
+  const saveTitle = useCallback(() => {
+    const title = titleRef.current?.value.trim() || note.title;
+    if (title === note.title) return;
+    onUpdateRef.current({ title, _noteId: note.id });
+  }, [note.id, note.title]);
+
+  const flushPendingSave = () => {
+    if (saveTimerRef.current) {
+      globalThis.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (dirtyRef.current) emitSave();
+    else saveTitle();
+  };
+  const flushPendingSaveRef = useRef(flushPendingSave);
+  flushPendingSaveRef.current = flushPendingSave;
+  useFlushOnUnmount(flushPendingSave);
+
   useImperativeHandle(forwardedRef, () => ({
-    flushSave: () => {
-      if (saveTimerRef.current) {
-        globalThis.clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-      emitSaveRef.current();
-    },
+    flushSave: () => flushPendingSaveRef.current(),
     discardPending: () => {
       if (saveTimerRef.current) {
         globalThis.clearTimeout(saveTimerRef.current);
@@ -382,12 +381,12 @@ const LargeMarkdownSafeEditor = forwardRef<
       return true;
     },
     applyLineEdits: (edits) => Boolean(viewRef.current) && applyCodeMirrorLineEdits(viewRef.current!, edits),
+    isShared: sharedText.isShared,
   }), [currentSearchText, editable]);
 
   useEffect(() => {
     if (!hostRef.current || viewRef.current) return;
 
-    lastSyncedContentRef.current = initialMarkdown;
     setSourceCharacters(initialMarkdown.length);
 
     const updateListener = EditorView.updateListener.of((update) => {
@@ -409,6 +408,7 @@ const LargeMarkdownSafeEditor = forwardRef<
     const state = EditorState.create({
       doc: initialMarkdown,
       extensions: [
+        sharedText.extension,
         lineNumbers(),
         history(),
         drawSelection(),
@@ -519,6 +519,11 @@ const LargeMarkdownSafeEditor = forwardRef<
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    if (sharedText.isShared()) {
+      // 正文以共享文档为准，写回来的 note.content 只是它存下的一份。
+      if (titleRef.current && document.activeElement !== titleRef.current) titleRef.current.value = note.title;
+      return;
+    }
     const noteChanged = lastNoteIdRef.current !== note.id;
 
     if (noteChanged) {
@@ -542,10 +547,10 @@ const LargeMarkdownSafeEditor = forwardRef<
       }
       contentVersionRef.current += 1;
       latestAnalysisVersionRef.current = -1;
-      lastSyncedContentRef.current = initialMarkdown;
       setSourceCharacters(initialMarkdown.length);
       scheduleAnalysis(0);
       ownContentRef.current.adopt(note, view);
+      sharedText.loaded(view.state.doc.toString());
     }
 
     // 预览只在进入时取一次全文快照；切换笔记时必须替换旧快照，避免串文档。
@@ -554,30 +559,13 @@ const LargeMarkdownSafeEditor = forwardRef<
     if (titleRef.current && (noteChanged || document.activeElement !== titleRef.current)) {
       titleRef.current.value = note.title;
     }
-  }, [initialMarkdown, note.id, note.title, scheduleAnalysis]);
+  }, [initialMarkdown, note.id, note.title, scheduleAnalysis, sharedText]);
 
   useEffect(() => {
-    if (!yDoc) return;
-    const yText = yDoc.getText("content");
-    const handleRemoteUpdate = (event: Y.YTextEvent) => {
-      if (event.transaction.origin === localYOriginRef.current || dirtyRef.current) return;
-      const view = viewRef.current;
-      if (!view) return;
-      const markdownText = yText.toString();
-      lastSyncedContentRef.current = markdownText;
-      isSettingContentRef.current = true;
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: markdownText },
-      });
-      isSettingContentRef.current = false;
-      contentVersionRef.current += 1;
-      latestAnalysisVersionRef.current = -1;
-      setSourceCharacters(markdownText.length);
-      scheduleAnalysis(0);
-    };
-    yText.observe(handleRemoteUpdate);
-    return () => yText.unobserve(handleRemoteUpdate);
-  }, [scheduleAnalysis, yDoc]);
+    const view = viewRef.current;
+    if (!view || !yDoc) return;
+    return sharedText.connect({ view, noteId: note.id, doc: yDoc, awareness });
+  }, [note.id, yDoc, awareness, sharedText]);
 
   useEffect(() => {
     onEditorReady?.((position: number) => {
@@ -614,12 +602,6 @@ const LargeMarkdownSafeEditor = forwardRef<
     if (saveTimerRef.current) globalThis.clearTimeout(saveTimerRef.current);
     if (analysisTimerRef.current) globalThis.clearTimeout(analysisTimerRef.current);
   }, []);
-
-  const handleTitleBlur = useCallback(() => {
-    const title = titleRef.current?.value.trim() || note.title;
-    if (title === note.title) return;
-    onUpdateRef.current({ title, _noteId: note.id });
-  }, [note.id, note.title]);
 
   const showPreview = useCallback(() => {
     const view = viewRef.current;
@@ -682,7 +664,7 @@ const LargeMarkdownSafeEditor = forwardRef<
         <input
           ref={titleRef}
           defaultValue={note.title}
-          onBlur={handleTitleBlur}
+          onBlur={saveTitle}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();

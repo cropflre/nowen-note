@@ -9,7 +9,7 @@ const fixture = vi.hoisted(() => ({
   snapshot: null as { content: string; contentText: string } | null,
   acknowledgeSave: vi.fn(),
   actions: {
-    setActiveNote: vi.fn(),
+    updateActiveNote: vi.fn(),
     updateNoteInList: vi.fn(),
     updateNoteTab: vi.fn(),
     setSyncStatus: vi.fn(),
@@ -200,7 +200,7 @@ describe("Tiptap empty document Block identity", () => {
       saveGeneration: 1,
       preserveLocalEditor: false,
     });
-    expect(fixture.actions.setActiveNote).toHaveBeenCalledWith(expect.objectContaining({
+    expect(fixture.actions.updateActiveNote).toHaveBeenCalledWith(expect.objectContaining({
       id: current.id,
       version: 2,
       content: serverContent,
@@ -209,11 +209,13 @@ describe("Tiptap empty document Block identity", () => {
 
   it("preserves newer local typing and lets the queued patch reconcile against the server ID", async () => {
     const current = note("empty-note-typing");
-    const sentContent = doc([]);
     const serverContent = doc([paragraph("blk_serverempty", "")]);
-    fixture.snapshot = {
+    const typed = {
+      title: current.title,
       content: doc([paragraph("blk_localtyped", "New typing")]),
       contentText: "New typing",
+      _noteId: current.id,
+      _saveGeneration: 3,
     };
     setActiveEditorRuntimeDecision(current.id, optimizedDecision());
     vi.spyOn(globalThis, "fetch").mockResolvedValue(emptyPatchResponse(current, serverContent));
@@ -222,13 +224,8 @@ describe("Tiptap empty document Block identity", () => {
       root.render(<TiptapEditorRuntime note={current} onUpdate={vi.fn()} />);
     });
     await act(async () => {
-      fixture.baseProps.onUpdate({
-        title: current.title,
-        content: sentContent,
-        contentText: "",
-        _noteId: current.id,
-        _saveGeneration: 2,
-      });
+      fixture.baseProps.onUpdate({ title: current.title, content: doc([]), contentText: "", _noteId: current.id, _saveGeneration: 2 });
+      fixture.baseProps.onUpdate(typed);
       await flushAsync();
     });
 

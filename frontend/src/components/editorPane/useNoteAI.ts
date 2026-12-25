@@ -61,7 +61,7 @@ export function useNoteAI({ aiAvailable, activeNote, editorHandleRef, t, actions
         throw err;
       }
 
-      actions.setActiveNote(updated);
+      actions.updateActiveNote(updated);
       actions.updateNoteInList({ id: updated.id, title: updated.title, updatedAt: updated.updatedAt });
       actions.updateNoteTab({
         id: updated.id,
@@ -110,7 +110,7 @@ export function useNoteAI({ aiAvailable, activeNote, editorHandleRef, t, actions
         }
       }
       const updatedNote = await api.getNote(activeNote.id);
-      actions.setActiveNote(updatedNote);
+      actions.updateActiveNote(updatedNote);
       api.getTags().then(actions.setTags).catch(console.error);
     } catch (e: any) { console.error("AI tags error:", e); toast.error(e?.message || t("editor.aiTagsFailed") || "AI 推荐标签失败"); }
     setAiTagsLoading(false);

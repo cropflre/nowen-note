@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { saveAs } from "file-saver";
 import type { NoteEditorHandle, NoteEditorProps, NoteEditorUpdatePayload } from "./editors/types";
@@ -40,7 +40,7 @@ const PlainTextEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function P
     clearTimeout(timer.current);
     const payload = pending.current;
     pending.current = null;
-    if (payload && latest.current.editable) latest.current.onUpdate(payload);
+    if (payload) latest.current.onUpdate(payload);
   }, []);
 
   useImperativeHandle(ref, () => ({
@@ -168,7 +168,8 @@ const PlainTextEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function P
     onHeadingsChange?.([]);
   }, [note.id, onHeadingsChange]);
 
-  useEffect(() => () => flushSave(), [note.id, flushSave]);
+  // 用布局阶段的清理：再晚一步，外层的编辑区已经拆掉，最后几个字就没人接收了。
+  useLayoutEffect(() => () => flushSave(), [note.id, flushSave]);
 
   useEffect(() => {
     // Split/share hosts return saved props rather than an imperative ACK.

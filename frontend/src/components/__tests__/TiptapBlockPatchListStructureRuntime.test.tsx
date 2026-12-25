@@ -9,7 +9,7 @@ const fixture = vi.hoisted(() => ({
   snapshot: null as { content: string; contentText: string } | null,
   acknowledgeSave: vi.fn(),
   actions: {
-    setActiveNote: vi.fn(),
+    updateActiveNote: vi.fn(),
     updateNoteInList: vi.fn(),
     updateNoteTab: vi.fn(),
     setSyncStatus: vi.fn(),

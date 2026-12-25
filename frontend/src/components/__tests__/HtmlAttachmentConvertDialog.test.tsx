@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   actions: {
-    setActiveNote: vi.fn(),
+    updateActiveNote: vi.fn(),
     updateNoteInList: vi.fn(),
     updateNoteTab: vi.fn(),
     refreshNotes: vi.fn(),
@@ -204,7 +204,7 @@ describe("HTML 附件转笔记向导", () => {
     ]);
     expect(JSON.parse(body.items[1].content).type).toBe("doc");
     expect(treeChanged).toHaveBeenCalled();
-    expect(mocks.actions.setActiveNote).toHaveBeenCalled();
+    expect(mocks.actions.updateActiveNote).toHaveBeenCalled();
     expect(host.textContent).toContain("htmlAttachmentNotes.done");
     window.removeEventListener("nowen:knowledge-tree-changed", treeChanged);
   });

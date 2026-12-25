@@ -3,16 +3,18 @@ import { Download, FilePlus2, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { confirm } from "@/components/ui/confirm";
-import { useOfflineQueue } from "@/hooks/useOfflineQueue";
+import { useOfflineQueue, useWaitingCollabNotes } from "@/hooks/useOfflineQueue";
 import { discardUnsentEdit, saveUnsentEditAsNote } from "@/lib/conflictResolution";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { saveGeneratedFile } from "@/lib/generatedFileDownload";
 import { getNote as getCachedNote } from "@/lib/localStore";
 import { exportQueueDiagnostics, type OfflineQueueItem } from "@/lib/offlineQueue";
+import { getOfflineUserId } from "@/lib/offlineScope";
 import { retryUnsentEdits, syncNow } from "@/lib/syncEngine";
 import { toast } from "@/lib/toast";
 import { canSaveAsNote, describeUnsentEdit, needsAttention, unsentEditKind } from "@/lib/unsentEdits";
 import { cn } from "@/lib/utils";
+import { waitingCollabNotes, type UnsentCollabNote } from "@/lib/yjsUnsentNotes";
 import { useAppActions, useAppStateRef } from "@/store/AppContext";
 import type { Note } from "@/types";
 import { SettingsBentoCard } from "./shell/SettingsVisualKit";
@@ -25,18 +27,27 @@ const buttonClass = cn(
 /** 网页和直连服务器的桌面端：还没送到服务器的修改，说明原因并就地处理。没有时不显示。 */
 export default function UnsentEdits({ onChanged }: { onChanged?: () => void }) {
   const items = useOfflineQueue();
-  return items.length > 0 ? <UnsentEditList items={items} onChanged={onChanged} /> : null;
+  const collabNotes = useWaitingCollabNotes();
+  return items.length + collabNotes.length > 0
+    ? <UnsentEditList items={items} collabNotes={collabNotes} onChanged={onChanged} />
+    : null;
 }
 
-function UnsentEditList({ items, onChanged }: { items: OfflineQueueItem[]; onChanged?: () => void }) {
+interface UnsentEditListProps {
+  items: OfflineQueueItem[];
+  collabNotes: UnsentCollabNote[];
+  onChanged?: () => void;
+}
+
+function UnsentEditList({ items, collabNotes, onChanged }: UnsentEditListProps) {
   const { t, i18n } = useTranslation();
   const actions = useAppActions();
   const stateRef = useAppStateRef();
   const [cachedTitles, setCachedTitles] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
 
-  // 移动、置顶这类修改不带标题，从本机缓存里找。
-  const untitledIds = items.filter((item) => !bodyTitle(item)).map((item) => item.noteId).join("|");
+  // 移动、置顶这类修改和协同的正文不带标题，从本机缓存里找。
+  const untitledIds = [...items.filter((item) => !bodyTitle(item)), ...collabNotes].map((item) => item.noteId).join("|");
   useEffect(() => {
     if (!untitledIds) return;
     let current = true;
@@ -59,10 +70,22 @@ function UnsentEditList({ items, onChanged }: { items: OfflineQueueItem[]; onCha
     }
   };
 
+  const deliverCollab = async () => {
+    const { deliverUnsentCollab } = await import("@/lib/yjsUnsentDelivery");
+    await deliverUnsentCollab({ userId: getOfflineUserId(), username: "" }, actions.updateNoteInList);
+  };
+
   const retry = (itemId?: string) => run(itemId ? `retry:${itemId}` : "retry", async () => {
+    if (!itemId && collabNotes.length) await deliverCollab();
     const { pending } = await retryUnsentEdits(itemId);
-    if (pending === 0) toast.success(t("unsentEdits.allSent"));
+    if (pending + waitingCollabNotes().length === 0) toast.success(t("unsentEdits.allSent"));
     else if (!itemId) toast.info(t("unsentEdits.stillFailing"));
+  });
+
+  const retryCollab = (note: UnsentCollabNote) => run(`retry:${note.name}`, async () => {
+    await deliverCollab();
+    if (waitingCollabNotes().some(({ name }) => name === note.name)) toast.info(t("unsentEdits.stillFailing"));
+    else if (items.length + waitingCollabNotes().length === 0) toast.success(t("unsentEdits.allSent"));
   });
 
   /** 没有建成的笔记从页面上撤下；正开着的换成另存出来的那一篇。 */
@@ -96,8 +119,12 @@ function UnsentEditList({ items, onChanged }: { items: OfflineQueueItem[]; onCha
   };
 
   const exportCopy = () => run("export", async () => {
+    const readText = collabNotes.length ? (await import("@/lib/yjsUnsentDelivery")).readUnsentText : null;
+    const collaborative = await Promise.all(collabNotes.map(async ({ name, noteId, since }) => ({
+      noteId, title: cachedTitles[noteId] ?? "", since, content: await readText?.(name),
+    })));
     await saveGeneratedFile(
-      new Blob([exportQueueDiagnostics()], { type: "application/json" }),
+      new Blob([exportQueueDiagnostics(collaborative.length ? { collaborative } : {})], { type: "application/json" }),
       `nowen-unsent-changes-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`,
     );
   });
@@ -150,6 +177,20 @@ function UnsentEditList({ items, onChanged }: { items: OfflineQueueItem[]; onCha
                   </button>
                 )}
               </div>
+            </li>
+          ))}
+          {collabNotes.map((note) => (
+            <li key={note.name} data-unsent-edit={note.noteId} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+              <div className="min-w-0 flex-1 basis-56">
+                <p className="truncate text-sm font-medium text-tx-primary">{cachedTitles[note.noteId] || t("unsentEdits.untitled")}</p>
+                <p className="mt-0.5 text-xs text-tx-secondary">
+                  {t("unsentEdits.kinds.update")} · {formatAppDateTime(note.since, undefined, undefined, i18n.language)}
+                </p>
+                <p className="mt-0.5 text-xs leading-5 text-amber-700 dark:text-amber-300">{t("unsentEdits.queued")}</p>
+              </div>
+              <button type="button" data-unsent-retry="" disabled={busy !== null} onClick={() => void retryCollab(note)} className={buttonClass}>
+                {icon(`retry:${note.name}`, RefreshCw)}{t("unsentEdits.retry")}
+              </button>
             </li>
           ))}
         </ul>

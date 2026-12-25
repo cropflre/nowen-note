@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { NoteEditorUpdatePayload, NoteEditorHandle } from "@/components/editors/types";
 import type { useAppActions, SyncStatus } from "@/store/AppContext";
 import { api } from "@/lib/api";
@@ -10,9 +10,10 @@ import type { Note } from "@/types";
 import { toast } from "@/lib/toast";
 import { emitEditorEvent } from "@/lib/editorPluginRegistry";
 import type { EditorMode } from "@/lib/editorMode";
-import { getLargeDocumentOriginalFormat } from "@/lib/largeRichTextSafeMode";
 import { putWithReconcile, makeFetchLatestNoteVersion, is409Error, isAborted } from "@/lib/optimisticLockApi";
+import { getYjsProvider } from "@/lib/yjsProvider";
 import { enqueue as enqueueOfflineMutation, getQueue, isWaitingForCreate, subscribe as subscribeOfflineQueue } from "@/lib/offlineQueue";
+import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import {
   discardSupersededNoteUpdates,
   getQueuedNoteUpdates,
@@ -21,6 +22,7 @@ import {
   preserveNoteSyncConflictSnapshot,
 } from "@/lib/noteSyncSafety";
 import { sameNoteBody } from "@/lib/noteBody";
+import { isUnconfirmedSave } from "@/lib/noteSaves";
 import { saveDraft, clearDraft } from "@/lib/draftStorage";
 import { isDeviceStorageFull } from "@/lib/deviceStorage";
 import { getLocalRepository } from "@/lib/localRepository";
@@ -30,28 +32,45 @@ import { describeUnsentEdit } from "@/lib/unsentEdits";
 import { reportTransientNoteImageSource, stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
 import { resolveConfirmedTiptapContent, shouldSkipUnchangedTitleOnlyUpdate } from "@/lib/editorSyncGuards";
 import type { TFunction } from "i18next";
+import type * as Y from "yjs";
 import { getCurrentEditorSnapshot } from "./editorSnapshot";
-
-/** The change is safe on this device, but the server has not confirmed it. */
-function isUnconfirmedSave(note: Note): boolean {
-  const { __offlineQueued, __syncPending } = note as Note & { __offlineQueued?: boolean; __syncPending?: boolean };
-  return __offlineQueued === true || __syncPending === true;
-}
 
 /** 手机本机库写不进去时，隔这么久再存一次。 */
 const LOCAL_RETRY_MS = 10_000;
 
-/** 没能送到服务器的正文留在待发队列里，恢复后自动送出。 */
-function keepForRetry(note: Note, version: number, body: { title: string; content: string; contentText: string }): void {
+/** 手动同步等协同修改送达，最多等这么久。 */
+const COLLAB_DELIVERY_LIMIT_MS = 10_000;
+
+interface UnsentEdit {
+  title: string;
+  /** 改标题之前的标题，见 titleBase。 */
+  baseTitle?: string;
+  content?: string;
+  contentText?: string;
+}
+
+/** 没能送到服务器的修改留在它那个账号（scope）的待发队列里，恢复后自动送出。没有正文时只送标题。 */
+function keepForRetry(
+  note: Note,
+  version: number,
+  { title, baseTitle, content, contentText }: UnsentEdit,
+  { scope, sent = true }: { scope: string; sent?: boolean },
+): void {
   try {
     enqueueOfflineMutation({
       type: "updateNote",
       noteId: note.id,
       url: `/notes/${note.id}`,
       method: "PUT",
-      body: { ...body, contentFormat: note.contentFormat, version },
-    }, { sent: true });
-    confirmMediaNotePersistence(note.id, body.content, "queued");
+      body: {
+        title,
+        ...(baseTitle === undefined ? {} : { baseTitle }),
+        ...(content === undefined ? {} : { content, contentText }),
+        contentFormat: note.contentFormat,
+        version,
+      },
+    }, { sent, scope });
+    if (content !== undefined) confirmMediaNotePersistence(note.id, content, "queued");
   } catch (error) {
     console.warn("[EditorPane] enqueue offline fallback failed:", error);
   }
@@ -74,7 +93,7 @@ interface EditorSaveOptions {
   t: TFunction;
   reconcileActiveNoteFromStore: (reason: string, resolved?: MobileSyncAppliedDetail["resolvedNote"]) => Promise<void>;
   /** 编辑器绑定的协同文档；为空时正文走 REST 保存。 */
-  collabYDocRef: React.MutableRefObject<object | null>;
+  collabYDocRef: React.MutableRefObject<Y.Doc | null>;
 }
 
 export function useEditorSave({
@@ -93,6 +112,23 @@ export function useEditorSave({
   reconcileActiveNoteFromStore,
   collabYDocRef,
 }: EditorSaveOptions) {
+  // 编辑器拆下来时还会交出最后几个字，那时笔记可能已经关掉。
+  const openedNoteRef = useRef(activeNoteRef.current);
+  if (activeNoteRef.current) openedNoteRef.current = activeNoteRef.current;
+  const closedRef = useRef(false);
+  // 要赶在编辑器拆下来之前记下，所以用布局阶段的清理。
+  useLayoutEffect(() => {
+    closedRef.current = false;
+    return () => {
+      closedRef.current = true;
+      // 同步状态是全局的，这里的计时到点时显示的已经是别的笔记。
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    };
+  }, [savedTimerRef]);
+  const [scope] = useState(getOfflineQueueStorageKey);
+  /** 这篇还开在这个编辑区里。离开以后才回来的结果不能再动页面和它的同步状态。 */
+  const isOpen = useCallback((noteId: string) => !closedRef.current && activeNoteRef.current?.id === noteId, [activeNoteRef]);
+
   // 手机的保存先进本机库。写不进去时文字还在编辑器和草稿里，隔一会儿带上最新内容再存，不用等用户再打字。
   const localRetryRef = useRef<{ noteId: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const stopLocalRetry = useCallback(() => {
@@ -112,14 +148,14 @@ export function useEditorSave({
   }, [activeNoteRef, editorHandleRef, handleUpdateRef, t]);
 
   const handleUpdate = useCallback(async (data: NoteEditorUpdatePayload) => {
-    const currentNote = activeNoteRef.current;
+    const closedNote = activeNoteRef.current ? null : openedNoteRef.current;
+    const currentNote = closedNote && closedNote.id === data._noteId ? closedNote : activeNoteRef.current;
     if (!currentNote || currentNote.isLocked || viewLockedIdsRef.current.has(currentNote.id)) return;
 
-    const persistContentFormat = getLargeDocumentOriginalFormat(currentNote) || currentNote.contentFormat;
 
     if (typeof data.content === "string") {
       try {
-        const content = stabilizeNoteContentForPersistence(data.content, persistContentFormat);
+        const content = stabilizeNoteContentForPersistence(data.content, currentNote.contentFormat);
         if (content !== data.content) data = { ...data, content };
       } catch (error) {
         reportTransientNoteImageSource(error, {
@@ -145,8 +181,8 @@ export function useEditorSave({
     // initialize from the last server acknowledgement while a newer save is still in flight.
     const localNote = applyEditorUpdateToNote(currentNote, data);
     if (localNote !== currentNote) {
-      activeNoteRef.current = localNote;
-      actions.setActiveNote(localNote);
+      if (!closedNote) activeNoteRef.current = localNote;
+      actions.updateActiveNote(localNote);
     }
 
     // P0: 空内容防护已移至后端（notes.ts suspicious_empty_update 拦截）。
@@ -171,11 +207,19 @@ export function useEditorSave({
       } catch { /* 本地存储不可用时继续保存 */ }
     }
 
-    try { flagEditing(); } catch {}
-    actions.setSyncStatus("saving");
-
     // 协同写回正文会推进版本号而不通知编辑器；带上改之前的标题，才不会把自己的正文误判成别人的改动。
     const titleBase = data.content === undefined && collabYDocRef.current ? currentNote.title : undefined;
+
+    // 退出登录先清掉令牌，再拆编辑区。这时交出来的字属于原来的账号，不能用现在的身份送出去。
+    if (scope !== getOfflineQueueStorageKey()) {
+      if (!getLocalRepository()) keepForRetry(currentNote, currentNote.version, { ...data, baseTitle: titleBase }, { scope, sent: false });
+      return;
+    }
+
+    if (isOpen(currentNote.id)) {
+      try { flagEditing(); } catch {}
+      actions.setSyncStatus("saving");
+    }
 
     // 重试时若有更新的编辑器快照，优先提交该快照。
     let attemptCount = 0;
@@ -201,7 +245,7 @@ export function useEditorSave({
       const payload: any = { title: effectiveData.title, version };
       if (titleBase !== undefined) payload.baseTitle = titleBase;
       payload.writeSource = "live-autosave";
-      payload.contentFormat = persistContentFormat;
+      payload.contentFormat = currentNote.contentFormat;
       if (effectiveData.content !== undefined) payload.content = effectiveData.content;
       if (effectiveData.contentText !== undefined) payload.contentText = effectiveData.contentText;
       return api.updateNote(currentNote.id, payload);
@@ -246,7 +290,7 @@ export function useEditorSave({
                 });
               } catch { /* ignore */ }
             }
-            actions.setSyncStatus("error");
+            if (isOpen(currentNote.id)) actions.setSyncStatus("error");
             return;
           }
         } else {
@@ -268,9 +312,23 @@ export function useEditorSave({
           );
         }
 
-        if (activeNoteRef.current?.id === updated.id) {
-          let nextContent = activeNoteRef.current.content;
-          let nextContentText = activeNoteRef.current.contentText;
+        actions.updateNoteInList({ id: updated.id, title: updated.title, contentText: updated.contentText, updatedAt: updated.updatedAt });
+        actions.updateNoteTab({
+          id: updated.id,
+          title: updated.title,
+          updatedAt: updated.updatedAt,
+          contentFormat: currentNote.contentFormat,
+          isLocked: currentNote.isLocked,
+          isTrashed: currentNote.isTrashed,
+        });
+
+        // Queued on this device is not confirmed by the server: say so, and keep the draft until it is.
+        const confirmed = !isUnconfirmedSave(updated);
+        const activeNoteForAck = activeNoteRef.current;
+        if (activeNoteForAck && isOpen(updated.id)) {
+          // 走协同时只存标题，回来的是服务器那一版的正文，和版本号配套；编辑器里的正文由共享文档管，不受影响。
+          let { content: nextContent, contentText: nextContentText } =
+            editorHandleRef.current?.isShared?.() && typeof updated.content === "string" ? updated : activeNoteForAck;
           let preserveLocalEditor = false;
           if (lastSentData.content !== undefined) {
             let editorSnap: { content: string; contentText: string } | null = null;
@@ -278,20 +336,18 @@ export function useEditorSave({
               const snap = editorHandleRef.current?.getSnapshot?.();
               if (snap && typeof snap.content === "string") editorSnap = snap as any;
             } catch { /* ignore */ }
-            const confirmed = resolveConfirmedTiptapContent({
+            const settled = resolveConfirmedTiptapContent({
               serverContent: typeof updated.content === "string" ? updated.content : undefined,
               serverContentText: typeof updated.contentText === "string" ? updated.contentText : undefined,
               sentContent: lastSentData.content,
               sentContentText: lastSentData.contentText,
               editorSnapshot: editorSnap,
-              fallbackContentText: activeNoteRef.current.contentText,
+              fallbackContentText: activeNoteForAck.contentText,
             });
-            nextContent = confirmed.content;
-            nextContentText = confirmed.contentText;
-            preserveLocalEditor = confirmed.preserveLocalEditor;
+            nextContent = settled.content;
+            nextContentText = settled.contentText;
+            preserveLocalEditor = settled.preserveLocalEditor;
           }
-          const activeNoteForAck = activeNoteRef.current;
-          if (!activeNoteForAck) return;
           if (data._saveGeneration && lastSentData.content !== undefined) {
             editorHandleRef.current?.acknowledgeSave?.({
               noteId: updated.id,
@@ -301,33 +357,27 @@ export function useEditorSave({
               preserveLocalEditor,
             });
           }
-          actions.setActiveNote({
-            ...activeNoteForAck,
+          actions.updateActiveNote({
+            id: updated.id,
             version: updated.version,
             updatedAt: updated.updatedAt,
             title: data.title,
             content: nextContent,
             contentText: nextContentText,
           });
-          actions.updateNoteInList({ id: updated.id, title: updated.title, contentText: updated.contentText, updatedAt: updated.updatedAt });
-          actions.updateNoteTab({
-            id: updated.id,
-            title: updated.title,
-            updatedAt: updated.updatedAt,
-            contentFormat: persistContentFormat,
-            isLocked: currentNote.isLocked,
-            isTrashed: currentNote.isTrashed,
-          });
           if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-          // Queued on this device is not confirmed by the server: say so, and keep the draft until it is.
-          if (isUnconfirmedSave(updated)) {
-            actions.setSyncStatus("queued");
+          // 正文走协同时，标题存好了不等于正文也送到了。
+          const body = collabYDocRef.current ? getYjsProvider(collabYDocRef.current)?.getDurabilityState() : undefined;
+          if (!confirmed || body?.dirty) {
+            actions.setSyncStatus(confirmed && body?.status !== "local" ? "saving" : "queued");
           } else {
             actions.setSyncStatus("saved");
             actions.setLastSynced(new Date().toISOString());
             savedTimerRef.current = setTimeout(() => actions.setSyncStatus("idle"), 2000);
-            try { clearDraft(currentNote.id); } catch { /* ignore */ }
           }
+        }
+        if (confirmed) {
+          try { clearDraft(currentNote.id); } catch { /* ignore */ }
         }
       } catch (err) {
         if (isAborted(err)) return;
@@ -335,19 +385,18 @@ export function useEditorSave({
 
         // 手机不排进网页版队列：那里的内容不经过本机库，会一直留着，还会让别处以为有修改没同步。
         if (getLocalRepository()) {
-          if (activeNoteRef.current?.id !== currentNote.id) return;
+          if (!isOpen(currentNote.id)) return;
           actions.setSyncStatus("error");
           // 服务器明确拒绝的，重复提交也没用。
           if (typeof (err as { status?: unknown } | null)?.status !== "number") retryLocalSave(currentNote.id, err);
           return;
         }
 
-        const snap = getCurrentEditorSnapshot(editorHandleRef);
-        if (snap) {
-          keepForRetry(currentNote, currentNote.version, { title: data.title, content: snap.content, contentText: snap.contentText });
-        }
+        // 正文走协同时另有去处，这里只剩标题没送到；离开以后没有编辑器可看，就用刚才送的那一份。
+        const { content, contentText } = (editorHandleRef.current?.isShared?.() ? null : getCurrentEditorSnapshot(editorHandleRef)) ?? lastSentData;
+        keepForRetry(currentNote, currentNote.version, { title: data.title, baseTitle: titleBase, content, contentText }, { scope });
 
-        actions.setSyncStatus("error");
+        if (isOpen(currentNote.id)) actions.setSyncStatus("error");
       }
     })();
 
@@ -369,7 +418,9 @@ export function useEditorSave({
     savedTimerRef,
     viewLockedIdsRef,
     collabYDocRef,
+    isOpen,
     retryLocalSave,
+    scope,
     stopLocalRetry,
   ]);
 
@@ -379,13 +430,13 @@ export function useEditorSave({
 
   // The queue, not the last request, knows whether this note still waits for upload.
   const queuedNoteIdRef = useRef<string | null>(null);
-  const shownNoteIdRef = useRef(activeNoteId);
+  const shownNoteIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (shownNoteIdRef.current !== activeNoteId) {
-      // The status is shared by all notes: a failure or wait belongs to the note that was left.
+      // The status is shared by all notes: at this point it still describes the note that was left.
       shownNoteIdRef.current = activeNoteId;
       queuedNoteIdRef.current = null;
-      if (syncStatus === "error" || syncStatus === "queued") actions.setSyncStatus("idle");
+      if (syncStatus !== "idle") actions.setSyncStatus("idle");
     }
     if (!activeNoteId) return;
     const showQueueState = () => {
@@ -430,9 +481,20 @@ export function useEditorSave({
       return;
     }
 
-    // Manual sync must submit what is visible in the editor. In CRDT mode the live
-    // Markdown resides in CodeMirror/Y.Doc and activeNote.content can still be the
-    // previous server acknowledgement, which used to overwrite the second edit.
+    const collabDoc = collabYDocRef.current;
+    if (collabDoc && editorHandleRef.current?.isShared?.()) {
+      // 正文由协同送出；再走一遍普通保存，同一段字会写成两份。
+      actions.setSyncStatus("saving");
+      editorHandleRef.current.flushSave();
+      const [delivered] = await Promise.all([getYjsProvider(collabDoc)?.deliver(COLLAB_DELIVERY_LIMIT_MS), saveInflightRef.current]);
+      if (!isOpen(currentNote.id)) return;
+      actions.setSyncStatus(delivered ? "saved" : "queued");
+      if (delivered) actions.setLastSynced(new Date().toISOString());
+      else toast.info(t("editor.queued"));
+      return;
+    }
+
+    // Manual sync must submit what is visible in the editor.
     const snapshot = editorHandleRef.current?.getSnapshot?.();
     editorHandleRef.current?.discardPending?.();
     const title = snapshot?.title ?? currentNote.title;
@@ -450,7 +512,7 @@ export function useEditorSave({
       const alreadyPersisted = sameNoteBody(persisted, { title, content, contentFormat: currentNote.contentFormat });
       if (isCurrentlyOffline() || isWaitingForCreate(currentNote.id)) {
         // 读到的只是本机缓存，说明不了服务器收到了什么，不能当成已经存好。
-        if (!alreadyPersisted || unsentItem(currentNote.id)) keepForRetry(currentNote, currentNote.version, { title, content, contentText });
+        if (!alreadyPersisted || unsentItem(currentNote.id)) keepForRetry(currentNote, currentNote.version, { title, content, contentText }, { scope });
         const queued = unsentItem(currentNote.id);
         if (queued) await (await import("@/lib/syncEngine")).retryUnsentEdits(queued.id);
         const waiting = unsentItem(currentNote.id);
@@ -460,9 +522,7 @@ export function useEditorSave({
         return;
       }
       // Taking over the server's version number below is only right when nobody else changed the body.
-      // In Markdown collaboration the server version legitimately runs ahead of this page.
-      const collaborative = editorModeRef.current === "md" && currentNote.contentFormat !== "plaintext";
-      const changedElsewhere = !collaborative && persisted.version > currentNote.version
+      const changedElsewhere = persisted.version > currentNote.version
         && !isServerBodyUntouched(currentNote.id, currentNote.version, persisted);
       if (!alreadyPersisted && (hasPendingNoteSyncConflict(currentNote.id) || changedElsewhere)) {
         preserveNoteSyncConflictSnapshot(currentNote.id, {
@@ -504,8 +564,8 @@ export function useEditorSave({
         saveGeneration: 0,
         preserveLocalEditor: false,
       });
-      activeNoteRef.current = updated;
-      actions.setActiveNote(updated);
+      if (isOpen(updated.id)) activeNoteRef.current = updated;
+      actions.updateActiveNote(updated);
       actions.updateNoteInList({
         id: updated.id,
         title: updated.title,
@@ -521,6 +581,7 @@ export function useEditorSave({
         isLocked: updated.isLocked,
         isTrashed: updated.isTrashed,
       });
+      if (!isOpen(updated.id)) return;
       actions.setSyncStatus("saved");
       actions.setLastSynced(new Date().toISOString());
       if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
@@ -528,10 +589,10 @@ export function useEditorSave({
     } catch (error) {
       console.warn("[EditorPane] manual sync failed:", error);
       // 编辑器自己的那次保存上面已经取消，内容要留在待发队列里。
-      if (!hasPendingNoteSyncConflict(currentNote.id)) keepForRetry(currentNote, baseVersion, { title, content, contentText });
-      actions.setSyncStatus("error");
+      if (!hasPendingNoteSyncConflict(currentNote.id)) keepForRetry(currentNote, baseVersion, { title, content, contentText }, { scope });
+      if (isOpen(currentNote.id)) actions.setSyncStatus("error");
     }
-  }, [syncStatus, actions, t, activeNoteRef, editorHandleRef, editorModeRef, saveInflightRef, savedTimerRef]);
+  }, [syncStatus, actions, t, activeNoteRef, editorHandleRef, saveInflightRef, savedTimerRef, collabYDocRef, isOpen, scope]);
 
   return { handleManualSync, handleUpdate };
 }

@@ -2,6 +2,7 @@ import { clearDraftForEncryptionConversion, hasStoredDraft, inspectDraftIndexFor
 import { clearCachedNoteForEncryptionConversion, getCurrentUserId, inspectCachedNotePresence } from "../localStore";
 import { getOfflineQueueStorageKey, isOfflineQueueFlushing } from "../offlineQueue";
 import { getYjsPersistenceName } from "../yjsProvider";
+import { forgetUnsentCollab } from "../yjsUnsentNotes";
 import { markConvertedNote } from "./conversionBarrier";
 import { readEncryptedNoteEnvelope } from "./noteDocument";
 import { ConversionCleanupError, withConversionCleanupLease, withHeldConversionLease, type ConversionLease } from "./conversionCoordination";
@@ -93,6 +94,7 @@ export async function cleanupConvertedNoteCopies(
         await deleteCollaborationDatabase(collaboration);
         assertScope();
       }
+      forgetUnsentCollab(collaboration);
       await clearCachedNoteForEncryptionConversion(input.noteId, input.userId, assertScope);
       assertScope();
       assertNoPendingConversionWrites(input.noteId, queueKey);

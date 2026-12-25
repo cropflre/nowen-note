@@ -123,7 +123,7 @@ export function useDraftRecovery({
   handleUpdateRef,
   t,
 }: DraftRecoveryOptions) {
-  useSettledNote({ noteRef: activeNoteRef, editorHandleRef, show: actions.setActiveNote });
+  useSettledNote({ noteRef: activeNoteRef, editorHandleRef, show: actions.updateActiveNote });
 
   useEffect(() => {
     const prepareSplitClose = (event: Event) => {
@@ -142,7 +142,7 @@ export function useDraftRecovery({
             contentText: snapshot.contentText,
           };
           activeNoteRef.current = next;
-          actions.setActiveNote(next);
+          actions.updateActiveNote(next);
         }
       } catch {
         /* flushSave below remains the fallback when a snapshot is unavailable. */
@@ -205,7 +205,7 @@ export function useDraftRecovery({
     const note = activeNoteRef.current;
     if (!draft || !note || draft.noteId !== note.id) return;
     setPendingDraft(null);
-    actions.setActiveNote({
+    actions.updateActiveNote({
       ...note,
       content: draft.content,
       contentText: draft.contentText,

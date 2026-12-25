@@ -8,12 +8,17 @@
  *   4. IndexedDB 持久化：断网/刷新不丢字；按服务器/用户/笔记隔离
  *   5. 断线后根据服务端 stateVector 自动补传本地缺失 update
  *   6. 每次 update 必须收到服务端持久化 ACK 才能进入 saved 状态
+ *   7. 没送到的笔记登记在本机，重启后由 yjsUnsentDelivery 补送，不必等用户再打开它
  */
 
 import * as Y from "yjs";
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
 import { IndexeddbPersistence } from "y-indexeddb";
+import { withoutInternalMarkdownMarkers } from "./markdownUserContent";
 import { realtime, base64ToUint8 } from "./realtime";
+import { replaceSharedText } from "./textChanges";
+import { getYjsPersistenceName } from "./yjsPersistenceName";
+import { forgetUnsentCollab, hasUnsentCollab, markCollabDelivered, rememberUnsentCollab } from "./yjsUnsentNotes";
 import {
   createYjsOperationId,
   encodeMissingYjsUpdate,
@@ -23,6 +28,8 @@ import {
   type YjsMarkSentOptions,
 } from "./yjsDurability";
 
+export { getYjsPersistenceName };
+
 export interface ProviderUser {
   userId: string;
   username: string;
@@ -31,58 +38,39 @@ export interface ProviderUser {
 
 export type ProviderStatus = "connecting" | "syncing" | "synced" | "disconnected";
 export type ProviderDurabilityState = YjsDurabilitySnapshot;
+/** 服务器把共享正文写回了笔记。 */
+export interface PersistedNoteText {
+  version: number;
+  updatedAt?: string;
+}
+interface YSyncMessage {
+  state: string;
+  followsNotes?: unknown;
+  persistedAt?: unknown;
+}
+type ProviderEvent = "status" | "synced" | "durability" | "persisted" | "restored" | "closed";
 
 type Listener = (payload: any) => void;
 
 const MAX_UPDATE_BYTES = 1 * 1024 * 1024;
 const MAX_PENDING_UPDATES = 500;
 const ACK_TIMEOUT_MS = 12_000;
-const YJS_IDB_PREFIX = "nowen-y-v2";
+/** 出错后重连的间隔，一直不成功就逐次加倍。 */
+const RETRY_MIN_MS = 1_000;
+const RETRY_MAX_MS = 30_000;
+/** 送到以后，等服务器把正文写回笔记再撤掉登记；早先的服务器不会说写回了没有，最多等这么久。 */
+const WRITE_BACK_WAIT_MS = 5_000;
+/** 本机有没送出的修改时，等服务器多久就先用本机这份。 */
+const LOCAL_COPY_WAIT_MS = 1_500;
+const providers = new WeakMap<Y.Doc, NowenYjsProvider>();
+/** 正在用的 provider。同一连接上一篇笔记只能有一个：先离开的会把后来的也带出房间。 */
+const providersInUse = new Map<string, NowenYjsProvider>();
 
-function normalizeScopePart(value: string): string {
-  return (value || "unknown").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120);
-}
+/** 这篇笔记正开着，由它自己的 provider 收发。 */
+export const isCollabNoteOpen = (noteId: string): boolean => providersInUse.has(noteId);
 
-function normalizeUrl(url: string): string {
-  return url.replace(/\/+$/, "").toLowerCase();
-}
-
-function isLoopbackUrl(url: string): boolean {
-  try {
-    const u = new URL(url);
-    return u.hostname === "127.0.0.1"
-      || u.hostname === "localhost"
-      || u.hostname === "::1"
-      || u.hostname === "[::1]";
-  } catch {
-    return false;
-  }
-}
-
-function getServerScope(): string {
-  let server = "";
-  try { server = localStorage.getItem("nowen-server-url") || ""; } catch { /* ignore */ }
-  const origin = typeof window !== "undefined" && window.location.origin.startsWith("http")
-    ? window.location.origin
-    : "";
-  const isDesktop = typeof window !== "undefined" && !!(window as any).nowenDesktop?.isDesktop;
-
-  if (isDesktop && ((server && isLoopbackUrl(server)) || (!server && origin && isLoopbackUrl(origin)))) {
-    return "local-desktop";
-  }
-  if (server) return normalizeUrl(server);
-  if (origin) return normalizeUrl(origin);
-  return "same-origin";
-}
-
-export function getYjsPersistenceName(noteId: string, userId: string): string {
-  return [
-    YJS_IDB_PREFIX,
-    normalizeScopePart(getServerScope()),
-    normalizeScopePart(userId),
-    normalizeScopePart(noteId),
-  ].join("-");
-}
+/** 负责收发这份共享文档的 provider。 */
+export const getYjsProvider = (doc: Y.Doc): NowenYjsProvider | undefined => providers.get(doc);
 
 export class NowenYjsProvider {
   readonly noteId: string;
@@ -100,6 +88,8 @@ export class NowenYjsProvider {
 
   private idbPersistence: IndexeddbPersistence | null = null;
   private idbSynced = false;
+  /** 服务器的内容先到了，等本机副本读出来再合。 */
+  private heldSync: YSyncMessage | null = null;
   private serverSynced = false;
   private serverStateVector: Uint8Array | null = null;
   private serverPersistedAt: string | null = null;
@@ -108,14 +98,31 @@ export class NowenYjsProvider {
   private pendingUpdates: Uint8Array[] = [];
   private durability = new YjsDurabilityTracker();
   private ackTimers = new Map<string, number>();
+  private readonly persistenceName: string;
+  private readonly inBackground: boolean;
+  private serverFollowsNotes = false;
+  private localCopyOffered = false;
+  private localCopyTimer: number | undefined;
+  private retryTimer: number | undefined;
+  private retryDelay = RETRY_MIN_MS;
+  private unsent: boolean;
+  private forgetTimer: number | undefined;
 
-  constructor(noteId: string, user: ProviderUser, existingDoc?: Y.Doc) {
+  /** inBackground：只补送修改，不出现在别人的在线名单里；同一篇笔记打开时自动让位。 */
+  constructor(noteId: string, user: ProviderUser, existingDoc?: Y.Doc, { inBackground = false } = {}) {
     this.noteId = noteId;
     this.user = user;
     this.doc = existingDoc || new Y.Doc();
     this.awareness = new Awareness(this.doc);
+    this.inBackground = inBackground;
+    this.persistenceName = getYjsPersistenceName(noteId, user.userId);
+    this.unsent = hasUnsentCollab(this.persistenceName);
+    providers.set(this.doc, this);
+    const current = providersInUse.get(noteId);
+    if (current?.inBackground) current.destroy();
+    providersInUse.set(noteId, this);
 
-    this.awareness.setLocalState({
+    this.awareness.setLocalState(inBackground ? null : {
       user: {
         id: user.userId,
         name: user.username,
@@ -142,6 +149,16 @@ export class NowenYjsProvider {
     return this.hasEverSynced;
   }
 
+  /** 别处改了正文时，服务器会把它并进共享文档；早先的服务器不会。 */
+  followsNotes(): boolean {
+    return this.serverFollowsNotes;
+  }
+
+  /** 写过的字还没送到，或者送到了还没写回笔记，这时列表和离线副本都还是旧的。 */
+  hasUnsettledText(): boolean {
+    return this.unsent;
+  }
+
   requestResync() {
     if (this.destroyed) return;
     this.clearAllAckTimers();
@@ -149,7 +166,26 @@ export class NowenYjsProvider {
     this.sendJoinAndSync();
   }
 
-  on(type: "status" | "synced" | "durability", listener: Listener): () => void {
+  /** 等手里的修改都送到服务器；没送成时返回 false，修改仍留在本机。 */
+  deliver(limitMs: number): Promise<boolean> {
+    if (this.getDurabilityState().status === "saved") return Promise.resolve(true);
+    if (this.hasEverSynced) this.requestResync();
+    return new Promise((resolve) => {
+      const stops: Array<() => void> = [];
+      const finish = (delivered: boolean) => {
+        window.clearTimeout(timer);
+        stops.forEach((stop) => stop());
+        resolve(delivered);
+      };
+      const timer = window.setTimeout(() => finish(false), limitMs);
+      stops.push(this.on("durability", ({ status }: ProviderDurabilityState) => {
+        if (status === "saved") finish(true);
+        else if (status === "error") finish(false);
+      }), this.on("closed", () => finish(false)));
+    });
+  }
+
+  on(type: ProviderEvent, listener: Listener): () => void {
     let set = this.listeners.get(type);
     if (!set) {
       set = new Set();
@@ -161,6 +197,8 @@ export class NowenYjsProvider {
       try { listener(true); } catch { /* ignore */ }
     } else if (type === "durability") {
       try { listener(this.getDurabilityState()); } catch { /* ignore */ }
+    } else if (type === "restored" && this.localCopyOffered) {
+      try { listener(true); } catch { /* ignore */ }
     }
     return () => set!.delete(listener);
   }
@@ -169,6 +207,11 @@ export class NowenYjsProvider {
     if (this.destroyed) return;
     this.destroyed = true;
     this.clearAllAckTimers();
+    window.clearTimeout(this.localCopyTimer);
+    window.clearTimeout(this.retryTimer);
+    window.clearTimeout(this.forgetTimer);
+    if (!this.inBackground && this.getDurabilityState().dirty) rememberUnsentCollab(this.persistenceName, this.noteId);
+    if (providersInUse.get(this.noteId) === this) providersInUse.delete(this.noteId);
     try {
       const clientIds = [this.awareness.clientID];
       const update = encodeAwarenessUpdate(this.awareness, clientIds);
@@ -184,18 +227,16 @@ export class NowenYjsProvider {
       try { this.idbPersistence.destroy(); } catch {}
       this.idbPersistence = null;
     }
+    this.emit("closed", true);
   }
 
   private initIndexedDb() {
     try {
-      this.idbPersistence = new IndexeddbPersistence(
-        getYjsPersistenceName(this.noteId, this.user.userId),
-        this.doc,
-      );
+      this.idbPersistence = new IndexeddbPersistence(this.persistenceName, this.doc);
       this.idbPersistence.once("synced", () => {
         this.idbSynced = true;
-        this.maybePushLocalDiff();
-        this.maybeFinalizeSyncedStatus();
+        if (this.heldSync) this.applyServerSync(this.heldSync);
+        this.offerLocalCopy(navigator.onLine === false ? 0 : LOCAL_COPY_WAIT_MS);
       });
     } catch (e) {
       console.warn("[yjs-provider] IndexedDB init failed:", e);
@@ -204,6 +245,16 @@ export class NowenYjsProvider {
       this.maybePushLocalDiff();
       this.maybeFinalizeSyncedStatus();
     }
+  }
+
+  /** 服务器迟迟没有回应、本机又留着没送出的修改时，先把本机这份给编辑器，免得看不到自己写过的字。 */
+  private offerLocalCopy(wait: number) {
+    if (this.destroyed || this.hasEverSynced || !this.unsent) return;
+    this.localCopyTimer = window.setTimeout(() => {
+      if (this.hasEverSynced) return;
+      this.localCopyOffered = true;
+      this.emit("restored", true);
+    }, wait);
   }
 
   private isLocalPersistenceReady(): boolean {
@@ -271,37 +322,9 @@ export class NowenYjsProvider {
         return;
       }
       if (this.destroyed) return;
-
-      try {
-        const state = base64ToUint8(msg.state);
-        const serverDoc = new Y.Doc();
-        try {
-          Y.applyUpdate(serverDoc, state);
-          this.serverStateVector = Y.encodeStateVector(serverDoc);
-        } finally {
-          serverDoc.destroy();
-        }
-        Y.applyUpdate(this.doc, state, this);
-        this.serverSynced = true;
-        this.serverPersistedAt = typeof msg.persistedAt === "string"
-          ? msg.persistedAt
-          : new Date().toISOString();
-      } catch (e) {
-        console.warn("[yjs-provider] applySync failed:", e);
-        this.emitDurability(this.durability.fail(null, "sync_invalid"));
-        return;
-      }
-
-      // Keep the original server->client diff request for compatibility, then
-      // independently send the client->server missing diff after IndexedDB is ready.
-      this.sendSyncStep1();
-      this.maybePushLocalDiff();
-      this.maybeFinalizeSyncedStatus();
-
-      try {
-        const update = encodeAwarenessUpdate(this.awareness, [this.awareness.clientID]);
-        realtime.yAwareness(this.noteId, update);
-      } catch {}
+      // 本机副本还没读出来：等两边都在手里再合，才看得出是不是同一份文字。
+      if (this.isLocalPersistenceReady()) this.applyServerSync(msg);
+      else this.heldSync = msg;
     });
     this.unsubscribers.push(offSync);
 
@@ -337,6 +360,14 @@ export class NowenYjsProvider {
     });
     this.unsubscribers.push(offAck);
 
+    const offPersisted = realtime.on("y:persisted", (msg: { noteId?: string; version?: unknown; updatedAt?: string }) => {
+      if (msg.noteId !== this.noteId || typeof msg.version !== "number") return;
+      const saved: PersistedNoteText = { version: msg.version, updatedAt: msg.updatedAt };
+      this.emit("persisted", saved);
+      if (this.unsent && !this.getDurabilityState().dirty) this.forgetUnsent();
+    });
+    this.unsubscribers.push(offPersisted);
+
     const offAwareness = realtime.on("y:awareness", (msg: any) => {
       if (msg.noteId !== this.noteId || !msg.update) return;
       try {
@@ -356,6 +387,7 @@ export class NowenYjsProvider {
     const offClose = realtime.on("close", () => {
       if (this.destroyed) return;
       this.joined = false;
+      this.heldSync = null;
       this.serverSynced = false;
       this.serverStateVector = null;
       this.clearAllAckTimers();
@@ -374,17 +406,63 @@ export class NowenYjsProvider {
       // Transient failures remain recoverable from IndexedDB. Rejoin to compare
       // state vectors and resend only the missing diff. Oversize updates require
       // explicit user action and must not loop forever.
-      if (code !== "too_large") {
-        window.setTimeout(() => {
-          if (!this.destroyed) this.requestResync();
-        }, 1_000);
+      if (code !== "too_large" && this.retryTimer === undefined) {
+        this.retryTimer = window.setTimeout(() => {
+          this.retryTimer = undefined;
+          this.requestResync();
+        }, this.retryDelay);
+        this.retryDelay = Math.min(this.retryDelay * 2, RETRY_MAX_MS);
       }
     });
     this.unsubscribers.push(offError);
   }
 
+  private applyServerSync(msg: YSyncMessage) {
+    this.heldSync = null;
+    try {
+      const state = base64ToUint8(msg.state);
+      const text = this.doc.getText("content");
+      const mine = text.toString();
+      let theirs: string;
+      const serverDoc = new Y.Doc();
+      try {
+        Y.applyUpdate(serverDoc, state);
+        this.serverStateVector = Y.encodeStateVector(serverDoc);
+        theirs = serverDoc.getText("content").toString();
+      } finally {
+        serverDoc.destroy();
+      }
+      Y.applyUpdate(this.doc, state, this);
+      // 早先的版本把断网写的字从协同和普通保存各送一次：两边明明一样，合起来却多出一遍。
+      if (text.toString() !== theirs && withoutInternalMarkdownMarkers(mine) === withoutInternalMarkdownMarkers(theirs)) {
+        replaceSharedText(text, theirs);
+      }
+      this.serverSynced = true;
+      this.serverFollowsNotes = msg.followsNotes === true;
+      this.serverPersistedAt = typeof msg.persistedAt === "string"
+        ? msg.persistedAt
+        : new Date().toISOString();
+    } catch (e) {
+      console.warn("[yjs-provider] applySync failed:", e);
+      this.emitDurability(this.durability.fail(null, "sync_invalid"));
+      return;
+    }
+
+    // Keep the original server->client diff request for compatibility, then
+    // independently send the client->server missing diff.
+    this.sendSyncStep1();
+    this.maybePushLocalDiff();
+    this.maybeFinalizeSyncedStatus();
+
+    try {
+      const update = encodeAwarenessUpdate(this.awareness, [this.awareness.clientID]);
+      realtime.yAwareness(this.noteId, update);
+    } catch { /* 在线状态送不出去不影响正文 */ }
+  }
+
   private sendJoinAndSync() {
     if (this.destroyed) return;
+    this.heldSync = null;
     this.serverSynced = false;
     this.serverStateVector = null;
     this.setStatus("connecting");
@@ -515,8 +593,31 @@ export class NowenYjsProvider {
   }
 
   private emitDurability(snapshot: ProviderDurabilityState) {
-    const set = this.listeners.get("durability");
-    if (set) for (const listener of set) try { listener(snapshot); } catch {}
+    if (snapshot.dirty) {
+      window.clearTimeout(this.forgetTimer);
+      this.forgetTimer = undefined;
+      if (!this.unsent) rememberUnsentCollab(this.persistenceName, this.noteId);
+      this.unsent = true;
+      markCollabDelivered(this.persistenceName, false);
+    } else if (snapshot.status === "saved") {
+      this.retryDelay = RETRY_MIN_MS;
+      if (this.unsent) markCollabDelivered(this.persistenceName, true);
+      if (this.unsent && this.forgetTimer === undefined) {
+        this.forgetTimer = window.setTimeout(() => this.forgetUnsent(), WRITE_BACK_WAIT_MS);
+      }
+    }
+    this.emit("durability", snapshot);
+  }
+
+  private forgetUnsent() {
+    window.clearTimeout(this.forgetTimer);
+    this.forgetTimer = undefined;
+    this.unsent = false;
+    forgetUnsentCollab(this.persistenceName);
+  }
+
+  private emit(type: ProviderEvent, payload: unknown) {
+    for (const listener of [...(this.listeners.get(type) ?? [])]) try { listener(payload); } catch { /* 一个监听出错不影响其他监听 */ }
   }
 
   private setStatus(next: ProviderStatus) {
@@ -526,12 +627,10 @@ export class NowenYjsProvider {
     if (typeof window !== "undefined" && (window as any).__NOWEN_DEBUG_Y__) {
       console.debug(`[yjs-provider] status ${prev} → ${next} for ${this.noteId}`);
     }
-    const set = this.listeners.get("status");
-    if (set) for (const listener of set) try { listener(next); } catch {}
+    this.emit("status", next);
     if (next === "synced") {
       this.hasEverSynced = true;
-      const syncedSet = this.listeners.get("synced");
-      if (syncedSet) for (const listener of syncedSet) try { listener(true); } catch {}
+      this.emit("synced", true);
     }
   }
 }

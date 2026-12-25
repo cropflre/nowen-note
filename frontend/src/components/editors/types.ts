@@ -64,9 +64,10 @@ export interface NoteEditorProps {
   searchQuery?: string;
   /**
    * Phase 3（可选）：CRDT 协同
-   * 当同时提供 yDoc + awareness 时，编辑器应：
-   *   - 把自身 doc 绑定到 yDoc.getText("content")（content 部分不再靠 note.content 驱动）
+   * 提供 yDoc 后，编辑器把已经写下的字并进 yDoc.getText("content")，原地与它同步（见 sharedMarkdownEditor）：
+   *   - content 部分不再靠 note.content 驱动
    *   - 不再对 content 做本地 debounce 保存（仅 meta 字段通过 onUpdate 通知）
+   * 接上之前照常走 onUpdate；是否接上看 `NoteEditorHandle.isShared`。
    * MarkdownEditor 已实现；TiptapEditor 未实现时应忽略这两项（回退到 Phase 2 行为）。
    */
   yDoc?: Y.Doc | null;
@@ -157,4 +158,6 @@ export interface NoteEditorHandle {
   revealLineRange?: (range: EditorLineRange) => boolean;
   /** 逐处核对原文后以单次可撤销事务写入；任何一处对不上都不写入并返回 false。 */
   applyLineEdits?: (edits: readonly EditorLineEdit[]) => boolean;
+  /** 正文正由协同的共享文档同步，不走 onUpdate；同一处修改不能再从别的路保存。 */
+  isShared?: () => boolean;
 }

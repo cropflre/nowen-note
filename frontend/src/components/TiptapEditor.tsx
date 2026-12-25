@@ -146,6 +146,7 @@ import { type FileDetail } from "@/types";
 import TagInput from "@/components/TagInput";
 import AIWritingAssistant from "@/components/AIWritingAssistant";
 import type { NoteEditorHandle, NoteEditorProps } from "@/components/editors/types";
+import { useFlushOnUnmount } from "@/components/editors/useFlushOnUnmount";
 import { openDesktopAttachmentWithSystem } from "@/lib/desktopBridge";
 import {
   SlashCommandsMenu,
@@ -1053,6 +1054,42 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     noteRef,
   });
 
+  const flushPendingSave = useCallback(() => {
+    if (!editor) return;
+    const title = isTitleComposingRef.current
+      ? noteRef.current.title
+      : titleRef.current?.value || noteRef.current.title;
+    const mode = resolveEditorLifecycleSave({
+      hasPendingContent: !!pendingSave.current,
+      title,
+      noteTitle: noteRef.current.title,
+      lastEmittedTitle: lastEmittedTitleRef.current,
+      isTitleComposing: isTitleComposingRef.current,
+    });
+    if (mode === "none") return;
+    if (pendingSave.current) {
+      clearTimeout(pendingSave.current.timer);
+      pendingSave.current = null;
+    }
+    if (mode === "title") {
+      lastEmittedTitleRef.current = title;
+      onUpdateRef.current({ title, _noteId: noteRef.current.id });
+      return;
+    }
+    const json = serializeEditorContentForPersistence(editor, noteRef.current.id);
+    if (!json) return;
+    const text = getEditorPlainTextForSave(editor, analysisCacheRef.current);
+    lastEmittedTitleRef.current = title;
+    onUpdateRef.current({
+      content: json,
+      contentText: text,
+      title,
+      _noteId: noteRef.current.id,
+      _saveGeneration: ownContentRef.current.emit(noteRef.current.id, editor, json),
+    });
+  }, [editor]);
+  useFlushOnUnmount(flushPendingSave);
+
   /**
    * 对父组件暴露命令式 API：
    *   - flushSave(): 切换编辑器 / 切换笔记时立即把 pending 的 debounce 更新写出去，
@@ -1068,40 +1105,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   useImperativeHandle(
     ref,
     () => ({
-      flushSave: () => {
-        if (!editor) return;
-        const title = isTitleComposingRef.current
-          ? noteRef.current.title
-          : titleRef.current?.value || noteRef.current.title;
-        const mode = resolveEditorLifecycleSave({
-          hasPendingContent: !!pendingSave.current,
-          title,
-          noteTitle: noteRef.current.title,
-          lastEmittedTitle: lastEmittedTitleRef.current,
-          isTitleComposing: isTitleComposingRef.current,
-        });
-        if (mode === "none") return;
-        if (pendingSave.current) {
-          clearTimeout(pendingSave.current.timer);
-          pendingSave.current = null;
-        }
-        if (mode === "title") {
-          lastEmittedTitleRef.current = title;
-          onUpdateRef.current({ title, _noteId: noteRef.current.id });
-          return;
-        }
-        const json = serializeEditorContentForPersistence(editor, noteRef.current.id);
-        if (!json) return;
-        const text = getEditorPlainTextForSave(editor, analysisCacheRef.current);
-        lastEmittedTitleRef.current = title;
-        onUpdateRef.current({
-          content: json,
-          contentText: text,
-          title,
-          _noteId: noteRef.current.id,
-          _saveGeneration: ownContentRef.current.emit(noteRef.current.id, editor, json),
-        });
-      },
+      flushSave: flushPendingSave,
       discardPending: () => {
         // 切换编辑器时调用方已经自己 PUT 规范化内容，清掉 debounce 避免竞态
         if (pendingSave.current) {

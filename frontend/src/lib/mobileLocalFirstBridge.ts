@@ -16,6 +16,7 @@ import type { NativeDatabase } from "./nativeDatabase";
 import { resolvePhotoUploadMime } from "./photoUploadMime";
 import { assertNativeAttachmentSize } from "./attachmentUploadPolicy";
 import { stabilizeNoteMutationPayload } from "./noteContentPersistence";
+import { handOverLastWords } from "./noteSaves";
 import { createMobileLocalNotePasswordGuard } from "./mobileLocalNotePasswordGuard";
 import { decideLegacyFavorites, listLegacyFavoriteIds } from "./nativeLegacyFavorites";
 import { setLegacyFavoritesSource } from "./legacyFavoritesPrompt";
@@ -292,6 +293,7 @@ export function installMobileLocalFirstBridge(
     return (await repository.notes.get(id))!;
   };
   target.updateNote = async (id: string, data: Partial<Note>): Promise<Note> => {
+    handOverLastWords(id, data);
     // If the tree created this note on the server but it has not reached the
     // local repository yet, save through the server too. Otherwise editing a
     // successfully opened remote note would still fail with "笔记不存在".
