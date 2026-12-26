@@ -1150,13 +1150,13 @@ export default function TaskCenter() {
         }
         toast.success(
           plan.newParentId
-            ? `已设为「${plan.targetTitle}」的子任务`
-            : "已移出为独立任务",
+            ? t("tasks.nestedUnder", { title: plan.targetTitle })
+            : t("tasks.unnested"),
         );
       } catch (cause) {
         const err = cause as { error?: string; message?: string } | null;
         const detail = err?.message || err?.error || "";
-        toast.error(detail || "移动任务失败");
+        toast.error(detail || t("tasks.moveFailed"));
         loadTasks();
       }
       return;

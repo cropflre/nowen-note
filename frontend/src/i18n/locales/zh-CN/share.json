@@ -165,6 +165,9 @@
     "newNode": "新节点",
     "untitled": "无标题导图"
   },
+  "mobileSync": {
+    "needsServer": "这个功能需要连接服务器，「仅此设备」空间里不能用"
+  },
   "note": {
     "format": {
       "excel": "Excel 表格",
@@ -351,6 +354,12 @@
     "mermaidCopySource": "复制源码",
     "mermaidCopySvg": "复制 SVG",
     "mermaidDownloadSvg": "下载 SVG"
+  },
+  "tasks": {
+    "reminderCreateFailed": "任务已创建，但提醒创建失败，请在提醒中心检查"
+  },
+  "tiptap": {
+    "attachmentAccessExpired": "附件访问权限已失效，请刷新笔记后重试"
   },
   "unsentEdits": {
     "storageFull": "这台设备的浏览器存储已满，修改没有存下来。请不要关闭页面，恢复联网后再保存"

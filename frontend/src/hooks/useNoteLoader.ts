@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import { useCallback, useMemo } from "react";
 import { useAppActions, useAppStateRef } from "@/store/AppContext";
 import type { Note } from "@/types";
@@ -84,7 +85,7 @@ export function useNoteLoader() {
       actions.setNoteLoading(false);
       actions.setActiveNote(null);
       actions.setMobileView("list");
-      toast.info("该笔记位于回收站，恢复后即可重新查看和编辑内容");
+      toast.info(i18n.t("tiptap.noteInTrash"));
       return Promise.resolve(undefined);
     }
 

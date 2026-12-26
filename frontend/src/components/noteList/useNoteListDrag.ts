@@ -168,7 +168,10 @@ export function useNoteListDrag({
 
     if (unsupported.length > 0) {
       toast.warning(
-        `已忽略 ${unsupported.length} 个不支持的文件（仅支持 .md / .markdown / .txt / .docx / .pptx / .xlsx / .csv / .html / .htm）`,
+        t("quickImport.skippedTypes", {
+          count: unsupported.length,
+          types: ".md / .markdown / .txt / .docx / .pptx / .xlsx / .csv / .html / .htm",
+        }),
       );
     }
     if (supported.length === 0) return;
@@ -180,11 +183,7 @@ export function useNoteListDrag({
     let okCount = 0;
     let failCount = 0;
 
-    if (supported.length > 1) {
-      toast.info(`正在导入 ${supported.length} 个文件…`);
-    } else {
-      toast.info("正在导入文件…");
-    }
+    toast.info(t("quickImport.progressFiles", { count: supported.length }));
 
     for (const f of supported) {
       try {
@@ -231,9 +230,9 @@ export function useNoteListDrag({
     actions.refreshNotebooks();
 
     if (okCount > 0 && failCount === 0) {
-      toast.success(`导入成功 ${okCount} 个文件`);
+      toast.success(t("quickImport.doneFiles", { count: okCount }));
     } else if (okCount > 0 && failCount > 0) {
-      toast.warning(`导入完成：成功 ${okCount} 个，失败 ${failCount} 个`);
+      toast.warning(t("quickImport.partialCount", { imported: okCount, failed: failCount }));
     } else {
       toast.error(t("knowledgeTreeUi.importFailed"));
     }

@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import { getOfflineQueueStorageKey } from "./offlineScope";
 import { withConversionRequestLease } from "./encryptedNotes/conversionBarrier";
 import { withEncryptedBlocksSupport } from "./encryptedNotes/blockDocument";
@@ -548,7 +549,7 @@ api.createTaskReminder = (async (taskId: string, offsetMinutes: number) => {
   const now = Date.now();
   if (now - lastReminderFailureToastAt > 2_000) {
     lastReminderFailureToastAt = now;
-    toast.error("任务已创建，但提醒创建失败，请在提醒中心检查");
+    toast.error(i18n.t("tasks.reminderCreateFailed"));
   }
   if (lastError instanceof Error) throw lastError;
   throw new Error("Task reminder creation failed");

@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import { importWeChatArticleIntoKnowledgeTree as importArticle } from "../knowledgeTreeImport";
 
 const mocks = vi.hoisted(() => ({
@@ -68,12 +69,12 @@ it("粘贴期间切换工作区时中止保存 (DCC-006)", async () => {
     mocks.workspace.mockReturnValue("another");
     return "正文";
   });
-  await expect(importArticle(target)).rejects.toThrow(/切换/);
+  await expect(importArticle(target)).rejects.toThrow(i18n.t("quickImport.articleScopeChanged"));
   expect(mocks.saveHtml).not.toHaveBeenCalled();
 });
 
 it("仅本机模式不向保留的账号发送文章链接", async () => {
   mocks.local.mockReturnValueOnce(true);
-  await expect(importArticle(root)).rejects.toThrow(/账号空间/);
+  await expect(importArticle(root)).rejects.toThrow(i18n.t("quickImport.articleNeedsServer"));
   expect(mocks.urlImport).not.toHaveBeenCalled();
 });

@@ -165,6 +165,9 @@
     "newNode": "新しいノード",
     "untitled": "未命名のマインドマップ"
   },
+  "mobileSync": {
+    "needsServer": "この機能にはサーバー接続が必要なため、このデバイス専用の空間では使えません"
+  },
   "note": {
     "format": {
       "excel": "Excel ブック",
@@ -351,6 +354,12 @@
     "mermaidCopySource": "ソースをコピー",
     "mermaidCopySvg": "SVGをコピー",
     "mermaidDownloadSvg": "SVGをダウンロード"
+  },
+  "tasks": {
+    "reminderCreateFailed": "タスクは作成されましたが、リマインダーを作成できませんでした。リマインダーセンターを確認してください"
+  },
+  "tiptap": {
+    "attachmentAccessExpired": "添付ファイルへのアクセス権の有効期限が切れています。ノートを再読み込みしてからもう一度お試しください"
   },
   "unsentEdits": {
     "storageFull": "この端末のブラウザーの保存領域がいっぱいで、変更を保存できませんでした。ページを閉じずに、接続が戻ってからもう一度保存してください"

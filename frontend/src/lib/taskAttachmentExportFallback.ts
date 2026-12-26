@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import { toast } from "@/lib/toast";
 
 const INSTALL_MARKER = "__nowenTaskAttachmentExportFallbackInstalled";
@@ -48,7 +49,7 @@ function scheduleMissingWarning(): void {
     pendingMissingCount = 0;
     warningTimer = null;
     toast.warning(
-      `检测到 ${count} 张历史任务图片已失效，完整备份已使用“图片已丢失”占位图继续生成。`,
+      i18n.t("taskTransfer.missingImagesReplaced", { count }),
       6000,
     );
   }, 120);

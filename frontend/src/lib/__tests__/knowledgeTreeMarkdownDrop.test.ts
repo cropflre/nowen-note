@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 
 import {
   findKnowledgeTreeDropRow,
@@ -46,7 +47,7 @@ describe("knowledgeTreeMarkdownDrop", () => {
   it("derives the note title from the file name", () => {
     expect(markdownDropTitle("产品需求.md")).toBe("产品需求");
     expect(markdownDropTitle("folder\\release.notes.MARKDOWN")).toBe("release.notes");
-    expect(markdownDropTitle(".md")).toBe("未命名 Markdown");
+    expect(markdownDropTitle(".md")).toBe(i18n.t("quickImport.untitledMarkdown"));
   });
 
   it("detects an external file payload before the drop exposes File objects", () => {
@@ -207,7 +208,7 @@ describe("knowledgeTreeMarkdownDrop", () => {
     escapeZip.file("公众号/bad.md", "![bad](../../outside.png)");
     const escapeBytes = await escapeZip.generateAsync({ type: "uint8array" });
     const escapeFile = new File([escapeBytes], "escape.zip", { type: "application/zip" });
-    await expect(importMarkdownZipFileIntoKnowledgeTree(escapeFile, null)).rejects.toThrow(/超出压缩包根目录/);
+    await expect(importMarkdownZipFileIntoKnowledgeTree(escapeFile, null)).rejects.toThrow(i18n.t("quickImport.zipOutsideAttachment", { path: "../../outside.png" }));
   });
 
   it("imports Markdown ZIP with HTML <img> tags, parenthesized filenames, and wrapper root directories", async () => {

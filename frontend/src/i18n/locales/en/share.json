@@ -165,6 +165,9 @@
     "newNode": "New Node",
     "untitled": "Untitled Mind Map"
   },
+  "mobileSync": {
+    "needsServer": "This needs a server connection, so it isn't available in the on-device space"
+  },
   "note": {
     "format": {
       "excel": "Excel workbook",
@@ -351,6 +354,12 @@
     "mermaidCopySource": "Copy source",
     "mermaidCopySvg": "Copy SVG",
     "mermaidDownloadSvg": "Download SVG"
+  },
+  "tasks": {
+    "reminderCreateFailed": "The task was created, but its reminder wasn't. Check the reminder center."
+  },
+  "tiptap": {
+    "attachmentAccessExpired": "Access to this attachment has expired. Reload the note and try again."
   },
   "unsentEdits": {
     "storageFull": "This browser's storage is full, so the change was not saved. Keep the page open and save again once you are online"

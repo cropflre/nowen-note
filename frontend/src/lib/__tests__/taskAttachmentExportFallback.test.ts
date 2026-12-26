@@ -8,6 +8,7 @@ vi.mock("@/lib/toast", () => ({
   toast: toastMock,
 }));
 
+import i18n from "@/i18n";
 import { installTaskAttachmentExportFallback } from "@/lib/taskAttachmentExportFallback";
 
 const INSTALL_MARKER = "__nowenTaskAttachmentExportFallbackInstalled";
@@ -42,7 +43,7 @@ describe("taskAttachmentExportFallback", () => {
 
     await vi.runAllTimersAsync();
     expect(toastMock.warning).toHaveBeenCalledWith(
-      expect.stringContaining("1 张历史任务图片已失效"),
+      i18n.t("taskTransfer.missingImagesReplaced", { count: 1 }),
       6000,
     );
   });

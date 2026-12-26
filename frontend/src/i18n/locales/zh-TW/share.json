@@ -165,6 +165,9 @@
     "newNode": "新節點",
     "untitled": "無標題導圖"
   },
+  "mobileSync": {
+    "needsServer": "這個功能需要連接伺服器，「僅此裝置」空間裡不能用"
+  },
   "note": {
     "format": {
       "excel": "Excel 表格",
@@ -351,6 +354,12 @@
     "mermaidCopySource": "複製原始碼",
     "mermaidCopySvg": "複製 SVG",
     "mermaidDownloadSvg": "下載 SVG"
+  },
+  "tasks": {
+    "reminderCreateFailed": "任務已建立，但提醒建立失敗，請在提醒中心檢查"
+  },
+  "tiptap": {
+    "attachmentAccessExpired": "附件存取權限已失效，請重新整理筆記後再試"
   },
   "unsentEdits": {
     "storageFull": "這台裝置的瀏覽器儲存空間已滿，修改沒有存下來。請不要關閉頁面，恢復連線後再儲存"

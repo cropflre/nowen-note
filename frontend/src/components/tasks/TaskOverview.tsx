@@ -168,7 +168,7 @@ export function TaskOverview({
                 isOverdue ? "text-red-500 font-medium" : "text-tx-tertiary"
               )}>
                 {isOverdue
-                  ? `逾期 ${countdownStr}`
+                  ? t("tasks.overdueSince", { time: countdownStr })
                   : countdownStr}
               </div>
             </>

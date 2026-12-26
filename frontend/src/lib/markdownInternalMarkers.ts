@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import { findAiProvenanceComments } from "@/lib/aiContentProvenance";
 import { Prec, RangeSetBuilder, StateField, Transaction, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
@@ -60,7 +61,7 @@ const cleanClipboard = EditorView.domEventHandlers({
     if (/\/api\/attachments\/[^/\s]+\/image\./i.test(text)) {
       event.preventDefault();
       void copyText(text).then((ok) => {
-        if (!ok) toast.error("复制图片外链失败，请检查网络和图片外链权限");
+        if (!ok) toast.error(i18n.t("tiptap.copyImageLinkFailed"));
       });
       return true;
     }

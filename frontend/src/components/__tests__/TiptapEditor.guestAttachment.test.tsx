@@ -150,7 +150,7 @@ describe("公开分享页附件链接不依赖登录态", () => {
 
     expect(mocks.filesGet).not.toHaveBeenCalled();
     expect(mocks.downloadAttachment).not.toHaveBeenCalled();
-    expect(mocks.toastError).toHaveBeenCalledWith("附件访问链接已失效，请刷新页面后重试");
+    expect(mocks.toastError).toHaveBeenCalledWith(i18n.t("tiptap.attachmentLinkExpired"));
   });
 
   it("访客下载失败时提示错误信息", async () => {

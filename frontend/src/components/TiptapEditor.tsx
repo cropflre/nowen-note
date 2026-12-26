@@ -612,14 +612,14 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     // 用附件访问桥把持久路径换成服务端按分享范围签发的地址后直接下载。
     const signedUrl = resolveAttachmentAccessUrl(`/api/attachments/${attachmentId}`);
     if (requiresVerifiedAttachmentAccess(signedUrl)) {
-      toast.error("附件访问链接已失效，请刷新页面后重试");
+      toast.error(t("tiptap.attachmentLinkExpired"));
       return;
     }
     void downloadAttachment(signedUrl, filename.trim()).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : "";
-      toast.error(message || "附件下载失败");
+      toast.error(message || t("tiptap.attachmentDownloadFailed"));
     });
-  }, []);
+  }, [t]);
 
   const editor: Editor | null = useEditor({
     // ReactNodeViewRenderer creates React roots for images, code blocks and other rich nodes.

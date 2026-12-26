@@ -10,6 +10,7 @@
  *   3. 替换原始链接为本地附件链接
  */
 
+import i18n from "i18next";
 import { api } from "./api";
 import { toast } from "./toast";
 
@@ -235,13 +236,13 @@ export function showLocalizationToast(
   if (total === 0) return;
 
   if (failed === 0) {
-    const msg = deduplicated > 0
-      ? `已保存 ${success} 张图片（${deduplicated} 张去重）`
-      : `已保存 ${success} 张图片`;
-    toast.success(msg);
+    toast.success(i18n.t(deduplicated > 0 ? "tiptap.imagesLocalizedReused" : "tiptap.imagesLocalized", {
+      count: success,
+      reused: deduplicated,
+    }));
   } else if (success === 0) {
-    toast.error(`${failed} 张图片保存失败，已保留原链接`);
+    toast.error(i18n.t("tiptap.imagesLocalizeFailed", { count: failed }));
   } else {
-    toast.warning(`${success} 张图片已保存，${failed} 张失败`);
+    toast.warning(i18n.t("tiptap.imagesLocalizePartial", { saved: success, failed }));
   }
 }

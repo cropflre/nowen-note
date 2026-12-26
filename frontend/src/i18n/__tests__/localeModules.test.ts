@@ -99,9 +99,9 @@ describe("production locale bootstrap contract", () => {
       const { default: i18n, appI18nReady, ensureBaseTranslations } = await import("../index");
       await appI18nReady;
       expect(i18n.t("sharedReader.sharedBy", { name: "作者" })).toContain("作者");
-      expect(i18n.getResource("zh-CN", "translation", "tiptap")).toBeUndefined();
+      expect(i18n.getResource("zh-CN", "translation", "tiptap.undo")).toBeUndefined();
       await ensureBaseTranslations();
-      expect(i18n.getResource("zh-CN", "translation", "tiptap")).toBeDefined();
+      expect(i18n.getResource("zh-CN", "translation", "tiptap.undo")).toBeDefined();
       expect(Object.keys(i18n.store.data)).toEqual(["zh-CN"]);
     } finally {
       history.replaceState(null, "", "/");

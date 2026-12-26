@@ -178,7 +178,7 @@ export const TaskTreeRow = React.forwardRef<HTMLDivElement, {
               {showAssignee && (
                 <span
                   className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-500/12 px-2 py-0.5 text-[10px] font-medium text-sky-600 dark:text-sky-300"
-                  title={`负责人：${task.assigneeName}`}
+                  title={t("tasks.assigneeLabel", { name: task.assigneeName })}
                 >
                   @{task.assigneeName}
                 </span>

@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import type { KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import { rememberUnlockedFolder } from "@/lib/knowledgeTreePassword";
 import { importPptIntoKnowledgeTree, importWordIntoKnowledgeTree } from "../knowledgeTreeImport";
@@ -61,6 +62,6 @@ it("已经解锁或没有密码时，仍用当前所在的目录落脚", async (
 it("没有能落脚的目录时不创建笔记", async () => {
   const nodes = [folder("locked", { locked: true })];
   mocks.getNotebooks.mockResolvedValue([{ id: "locked" }]);
-  await expect(importWordIntoKnowledgeTree({ parent: null, nodes, fallbackNotebookId: "locked" })).rejects.toThrow("请先新建或解锁一个目录");
+  await expect(importWordIntoKnowledgeTree({ parent: null, nodes, fallbackNotebookId: "locked" })).rejects.toThrow(i18n.t("quickImport.noFolder"));
   expect(mocks.importDocx).not.toHaveBeenCalled();
 });

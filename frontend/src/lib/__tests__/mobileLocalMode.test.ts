@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   completeMobileAccountLogin,
@@ -6,6 +7,7 @@ import {
   getMobileLocalUser,
   hasSavedMobileAccountSession,
   isMobileLocalMode,
+  MobileLocalModeRemoteRequestError,
   MOBILE_LOCAL_MODE_CHANGED_EVENT,
   requestMobileAccountLogin,
   resumeMobileAccountMode,
@@ -32,6 +34,13 @@ describe("Android 未登录本地模式", () => {
       username: "local",
       displayName: "仅此设备",
     });
+  });
+
+  it("需要服务器的功能给出看得懂的说明，不把接口地址露给用户", () => {
+    const translate = vi.spyOn(i18n, "t").mockImplementation(((key: string) => key) as never);
+    const error = new MobileLocalModeRemoteRequestError("/api/note-templates");
+    translate.mockRestore();
+    expect(error).toMatchObject({ code: "MOBILE_LOCAL_ONLY", path: "/api/note-templates", message: "mobileSync.needsServer" });
   });
 
   it("用户主动进入登录页后暂停本地模式，返回后恢复", () => {

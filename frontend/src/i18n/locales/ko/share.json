@@ -165,6 +165,9 @@
     "newNode": "새 노드 추가",
     "untitled": "제목 없음 마인드맵"
   },
+  "mobileSync": {
+    "needsServer": "이 기능은 서버 연결이 필요하므로 이 장치 전용 공간에서는 사용할 수 없습니다"
+  },
   "note": {
     "format": {
       "excel": "Excel 통합 문서",
@@ -351,6 +354,12 @@
     "mermaidCopySource": "소스 복사",
     "mermaidCopySvg": "SVG 복사",
     "mermaidDownloadSvg": "SVG 다운로드"
+  },
+  "tasks": {
+    "reminderCreateFailed": "작업은 만들어졌지만 알림을 만들지 못했습니다. 알림 센터를 확인하세요"
+  },
+  "tiptap": {
+    "attachmentAccessExpired": "첨부 파일 접근 권한이 만료되었습니다. 노트를 새로 고친 후 다시 시도하세요"
   },
   "unsentEdits": {
     "storageFull": "이 기기의 브라우저 저장 공간이 가득 차서 변경 내용을 저장하지 못했습니다. 페이지를 닫지 말고 연결된 뒤 다시 저장하세요"

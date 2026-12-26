@@ -52,6 +52,7 @@ const COPY_KEYS = ["title","subtitle","format","destination","layout","theme","p
 function useLanguageCopy() { const { t } = useTranslation(); return Object.fromEntries(COPY_KEYS.map(key => [key,t(`noteImageExportUi.${key}`)])) as Record<(typeof COPY_KEYS)[number], string>; }
 
 export default function NoteImageExportCenter() {
+  const { t } = useTranslation();
   const copy = useLanguageCopy();
   const android = isAndroidNative();
   const harmony = isHarmonyNative();
@@ -144,7 +145,7 @@ export default function NoteImageExportCenter() {
       await navigator.clipboard.writeText(result.displayPath);
       toast.success(copy.copyPath);
     } catch {
-      toast.error("复制失败");
+      toast.error(t("common.copyFailed"));
     }
   };
 
@@ -163,8 +164,8 @@ export default function NoteImageExportCenter() {
           warnings: [],
           failedResources: [],
           paginated: true,
-          displayPath: pdf.mode === "desktop" ? (pdf.path || "已保存 PDF")
-            : pdf.mode === "device" ? (android ? copy.deviceFolder : undefined) : "浏览器下载目录",
+          displayPath: pdf.mode === "desktop" ? (pdf.path || t("noteImageExportUi.pdfSaved"))
+            : pdf.mode === "device" ? (android ? copy.deviceFolder : undefined) : t("noteImageExportUi.browserDownloads"),
         });
       } else if (pdf.mode !== "canceled") {
         toast.error((pdf as { error?: string }).error || copy.failed);
@@ -218,7 +219,7 @@ export default function NoteImageExportCenter() {
             <div className="min-w-0">
               <h2 className="text-base font-semibold text-tx-primary">{copy.title}</h2>
               <p className="mt-0.5 text-xs leading-relaxed text-tx-tertiary">{copy.subtitle}</p>
-              <p className="mt-1 truncate text-xs font-medium text-tx-secondary">{request.note.title || "无标题笔记"}</p>
+              <p className="mt-1 truncate text-xs font-medium text-tx-secondary">{request.note.title || t("common.untitledNote")}</p>
             </div>
           </div>
           <button
@@ -247,7 +248,7 @@ export default function NoteImageExportCenter() {
                       </div>
                       <div className="min-w-0 rounded-lg bg-app-surface/70 px-3 py-2">
                         <div className="text-xs text-tx-tertiary">{copy.savedAt}</div>
-                        <div className="mt-0.5 break-all font-medium text-tx-primary">{result.displayPath || "已交给系统处理"}</div>
+                        <div className="mt-0.5 break-all font-medium text-tx-primary">{result.displayPath || t("noteImageExportUi.handedToSystem")}</div>
                       </div>
                     </div>
                   </div>
@@ -388,7 +389,7 @@ export default function NoteImageExportCenter() {
               {result && !result.ok && !result.canceled && (
                 <div className="rounded-2xl border border-red-500/25 bg-red-500/8 p-3.5 text-sm text-red-600 dark:text-red-400">
                   <div className="font-medium">{copy.failed}</div>
-                  <div className="mt-1 break-words text-xs">{result.error || "未知错误"}</div>
+                  <div className="mt-1 break-words text-xs">{result.error || t("common.unknownError")}</div>
                 </div>
               )}
 

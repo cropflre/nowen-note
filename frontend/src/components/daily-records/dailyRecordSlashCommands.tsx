@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import React from "react";
 import { CalendarDays, Clock3 } from "lucide-react";
 import type { Editor } from "@tiptap/react";
@@ -54,7 +55,7 @@ async function insertJournalDateLink(editor: Editor, dateKey: string): Promise<v
       .run();
     toast.success(scopedJournalToastMessage(journal, dateKey));
   } catch (error: any) {
-    toast.error(error?.message || "创建日期日记失败");
+    toast.error(error?.message || i18n.t("dailyRecords.createFailed"));
   }
 }
 

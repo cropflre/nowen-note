@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import { toast } from "@/lib/toast";
 import { getShareSessionId } from "@/lib/shareSession";
 import { extractNativeAttachmentId } from "@/lib/nativeAttachmentPath";
@@ -742,7 +743,7 @@ async function handleAttachmentDeniedResponse(response: Response, requestTargetU
   const now = Date.now();
   if (now - lastDeniedToastAt < 2000) return;
   lastDeniedToastAt = now;
-  toast.error(payload?.error || "附件访问权限已失效，请刷新笔记后重试");
+  toast.error(payload?.error || i18n.t("tiptap.attachmentAccessExpired"));
 }
 
 /**

@@ -61,7 +61,7 @@ async function resolvePhysicalNotebookId({
   if (fallbackNotebookId && !locked.has(fallbackNotebookId)) return fallbackNotebookId;
   const notebook = (await api.getNotebooks()).find((candidate) => !locked.has(candidate.id));
   if (notebook) return notebook.id;
-  throw new Error("请先新建或解锁一个目录，再导入内容");
+  throw new Error(i18n.t("quickImport.noFolder"));
 }
 
 async function moveImportedNote(
@@ -82,12 +82,12 @@ export async function importWordIntoKnowledgeTree(
   const { pickDocxFile, importDocxAsNote } = await import("@/lib/wordNoteService");
   const file = await pickDocxFile();
   if (!file) return null;
-  const toastId = toast.info("正在导入 Word 文档…", 0);
+  const toastId = toast.info(i18n.t("quickImport.progressWord"), 0);
   try {
     const { note } = await importDocxAsNote({ notebookId, file });
     await moveImportedNote(note.id, notebookId, options.parent);
     toast.dismiss(toastId);
-    toast.success("导入成功");
+    toast.success(i18n.t("quickImport.done"));
     return note as LoadedNote;
   } catch (error) {
     toast.dismiss(toastId);
@@ -101,11 +101,11 @@ export async function importPptIntoKnowledgeTree(
   const { pickPptxFile, importPptxAsNote } = await import("@/lib/pptNoteService");
   const file = await pickPptxFile();
   if (!file) return null;
-  const toastId = toast.info("正在导入 PPTX 演示文稿…", 0);
+  const toastId = toast.info(i18n.t("quickImport.progressPpt"), 0);
   try {
     const { note } = await importPptxAsNote({ parentId: options.parent?.id ?? null, file });
     toast.dismiss(toastId);
-    toast.success("导入成功");
+    toast.success(i18n.t("quickImport.done"));
     return note as LoadedNote;
   } catch (error) {
     toast.dismiss(toastId);
@@ -119,14 +119,14 @@ export async function importSheetIntoKnowledgeTree(
   const { pickSheetFile, importSheetFileAsNode } = await import("@/lib/sheetNoteService");
   const file = await pickSheetFile();
   if (!file) return null;
-  const toastId = toast.info("正在导入表格…", 0);
+  const toastId = toast.info(i18n.t("quickImport.progressSheet"), 0);
   try {
     const node = await importSheetFileAsNode({
       parentId: options.parent?.id ?? null,
       file,
     });
     toast.dismiss(toastId);
-    toast.success("导入成功");
+    toast.success(i18n.t("quickImport.done"));
     return node;
   } catch (error) {
     toast.dismiss(toastId);
@@ -140,7 +140,7 @@ export async function importMarkdownIntoKnowledgeTree(
   const files = await pickMarkdownFiles();
   if (files.length === 0) return null;
 
-  const toastId = toast.info(`正在导入 ${files.length} 个 Markdown 文件…`, 0);
+  const toastId = toast.info(i18n.t("quickImport.progressMarkdown", { count: files.length }), 0);
   let result: Awaited<ReturnType<typeof importMarkdownFilesIntoKnowledgeTree>>;
   try {
     result = await importMarkdownFilesIntoKnowledgeTree(files, options.parent?.id ?? null);
@@ -152,16 +152,20 @@ export async function importMarkdownIntoKnowledgeTree(
     throw new Error(
       result.failures.length > 0
         ? formatMarkdownImportFailures(result.failures)
-        : "Markdown 文件导入失败",
+        : i18n.t("quickImport.failedMarkdown"),
     );
   }
   if (result.failures.length > 0) {
     toast.warning(
-      `成功导入 ${result.imported.length} 个文件，${result.failures.length} 个失败：${formatMarkdownImportFailures(result.failures)}`,
+      i18n.t("htmlNoteFormat.import.partial", {
+        imported: result.imported.length,
+        failed: result.failures.length,
+        details: formatMarkdownImportFailures(result.failures),
+      }),
       8000,
     );
   } else {
-    toast.success(`已导入 ${result.imported.length} 个 Markdown 文件`);
+    toast.success(i18n.t("quickImport.doneMarkdown", { count: result.imported.length }));
   }
   return result.imported[0];
 }
@@ -209,7 +213,7 @@ export async function importMarkdownZipIntoKnowledgeTree(
   const files = await pickMarkdownZipFiles();
   if (files.length === 0) return null;
 
-  const toastId = toast.info(`正在导入 ${files.length} 个 Markdown 附件 ZIP…`, 0);
+  const toastId = toast.info(i18n.t("quickImport.progressZip", { count: files.length }), 0);
   let result: Awaited<ReturnType<typeof importMarkdownZipFilesIntoKnowledgeTree>>;
   try {
     result = await importMarkdownZipFilesIntoKnowledgeTree(files, {
@@ -220,7 +224,7 @@ export async function importMarkdownZipIntoKnowledgeTree(
       workspaceId: options.parent
         ? options.parent.workspaceId || "personal"
         : getCurrentWorkspace(),
-      targetLabel: options.parent?.title || "当前空间根目录",
+      targetLabel: options.parent?.title || i18n.t("quickImport.currentRoot"),
     });
   } finally {
     toast.dismiss(toastId);
@@ -232,16 +236,20 @@ export async function importMarkdownZipIntoKnowledgeTree(
     throw new Error(
       result.failures.length > 0
         ? formatMarkdownImportFailures(result.failures)
-        : "Markdown 附件 ZIP 导入失败",
+        : i18n.t("quickImport.failedZip"),
     );
   }
   if (result.failures.length > 0) {
     toast.warning(
-      `成功导入 ${importedCount} 篇笔记，${result.failures.length} 个失败：${formatMarkdownImportFailures(result.failures)}`,
+      i18n.t("quickImport.partialNotes", {
+        count: importedCount,
+        failed: result.failures.length,
+        details: formatMarkdownImportFailures(result.failures),
+      }),
       8000,
     );
   } else {
-    toast.success(`已从 ZIP 导入 ${importedCount} 篇笔记`);
+    toast.success(i18n.t("quickImport.doneZip", { count: importedCount }));
   }
   return result.imported[0];
 }
@@ -253,23 +261,23 @@ export async function importWeChatArticleIntoKnowledgeTree(
   const scope = getOfflineQueueStorageKey();
   const workspace = getCurrentWorkspace();
   const checkScope = () => {
-    if (isMobileLocalMode()) throw new Error("链接导入需要连接服务器，请先切换到账号空间");
+    if (isMobileLocalMode()) throw new Error(i18n.t("quickImport.articleNeedsServer"));
     if (scope !== getOfflineQueueStorageKey() || workspace !== getCurrentWorkspace()) {
-      throw new Error("账号或工作区已切换，请在目标目录重新导入");
+      throw new Error(i18n.t("quickImport.articleScopeChanged"));
     }
   };
   checkScope();
   const raw = await appPrompt({
-    title: "导入公众号文章",
-    description: "请输入微信公众号文章链接",
+    title: i18n.t("quickImport.articleTitle"),
+    description: i18n.t("quickImport.articleDescription"),
     placeholder: "https://mp.weixin.qq.com/s/...",
-    confirmText: "导入",
-    validate: (value) => wechatArticleLinks(value).length === 1 ? null : "请粘贴一篇微信公众号文章的完整链接",
+    confirmText: i18n.t("quickImport.item"),
+    validate: (value) => wechatArticleLinks(value).length === 1 ? null : i18n.t("quickImport.articleInvalid"),
   });
   if (raw == null) return null;
   checkScope();
   const [url] = wechatArticleLinks(raw);
-  const toastId = toast.info("正在导入文章…", 0);
+  const toastId = toast.info(i18n.t("quickImport.articleProgress"), 0);
   let reason: string;
   try {
     const result = await api.urlImport(url, undefined, parentId);
@@ -278,8 +286,8 @@ export async function importWeChatArticleIntoKnowledgeTree(
     if (result.parentId === undefined) await moveImportedNote(result.noteId, result.notebookId, options.parent);
     const note = await api.getNote(result.noteId);
     checkScope();
-    if (result.images.failed) toast.warning(`已导入正文，${result.images.failed} 张图片未能下载`);
-    else toast.success(`已导入：${result.title}`);
+    if (result.images.failed) toast.warning(i18n.t("quickImport.articleImagesMissing", { count: result.images.failed }));
+    else toast.success(i18n.t("urlImport.importSuccess", { title: result.title }));
     return note;
   } catch (error) {
     if (!(error instanceof Error) || (error as { code?: string }).code !== "WECHAT_ARTICLE_UNAVAILABLE") throw error;
@@ -291,10 +299,10 @@ export async function importWeChatArticleIntoKnowledgeTree(
 
   const body = await appPrompt({
     title: reason,
-    description: "请在微信中打开原文，复制正文后粘贴到这里。将保留文字、段落和原文链接，图片和排版不会导入。",
+    description: i18n.t("quickImport.articlePasteHelp"),
     multiline: true,
-    placeholder: "粘贴文章正文",
-    confirmText: "保存到当前位置",
+    placeholder: i18n.t("quickImport.articlePastePlaceholder"),
+    confirmText: i18n.t("quickImport.articlePasteConfirm"),
   });
   if (!body?.trim()) return null;
   checkScope();
@@ -302,7 +310,7 @@ export async function importWeChatArticleIntoKnowledgeTree(
   const doc = document.implementation.createHTMLDocument(Array.from(lines[0]).slice(0, 80).join(""));
   const link = doc.createElement("a");
   link.href = url;
-  link.textContent = "查看微信原文";
+  link.textContent = i18n.t("quickImport.articleOriginal");
   doc.body.append(link);
   for (const line of lines) {
     const paragraph = doc.createElement("p");
@@ -312,6 +320,6 @@ export async function importWeChatArticleIntoKnowledgeTree(
   const file = new File([doc.documentElement.outerHTML], "微信文章.html", { type: "text/html" });
   const note = await importHtmlFileIntoKnowledgeTree(file, parentId);
   checkScope();
-  toast.success(`已导入：${note.title}`);
+  toast.success(i18n.t("urlImport.importSuccess", { title: note.title }));
   return note;
 }
