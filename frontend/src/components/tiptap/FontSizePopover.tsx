@@ -4,6 +4,7 @@ import { Check, Type, Eraser, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FONT_SIZE_PRESETS } from "@/components/FontSizeExtension";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 /**
  * 字号选择器（轻量 Popover）
@@ -48,6 +49,8 @@ export function FontSizePopover({ editor, iconSize = 15, compact = false }: Font
   }, [open]);
 
   // 点击外部关闭（同时考虑按钮和弹层两个区域）
+  useMobileBackClose(open, () => setOpen(false));
+
   useEffect(() => {
     if (!open) return;
     const onInteract = (e: MouseEvent) => {

@@ -34,7 +34,7 @@ import { MembersPanel } from "@/components/lazyDialogs";
 import WorkspaceIconField, { DEFAULT_WORKSPACE_ICON } from "@/components/WorkspaceIconField";
 import ContextMenu, { ContextMenuItem } from "@/components/ContextMenu";
 import { useContextMenu } from "@/hooks/useContextMenu";
-import { MobileBackClose } from "@/hooks/useMobileBackClose";
+import { MobileBackClose, useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface WorkspaceSwitcherProps {
   /** 切换后父组件触发的回调，通常是 reload 数据 */
@@ -177,6 +177,8 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
       cancelled = true;
     };
   }, []);
+
+  useMobileBackClose(open, () => setOpen(false));
 
   // 点击外部关闭下拉
   useEffect(() => {

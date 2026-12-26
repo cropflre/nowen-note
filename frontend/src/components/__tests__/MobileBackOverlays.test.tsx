@@ -52,6 +52,9 @@ import { KnowledgeTreeCreateDropdown } from "@/components/KnowledgeTreeCreateDro
 import KnowledgeTreePermissionsDialog from "@/components/KnowledgeTreePermissionsDialog";
 import NoteIconPickerModal from "@/components/NoteIconPickerModal";
 import RenameContextNoteModal from "@/components/RenameContextNoteModal";
+import { TableGridPicker } from "@/components/TableGridPicker";
+import TagColorPopover from "@/components/TagColorPopover";
+import { HolidayCalendarSettings } from "@/components/calendar/HolidayCalendarSettings";
 import { SortMenu } from "@/components/noteList/SortMenu";
 import { ConfirmProvider, choose, confirm, prompt } from "@/components/ui/confirm";
 import { useContextMenu } from "@/hooks/useContextMenu";
@@ -71,6 +74,7 @@ const overlays: Array<[string, React.ReactElement]> = [
   ["新建菜单", <KnowledgeTreeCreateDropdown menu={createMenu} onClose={onClose} onCreate={vi.fn()} onCreateFromTemplate={vi.fn()} onImport={vi.fn()} />],
   ["排序菜单", <SortMenu value={{ by: "updatedAt", dir: "desc" }} onChange={vi.fn()} onClose={onClose} anchorRef={anchor}
     showNoteTime onToggleShowTime={vi.fn()} showDividers={false} onToggleDividers={vi.fn()} />],
+  ["标签颜色", <TagColorPopover x={10} y={10} currentColor="#fff" onPick={vi.fn()} onClose={onClose} />],
 ];
 
 describe("笔记列表弹出的浮层响应手机返回键", () => {
@@ -111,6 +115,23 @@ describe("笔记列表弹出的浮层响应手机返回键", () => {
     expect(onClose).toHaveBeenCalledOnce();
     await render(null);
     expect(await back()).toBe(false);
+  });
+
+  it("自己管开关的小菜单：打开时返回键收起它，收起后不再拦下返回键", async () => {
+    await render(<TableGridPicker iconSize={16} onPick={vi.fn()} />);
+    expect(await back()).toBe(false);
+    await act(async () => host.querySelector("button")!.click());
+    const grid = () => !!document.querySelector(".cursor-pointer");
+    expect(grid()).toBe(true);
+    expect(await back()).toBe(true);
+    expect(grid()).toBe(false);
+    expect(await back()).toBe(false);
+
+    await render(<HolidayCalendarSettings year={2026} variant="popover" />);
+    const details = host.querySelector("details")!;
+    await act(async () => { details.open = true; details.dispatchEvent(new Event("toggle")); });
+    expect(await back()).toBe(true);
+    expect(details.open).toBe(false);
   });
 
   it("保存还没结束时拦下返回键，但不关闭弹窗", async () => {

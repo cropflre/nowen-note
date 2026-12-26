@@ -4,6 +4,7 @@ import { Check, ChevronRight, Loader2, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/features/finance/financeUi";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import type { InlineDiffSegment } from "@/lib/editorCopilot";
 import { registerMobileBackHandler } from "@/lib/mobileBackNavigation";
 import { popoverMotion } from "@/lib/motion";
@@ -155,6 +156,7 @@ export function Menu({
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  useMobileBackClose(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {

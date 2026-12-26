@@ -47,6 +47,7 @@ import {
   insertTable,
   toggleWrap,
 } from "@/lib/markdownCommands";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 // ---------------------------------------------------------------------------
 // 命令项定义
@@ -418,6 +419,8 @@ export const MarkdownSlashMenu: React.FC<SlashMenuProps> = ({ state, items, view
       window.visualViewport?.removeEventListener("scroll", place);
     };
   }, [state.active, state.coords, filtered.length]);
+
+  useMobileBackClose(state.active && !!state.coords && filtered.length > 0, close);
 
   useEffect(() => {
     if (!state.active) return;

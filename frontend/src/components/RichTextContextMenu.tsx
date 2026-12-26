@@ -23,6 +23,7 @@ import {
   Underline as UnderlineIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import {
   addBlockBelow,
   convertBlock,
@@ -104,6 +105,8 @@ export default function RichTextContextMenu({
   const popupRef = useRef<HTMLDivElement>(null);
   const [subPanel, setSubPanel] = useState<"main" | "convert" | "insert">("main");
   const { contextMenuItems: pluginMenuItems } = usePluginSlots();
+
+  useMobileBackClose(state.open, () => { if (subPanel === "main") onClose(); else setSubPanel("main"); });
 
   useEffect(() => {
     if (!state.open) {

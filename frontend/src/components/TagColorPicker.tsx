@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 // 预设颜色面板 — 16 种常用标签颜色
 const PRESET_COLORS = [
@@ -70,6 +71,8 @@ export default function TagColorPicker({ currentColor, onColorChange, size = "sm
   useEffect(() => {
     if (open) updatePosition();
   }, [open, updatePosition]);
+
+  useMobileBackClose(open, () => setOpen(false));
 
   // 点击外部关闭
   useEffect(() => {

@@ -4,6 +4,7 @@ import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FONT_FAMILY_PRESETS, buildCustomFontFamilyValue, formatFontFamilyDisplayName } from "@/components/FontSizeExtension";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import {
   type EditorCustomFontItem,
   cachedEditorCustomFonts,
@@ -61,6 +62,8 @@ export function FontFamilyPopover({ editor, compact = false }: FontFamilyPopover
       window.removeEventListener("scroll", update, true);
     };
   }, [open]);
+
+  useMobileBackClose(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;

@@ -22,7 +22,7 @@ import { createPortal } from "react-dom";
 import { Table2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../lib/utils";
-import { MobileBackClose } from "@/hooks/useMobileBackClose";
+import { MobileBackClose, useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 interface TableGridPickerProps {
   iconSize: number;
@@ -79,6 +79,8 @@ export function TableGridPicker({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  useMobileBackClose(open, () => setOpen(false));
 
   // 点击外部 / Esc 关闭
   useEffect(() => {

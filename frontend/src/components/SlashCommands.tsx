@@ -15,6 +15,7 @@ import { ChartGantt } from "lucide-react";
 import { formatLocalDateKey } from "@/components/tasks/taskTimePlanning";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { nextFootnoteIdentifier } from "@/components/FootnoteExtensions";
 import { prompt as promptDialog } from "@/components/ui/confirm";
 import { getDailyRecordSlashCommands } from "@/components/daily-records/dailyRecordSlashCommands";
@@ -115,6 +116,8 @@ function SlashMenu({ editor, items, query, position, onSelect, onClose }: SlashM
     document.addEventListener("keydown", handleKeyDown, true);
     return () => document.removeEventListener("keydown", handleKeyDown, true);
   }, [editor, orderedItems, selectedIndex, onSelect, onClose]);
+
+  useMobileBackClose(true, onClose);
 
   // 点击外部关闭。使用 pointerdown capture，让鼠标、触控笔和触屏路径一致。
   useEffect(() => {

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { formatShortcutForCommand } from "@/lib/shortcutRegistry";
 import { COLOR_PRESETS, HIGHLIGHT_PRESETS } from "@/components/FontSizeExtension";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { rememberShortcutColor } from "./shortcutColors";
 
 /**
@@ -51,6 +52,8 @@ export function ColorPopover({ editor, iconSize = 15, compact = false }: ColorPo
       window.removeEventListener("scroll", update, true);
     };
   }, [open]);
+
+  useMobileBackClose(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;

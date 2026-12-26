@@ -75,7 +75,7 @@ import {
   SETTINGS_TAB_META,
   type SettingsTabId,
 } from "./settings/shell/settingsNavMeta";
-import { MobileBackClose } from "@/hooks/useMobileBackClose";
+import { MobileBackClose, useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 type TabId = SettingsTabId;
 
@@ -1207,6 +1207,8 @@ function AppearancePanel({ onOpenTimeZone }: { onOpenTimeZone?: () => void }) {
   }, []);
 
   useEffect(() => { loadFonts(); }, [loadFonts]);
+
+  useMobileBackClose(fontDropdownOpen, () => setFontDropdownOpen(false));
 
   // 点击外部关闭下拉
   useEffect(() => {

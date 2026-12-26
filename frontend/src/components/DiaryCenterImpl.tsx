@@ -52,7 +52,7 @@ import {
   utcSqlToLocalDateTimeInput,
 } from "@/lib/dateTime";
 import { relativeLocalDateKey } from "@/lib/dailyRecords";
-import { MobileBackClose } from "@/hooks/useMobileBackClose";
+import { MobileBackClose, useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 // 心情选项
 const MOODS = [
@@ -658,6 +658,8 @@ function ComposeBox({ onPost }: { onPost: () => void }) {
       el.style.height = Math.min(el.scrollHeight, 200) + "px";
     }
   }, []);
+
+  useMobileBackClose(showMoods, () => setShowMoods(false));
 
   // 点击外部关闭心情选择器
   useEffect(() => {
@@ -1720,6 +1722,8 @@ function DiaryEditor({
     autoResize();
   }, [autoResize]);
 
+  useMobileBackClose(showMoods, () => setShowMoods(false));
+
   // 点击外部关闭心情面板
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -2339,6 +2343,8 @@ function FilterBar({
   const [draftTo, setDraftTo] = useState(customRange.to || "");
   const popoverRef = useRef<HTMLDivElement>(null);
 
+  useMobileBackClose(showCustom, () => setShowCustom(false));
+
   // 点外部关闭弹层 + Esc 关闭
   useEffect(() => {
     if (!showCustom) return;
@@ -2585,6 +2591,8 @@ export default function DiaryCenter() {
       /* ignore */
     }
   }, [activeFilters]);
+
+  useMobileBackClose(showMoodFilter, () => setShowMoodFilter(false));
 
   // 心情筛选面板点击外部关闭
   useEffect(() => {

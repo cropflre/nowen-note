@@ -31,6 +31,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "@/lib/api";
 import { getEffectiveTimeZone } from "@/lib/dateTime";
 import { useAppTimeZone } from "@/hooks/useAppTimeZone";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { toast } from "@/lib/toast";
 import type { Task } from "@/types";
 import {
@@ -644,6 +645,8 @@ export function TaskTimePlanner({
       setMaterializingKey(null);
     }
   };
+
+  useMobileBackClose(!!slotContextMenu, () => setSlotContextMenu(null));
 
   useEffect(() => {
     if (!slotContextMenu) return;

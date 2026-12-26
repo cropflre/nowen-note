@@ -25,6 +25,7 @@ import { formatCodeBlockLanguageLabel } from "@/lib/codeBlockLowlight";
 import { CODE_BLOCK_POPULAR_LANGUAGES } from "@/lib/codeBlockLanguageRegistry";
 import { copyText } from "@/lib/clipboard";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { recordPhaseAPerfEvent } from "@/lib/phaseAPerfDiagnostics";
 import {
   getEditorEditableSnapshot,
@@ -256,6 +257,9 @@ function OrdinaryCodeBlockView(props: NodeViewProps) {
     if (typeof pos !== "number") return;
     replaceCodeBlockWithPlainText(editor, pos, node);
   }, [editor, getPos, node]);
+
+  useMobileBackClose(showLangPicker, () => { setShowLangPicker(false); setLangFilter(""); });
+  useMobileBackClose(showThemePicker, () => setShowThemePicker(false));
 
   // 点击外部关闭语言选择器
   useEffect(() => {

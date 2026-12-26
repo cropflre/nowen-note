@@ -21,6 +21,7 @@ import {
 import { usesFunctionalNoteList } from "@/lib/unifiedTreeOnlyLayout";
 import { cn } from "@/lib/utils";
 import { useRailMode, type RailMode } from "@/hooks/useRailMode";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { toast } from "@/lib/toast";
 
 type DisplayLayoutMode = NoteWorkspaceLayoutMode | "focus";
@@ -136,6 +137,8 @@ export default function NoteWorkspaceLayoutController() {
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [wideLayoutSupported]);
+
+  useMobileBackClose(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;

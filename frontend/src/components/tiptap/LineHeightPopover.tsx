@@ -4,6 +4,7 @@ import { Eraser, ChevronDown, Rows3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LINE_HEIGHT_PRESETS } from "@/components/LineHeightExtension";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 const LINE_HEIGHT_ATTR_TYPES = ["paragraph", "heading", "listItem", "taskItem", "blockquote", "tableCell", "tableHeader"];
 
@@ -47,6 +48,8 @@ export function LineHeightPopover({ editor, iconSize = 15, compact = false }: Li
       window.removeEventListener("scroll", update, true);
     };
   }, [open]);
+
+  useMobileBackClose(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;

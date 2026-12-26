@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 // 预设颜色面板 — 与 TagColorPicker 保持一致的 16 色
 export const PRESET_TAG_COLORS = [
@@ -49,6 +50,8 @@ export default function TagColorPopover({
       if (left !== x || top !== y) setPos({ top, left });
     });
   }, [x, y]);
+
+  useMobileBackClose(true, onClose);
 
   // 外点/ESC/滚动/resize 关闭
   useEffect(() => {

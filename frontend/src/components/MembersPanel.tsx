@@ -23,6 +23,7 @@ import {
   type UserPublicInfo,
 } from "@/types";
 import { Modal } from "@/components/WorkspaceSwitcher";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { confirm as confirmDialog } from "@/components/ui/confirm";
@@ -917,6 +918,8 @@ function RoleSelect({
     const top = placement === "bottom" ? rect.bottom + 4 : rect.top - 4 - MENU_EST_HEIGHT;
     setPos({ top, left, placement });
   };
+
+  useMobileBackClose(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;

@@ -65,7 +65,7 @@ import type {
   ShareManagementResponse,
   SharePermission,
 } from "@/types";
-import { MobileBackClose } from "@/hooks/useMobileBackClose";
+import { MobileBackClose, useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 const PAGE_SIZE = 20;
 
@@ -480,6 +480,8 @@ function PublicOriginRiskControl({
   useEffect(() => {
     setOriginDraft(configuredOrigin);
   }, [configuredOrigin]);
+
+  useMobileBackClose(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;

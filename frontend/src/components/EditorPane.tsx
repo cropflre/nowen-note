@@ -463,6 +463,11 @@ function OrdinaryEditorPane({
       return true;
     });
   }, [showMobileOutline]);
+
+  useEffect(() => {
+    if (!showDesktopMoreMenu) return;
+    return registerMobileBackHandler("sheet", () => { setShowDesktopMoreMenu(false); });
+  }, [showDesktopMoreMenu]);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [showCommentPanel, setShowCommentPanel] = useState(false);
@@ -2635,12 +2640,12 @@ const moveToTrash = useCallback(async () => {
       {/* Desktop Editor Header */}
       <div
         data-desktop-drag-region=""
+        data-yields-to-keyboard=""
         className="hidden md:flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 xl:px-4 py-2 border-b border-app-border bg-app-surface/30 transition-colors"
       >
         {/* 两组的最小宽度正好放得下各自的按钮：分屏变窄时先缩短保存状态，再放不下就换行，不和对面叠在一起。 */}
         <div className={cn("flex flex-1 items-center gap-1.5", navHistory.canGoBack || navHistory.canGoForward ? "min-w-[12.75rem]" : "min-w-[9rem]")}>
           {(navHistory.canGoBack || navHistory.canGoForward) && (
-        data-yields-to-keyboard=""
             <div className="flex shrink-0 items-center gap-0.5 mr-0.5" data-note-nav-history="">
               <button
                 type="button"

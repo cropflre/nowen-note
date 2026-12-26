@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { Check, ChevronDown, FileCode, FileText, Folder, List, Lock, Pin, Plus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { useApp, useAppActions, type OpenNoteTab } from "@/store/AppContext";
 import { api } from "@/lib/api";
 import { markNewNoteForImmediateEdit } from "@/lib/newNoteImmediateEdit";
@@ -458,6 +459,14 @@ export default function NoteTabsBar() {
     setContextMenu(null);
   }, []);
 
+  const closeMenus = useCallback(() => {
+    setContextMenu(null);
+    setCreateMenu(null);
+    setCreateNotebookMenu(null);
+    setTabListMenu(null);
+  }, []);
+  useMobileBackClose(!!(contextMenu || createMenu || createNotebookMenu || tabListMenu), closeMenus);
+
   useEffect(() => {
     if (!contextMenu && !createMenu && !createNotebookMenu && !tabListMenu) return;
     const onPointerDown = (event: MouseEvent) => {
@@ -466,17 +475,11 @@ export default function NoteTabsBar() {
       if (createNotebookMenuRef.current?.contains(event.target as Node)) return;
       if (tabListMenuRef.current?.contains(event.target as Node)) return;
       if (tabListTriggerRef.current?.contains(event.target as Node)) return;
-      setContextMenu(null);
-      setCreateMenu(null);
-      setCreateNotebookMenu(null);
-      setTabListMenu(null);
+      closeMenus();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setContextMenu(null);
-        setCreateMenu(null);
-        setCreateNotebookMenu(null);
-        setTabListMenu(null);
+        closeMenus();
         if (tabListMenu) {
           window.requestAnimationFrame(() => tabListTriggerRef.current?.focus());
         }
@@ -488,7 +491,7 @@ export default function NoteTabsBar() {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [contextMenu, createMenu, createNotebookMenu, tabListMenu]);
+  }, [closeMenus, contextMenu, createMenu, createNotebookMenu, tabListMenu]);
 
   useEffect(() => {
     if (contextMenu && !targetTab) setContextMenu(null);
@@ -615,10 +618,10 @@ export default function NoteTabsBar() {
   return (
     <div
       data-desktop-drag-region=""
+      data-yields-to-keyboard=""
       className="relative hidden md:flex h-9 shrink-0 items-stretch border-b border-app-border bg-app-surface/60 overflow-hidden"
       aria-label={t("editorTabs.openedTabs")}
     >
-      data-yields-to-keyboard=""
       <div ref={tabsViewportRef} className="flex min-w-0 flex-1 items-stretch overflow-hidden px-2">
         {visibleTabs.map((tab) => {
           const active = activeNote?.id === tab.id;

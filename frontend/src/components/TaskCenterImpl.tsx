@@ -75,7 +75,7 @@ import { useContextMenu } from "@/hooks/useContextMenu";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { SubtaskInput, type SubtaskSchedule } from "./tasks/SubtaskInput";
 import { isTaskCenterModuleVisible } from "@/lib/navigationVisibility";
-import { MobileBackClose } from "@/hooks/useMobileBackClose";
+import { MobileBackClose, useMobileBackClose } from "@/hooks/useMobileBackClose";
 const TaskSaveNoteDialog = lazyDialog(async () => ({ default: (await import("./tasks/TaskSaveNoteDialog")).TaskSaveNoteDialog }));
 const TaskRecurrenceDeleteDialog = lazyDialog(async () => ({ default: (await import("./tasks/TaskRecurrenceDeleteDialog")).TaskRecurrenceDeleteDialog }));
 const TaskContextMenu = lazyDialog(() => import("./tasks/TaskContextMenu"));
@@ -682,6 +682,9 @@ export default function TaskCenter() {
     toolbarSearchReturnFocus.current = false;
     toolbarSearchButtonRef.current?.focus();
   }, [toolbarSearchOpen]);
+
+  useMobileBackClose(toolbarMenuOpen, () => setToolbarMenuOpen(false));
+  useMobileBackClose(calendarCreateOpen, () => { setCalendarCreateOpen(false); setCalendarCreateFailed(false); });
 
   useEffect(() => {
     if (!calendarCreateOpen) return;

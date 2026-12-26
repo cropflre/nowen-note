@@ -16,6 +16,7 @@ import {
   SquareCheckBig,
   Type,
 } from "lucide-react";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { parseNoteLinkQuery, type NoteTitleMode } from "@/lib/noteLinkSyntax";
@@ -220,6 +221,8 @@ export function NoteLinkMenu({
     document.addEventListener("keydown", handler, true);
     return () => document.removeEventListener("keydown", handler, true);
   }, [alias, blockSearch, canCreate, createTarget, filteredBlocks, loadBlocks, onClose, onSelect, results, selectedIndex, selectedNote, selectionOptions, view]);
+
+  useMobileBackClose(true, () => { if (view === "blocks") setView("search"); else onClose(); });
 
   useEffect(() => {
     const outside = (event: MouseEvent) => {

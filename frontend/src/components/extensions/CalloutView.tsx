@@ -22,6 +22,7 @@ import { createPortal } from "react-dom";
 import { NodeViewWrapper, NodeViewContent, NodeViewProps } from "@tiptap/react";
 import { Palette } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { cn } from "@/lib/utils";
 import { getEditorEditableSnapshot, subscribeEditorEditable } from "@/lib/editorEditableStore";
 import {
@@ -62,6 +63,8 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
     );
     setPos({ top, left });
   }, []);
+
+  useMobileBackClose(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) {

@@ -10,6 +10,7 @@ import {
   BookmarkPlus, Trash2, Pencil, AlertTriangle
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { confirm as confirmDialog } from "@/components/ui/confirm";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -267,6 +268,8 @@ export default function AIWritingAssistant({
       resultRef.current.scrollTop = resultRef.current.scrollHeight;
     }
   }, [result]);
+
+  useMobileBackClose(true, onClose);
 
   // 点击外部关闭
   useEffect(() => {

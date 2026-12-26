@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import douyinBrand from "@/assets/community/brand-icons/douyin.png";
 import douyinCode from "@/assets/community/nowen-lab-douyin.png";
 
@@ -30,6 +31,8 @@ export default function DouyinCommunityEntry({ className }: { className?: string
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
   }, [open]);
+
+  useMobileBackClose(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;

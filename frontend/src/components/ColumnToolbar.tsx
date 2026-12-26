@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { Plus, MoreHorizontal, LayoutGrid, Trash2 } from "lucide-react";
 import type { Editor } from "@tiptap/react";
 import { useTranslation } from "react-i18next";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 const MAX_COLUMNS = 6;
 
@@ -139,6 +140,8 @@ export function ColumnToolbar({ editor, editable }: ColumnToolbarProps) {
       if (showTimerRef.current != null) window.clearTimeout(showTimerRef.current);
     };
   }, [editor, editable]);
+
+  useMobileBackClose(!!menu, () => setMenu(null));
 
   // 点击外部关闭菜单
   useEffect(() => {

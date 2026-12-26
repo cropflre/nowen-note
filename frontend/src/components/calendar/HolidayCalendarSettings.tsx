@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Settings2 } from "lucide-react";
 import { useHolidayCalendar } from "@/hooks/useHolidayCalendar";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 /**
  * `row` is a full-width disclosure row (moments calendar). `popover` keeps the same
@@ -14,11 +15,13 @@ export function HolidayCalendarSettings({ year, variant = "row" }: { year: numbe
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
 
+  const close = () => { if (detailsRef.current) detailsRef.current.open = false; };
+  useMobileBackClose(variant === "popover" && open, close);
+
   useEffect(() => {
     if (variant !== "popover" || !open) return;
     const closeOutside = (event: PointerEvent) => {
-      const details = detailsRef.current;
-      if (details && !details.contains(event.target as Node)) details.open = false;
+      if (!detailsRef.current?.contains(event.target as Node)) close();
     };
     document.addEventListener("pointerdown", closeOutside);
     return () => document.removeEventListener("pointerdown", closeOutside);
