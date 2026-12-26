@@ -13,7 +13,7 @@ import AssetTagEditor from "../fileExplorer/AssetTagEditor";
  *   - 删除按钮默认隐藏，FileManager 显式开启。
  *   - 跳转笔记按钮可选；不传时引用列表只读展示。
  */
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   X,
@@ -185,7 +185,11 @@ export default function AttachmentDetailDrawer({
   const [copyingFormat, setCopyingFormat] = useState<ImageHostFormat | null>(null);
   const [expanded, setExpanded] = useState(false);
   // 宽屏的文件管理页里它是右侧的一栏，不是浮层，不能从文件列表抢走焦点；放大后才是。
-  const sideColumn = embedded && !expanded && window.matchMedia("(min-width: 1280px)").matches;
+  // 只在打开或放大时判断：窗口后来变窄，也不能把焦点从列表或上面的弹窗里抢走。
+  const sideColumn = useMemo(
+    () => !!attachmentId && embedded && !expanded && window.matchMedia("(min-width: 1280px)").matches,
+    [attachmentId, embedded, expanded],
+  );
   const panelRef = useOverlayEscape<HTMLDivElement>(!!attachmentId && !sideColumn, () => {
     if (embedded && expanded) setExpanded(false);
     else onClose();

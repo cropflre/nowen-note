@@ -83,6 +83,19 @@ describe("attachment detail public link", () => {
     expect(mocks.copy).toHaveBeenLastCalledWith(`![截图.png](${stable})`);
   });
 
+  it("a side column that becomes an overlay in a narrower window leaves the focus where it is", async () => {
+    let wide = true;
+    vi.stubGlobal("matchMedia", (media: string) => ({ matches: wide && media.includes("1280px"), media, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const above = document.body.appendChild(document.createElement("button"));
+    const show = () => act(async () => { root.render(<AttachmentDetailDrawer attachmentId="file-1" embedded onClose={vi.fn()} />); });
+    await show();
+    above.focus();
+    wide = false;
+    await show();
+    expect(document.activeElement).toBe(above);
+    above.remove();
+  });
+
   it("copies nothing when the server refuses a public link", async () => {
     mocks.share.mockRejectedValue(new Error("此文件已关闭公开外链"));
     await render();
