@@ -61,6 +61,7 @@ import {
 } from "@/components/knowledgeTreeImport";
 import { choose, confirm, prompt } from "@/components/ui/confirm";
 import { useContextMenu } from "@/hooks/useContextMenu";
+import { ROW_MENU_BUTTON } from "@/hooks/useTreeRowFocus";
 import { useFolderUnlock } from "@/hooks/useFolderUnlock";
 import { useNoteLoader } from "@/hooks/useNoteLoader";
 import { useMobileSidebarControlsCollapsed } from "@/hooks/useMobileSidebarControlsCollapsed";
@@ -1398,7 +1399,7 @@ export default function MobileKnowledgeTreePanel({
           className={cn(
             "mr-1 shrink-0 items-center justify-center text-tx-tertiary hover:bg-app-active hover:text-tx-primary",
             variant === "mobile" ? "h-9 w-9 rounded-lg" : "h-7 w-7 rounded-md",
-            effectiveActionVisibility,
+            multiSelectMode ? "hidden" : variant === "mobile" ? "flex" : ROW_MENU_BUTTON,
           )}
           aria-label={t("knowledgeTreeUi.more", { title: node.title })}
         >

@@ -301,22 +301,24 @@ function DialogShell({
   // 退出动画期间（已从栈移除但仍在 DOM 中）不再拦截点击，避免吞掉紧随其后的操作。
   const isPresent = useIsPresent();
   useMobileBackClose(isPresent, onCancel);
-  // 记录弹窗出现前的焦点（自动聚焦在 30ms 后才执行，挂载时仍是触发元素 / 编辑器）。
-  const [returnFocusTarget] = React.useState<HTMLElement | null>(() =>
-    typeof document !== "undefined" && document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null,
-  );
+  // 记录弹窗出现前的焦点（自动聚焦在 30ms 后才执行，此时仍是触发元素 / 编辑器）。
+  // 从右键菜单打开时，菜单在同一次提交里关闭并把焦点还给原处，所以等提交之后再记。
+  const returnFocusTarget = React.useRef<Element | null>(null);
+  React.useEffect(() => { returnFocusTarget.current = document.activeElement; }, []);
 
-  // 卸载（退出动画结束）时：只有焦点仍留在弹窗内或已丢到 body，才还给原元素；
-  // 调用方在 then 里主动移动过焦点、或原元素已被删除时不干预。
-  React.useLayoutEffect(() => () => {
-    const target = returnFocusTarget;
-    if (!target || !target.isConnected || target === document.body) return;
+  // 只有焦点仍留在弹窗内或已丢到 body，才还给原元素；调用方在 then 里主动移动过焦点时不干预。
+  // 原元素已经不在时只离开弹窗，免得按键还落在正在消失的按钮上。
+  const giveFocusBack = React.useCallback(() => {
+    const target = returnFocusTarget.current;
     const active = document.activeElement;
-    const focusLost = !active || active === document.body || !!shellRef.current?.contains(active);
-    if (focusLost) target.focus({ preventScroll: true });
-  }, [returnFocusTarget]);
+    const inShell = active instanceof HTMLElement && !!shellRef.current?.contains(active);
+    if (active && active !== document.body && !inShell) return;
+    if (target instanceof HTMLElement && target.isConnected && target !== document.body) target.focus({ preventScroll: true });
+    else if (inShell) active.blur();
+  }, []);
+  // 退出动画一开始就还，不等动画结束。不能写成清理函数：React 会在它之后把焦点恢复到还没移除的按钮上。
+  React.useLayoutEffect(() => { if (!isPresent) giveFocusBack(); }, [giveFocusBack, isPresent]);
+  React.useLayoutEffect(() => giveFocusBack, [giveFocusBack]);
 
   React.useEffect(() => {
     // 自动聚焦：prompt 优先聚焦输入框；danger 默认聚焦取消（防误回车）；其它聚焦确认

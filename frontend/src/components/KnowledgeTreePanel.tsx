@@ -93,6 +93,7 @@ import {
   type KnowledgeTreeNode,
 } from "@/lib/knowledgeTreeApi";
 import { KNOWLEDGE_TREE_CHANGED_EVENT, useActiveSidebarSurface, useKnowledgeTreeReload } from "@/hooks/useKnowledgeTreeReload";
+import { ROW_MENU_BUTTON, useTreeRowFocus } from "@/hooks/useTreeRowFocus";
 import { isActiveKnowledgeTreeDocument } from "@/lib/knowledgeTreeModel";
 import { noteTemplatesApi } from "@/lib/noteTemplatesApi";
 import {
@@ -506,6 +507,7 @@ export function KnowledgeTreePanel({
     );
   }, []);
   const { nodes, setNodes, loading, error, sharedLoadError, reload } = useKnowledgeTreeReload(variant, surfaceActive, onTreeLoaded);
+  const moveFocusOffRows = useTreeRowFocus(rootRef, nodes);
   const menuNode = menu.targetId ? nodes.find((candidate) => candidate.id === menu.targetId) || null : null;
   const expansionScope = getKnowledgeTreeExpansionScope();
   const subscribeExpansion = useCallback(
@@ -748,13 +750,14 @@ export function KnowledgeTreePanel({
   }, [visibleNodes]);
 
   useEffect(() => {
-    if (!surfaceActive || (selectedNodeIds.size === 0 && !multiSelectMode)) return;
+    // 批量移动的面板开着时，Esc 先关面板。
+    if (!surfaceActive || batchMoving || (selectedNodeIds.size === 0 && !multiSelectMode)) return;
     const exitSelection = (event: KeyboardEvent) => {
       if (event.key === "Escape") clearSelection();
     };
     window.addEventListener("keydown", exitSelection);
     return () => window.removeEventListener("keydown", exitSelection);
-  }, [clearSelection, multiSelectMode, selectedNodeIds.size, surfaceActive]);
+  }, [batchMoving, clearSelection, multiSelectMode, selectedNodeIds.size, surfaceActive]);
 
   // Selecting or restoring an active note must not override the user's folder disclosure choices.
   const activateNote = useCallback((
@@ -971,6 +974,7 @@ export function KnowledgeTreePanel({
       confirmText: t("common.delete"),
     });
     if (!accepted) return;
+    moveFocusOffRows(topLevelSelectedNodes.map((node) => node.id));
     try {
       const result = await knowledgeTreeApi.batchRemove(topLevelSelectedNodes.map((node) => node.id));
       const deletedNoteIds = affectedKnowledgeNoteIds(nodes, result.affectedNodeIds);
@@ -1305,6 +1309,7 @@ export function KnowledgeTreePanel({
       });
       if (!ok) return;
     }
+    moveFocusOffRows([node.id]);
     try {
       const deleted = await withFolderUnlock(() => knowledgeTreeApi.remove(node.id, mode));
       const deletedNoteIds = affectedKnowledgeNoteIds(nodes, deleted.affectedNodeIds);
@@ -1737,6 +1742,9 @@ export function KnowledgeTreePanel({
             )}
             aria-label={isExpanded ? t("codeToolbar.collapse") : t("codeToolbar.expand")}
             aria-expanded={hasChildren ? isExpanded : undefined}
+            // 没有子节点时只占位对齐，不让键盘和读屏停在按了没反应的按钮上。
+            aria-hidden={hasChildren ? undefined : true}
+            tabIndex={hasChildren ? undefined : -1}
           >
             {/* 单个箭头旋转 90°，展开 / 折叠两个方向都有连续反馈。 */}
             {hasChildren ? (
@@ -1850,9 +1858,11 @@ export function KnowledgeTreePanel({
             className={cn(
               "items-center justify-center rounded text-tx-tertiary hover:bg-app-active",
               variant === "mobile" ? "h-8 w-8" : "h-6 w-6",
-              effectiveActionVisibility,
+              // Mac 键盘没有菜单键：键盘停在这一行时也显示，才能打开行菜单。
+              multiSelectMode ? "hidden" : variant === "mobile" ? "flex" : ROW_MENU_BUTTON,
             )}
             title={t("auditI18n.more")}
+            aria-label={t("knowledgeTreeUi.more", { title: node.title })}
           ><MoreHorizontal size={14} /></button>
         </div>
         {(isExpanded || draft?.parentId === node.id) && (
@@ -2235,7 +2245,10 @@ export function KnowledgeTreePanel({
           nodes={visibleNodes.filter((node) => isFolderUnlocked(node, unlockedFolderIds))}
           children={allChildren}
           sortMode={currentSortMode}
-          onMoved={() => void reload()}
+          onMoved={() => {
+            moveFocusOffRows([movingNode.id]);
+            void reload();
+          }}
           onClose={() => setMovingNode(null)}
         />
       )}
@@ -2245,7 +2258,8 @@ export function KnowledgeTreePanel({
           nodes={visibleNodes}
           targetNodes={visibleNodes.filter((node) => isFolderUnlocked(node, unlockedFolderIds))}
           sortMode={currentSortMode}
-          onMoved={() => {
+          onMoved={(movedIds) => {
+            moveFocusOffRows(movedIds);
             clearSelection();
             emitTreeChanged("nodes-batch-moved");
           }}

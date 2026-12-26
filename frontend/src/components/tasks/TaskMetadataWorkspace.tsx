@@ -523,7 +523,7 @@ export function TaskMetadataWorkspace({ children }: { children: React.ReactNode 
                 >{view.name}</button>
                 <button
                   onClick={() => void removeView(view.id)}
-                  className="mr-1 hidden rounded-full p-0.5 text-tx-tertiary hover:bg-app-hover hover:text-red-500 group-hover:inline-flex"
+                  className="mr-1 hidden rounded-full p-0.5 text-tx-tertiary hover:bg-app-hover hover:text-red-500 group-focus-within:inline-flex group-hover:inline-flex"
                   title={copy.remove}
                 ><X size={10} /></button>
               </div>

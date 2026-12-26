@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { ROW_MENU_BUTTON } from "@/hooks/useTreeRowFocus";
 
 const sidebarSource = readFileSync(path.resolve(__dirname, "../Sidebar.tsx"), "utf8");
 const quickPanelSource = readFileSync(path.resolve(__dirname, "../MobileKnowledgeTreePanel.tsx"), "utf8");
@@ -70,10 +71,13 @@ describe("desktop knowledge tree browsing mode", () => {
     expect(quickPanelSource).toContain("Ctrl K");
   });
 
-  it("reveals quick-browse row actions only on hover outside mobile", () => {
+  it("reveals quick-browse row actions only on hover or keyboard focus outside mobile", () => {
     expect(quickPanelSource).toContain('const actionVisibility = variant === "mobile" ? "flex" : "hidden group-hover:flex";');
     expect(quickPanelSource).toContain('const effectiveActionVisibility = multiSelectMode ? "hidden" : actionVisibility;');
-    expect(quickPanelSource.match(/effectiveActionVisibility/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(quickPanelSource.match(/effectiveActionVisibility/g)?.length).toBeGreaterThanOrEqual(2);
+    // “更多”平时收成看不见的一点，不能不渲染，否则键盘走不到。
+    expect(quickPanelSource).toContain('multiSelectMode ? "hidden" : variant === "mobile" ? "flex" : ROW_MENU_BUTTON');
+    expect(ROW_MENU_BUTTON).toContain("group-[:not(:hover):not(:focus-within)]:sr-only");
   });
 
   it("keeps desktop quick-browse hover rows limited to create and more actions", () => {

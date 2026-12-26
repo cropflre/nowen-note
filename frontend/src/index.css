@@ -38,6 +38,14 @@
   }
 }
 
+/* 只在鼠标悬停时出现的按钮，键盘焦点走到那里也要看得见。 */
+.opacity-0[class*="group-hover"]:focus-visible {
+  opacity: 1;
+}
+.opacity-0[class*="group-hover"]:has(:focus-visible) {
+  opacity: 1;
+}
+
 /* ===== Light Theme (榛樿) ===== */
 :root {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif;

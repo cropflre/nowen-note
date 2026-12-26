@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
 import { FileText, Folder, FolderInput, Loader2, Search, Trash2, TreePine, X } from "lucide-react";
 
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
 import {
   knowledgeTreeDescendantIds,
@@ -66,6 +67,7 @@ export function KnowledgeTreeBatchMovePanel({
 }) {
   const { t } = useTranslation();
   const [moving, setMoving] = useState(false);
+  const panelRef = useOverlayEscape<HTMLDivElement>(true, () => { if (!moving) onClose(); });
   const [filterQuery, setFilterQuery] = useState("");
   const [foldersOnly, setFoldersOnly] = useState(false);
   const roots = useMemo(
@@ -123,7 +125,14 @@ export function KnowledgeTreeBatchMovePanel({
   };
 
   return (
-    <div data-knowledge-tree-batch-move-panel="" className="absolute inset-0 z-30 flex flex-col bg-app-sidebar" onClick={(event) => event.stopPropagation()}>
+    <div
+      ref={panelRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-label={t("knowledgeTreeUi.moveItems", { count: selectedNodes.length })}
+      data-knowledge-tree-batch-move-panel="" className="absolute inset-0 z-30 flex flex-col bg-app-sidebar outline-none"
+      onClick={(event) => event.stopPropagation()}
+    >
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-app-border px-3">
         <FolderInput size={16} className="shrink-0 text-amber-500" />
         <div className="min-w-0 flex-1 truncate text-sm font-semibold text-tx-primary">{t("knowledgeTreeUi.moveItems", { count: selectedNodes.length })}</div>

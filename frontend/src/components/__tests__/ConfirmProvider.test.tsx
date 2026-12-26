@@ -2,7 +2,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ConfirmProvider, prompt } from "@/components/ui/confirm";
+import { ConfirmProvider, confirm, prompt } from "@/components/ui/confirm";
 import i18n from "@/i18n";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -74,6 +74,45 @@ describe("ConfirmProvider", () => {
     });
     await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
     await expect(result).resolves.toBe("新名字");
+  });
+
+  it("从菜单里打开的确认框一关闭，焦点就回到打开菜单的地方；那里已经没了就离开弹窗", async () => {
+    // 与右键菜单一样：焦点先进菜单，菜单关闭时还给打开它的那一行。
+    const Menu = ({ close }: { close: () => void }) => {
+      const item = React.useRef<HTMLButtonElement>(null);
+      React.useEffect(() => {
+        const row = document.activeElement as HTMLElement;
+        item.current!.focus();
+        return () => { if (document.activeElement === document.body) row.focus(); };
+      }, []);
+      return <button ref={item} data-menu="" onClick={() => { close(); void confirm({ title: "删除笔记？", danger: true }); }}>删除</button>;
+    };
+    let removeRow = () => {};
+    const Page = () => {
+      const [open, setOpen] = React.useState(false);
+      const [removed, setRemoved] = React.useState(false);
+      removeRow = () => setRemoved(true);
+      return <>{!removed && <button data-row="" onClick={() => setOpen(true)}>笔记</button>}{open && <Menu close={() => setOpen(false)} />}</>;
+    };
+    const host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+    await act(async () => root?.render(<ConfirmProvider><Page /></ConfirmProvider>));
+    const row = host.querySelector<HTMLElement>("[data-row]")!;
+    const press = async (label: string) => {
+      const button = [...document.querySelectorAll<HTMLElement>(".nowen-confirm-panel button, [role='dialog'] button")].reverse().find((item) => item.textContent?.trim() === label)!;
+      button.focus();
+      await act(async () => button.click());
+    };
+
+    for (const rowStays of [true, false]) {
+      row.focus();
+      await act(async () => row.click());
+      await act(async () => host.querySelector<HTMLElement>("[data-menu]")!.click());
+      await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+      if (!rowStays) await act(async () => removeRow());
+      await press("取消");
+      expect(document.activeElement).toBe(rowStays ? row : document.body);
+    }
   });
 
   it("没有指定按钮文字时跟随界面语言", async () => {
