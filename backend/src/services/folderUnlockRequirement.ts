@@ -3,6 +3,8 @@ import type { Context } from "hono";
 
 import { getDb } from "../db/schema.js";
 import {
+  canViewNoteThroughFolderPasswords,
+  hasAnyPasswordProtectedFolders,
   listFoldersToUnlockBeforeMove,
   listLockedFolderNodeIds,
   resolveUnlockedFolderNodeIds,
@@ -16,6 +18,14 @@ export function unlockedFoldersOf(c: Context): Set<string> {
     c.req.header("X-User-Id") || "",
     c.req.header("X-Folder-Unlock-Tokens"),
   );
+}
+
+/** 列表逐篇过滤用：笔记所在的密码目录是否都已解锁。 */
+export function unlockedNoteFilter(c: Context): (noteId: string) => boolean {
+  const db = getDb();
+  if (!hasAnyPasswordProtectedFolders(db)) return () => true;
+  const unlocked = unlockedFoldersOf(c);
+  return (noteId) => canViewNoteThroughFolderPasswords(db, noteId, unlocked);
 }
 
 /** 目录还没解锁时给用户的说明。看不到的上级目录无法解锁，也不能把它的名字告诉对方。 */

@@ -1,4 +1,5 @@
 import { getBaseUrl } from "@/lib/api.impl";
+import { folderUnlockRequestHeaders } from "@/lib/knowledgeTreePassword";
 import { parseInternalNoteHref } from "@/lib/noteLinkSyntax";
 
 const STORAGE_KEY = "nowen.pendingBlockNavigation";
@@ -66,7 +67,7 @@ async function resolveBlockLink(
       `${getBaseUrl()}/blocks/resolve?link=${encodeURIComponent(href)}`,
       {
         signal: controller.signal,
-        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...folderUnlockRequestHeaders() },
       },
     );
     if (!response.ok) return { ...fallback, redirected: false };

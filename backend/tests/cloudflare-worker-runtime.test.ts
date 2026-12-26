@@ -13,7 +13,7 @@ process.env.ADMIN_PASSWORD = "worker-test-password";
 
 type DoSqlite = typeof import("../src/cloudflare/doSqlite");
 let doSqlite: DoSqlite;
-let request: (url: string, init?: { method?: string; body?: unknown; token?: string }) => Promise<Response>;
+let request: (url: string, init?: { method?: string; body?: unknown; token?: string; unlock?: string }) => Promise<Response>;
 
 /** Durable Object storage on a private in-memory database: no custom functions, scripts or one bound statement. */
 function durableObjectStorage(db = new Database(":memory:")) {
@@ -46,9 +46,11 @@ before(async () => {
   doSqlite = await import("../src/cloudflare/doSqlite");
   const { bootWorkerRuntime, fetchApp } = await import("../src/cloudflare/app");
   const app = bootWorkerRuntime(durableObjectStorage() as never);
-  request = async (url, { method = "GET", body, token } = {}) => fetchApp(app, new Request(`https://worker.test${url}`, {
+  request = async (url, { method = "GET", body, token, unlock } = {}) => fetchApp(app, new Request(`https://worker.test${url}`, {
     method,
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: {
+      "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(unlock ? { "X-Folder-Unlock-Tokens": unlock } : {}),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   }));
 });
@@ -126,4 +128,32 @@ test("the Worker serves the features it promises with real data", async () => {
     if (/searchword|notebookId/.test(url)) assert.match(await response.text(), new RegExp(note.id), url);
   }
   assert.equal((await request("/api/knowledge-tree")).status, 401);
+});
+
+test("the Worker keeps a password-protected folder closed until it is unlocked", async () => {
+  const { token } = await (await request("/api/auth/login", { method: "POST", body: { username: "admin", password: "worker-test-password" } })).json() as { token: string };
+  const call = async (method: string, url: string, body?: unknown, unlock?: string) => {
+    const response = await request(url, { method, body, token, unlock });
+    return { status: response.status, text: await response.text() };
+  };
+  const ok = async (...args: Parameters<typeof call>) => { const result = await call(...args); assert.ok(result.status < 300, `${args[1]} ${result.status} ${result.text}`); return JSON.parse(result.text); };
+  const folder = await ok("POST", "/api/notebooks", { name: "Private folder" });
+  const secret = "topsecretword";
+  const note = await ok("POST", "/api/notes", {
+    notebookId: folder.id, title: `${secret} title`, contentText: secret,
+    content: JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: secret }] }] }),
+  });
+  const { nodes } = await ok("GET", "/api/knowledge-tree") as { nodes: Array<{ id: string; resourceId: string }> };
+  const node = nodes.find((entry) => entry.resourceId === folder.id)!;
+  await ok("PUT", `/api/knowledge-tree/nodes/${node.id}/password`, { newPassword: "folder-pass" });
+  const unlock = (await ok("POST", `/api/knowledge-tree/nodes/${node.id}/unlock`, { password: "folder-pass" })).unlockToken as string;
+  assert.ok(unlock);
+
+  // The tree still names what is inside (clients hide it); everything else must not reveal the note.
+  const reads = ["/api/notes", `/api/notes?notebookId=${folder.id}`, `/api/notes/${note.id}`, `/api/search?q=${secret}`, `/api/blocks/note/${note.id}`, "/api/files"];
+  for (const [url, allowed] of reads.map((entry, index) => [entry, index < 5] as const)) {
+    assert.ok(!(await call("GET", url)).text.includes(secret), `${url} without unlocking`);
+    if (allowed) assert.ok((await call("GET", url, undefined, unlock)).text.includes(secret), `${url} after unlocking`);
+  }
+  assert.equal((await call("POST", `/api/notes/${note.id}/duplicate`, {})).status, 403);
 });

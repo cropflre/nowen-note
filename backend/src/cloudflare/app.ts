@@ -1,6 +1,7 @@
 import { CLOUDFLARE_ATTACHMENT_MAX_BYTES } from "../services/attachment-runtime-storage";
 import "../runtime/block-patch";
 import "../runtime/note-appearance";
+import { ensureKnowledgeGuardSchema, installCanonicalGuard } from "../runtime/knowledge-route-guards";
 import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { Hono } from "hono";
@@ -36,7 +37,7 @@ import taskTemplatesRouter from "../routes/task-templates";
 import habitsRouter from "../routes/habits";
 import diaryRouter, { handleDownloadDiaryImage } from "../routes/diary";
 import { verifyLoginToken, getCachedAuthUser, setCachedAuthUser } from "../lib/auth-security";
-import { attachRuntimeDatabase, getDb } from "../db/schema";
+import { attachRuntimeDatabase, getDb, runAtBoot } from "../db/schema";
 import { seedDatabase } from "../db/seed";
 import { initAuditTables } from "../services/audit";
 import { initWebhookTables } from "../services/webhook";
@@ -44,6 +45,15 @@ import { initApiTokensTable } from "../lib/api-tokens";
 import { DoDatabase, type DoStorageLike } from "./doSqlite";
 import { drainSearchProjection } from "./searchProjection";
 import { userSessionsRepository } from "../repositories";
+
+// 目录权限和目录密码由守卫中间件执行，不在各路由里；与自部署版（runtime/knowledge-tree.ts）装同一套。
+installCanonicalGuard("/api/knowledge-tree", knowledgeTreeRouter);
+installCanonicalGuard("/api/notebooks", notebooksRouter);
+installCanonicalGuard("/api/notes", notesRouter);
+installCanonicalGuard("/api/tags", tagsRouter);
+installCanonicalGuard("/api/search", searchRouter);
+installCanonicalGuard("/api/files", filesRouter);
+runAtBoot(() => ensureKnowledgeGuardSchema(getDb()));
 
 /**
  * Workers 复用现有应用路由和登录会话校验。

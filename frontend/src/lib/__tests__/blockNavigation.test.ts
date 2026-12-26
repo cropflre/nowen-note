@@ -7,6 +7,7 @@ import {
   openInternalNoteLink,
   subscribeOpenInternalNoteLink,
 } from "@/lib/blockNavigation";
+import { rememberUnlockedFolder } from "@/lib/knowledgeTreePassword";
 
 describe("block link navigation", () => {
   beforeEach(() => {
@@ -33,6 +34,26 @@ describe("block link navigation", () => {
       redirected: false,
     }]);
     expect(fetchMock).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it("asks the server with the folders this page has unlocked, so links into them still land on the block", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const [login, unlock] = ["login", "unlock"].map((kind) => `header.${btoa(JSON.stringify({ userId: "u1", kind }))}.signature`);
+    localStorage.setItem("nowen-token", login);
+    rememberUnlockedFolder("notebook:locked", unlock);
+    const received: any[] = [];
+    const unsubscribe = subscribeOpenInternalNoteLink((detail) => received.push(detail));
+
+    openInternalNoteLink("note:11111111-1111-4111-8111-111111111111#blk:blk_body_alpha");
+    await vi.waitFor(() => expect(received).toHaveLength(1));
+
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({
+      Authorization: `Bearer ${login}`,
+      "X-Folder-Unlock-Tokens": unlock,
+    });
+    expect(received[0]).toMatchObject({ noteId: "11111111-1111-4111-8111-111111111111", blockId: "blk_body_alpha" });
     unsubscribe();
   });
 

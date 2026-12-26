@@ -1143,7 +1143,10 @@
         { "file": "frontend/src/lib/__tests__/syncLocalApi.desktopOnly.test.ts", "case": "DCC-006: 桌面端直连的服务器说明不提供后不再反复询问，换到本机后照常可用" },
         { "file": "frontend/src/components/__tests__/SyncSettingsTab.runtime.test.tsx", "case": "DCC-006: iOS uses the server directly and never manages the server's own sync" },
         { "file": "frontend/src/lib/__tests__/systemDiagnostics.test.ts", "case": "DCC-006: 服务器上有遗留的客户端同步配置时提醒管理员核对，报告里只有数量" },
-        { "file": "backend/tests/knowledge-tree-batch-access.test.ts", "case": "DCC-006 batch permission checks answer exactly like checking every item on its own" }
+        { "file": "backend/tests/knowledge-tree-batch-access.test.ts", "case": "DCC-006 batch permission checks answer exactly like checking every item on its own" },
+        { "file": "backend/tests/folder-password-exits.test.ts", "case": "没解锁时，块接口和反向链接不给出密码目录里的正文和标题，解锁后照常" },
+        { "file": "backend/tests/folder-password-exits.test.ts", "case": "旧版客户端存块时不带解锁令牌，已打开的笔记仍然存得上" },
+        { "file": "backend/tests/cloudflare-worker-runtime.test.ts", "case": "the Worker keeps a password-protected folder closed until it is unlocked" }
       ]
     },
     {

@@ -5,6 +5,7 @@ import { v4 as uuid } from "uuid";
 import { getDb } from "../db/schema";
 import { hasPermission, resolveNotePermission } from "../middleware/acl";
 import { logAudit } from "../services/audit";
+import { unlockedNoteFilter } from "../services/folderUnlockRequirement";
 import { syncNoteLinks } from "../lib/noteLinks";
 import { rebuildBlockAuthorityStore } from "../lib/blockAuthorityStore";
 import { rebuildYjsSubdocumentsIfEnabled } from "../services/yjs-subdocuments";
@@ -71,10 +72,18 @@ function requireNote(c: any, noteId: string, permission: "read" | "write"):
   const note = readNote(noteId);
   if (!note || note.isTrashed) return c.json({ error: "笔记不存在", code: "NOT_FOUND" }, 404);
   const resolved = resolveNotePermission(noteId, userId);
-  if (!hasPermission(resolved.permission, permission)) {
+  // 目录密码只拦读取：旧版客户端存块时不带解锁令牌，拒绝写入会让刚写的内容存不上。
+  if (!hasPermission(resolved.permission, permission) || (permission === "read" && !unlockedNoteFilter(c)(noteId))) {
     return c.json({ error: "笔记不存在或无权限", code: "NOT_FOUND" }, 404);
   }
   return { note, userId };
+}
+
+/** 列表里只留有读取权限、所在的密码目录也已解锁的笔记。 */
+function readableNotes(c: any): (noteId: string) => boolean {
+  const userId = c.req.header("X-User-Id") || "";
+  const unlocked = unlockedNoteFilter(c);
+  return (noteId) => hasPermission(resolveNotePermission(noteId, userId).permission, "read") && unlocked(noteId);
 }
 
 /** 给还没有标记的块补上标记；打开着的协同页面也要拿到同样的标记，否则接着写就把它盖掉了。 */
@@ -343,14 +352,14 @@ async function performWrite(c: any, action: "create" | "update" | "delete" | "mo
 }
 
 app.get("/search", (c) => {
-  const userId = c.req.header("X-User-Id") || "";
   const q = (c.req.query("q") || "").trim();
   if (!q) return c.json([]);
   const limit = Math.min(Math.max(parseInt(c.req.query("limit") || "50", 10) || 50, 1), 200);
   const notebookId = c.req.query("notebookId") || undefined;
   const allowed = allowedNotebookIds(c.req.header("X-Api-Allowed-Notebook-Ids"));
   const rows = searchNoteBlocks(getDb(), q, { notebookId, allowedNotebookIds: allowed, limit });
-  return c.json(rows.filter((row) => hasPermission(resolveNotePermission(row.noteId, userId).permission, "read")));
+  const readable = readableNotes(c);
+  return c.json(rows.filter((row) => readable(row.noteId)));
 });
 
 /** 摘要卡片封面：附件图片要能被当前用户查看才返回，并附带一次性签名地址。 */
@@ -415,7 +424,6 @@ app.get("/resolve", (c) => {
 });
 
 app.get("/graph", (c) => {
-  const userId = c.req.header("X-User-Id") || "";
   const focusNoteId = c.req.query("noteId") || undefined;
   const allowed = allowedNotebookIds(c.req.header("X-Api-Allowed-Notebook-Ids"));
   const db = getDb();
@@ -430,10 +438,10 @@ app.get("/graph", (c) => {
     ORDER BY nl.updatedAt DESC
     LIMIT 1000
   `).all(focusNoteId || null, focusNoteId || null, focusNoteId || null) as any[];
+  const readable = readableNotes(c);
   const visible = links.filter((link) => {
     if (allowed && (!allowed.includes(link.sourceNotebookId) || !allowed.includes(link.targetNotebookId))) return false;
-    return hasPermission(resolveNotePermission(link.sourceNoteId, userId).permission, "read")
-      && hasPermission(resolveNotePermission(link.targetNoteId, userId).permission, "read");
+    return readable(link.sourceNoteId) && readable(link.targetNoteId);
   });
   const nodes = new Map<string, any>();
   for (const link of visible) {
@@ -457,7 +465,6 @@ app.get("/:noteId/:blockId/backlinks", (c) => {
   const blockId = c.req.param("blockId");
   const required = requireNote(c, noteId, "read");
   if (required instanceof Response) return required;
-  const userId = required.userId;
   indexNote(noteId);
   if (!getNoteBlock(getDb(), noteId, blockId)) return c.json({ error: "块不存在", code: "BLOCK_NOT_FOUND" }, 404);
   const rows = getDb().prepare(`
@@ -471,7 +478,8 @@ app.get("/:noteId/:blockId/backlinks", (c) => {
     ORDER BY n.updatedAt DESC
     LIMIT 200
   `).all(noteId, blockId) as any[];
-  return c.json({ backlinks: rows.filter((row) => hasPermission(resolveNotePermission(row.sourceNoteId, userId).permission, "read")) });
+  const readable = readableNotes(c);
+  return c.json({ backlinks: rows.filter((row) => readable(row.sourceNoteId)) });
 });
 
 app.get("/:noteId/:blockId", (c) => {

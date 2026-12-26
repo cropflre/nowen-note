@@ -5,6 +5,7 @@ import { getDb } from "../db/schema.js";
 import { buildBlockEmbedSlice, type BlockEmbedScope } from "../lib/blockEmbedSlice.js";
 import { blockExists, resolveSplitBlockTarget } from "../lib/noteBlockRedirects.js";
 import { hasPermission, resolveNotePermission } from "../middleware/acl.js";
+import { unlockedNoteFilter } from "../services/folderUnlockRequirement.js";
 
 const BLOCK_LINK_REDIRECT_PATCH = Symbol.for("nowen.blockLinks.redirectRoutePatch");
 const globals = globalThis as typeof globalThis & Record<symbol, boolean>;
@@ -29,8 +30,10 @@ function readNote(noteId: string): NoteResolutionRow | null {
   `).get(noteId) as NoteResolutionRow | undefined) || null;
 }
 
-function canRead(noteId: string, userId: string): boolean {
-  return hasPermission(resolveNotePermission(noteId, userId).permission, "read");
+/** 有读取权限，而且所在的密码目录都已解锁。 */
+function readableNotes(c: Context, userId: string): (noteId: string) => boolean {
+  const unlocked = unlockedNoteFilter(c);
+  return (noteId) => hasPermission(resolveNotePermission(noteId, userId).permission, "read") && unlocked(noteId);
 }
 
 function notePayload(note: NoteResolutionRow) {
@@ -63,8 +66,9 @@ function resolveLink(c: Context) {
   const sourceNoteId = match[1].toLowerCase();
   const sourceBlockId = match[2] || null;
   const userId = c.req.header("X-User-Id") || "";
+  const canRead = readableNotes(c, userId);
   const source = readNote(sourceNoteId);
-  if (!source || !canRead(sourceNoteId, userId)) {
+  if (!source || !canRead(sourceNoteId)) {
     return c.json({ error: "笔记不存在或无权限", code: "NOT_FOUND" }, 404);
   }
 
@@ -89,12 +93,12 @@ function resolveLink(c: Context) {
 
   const redirected = resolveSplitBlockTarget(db, sourceNoteId, sourceBlockId);
   if (!redirected) return c.json({ error: "引用块不存在", code: "BLOCK_NOT_FOUND" }, 404);
-  if (redirected.redirectedFrom.some((step) => !canRead(step.noteId, userId))) {
+  if (redirected.redirectedFrom.some((step) => !canRead(step.noteId))) {
     return c.json({ error: "引用块不存在", code: "BLOCK_NOT_FOUND" }, 404);
   }
 
   const target = readNote(redirected.noteId);
-  if (!target || target.isTrashed || !canRead(target.id, userId)) {
+  if (!target || target.isTrashed || !canRead(target.id)) {
     return c.json({ error: "引用块不存在", code: "BLOCK_NOT_FOUND" }, 404);
   }
 

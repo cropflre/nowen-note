@@ -12,6 +12,7 @@ import { isLegacyWeChatHtmlImport } from "../lib/legacyWeChatHtmlFormat.js";
 import { diagnoseTiptapContent } from "../lib/tiptap-note-format.js";
 import { v4 as uuid } from "uuid";
 import { emitWebhook } from "../services/webhook";
+import { unlockedNoteFilter } from "../services/folderUnlockRequirement";
 import { logAudit } from "../services/audit";
 import { logNoteWrite, normalizeNoteWriteSource } from "../services/note-write-observability";
 import {
@@ -1680,7 +1681,8 @@ app.get("/:id/backlinks", (c) => {
   const limitParam = parseInt(c.req.query("limit") || "50", 10);
   const limit = Math.min(Math.max(1, isNaN(limitParam) ? 50 : limitParam), 200);
 
-  const backlinks = getBacklinks(db, userId, targetNoteId, limit);
+  const unlocked = unlockedNoteFilter(c);
+  const backlinks = getBacklinks(db, userId, targetNoteId, limit).filter((link) => unlocked(link.sourceNoteId));
 
   return c.json({ backlinks });
 });

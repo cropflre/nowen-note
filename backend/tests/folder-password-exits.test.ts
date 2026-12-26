@@ -4,10 +4,12 @@ import test from "node:test";
 import { Hono } from "hono";
 import "../src/runtime/knowledge-tree-migration-bootstrap";
 import "../src/runtime/knowledge-tree"; // 给 /api/notes、/api/notebooks 挂上权限守卫
+import "../src/runtime/block-link-redirect"; // 正式入口用它处理 /api/blocks/resolve
 import "../src/runtime/task-stats-hardening"; // 拆分笔记、转交目录所有者
 import { MINDMAP_LEGACY_NOTEBOOK_PREFIX } from "../src/db/knowledgeTreeMindmapFolderMigration";
 import { closeDb, getDb } from "../src/db/schema";
 import { signFolderUnlockToken } from "../src/lib/knowledgeTreePasswordAccess";
+import blocksRouter from "../src/routes/blocks";
 import knowledgeTreeRouter from "../src/routes/knowledge-tree";
 import mindmapFoldersRouter from "../src/routes/mindmap-folders";
 import mindmapsRouter from "../src/routes/mindmaps";
@@ -24,6 +26,7 @@ const app = new Hono();
 app.route("/api/knowledge-tree", knowledgeTreeRouter);
 app.route("/api/notes", notesRouter);
 app.route("/api/notebooks", notebooksRouter);
+app.route("/api/blocks", blocksRouter);
 app.route("/api/mindmaps", mindmapsRouter);
 app.route("/api/mindmap-folders", mindmapFoldersRouter);
 app.route("/api/note-transfers", noteTransfersRouter);
@@ -311,4 +314,42 @@ test("普通目录里的分享照常修改", async () => {
   const { id } = (await call("POST", "/api/shares", { noteId: note.resourceId })).body;
   assert.equal((await call("PUT", `/api/shares/${id}`, { isActive: 0 })).status, 200);
   assert.equal((await call("PUT", `/api/shares/${id}`, { isActive: 1, rotateToken: true })).status, 200);
+});
+
+test("没解锁时，块接口和反向链接不给出密码目录里的正文和标题，解锁后照常", async () => {
+  const s = setup("块接口");
+  const outsideNote = create("markdown", "外面的笔记", s.outside.id);
+  const linkTo = (note: Node, text: string) => db.prepare(`INSERT INTO note_links (id, userId, sourceNoteId, targetNoteId, linkType, linkText, excerpt)
+    VALUES (?, 'owner', ?, ?, 'note', ?, ?)`).run(`${text}-link`, text === "进" ? outsideNote.resourceId : note.resourceId, text === "进" ? note.resourceId : outsideNote.resourceId, text, SECRET);
+  linkTo(s.note, "进"); linkTo(s.note, "出");
+  const tokens = [tokenFor(s.locked)];
+  await call("GET", `/api/blocks/note/${outsideNote.resourceId}`); // 打开过才进块索引
+  const { blocks } = (await call("GET", `/api/blocks/note/${s.note.resourceId}`, undefined, tokens)).body;
+  const link = encodeURIComponent(`note:${s.note.resourceId}#blk:${blocks[0].blockId}`);
+  const single = [
+    `/api/blocks/note/${s.note.resourceId}`, `/api/blocks/${s.note.resourceId}/${blocks[0].blockId}`, `/api/blocks/${s.note.resourceId}/${blocks[0].blockId}/backlinks`,
+    `/api/blocks/resolve?link=${link}`, `/api/blocks/resolve?link=${encodeURIComponent(`note:${s.note.resourceId}`)}`,
+  ];
+  for (const url of single) {
+    const denied = await call("GET", url);
+    assert.equal(denied.status, 404, `${url} ${denied.text}`);
+    assert.ok(!denied.text.includes(SECRET) && !denied.text.includes(s.note.title), url);
+    assert.equal((await call("GET", url, undefined, tokens)).status, 200, url);
+  }
+  for (const url of [`/api/blocks/search?q=${encodeURIComponent(SECRET)}`, "/api/blocks/graph", `/api/notes/${outsideNote.resourceId}/backlinks`]) {
+    const [denied, allowed] = [await call("GET", url), await call("GET", url, undefined, tokens)];
+    assert.equal(denied.status, 200, denied.text);
+    assert.ok(!denied.text.includes(s.note.resourceId), `${url} ${denied.text}`);
+    assert.ok(allowed.text.includes(s.note.resourceId), `${url} ${allowed.text}`);
+  }
+  assert.ok((await call("GET", `/api/blocks/search?q=${encodeURIComponent(SECRET)}`)).text.includes(outsideNote.resourceId), "目录外的笔记照常能搜到");
+});
+
+test("旧版客户端存块时不带解锁令牌，已打开的笔记仍然存得上", async () => {
+  const s = setup("存块");
+  const { blocks } = (await call("GET", `/api/blocks/note/${s.note.resourceId}`, undefined, [tokenFor(s.locked)])).body;
+  const { version } = db.prepare("SELECT version FROM notes WHERE id = ?").get(s.note.resourceId) as { version: number };
+  const saved = await call("PUT", `/api/blocks/${s.note.resourceId}/${blocks[0].blockId}`, { text: "改过的章节", expectedNoteVersion: version, operationId: "old-client-block" });
+  assert.ok(saved.status < 300, saved.text);
+  assert.match((db.prepare("SELECT content FROM notes WHERE id = ?").get(s.note.resourceId) as { content: string }).content, /改过的章节/);
 });
