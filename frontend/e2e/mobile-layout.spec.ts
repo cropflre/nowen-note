@@ -75,6 +75,36 @@ test.describe("rich-text text box mobile interaction", () => {
   }
 });
 
+// 手机横着用时是宽屏布局，键盘弹出后只剩一百多像素高：正文不能被标题栏和工具栏挤没。
+test("横屏打开键盘时标题栏和工具栏让位，输入的字看得见，收起键盘后恢复", async ({ page, request }) => {
+  await page.setViewportSize({ width: 815, height: 384 });
+  const paragraphs = Array.from({ length: 20 }, (_, index) => ({ type: "paragraph", content: [{ type: "text", text: `第 ${index + 1} 行` }] }));
+  const created = await request.post("/api/notes", { headers: { Authorization: `Bearer ${tokens.token}` }, data: {
+    title: "横屏输入", notebookId: "assets-qa-notebook", contentFormat: "tiptap-json", content: JSON.stringify({ type: "doc", content: paragraphs }),
+  } });
+  expect(created.status()).toBe(201);
+  const version = JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
+  await page.addInitScript(({ tokens, version }) => {
+    localStorage.setItem("nowen-token", tokens.token);
+    localStorage.setItem("nowen-refresh-token", tokens.refreshToken);
+    localStorage.setItem("i18nextLng", "zh-CN");
+    localStorage.setItem("nowen-seen-version", version);
+  }, { tokens, version });
+  await page.goto(`/notes/${(await created.json()).id}`);
+  const editor = page.locator(".ProseMirror").filter({ visible: true });
+  await editor.locator("p").last().click();
+  const toolbar = page.locator("[data-editor-toolbar-collapsed]").filter({ visible: true });
+  await expect(toolbar).toHaveCount(1);
+  await page.evaluate(() => { document.documentElement.dataset.keyboard = "open"; });
+  await page.setViewportSize({ width: 815, height: 161 });
+  await expect(toolbar).toHaveCount(0);
+  await page.keyboard.type("横屏写的字");
+  await withinViewport(page, editor.locator("p", { hasText: "横屏写的字" }));
+  await page.evaluate(() => { delete document.documentElement.dataset.keyboard; });
+  await page.setViewportSize({ width: 815, height: 384 });
+  await expect(toolbar).toHaveCount(1);
+});
+
 for (const width of [1600, 1024, 768, 800, 839]) {
   test(`All Notes honors standard layout and restores three columns (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

@@ -96,6 +96,22 @@ describe("移动端正文键盘避让", () => {
     expect(inset()).toBe("0px");
   });
 
+  it("键盘开着时转屏：按窗口实际缩小的高度算，不再用转屏前的键盘高度多留一块空白", async () => {
+    show();
+    resize(608);
+    vi.stubGlobal("innerWidth", 815);
+    resize(384);
+    resize(161);
+    await frame();
+    expect(inset()).toBe("0px");
+    expect(html.style.getPropertyValue("--keyboard-height")).toBe("223px");
+    expect(html.dataset.keyboard).toBe("open");
+    // 之后系统重新报告高度时以它为准。
+    show();
+    await frame();
+    expect(html.style.getPropertyValue("--keyboard-height")).toBe("297px");
+  });
+
   it("仅滚动正文让末行光标露出，不滚动页面或重置已可见光标", async () => {
     const scroll = body.parentElement!;
     scroll.getBoundingClientRect = () => new DOMRect(0, 80, 400, 520);

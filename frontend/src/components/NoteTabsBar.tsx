@@ -618,6 +618,7 @@ export default function NoteTabsBar() {
       className="relative hidden md:flex h-9 shrink-0 items-stretch border-b border-app-border bg-app-surface/60 overflow-hidden"
       aria-label={t("editorTabs.openedTabs")}
     >
+      data-yields-to-keyboard=""
       <div ref={tabsViewportRef} className="flex min-w-0 flex-1 items-stretch overflow-hidden px-2">
         {visibleTabs.map((tab) => {
           const active = activeNote?.id === tab.id;

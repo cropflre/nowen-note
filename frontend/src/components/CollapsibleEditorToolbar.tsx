@@ -129,6 +129,7 @@ export default function CollapsibleEditorToolbar({ children }: { children: React
   return (
     <div
       data-editor-toolbar-collapsed={collapsed ? "true" : "false"}
+      data-yields-to-keyboard=""
       className={cn("relative shrink-0 md:sticky md:top-0 md:z-20", collapsed && "md:h-0")}
     >
       {collapsed && host?.target ? createPortal(toggleButton, host.target) : toggleButton}

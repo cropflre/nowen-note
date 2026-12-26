@@ -3071,3 +3071,10 @@ html[data-electron="darwin"]:not([data-fullscreen="1"]) [data-desktop-drag-regio
 [data-note-workspace-two-pane="true"] [data-adaptive-editor-empty-header] {
   display: none !important;
 }
+
+/* 手机横着用时是宽屏布局，键盘弹出后只剩一百多像素高：标题栏和工具栏先让位，正文才看得见；收起键盘就恢复。 */
+@media (min-width: 768px) and (max-height: 260px) {
+  html[data-keyboard="open"] [data-yields-to-keyboard]:not(:focus-within) {
+    display: none;
+  }
+}

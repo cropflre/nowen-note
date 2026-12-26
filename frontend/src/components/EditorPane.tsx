@@ -2640,6 +2640,7 @@ const moveToTrash = useCallback(async () => {
         {/* 两组的最小宽度正好放得下各自的按钮：分屏变窄时先缩短保存状态，再放不下就换行，不和对面叠在一起。 */}
         <div className={cn("flex flex-1 items-center gap-1.5", navHistory.canGoBack || navHistory.canGoForward ? "min-w-[12.75rem]" : "min-w-[9rem]")}>
           {(navHistory.canGoBack || navHistory.canGoForward) && (
+        data-yields-to-keyboard=""
             <div className="flex shrink-0 items-center gap-0.5 mr-0.5" data-note-nav-history="">
               <button
                 type="button"

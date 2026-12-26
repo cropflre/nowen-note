@@ -258,6 +258,8 @@ export function useKeyboardLayout() {
     let width = window.innerWidth;
     let heightBeforeFocus = window.innerHeight;
     let keyboardHeight = 0;
+    let open = false;
+    let turned = false;
     let frame = 0;
     let scroll: HTMLElement | null = null;
 
@@ -277,7 +279,7 @@ export function useKeyboardLayout() {
     };
 
     const scheduleCaret = () => {
-      if (!keyboardHeight || !scroll) return;
+      if (!open || !scroll) return;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(revealCaret);
     };
@@ -297,16 +299,22 @@ export function useKeyboardLayout() {
       if (width !== window.innerWidth) {
         width = window.innerWidth;
         heightBeforeFocus = window.innerHeight;
+        turned = true;
       }
       heightBeforeFocus = Math.max(heightBeforeFocus, window.innerHeight);
-      if (!keyboardHeight) return;
+      if (!open) return;
+      if (turned) {
+        // 键盘开着时转屏，安卓只缩小窗口，不再通知新的键盘高度。
+        keyboardHeight = heightBeforeFocus - window.innerHeight;
+        html.style.setProperty("--keyboard-height", `${keyboardHeight}px`);
+      }
       // 系统可能在原生键盘通知之前或之后缩小 WebView。仅为仍被遮挡的部分留出空间。
       const inset = Math.max(0, keyboardHeight - (heightBeforeFocus - window.innerHeight));
       html.style.setProperty("--editor-keyboard-inset", `${inset}px`);
       scheduleCaret();
     };
     const onFocus = () => {
-      if (!keyboardHeight) heightBeforeFocus = window.innerHeight;
+      if (!open) heightBeforeFocus = window.innerHeight;
       else {
         trackEditor();
         scheduleCaret();
@@ -317,6 +325,8 @@ export function useKeyboardLayout() {
 
     const showHandler = Keyboard.addListener("keyboardWillShow", (info) => {
       keyboardHeight = info.keyboardHeight;
+      open = true;
+      turned = false;
       html.style.setProperty("--keyboard-height", `${keyboardHeight}px`);
       html.dataset.keyboard = "open";
       trackEditor();
@@ -335,6 +345,7 @@ export function useKeyboardLayout() {
       observer?.disconnect();
       scroll = null;
       keyboardHeight = 0;
+      open = false;
       html.style.setProperty("--keyboard-height", "0px");
       html.style.setProperty("--editor-keyboard-inset", "0px");
       delete html.dataset.keyboard;

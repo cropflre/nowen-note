@@ -2424,6 +2424,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   const titleBlock = (
     <div
       data-markdown-mobile-title=""
+      data-yields-to-keyboard=""
       className={cn("shrink-0 px-4 md:px-8 pb-1", compactMobileEditing ? "pt-2" : "pt-3")}
     >
       <textarea
@@ -2898,6 +2899,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
 
       <div
         data-markdown-mobile-status=""
+        data-yields-to-keyboard=""
         className={cn(
           "px-4 md:px-8 py-1.5 border-t border-app-border/60 text-[11px] text-tx-tertiary items-center gap-3 select-none",
           compactMobileEditing || (!editable && isMobile) ? "hidden" : "flex",
