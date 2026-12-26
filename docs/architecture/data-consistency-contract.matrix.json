@@ -726,7 +726,10 @@
         { "file": "backend/tests/note-version-content-format.test.ts", "case": "shared content update rejects stale version" },
         { "file": "backend/tests/sync-v2-phone-false-conflicts.test.ts", "case": "DCC-004: 文件在两边的名字不一样时仍然是冲突，不替用户选" },
         { "file": "backend/tests/sync-v2-phone-false-conflicts.test.ts", "case": "DCC-004: 重新下载全部内容时正好在写，服务器上还是修改前的那版，不误报冲突，写的内容照样送到" },
-        { "file": "backend/tests/sync-v2-phone-false-conflicts.test.ts", "case": "DCC-004: 重新下载全部内容时正好在写，而别处已经改过，两份都留给用户选" }
+        { "file": "backend/tests/sync-v2-phone-false-conflicts.test.ts", "case": "DCC-004: 重新下载全部内容时正好在写，而别处已经改过，两份都留给用户选" },
+        { "file": "backend/tests/note-version-history.test.ts", "case": "DCC-004: 手机和电脑客户端推送的修改，会把修改前的内容留进版本历史" },
+        { "file": "backend/tests/note-version-history.test.ts", "case": "DCC-004: 推送只改置顶、位置，或者被判为冲突时，不往版本历史里添内容" },
+        { "file": "backend/tests/note-version-history.test.ts", "case": "DCC-004: 推送里转换了格式时，五分钟内也单独留一份转换前的内容" }
       ]
     },
     {

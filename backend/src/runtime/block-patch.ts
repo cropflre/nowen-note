@@ -56,7 +56,6 @@ import { yFlush, yFollowStoredContent } from "../services/yjs.js";
 
 const BLOCK_PATCH_ROUTE = Symbol.for("nowen.blocks.batchPatchRoute");
 const globals = globalThis as typeof globalThis & Record<symbol, boolean>;
-const VERSION_MERGE_WINDOW_MS = 5 * 60 * 1000;
 
 interface NoteRecord {
   id: string;
@@ -158,16 +157,7 @@ function storeIdempotentResult(userId: string, noteId: string, operationId: stri
 }
 
 function recordVersionSnapshot(note: NoteRecord, userId: string): void {
-  const lastEdit = noteVersionsRepository.getLastEditByNoteId(note.id);
-  if (lastEdit) {
-    const normalized = /Z$|[+-]\d{2}:?\d{2}$/.test(lastEdit.createdAt)
-      ? lastEdit.createdAt
-      : `${lastEdit.createdAt.replace(" ", "T")}Z`;
-    const lastTimestamp = new Date(normalized).getTime();
-    if (!Number.isNaN(lastTimestamp) && Date.now() - lastTimestamp < VERSION_MERGE_WINDOW_MS) {
-      return;
-    }
-  }
+  if (noteVersionsRepository.hasRecentEdit(note.id)) return;
 
   noteVersionsRepository.create({
     id: uuid(),

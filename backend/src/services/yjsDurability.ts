@@ -22,7 +22,6 @@ export type DurableYApplyResult =
       code: DurableYApplyFailureCode;
     };
 
-const CHECKPOINT_INTERVAL_MS = 5 * 60 * 1000;
 const CHECKPOINT_DELAY_MS = 2_000;
 const OPERATION_RECEIPT_RETENTION_MS = 24 * 60 * 60 * 1000;
 const OPERATION_RECEIPT_PRUNE_INTERVAL_MS = 60 * 60 * 1000;
@@ -141,11 +140,7 @@ export function scheduleYjsRecoveryCheckpoint(noteId: string, userId: string | n
     try {
       yFlush(noteId);
 
-      const lastEdit = noteVersionsRepository.getLastEditByNoteId(noteId);
-      if (lastEdit) {
-        const lastTs = new Date(lastEdit.createdAt).getTime();
-        if (!Number.isNaN(lastTs) && Date.now() - lastTs < CHECKPOINT_INTERVAL_MS) return;
-      }
+      if (noteVersionsRepository.hasRecentEdit(noteId)) return;
 
       const db = getDb();
       const note = db.prepare(

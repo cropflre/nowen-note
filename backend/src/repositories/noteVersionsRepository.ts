@@ -104,24 +104,20 @@ export const noteVersionsRepository = {
   },
 
   /**
-   * 获取某笔记最近一条 edit 类型版本的 createdAt。
+   * 最近五分钟内是否已经留过一份：连续修改只保留第一份修改前的内容。
    *
-   * 用于 notes.ts 中 5 分钟窗口判断。只迁移 SELECT 查询，
-   * 5 分钟窗口判断逻辑仍留在 route。
-   *
-   * @param noteId 笔记 ID
-   * @returns 最近 edit 版本的 createdAt，或 undefined
+   * 库里的时间是 UTC，直接在 SQLite 里比较，不受服务器时区影响。
    */
-  getLastEditByNoteId(noteId: string): { createdAt: string } | undefined {
-    const db = getDb();
-    return db
+  hasRecentEdit(noteId: string): boolean {
+    const last = getDb()
       .prepare(
-        `SELECT "createdAt" FROM note_versions
+        `SELECT datetime("createdAt") > datetime('now', '-5 minutes') AS recent FROM note_versions
          WHERE "noteId" = ? AND "changeType" = 'edit'
          ORDER BY version DESC
          LIMIT 1`,
       )
-      .get(noteId) as { createdAt: string } | undefined;
+      .get(noteId) as { recent: number | null } | undefined;
+    return last?.recent === 1;
   },
 
   /**

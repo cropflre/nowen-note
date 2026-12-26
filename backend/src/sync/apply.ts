@@ -6,6 +6,7 @@ import { TASK_SYNC_FIELDS, taskSyncValues } from "./taskFields.js";
 import { invalidTaskDateField } from "../lib/taskDates.js";
 import { guardTaskRecurrenceWrite, removeTaskOccurrences, taskRemovalRows } from "../lib/taskRecurrenceDeletion.js";
 import { withEncryptedBlockWrite } from "../lib/encryptedBlockWrites.js";
+import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { guardEncryptedNoteMutation, guardEncryptedBlockWriter } from "../lib/encryptedNotes.js";
 import { normalizeNoteType, upsertExcelDocumentFromSync } from "../services/excelData.js";
@@ -19,6 +20,7 @@ import { KEEP_EXISTING_UPLOAD_SOURCE_SQL, syncedUploadSource } from "../lib/atta
 import { indexLateAttachment, syncReferencesFromSync } from "../lib/attachmentRefs";
 import { applyKnowledgeTreeStructureMutation } from "./knowledgeTreeStructure.js";
 import { SERVER_PUSH_MODE, applyNotebookUpserts, withNotebookLive } from "./notebookApply";
+import { noteVersionsRepository } from "../repositories/noteVersionsRepository";
 
 /**
  * Sync V2 服务端 mutation 应用层。
@@ -195,10 +197,10 @@ function applyTag(db: Database.Database, input: ApplyMutationInput): number | nu
 function applyNote(db: Database.Database, input: ApplyMutationInput): number | null {
   assertNotForeignRow(db, input, `SELECT 1 FROM notes WHERE id=? AND NOT (workspaceId IS ? AND (? IS NOT NULL OR userId=?))`);
   const existing = db.prepare(`
-    SELECT version, notebookId, themeId, colorMark, content, contentFormat, note_type FROM notes WHERE id = ? AND workspaceId IS ?
+    SELECT version, notebookId, themeId, colorMark, title, content, contentText, contentFormat, note_type FROM notes WHERE id = ? AND workspaceId IS ?
       AND (? IS NOT NULL OR userId = ?)
   `).get(input.entityId, workspaceIdOf(input), workspaceIdOf(input), input.userId) as
-    | { version: number; notebookId: string; themeId: string | null; colorMark: string | null; content: string; contentFormat: string; note_type: string | null }
+    | { version: number; notebookId: string; themeId: string | null; colorMark: string | null; title: string; content: string; contentText: string; contentFormat: string; note_type: string | null }
     | undefined;
 
   if (input.operation === "delete") {
@@ -253,6 +255,15 @@ function applyNote(db: Database.Database, input: ApplyMutationInput): number | n
       : Object.prototype.hasOwnProperty.call(p, "note_type") || Object.prototype.hasOwnProperty.call(p, "noteType")
         ? normalizeNoteType(p.note_type ?? p.noteType, existing.note_type || "normal", effective.contentFormat)
         : (existing.note_type || "normal");
+    // 和网页保存一样，先把修改前的内容留进版本历史，手机上改坏的笔记才找得回来。
+    const formatChanged = effective.contentFormat !== existing.contentFormat;
+    if ((formatChanged || effective.content !== existing.content || str(p.title, "无标题笔记") !== existing.title)
+      && (formatChanged || !noteVersionsRepository.hasRecentEdit(input.entityId))) {
+      noteVersionsRepository.create({
+        id: randomUUID(), noteId: input.entityId, userId: input.userId, title: existing.title, content: existing.content,
+        contentText: existing.contentText, contentFormat: existing.contentFormat, version: existing.version, changeType: "edit",
+      });
+    }
     withEncryptedBlockWrite(db, input.entityId, effective.content, effective.contentFormat, () => db.prepare(`
       UPDATE notes SET
         notebookId = ?, title = ?, content = ?, contentText = ?, contentFormat = ?, note_type = ?,
