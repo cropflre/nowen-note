@@ -550,7 +550,9 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
   };
 
   // Phase 4: 同步轮询（每 5 秒检测一次更新）
+  // 自己存上一次就重新计时：保存的回应已经说明别人有没有改过，打字时不必再问，免得同一网络的几个人一起撞上请求次数上限。
   const polling = !!content && !loading && !needPassword;
+  const shownUpdatedAt = content?.updatedAt;
   useEffect(() => {
     if (!polling) return;
     const poll = async () => {
@@ -569,7 +571,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
     };
     const timer = setInterval(poll, 5000);
     return () => clearInterval(timer);
-  }, [shareToken, accessToken, polling, isSaving]);
+  }, [shareToken, accessToken, polling, isSaving, shownUpdatedAt]);
 
   /** 载入最新内容：点“有新版本”、解决冲突时用；startEditing 表示载入后开始编辑。 */
   const reload = useCallback(async (startEditing = false) => {

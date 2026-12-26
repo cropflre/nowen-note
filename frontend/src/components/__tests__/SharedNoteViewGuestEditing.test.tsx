@@ -406,6 +406,20 @@ describe("分享页访客编辑", () => {
     expect(saves[1].body).not.toHaveProperty("contentRevision");
   });
 
+  it("正在打字时不另外去问有没有新版本，停下来以后才接着问", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    await startEditing();
+    const asked = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/poll")).length;
+    for (const text of ["一", "一二", "一二三"]) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+      await write(text);
+    }
+    expect(saves).toHaveLength(3);
+    expect(asked()).toBe(0);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(asked()).toBe(1);
+  });
+
   it("主人自己打开分享时，显示名再长也存得上", async () => {
     localStorage.clear();
     localStorage.setItem("nowen-token", "owner-login");
