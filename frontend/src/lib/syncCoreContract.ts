@@ -34,6 +34,14 @@ export function normalizeSyncedNoteType(value: unknown): SyncedNoteType {
     : "normal";
 }
 
+/** 两份登记说的是同一个文件：挂在同一篇笔记、名字和内容都一样。上传进度、本机路径等只属于本机的字段不算。 */
+export function isSameAttachmentRecord(local: Record<string, unknown> | null, remote: Record<string, unknown> | null): boolean {
+  if (!local || !remote || remote.__delete) return false;
+  const digest = (value: unknown) => String(value ?? "").replace(/^sha256:/, "");
+  return (["noteId", "filename", "mimeType", "size"] as const).every((key) => local[key] === remote[key])
+    && (!local.hash || !remote.hash || digest(local.hash) === digest(remote.hash));
+}
+
 /**
  * 序列化用于业务等价比较的稳定字符串。
  * 忽略 updatedAt、createdAt、version 与历史废弃列 isFavorite（收藏由独立实体同步）。

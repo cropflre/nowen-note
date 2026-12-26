@@ -1,6 +1,7 @@
 import { persistNativeActiveSession } from "../nativeSessionPersistence";
 import { fetchWithAuthRefresh } from "@/lib/authSession";
-import { isMobileLocalMode, MobileLocalModeRemoteRequestError } from "@/lib/mobileLocalMode";
+import { isMobileLocalMode } from "@/lib/mobileLocalMode";
+import { MobileLocalModeRemoteRequestError } from "@/lib/mobileLocalModeError";
 import {
   normalizeServerBaseUrl as _normalizeBase,
   isNativeClientRuntime,

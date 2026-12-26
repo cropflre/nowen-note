@@ -37,9 +37,9 @@ import {
   MOBILE_LOCAL_ACCOUNT_ID,
   MOBILE_LOCAL_MODE_CHANGED_EVENT,
   MOBILE_LOCAL_USER_ID,
-  MobileLocalModeRemoteRequestError,
   isMobileLocalMode,
 } from "./mobileLocalMode";
+import { MobileLocalModeRemoteRequestError } from "./mobileLocalModeError";
 
 const MIGRATION_KEY = "indexeddbMigrationV1";
 const QUEUE_MIGRATION_KEY = "legacyOfflineQueueMigrationV1";
@@ -314,12 +314,14 @@ async function migrateLegacyOfflineQueue(
     const pending=await tx.query<{
       id:string;scopeKey:string;workspaceId:string|null;noteId:string;userId:string;
       filename:string;mimeType:string;size:number;hash:string|null;createdAt:string;
-    }>("SELECT id,scopeKey,workspaceId,noteId,userId,filename,mimeType,size,hash,createdAt FROM attachments WHERE transferStatus='pending_upload'");
+    }>(`SELECT id,scopeKey,workspaceId,noteId,userId,filename,mimeType,size,hash,createdAt FROM attachments a WHERE transferStatus='pending_upload'
+      AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.scopeKey=a.scopeKey AND o.entityType='attachment' AND o.entityId=a.id)`);
+    // 刚从「仅此设备」空间导入的文件已经排过队。其余的排在所属笔记后面，否则服务器会因为笔记还没到而拒收。
     for(const row of pending){
       await tx.run(`INSERT OR IGNORE INTO sync_outbox (
         id,mutationId,profileId,deviceId,scopeKey,entityType,entityId,operation,payload,status,retryCount,createdAt
       ) VALUES (?,?,?,?,?,'attachment',?,'upsert',?,'pending',0,?)`,[
-        newLocalId(),newLocalId(),profileId,deviceId,row.scopeKey,row.id,JSON.stringify(row),row.createdAt,
+        newLocalId(),newLocalId(),profileId,deviceId,row.scopeKey,row.id,JSON.stringify(row),now(),
       ]);
     }
     await tx.run(`INSERT INTO native_runtime_meta (key,value,updatedAt) VALUES (?,'complete',?)

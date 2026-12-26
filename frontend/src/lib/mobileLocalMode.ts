@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import type { User } from "@/types";
 
 const LOGIN_REQUESTED_KEY = "nowen-mobile-account-login-requested";
@@ -121,14 +120,4 @@ export function getMobileLocalUser(): User {
     role: "user",
     createdAt: new Date(0).toISOString(),
   };
-}
-
-export class MobileLocalModeRemoteRequestError extends Error {
-  readonly code = "MOBILE_LOCAL_ONLY";
-
-  constructor(readonly path: string) {
-    // 这句话会直接显示在界面上，接口地址只留给排查用。
-    super(i18n.t("mobileSync.needsServer"));
-    this.name = "MobileLocalModeRemoteRequestError";
-  }
 }

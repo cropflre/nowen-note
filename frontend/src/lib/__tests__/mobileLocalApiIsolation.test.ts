@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api.impl";
-import { MobileLocalModeRemoteRequestError } from "@/lib/mobileLocalMode";
+import { MobileLocalModeRemoteRequestError } from "@/lib/mobileLocalModeError";
 
 describe("Android 本地模式远程 API 隔离", () => {
   beforeEach(() => {

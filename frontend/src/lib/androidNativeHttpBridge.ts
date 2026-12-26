@@ -1,5 +1,6 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
-import { isMobileLocalMode, MobileLocalModeRemoteRequestError } from "./mobileLocalMode";
+import { isMobileLocalMode } from "./mobileLocalMode";
+import { MobileLocalModeRemoteRequestError } from "./mobileLocalModeError";
 
 const BRIDGE_FLAG = "__nowenAndroidNativeHttpBridgeInstalled";
 const DEFAULT_NATIVE_TIMEOUT_MS = 30_000;

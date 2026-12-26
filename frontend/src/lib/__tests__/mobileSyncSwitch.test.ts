@@ -14,9 +14,9 @@ import {
   enterMobileLocalMode,
   hasSavedMobileAccountSession,
   MOBILE_LOCAL_ACCOUNT_ID,
-  MobileLocalModeRemoteRequestError,
   resumeMobileAccountMode,
 } from "../mobileLocalMode";
+import { MobileLocalModeRemoteRequestError } from "../mobileLocalModeError";
 
 let DatabaseSync: typeof import("node:sqlite").DatabaseSync | undefined;
 try { ({ DatabaseSync } = createRequire(import.meta.url)("node:sqlite")); } catch { /* Run on Node >=22.13. */ }

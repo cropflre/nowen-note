@@ -26,6 +26,7 @@ import { fetchSnapshotEntities } from "./mobileSnapshotSeek";
 import { createAttachmentTransferQueue, type AttachmentTransferOptions, type AttachmentTransferQueue } from "./mobileAttachmentTransfer";
 import {
   isCoreSyncEntityType,
+  isSameAttachmentRecord,
   normalizeSyncedNoteType,
   stableSyncPayload,
   type CoreSyncEntityType,
@@ -97,34 +98,6 @@ function workspaceId(scopeKey: string): string | null {
 }
 
 const stable = stableSyncPayload;
-
-/** Fail closed: a same-number remote edit is not proof of a local echo.
- * Only a recorded mutation-specific server ACK may establish provenance. */
-export function isAckedOwnNoteEcho(
-  remote: Record<string, unknown>,
-  local: Record<string, unknown>,
-  pending: { payload: string | null; baseVersion?: number | null },
-  storedReceipt: string | undefined,
-): boolean {
-  if (!storedReceipt) return false;
-  try {
-    const receipt: unknown = JSON.parse(storedReceipt);
-    if (!receipt || typeof receipt !== "object") return false;
-    const { mutationId, serverVersion } = receipt as { mutationId?: unknown; serverVersion?: unknown };
-    const validVersion = (value: unknown): value is number =>
-      typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-    if (typeof mutationId !== "string" || !mutationId ||
-        !validVersion(serverVersion) || !validVersion(remote.version) ||
-        !validVersion(local.version)) return false;
-    if (remote.version !== serverVersion || local.version <= serverVersion) return false;
-    // A newer queued edit must be based on (or later than) the confirmed
-    // version. Missing/older bases might be a genuine concurrent conflict.
-    if (!validVersion(pending.baseVersion) || pending.baseVersion < serverVersion) return false;
-    const payload: unknown = pending.payload ? JSON.parse(pending.payload) : null;
-    return !!payload && typeof payload === "object" &&
-      (payload as { version?: unknown }).version === local.version;
-  } catch { return false; }
-}
 
 const isCoreEntityType = isCoreSyncEntityType;
 
@@ -291,6 +264,7 @@ export class MobileSyncEngine {
           // Replay durable mutation IDs before reconciling a snapshot. After a
           // lost ACK, the server already has our create; bootstrap alone cannot
           // distinguish that state from a competing creation on another device.
+          await this.settleAttachmentEchoes(scope.scopeKey);
           await this.push(scope);
           this.wakeTransfers(scope.scopeKey);
           if (this.stopped) return;
@@ -1111,6 +1085,24 @@ export class MobileSyncEngine {
     }
   }
 
+  /** 服务器已经有这份登记，待推送的那条说的就是它；留着会一直挡住文件本身上传。 */
+  private async dropKnownAttachmentUpserts(tx: NativeDatabase, scopeKey: string, id: string): Promise<void> {
+    await tx.run("DELETE FROM sync_outbox WHERE profileId=? AND scopeKey=? AND entityType='attachment' AND entityId=? AND operation='upsert'",
+      [this.options.profileId,scopeKey,id]);
+  }
+
+  /** 1.6.6 及更早版本第一次登录时会给同一个文件排两次队，再把服务器收下的那份记成冲突，文件从此不再上传。两边一样的直接解开。 */
+  private async settleAttachmentEchoes(scopeKey: string): Promise<void> {
+    const conflicts = await this.options.db.query<{id:string;entityId:string;remotePayload:string|null}>(
+      "SELECT id,entityId,remotePayload FROM sync_conflicts WHERE profileId=? AND scopeKey=? AND entityType='attachment' AND status='unresolved'",
+      [this.options.profileId,scopeKey]);
+    for (const row of conflicts) await this.options.db.transaction(async (tx) => {
+      if (!isSameAttachmentRecord(await this.readEntity(tx,scopeKey,"attachment",row.entityId),JSON.parse(row.remotePayload || "null"))) return;
+      await this.dropKnownAttachmentUpserts(tx,scopeKey,row.entityId);
+      await tx.run("UPDATE sync_conflicts SET status='resolved',resolvedAt=? WHERE id=?",[now(),row.id]);
+    });
+  }
+
   private async push(scope: ScopeDescriptor): Promise<void> {
     const rows = await this.options.db.query<{
       mutationId:string;entityType:RemoteEntityType;entityId:string;operation:"upsert"|"delete";
@@ -1426,17 +1418,18 @@ export class MobileSyncEngine {
         if(pending){
           // 收藏只有“有”和“没有”，本机最后一次操作稍后会推上去，不需要用户选择。
           if(entry.entityType==="favorite") continue;
+          if (entry.entityType === "note" && !entry.payload.__delete) {
+            // 服务器上还是本机这些修改的起点（也包括刚推上去那份的回声）：留着本机内容等推送，不算冲突。
+            // 与电脑端 applyLocal 的判断相同；别处若真改过，推送时服务器会按版本号指出来。
+            const [first] = await tx.query<{baseVersion:number|null}>(`SELECT baseVersion FROM sync_outbox WHERE
+              profileId=? AND scopeKey=? AND entityType='note' AND entityId=? AND status IN ('pending','failed','inflight') ORDER BY createdAt,rowid LIMIT 1`,
+            [this.options.profileId,scope.scopeKey,entry.entityId]);
+            if (first && first.baseVersion !== null && first.baseVersion === entry.payload.version) continue;
+          }
           const local=await this.readEntity(tx,scope.scopeKey,entry.entityType,entry.entityId);
-          if (entry.entityType === "note" && local && !entry.payload.__delete) {
-            // A previous mutation from THIS profile was already acknowledged,
-            // and the pull sees that exact server version while a newer local
-            // edit waits in Outbox. This is our own echo, not a true conflict.
-            // Keep the newer local body and queued mutation untouched.
-            const receipt = (await tx.query<{value:string}>(
-              "SELECT value FROM native_runtime_meta WHERE key=? LIMIT 1",
-              [nativeReceiptKey(this.options.profileId, entry.entityId)],
-            ))[0];
-            if (isAckedOwnNoteEcho(entry.payload, local, pending, receipt?.value)) continue;
+          if (entry.entityType === "attachment" && isSameAttachmentRecord(local,entry.payload)) {
+            await this.dropKnownAttachmentUpserts(tx,scope.scopeKey,entry.entityId);
+            continue;
           }
           if(entry.entityType==="attachment_organization" && (pending.baseVersion===entry.payload.version || local && sameNativeAssetOrganization(local,entry.payload))) continue;
           if(entry.payload.__delete||!bootstrap||stable(local)!==stable(entry.payload)){

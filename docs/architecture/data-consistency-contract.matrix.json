@@ -722,7 +722,10 @@
         { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004: 一边改标题一边改正文，同样算两份，不会各取一半" },
         { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004 / DCC-007: 别处移进回收站、这边还在写，写的内容不会跟着消失，选保留就恢复成一篇正常的笔记" },
         { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004: 收藏两个方向都能送到，不改笔记版本" },
-        { "file": "backend/tests/note-version-content-format.test.ts", "case": "shared content update rejects stale version" }
+        { "file": "backend/tests/note-version-content-format.test.ts", "case": "shared content update rejects stale version" },
+        { "file": "backend/tests/sync-v2-phone-false-conflicts.test.ts", "case": "DCC-004: 文件在两边的名字不一样时仍然是冲突，不替用户选" },
+        { "file": "backend/tests/sync-v2-phone-false-conflicts.test.ts", "case": "DCC-004: 重新下载全部内容时正好在写，服务器上还是修改前的那版，不误报冲突，写的内容照样送到" },
+        { "file": "backend/tests/sync-v2-phone-false-conflicts.test.ts", "case": "DCC-004: 重新下载全部内容时正好在写，而别处已经改过，两份都留给用户选" }
       ]
     },
     {
@@ -1675,7 +1678,10 @@
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: text that only reached the collaboration history before a crash is still opened" },
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: text typed right before a crash wins over a later rename" },
         { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: data from older versions is settled once, keeping the replaced text" },
-        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: Windows line endings kept by an older version are removed without moving text typed offline" }
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-012: Windows line endings kept by an older version are removed without moving text typed offline" },
+        { "file": "frontend/src/lib/__tests__/mobileFirstLoginImport.test.ts", "case": "DCC-012: 图片只排一次队，而且排在所属笔记后面，服务器不会因为笔记还没到而拒收" },
+        { "file": "backend/tests/sync-v2-phone-false-conflicts.test.ts", "case": "DCC-012: 同一个文件重复排队时，服务器收下的那份不算冲突，文件照样传上去" },
+        { "file": "backend/tests/sync-v2-phone-false-conflicts.test.ts", "case": "DCC-012: 旧版本留下的假冲突会自己解开，卡住的文件接着上传" }
       ]
     },
     {

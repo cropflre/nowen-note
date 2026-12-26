@@ -7,11 +7,11 @@ import {
   getMobileLocalUser,
   hasSavedMobileAccountSession,
   isMobileLocalMode,
-  MobileLocalModeRemoteRequestError,
   MOBILE_LOCAL_MODE_CHANGED_EVENT,
   requestMobileAccountLogin,
   resumeMobileAccountMode,
 } from "@/lib/mobileLocalMode";
+import { MobileLocalModeRemoteRequestError } from "@/lib/mobileLocalModeError";
 
 function installCapacitor(platform: string, native = true): void {
   Object.assign(window, { Capacitor: {

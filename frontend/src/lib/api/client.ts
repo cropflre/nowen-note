@@ -13,8 +13,8 @@ import {
   isAndroidNativeRuntime,
   requestMobileAccountLogin,
   isMobileLocalMode,
-  MobileLocalModeRemoteRequestError,
 } from "@/lib/mobileLocalMode";
+import { MobileLocalModeRemoteRequestError } from "@/lib/mobileLocalModeError";
 import {
   discardNoteQueueItems,
   extractNoteId as _extractNoteId,

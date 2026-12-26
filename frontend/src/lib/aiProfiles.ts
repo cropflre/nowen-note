@@ -1,7 +1,8 @@
 import { getBaseUrl } from "@/lib/api";
 import { fetchWithAuthRefresh } from "@/lib/authSession";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
-import { isMobileLocalMode, MobileLocalModeRemoteRequestError } from "@/lib/mobileLocalMode";
+import { isMobileLocalMode } from "@/lib/mobileLocalMode";
+import { MobileLocalModeRemoteRequestError } from "@/lib/mobileLocalModeError";
 
 export interface AIProfile {
   id: string;

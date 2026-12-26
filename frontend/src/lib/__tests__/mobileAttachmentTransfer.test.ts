@@ -103,7 +103,7 @@ describe.skipIf(!DatabaseSync)("手机附件传输队列", () => {
     const pushed: string[] = [];
     Object.assign(internal, {
       stopped: false, fetchScopes: async () => [{ scopeKey: "personal", workspaceId: null, canWrite: true, accessFingerprint: "f" }],
-      refreshScopes: async () => undefined, negotiateTree: async () => undefined, bootstrap: async () => undefined, pull: async () => undefined, syncTaskProjects: async () => undefined,
+      refreshScopes: async () => undefined, negotiateTree: async () => undefined, bootstrap: async () => undefined, pull: async () => undefined, syncTaskProjects: async () => undefined, settleAttachmentEchoes: async () => undefined,
       push: async () => { pushed.push("text"); },
     });
     sqlite.exec("ALTER TABLE sync_state ADD COLUMN accessStatus TEXT; ALTER TABLE sync_state ADD COLUMN lastError TEXT; INSERT INTO sync_state(profileId,scopeKey,lastSequence,accessStatus) VALUES('p','personal',1,'active')");
