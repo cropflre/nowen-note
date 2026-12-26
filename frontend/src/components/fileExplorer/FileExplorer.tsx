@@ -49,7 +49,7 @@ import { useFileUploadQueue } from "@/hooks/useFileUploadQueue";
 import { MOTION_EASE, MOTION_SPRING } from "@/lib/motion";
 import { useAppActions } from "@/store/AppContext";
 import { cn } from "@/lib/utils";
-import { toast } from "@/lib/toast";
+import { readableError, toast } from "@/lib/toast";
 import { confirm, prompt } from "@/components/ui/confirm";
 import { downloadAttachment } from "@/lib/downloadFile";
 import { copyText } from "@/lib/clipboard";
@@ -345,7 +345,7 @@ function FileExplorerContent({ scope }: { scope: string }) {
       syncPageItems(result.items);
       if (page > 1 && result.total <= (page - 1) * pageSize) setPage(Math.max(1, Math.ceil(result.total / pageSize)));
     }).catch((failure: unknown) => {
-      if (!stale && identity() === scope) { setError(failure instanceof Error ? failure.message : String(failure)); setItems([]); }
+      if (!stale && identity() === scope) { setError(readableError(failure instanceof Error ? failure.message : String(failure))); setItems([]); }
     }).finally(() => { if (!stale && identity() === scope) setLoading(false); });
     return () => { stale = true; };
   }, [currentFilters, page, sort, revision, scope, syncPageItems]);
@@ -356,7 +356,7 @@ function FileExplorerContent({ scope }: { scope: string }) {
       setFolders(result.folders); setFolderSupport(result.supported !== false); setFolderError("");
       if (folderId && !result.folders.some((folder) => folder.id === folderId)) setFolderId(null);
     }).catch((failure: unknown) => {
-      if (!stale && identity() === scope) { setFolders([]); setFolderSupport(false); setFolderError(failure instanceof Error ? failure.message : String(failure)); }
+      if (!stale && identity() === scope) { setFolders([]); setFolderSupport(false); setFolderError(readableError(failure instanceof Error ? failure.message : String(failure))); }
     });
     return () => { stale = true; };
   }, [revision, scope, folderId]);
@@ -366,7 +366,7 @@ function FileExplorerContent({ scope }: { scope: string }) {
     api.files.organization.list().then((result) => {
       if (!stale && identity() === scope) { setOrganization(result); setOrganizationError(""); }
     }).catch((failure: unknown) => {
-      if (!stale && identity() === scope) setOrganizationError(failure instanceof Error ? failure.message : String(failure));
+      if (!stale && identity() === scope) setOrganizationError(readableError(failure instanceof Error ? failure.message : String(failure)));
     });
     return () => { stale = true; };
   }, [revision, scope]);

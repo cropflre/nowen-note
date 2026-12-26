@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { confirm } from "@/components/ui/confirm";
-import { toast } from "@/lib/toast";
+import { readableError, toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { overlayMotion } from "@/lib/motion";
 import { financeApi } from "./financeApi";
@@ -299,7 +299,7 @@ export default function AssetsView() {
     setLoadError(null);
     financeApi.assets({ status: status === "all" ? undefined : status, keyword: keyword || undefined, today })
       .then((next) => { if (!cancelled) setItems(next); })
-      .catch((error) => { if (!cancelled) setLoadError(error instanceof Error ? error.message : String(error)); });
+      .catch((error) => { if (!cancelled) setLoadError(readableError(error instanceof Error ? error.message : String(error))); });
     return () => { cancelled = true; };
   }, [changeToken, keyword, status, today]);
 

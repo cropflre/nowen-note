@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { NoteVersion } from "@/types";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
-import { toast } from "@/lib/toast";
+import { readableError, toast } from "@/lib/toast";
 import { MarkdownPreview } from "@/components/MarkdownPreview";
 import { normalizeToMarkdown } from "@/lib/contentFormat";
 import { formatAppDate } from "@/lib/dateTime";
@@ -115,7 +115,7 @@ export default function VersionHistoryPanel({ noteId, noteTitle, onRestore, onCl
       setTotal(data.total);
     } catch (e) {
       console.error("加载版本历史失败:", e);
-      setLoadError(e instanceof Error ? e.message : "");
+      setLoadError(readableError(e instanceof Error ? e.message : ""));
     } finally {
       setLoading(false);
     }

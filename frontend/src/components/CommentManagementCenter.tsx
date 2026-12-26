@@ -14,6 +14,7 @@ import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/workspaceIssueNavigation";
 import type { ManagedNoteComment, NoteCommentListResponse } from "@/types";
 import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
+import { readableError } from "@/lib/toast";
 const buttonClass = "nowen-center-pill rounded-full border border-app-border/85 bg-app-surface/90 px-3 py-1.5 text-xs font-medium text-tx-primary shadow-xs hover:border-accent-primary/40 hover:bg-app-hover disabled:opacity-50";
 const PAGE_SIZE = 30;
 
@@ -63,7 +64,7 @@ export default function CommentManagementCenter({ onOpenComment }: { onOpenComme
         if (!result.items.length && page > 0 && result.total <= page * PAGE_SIZE) setPage(Math.max(0, Math.ceil(result.total / PAGE_SIZE) - 1));
         else setData(result);
         setError("");
-      } catch (failure) { if (current === epoch.current) setError(failure instanceof Error ? failure.message : String(failure)); }
+      } catch (failure) { if (current === epoch.current) setError(readableError(failure instanceof Error ? failure.message : String(failure))); }
       finally { inFlight = false; if (current === epoch.current) setLoading(false); }
     };
     void load();
@@ -102,7 +103,7 @@ export default function CommentManagementCenter({ onOpenComment }: { onOpenComme
         window.dispatchEvent(new Event(COMMENTS_CHANGED_EVENT));
         window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
       } else setOpen(false);
-    } catch (failure) { if (isCurrent()) setError(failure instanceof Error ? failure.message : String(failure)); }
+    } catch (failure) { if (isCurrent()) setError(readableError(failure instanceof Error ? failure.message : String(failure))); }
     finally { if (isCurrent()) setLoading(false); }
   };
   const remove = (item: ManagedNoteComment) => void run(async (isCurrent) => {

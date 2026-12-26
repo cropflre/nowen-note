@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowRightLeft, CalendarDays, ChevronLeft, ChevronRight, Download, Package, ReceiptText, Scale, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirm } from "@/components/ui/confirm";
-import { toast } from "@/lib/toast";
+import { readableError, toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import AccountSelect from "./AccountSelect";
 import { financeApi } from "./financeApi";
@@ -141,7 +141,7 @@ export default function TransactionsView() {
     setLoadError(null);
     financeApi.transactions(filters)
       .then((next) => { if (!cancelled) setRows(next); })
-      .catch((error) => { if (!cancelled) setLoadError(error instanceof Error ? error.message : String(error)); });
+      .catch((error) => { if (!cancelled) setLoadError(readableError(error instanceof Error ? error.message : String(error))); });
     return () => { cancelled = true; };
   }, [changeToken, filters]);
 

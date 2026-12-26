@@ -6,7 +6,7 @@ import { confirm } from "@/components/ui/confirm";
 import { useFileSelection } from "@/hooks/useFileSelection";
 import { chunkIds, FILE_BATCH_CHUNK_LIMIT, FILE_SELECT_ALL_MATCHES_LIMIT, humanFileSize } from "@/lib/fileExplorerModel";
 import { formatAppDateTime } from "@/lib/dateTime";
-import { toast } from "@/lib/toast";
+import { readableError, toast } from "@/lib/toast";
 
 type Entry = Awaited<ReturnType<typeof api.files.trash.list>>["entries"][number];
 export default function AssetTrash({ onBack, isCurrent }: { onBack: () => void; isCurrent: () => boolean }) {
@@ -47,7 +47,7 @@ export default function AssetTrash({ onBack, isCurrent }: { onBack: () => void; 
       setEntries(result.entries); setTotal(result.total); setSupported(result.supported);
       syncPageItems(result.entries);
       if (!result.entries.length && page > 1 && result.total) setPage((value) => value - 1);
-    }).catch((cause: unknown) => { if (active && isCurrent()) setError(cause instanceof Error ? cause.message : String(cause)); })
+    }).catch((cause: unknown) => { if (active && isCurrent()) setError(readableError(cause instanceof Error ? cause.message : String(cause))); })
       .finally(() => { if (active && isCurrent()) setLoading(false); });
     return () => { active = false; };
   }, [page, revision, isCurrent, syncPageItems]);
@@ -79,7 +79,7 @@ export default function AssetTrash({ onBack, isCurrent }: { onBack: () => void; 
       clearSelection();
       setRevision((value) => value + 1);
       window.dispatchEvent(new CustomEvent("nowen:storage-changed", { detail: { reason: "asset-trash" } }));
-    } catch (cause) { if (isCurrent()) setError(cause instanceof Error ? cause.message : String(cause)); }
+    } catch (cause) { if (isCurrent()) setError(readableError(cause instanceof Error ? cause.message : String(cause))); }
     finally { if (isCurrent()) setBusy(false); }
   }, [selected, busy, isCurrent, clearSelection, t]);
 
@@ -103,7 +103,7 @@ export default function AssetTrash({ onBack, isCurrent }: { onBack: () => void; 
       setPage(1);
       setRevision((value) => value + 1);
       window.dispatchEvent(new CustomEvent("nowen:storage-changed", { detail: { reason: "asset-trash" } }));
-    } catch (cause) { if (isCurrent()) setError(cause instanceof Error ? cause.message : String(cause)); }
+    } catch (cause) { if (isCurrent()) setError(readableError(cause instanceof Error ? cause.message : String(cause))); }
     finally { if (isCurrent()) setBusy(false); }
   }, [busy, supported, total, isCurrent, clearSelection, t]);
 

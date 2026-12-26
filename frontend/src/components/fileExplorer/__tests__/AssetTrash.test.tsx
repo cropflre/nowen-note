@@ -5,7 +5,7 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ list: vi.fn(), restore: vi.fn(), purge: vi.fn(), empty: vi.fn(), confirm: vi.fn(), toastInfo: vi.fn(), toastError: vi.fn(), toastSuccess: vi.fn(), t: (key: string, params?: Record<string, unknown>) => params?.count !== undefined ? `${key}:${params.count}` : key }));
 vi.mock("@/lib/api", () => ({ api: { files: { trash: { list: mocks.list, restore: mocks.restore, purge: mocks.purge, empty: mocks.empty } } } }));
 vi.mock("@/components/ui/confirm", () => ({ confirm: mocks.confirm }));
-vi.mock("@/lib/toast", () => ({ toast: { info: mocks.toastInfo, error: mocks.toastError, success: mocks.toastSuccess } }));
+vi.mock("@/lib/toast", async (original) => ({ ...await original<typeof import("@/lib/toast")>(), toast: { info: mocks.toastInfo, error: mocks.toastError, success: mocks.toastSuccess } }));
 vi.mock("react-i18next", () => ({ initReactI18next: { type: "3rdParty", init() {} }, useTranslation: () => ({ t: mocks.t }) }));
 import AssetTrash from "../AssetTrash";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

@@ -27,7 +27,7 @@ import { Diary, DiaryAttachmentItem, DiaryMediaItem, DiaryStats } from "@/types"
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { toast } from "@/lib/toast";
+import { readableError, toast } from "@/lib/toast";
 import DiaryVideoFeed from "@/components/DiaryVideoFeed";
 import SayMarkdownContent from "@/components/diary/SayMarkdownContent";
 import {
@@ -2579,7 +2579,7 @@ export default function DiaryCenter() {
       } catch (e) {
         console.error("Load timeline failed:", e);
         const reason = e instanceof Error ? e.message : "";
-        if (reset) setLoadError(reason);
+        if (reset) setLoadError(readableError(reason));
         else toast.error(reason || t("diary.loadFailed"));
       } finally {
         setLoading(false);

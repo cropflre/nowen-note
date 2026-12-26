@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { toast } from "@/lib/toast";
+import { readableError, toast } from "@/lib/toast";
 import { humanFileSize } from "@/lib/fileExplorerModel";
 import { sameCleanupPreview, summarizeCleanup, type CleanupSummary, type StorageJumpTarget } from "@/lib/filePageViews";
 import type { FileStats } from "@/types";
@@ -41,7 +41,7 @@ export default function StorageToolsView({ refreshKey, isCurrent, onCleaned, onG
     api.files.stats().then((result) => {
       if (isCurrent()) { setStats(result); setStatsError(""); }
     }).catch((failure: unknown) => {
-      if (isCurrent()) setStatsError(failure instanceof Error ? failure.message : String(failure));
+      if (isCurrent()) setStatsError(readableError(failure instanceof Error ? failure.message : String(failure)));
     });
   }, [isCurrent]);
   const runScan = useCallback(async () => {

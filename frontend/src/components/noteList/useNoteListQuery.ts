@@ -15,6 +15,7 @@ import { countSearchFilters, listFilteredNotes, narrowSearchResults, searchFilte
 import type { ListState, ListActions, ShareTarget } from "./types";
 import type { SortPreference } from "./preferences";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
+import { readableError } from "@/lib/toast";
 
 function searchResultNote(result: SearchResult): NoteListItem {
   const snippetHtml = result.snippetHtml || result.snippet;
@@ -259,7 +260,7 @@ export function useNoteListQuery({
           selectedNotebookId: state.selectedNotebookId,
         });
       }
-      setNotesLoadError(err?.message || t("noteList.loadFailed", { defaultValue: "Failed to load notes" }));
+      setNotesLoadError(readableError(err?.message || t("noteList.loadFailed", { defaultValue: "Failed to load notes" })));
     } finally {
       if (requestSeq === notesFetchSeqRef.current) {
         actions.setLoading(false);

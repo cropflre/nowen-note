@@ -13,7 +13,7 @@ vi.mock("@/lib/api", () => ({
     getDiaryStats: async () => ({ total: 0 }), diaryImages: { limits: async () => ({}) },
   },
 }));
-vi.mock("@/lib/toast", () => ({ toast: { error: mocks.error, success: vi.fn(), info: vi.fn() } }));
+vi.mock("@/lib/toast", async (original) => ({ ...await original<typeof import("@/lib/toast")>(), toast: { error: mocks.error, success: vi.fn(), info: vi.fn() } }));
 vi.mock("@/lib/attachmentUploadPolicy", () => ({ loadAttachmentUploadPolicy: async () => null, validateAttachmentSize: () => ({ ok: true }) }));
 vi.mock("@/components/diary/DiarySidebar", () => ({ default: () => null }));
 vi.mock("@/components/diary/SayMarkdownContent", () => ({ default: ({ content }: { content: string }) => <p>{content}</p> }));
@@ -50,10 +50,10 @@ describe("说说读写失败时", () => {
   const button = (text: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((entry) => entry.textContent?.includes(text));
 
   it("没加载到时说明原因并能重试，不说成还没写过", async () => {
-    mocks.timeline.mockRejectedValueOnce(new Error("网络连接已断开"));
+    mocks.timeline.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await open();
     expect(host.textContent).toContain("加载失败");
-    expect(host.textContent).toContain("网络连接已断开");
+    expect(host.textContent).toContain("暂时无法连接服务器");
     expect(host.textContent).not.toContain(i18n.t("diary.empty"));
     await act(async () => button("重试")!.click());
     expect(host.textContent).toContain("存着的说说");

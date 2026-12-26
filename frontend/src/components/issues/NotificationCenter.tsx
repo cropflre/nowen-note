@@ -13,6 +13,7 @@ import { NOTIFICATIONS_CHANGED_EVENT, OPEN_NOTIFICATIONS_EVENT } from "@/lib/wor
 import type { NotificationListResponse, WorkspaceNotification } from "@/types/workspaceIssues";
 import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
+import { readableError } from "@/lib/toast";
 const buttonClass = "rounded-xl border border-app-border/85 bg-app-surface/80 px-3 py-1.5 text-xs font-medium text-tx-primary shadow-xs transition-all hover:border-indigo-400/40 hover:bg-app-hover active:scale-[0.98] disabled:opacity-50 aria-pressed:border-indigo-500/45 aria-pressed:bg-indigo-500/12 aria-pressed:text-indigo-600 dark:aria-pressed:text-indigo-300";
 
 export interface NotificationCenterProps {
@@ -61,7 +62,7 @@ export default function NotificationCenter({ onUnreadChange, onOpenIssue, onOpen
         else setData(result);
         setError("");
       } catch (err) {
-        if (epoch.current === current) setError(err instanceof Error ? err.message : String(err));
+        if (epoch.current === current) setError(readableError(err instanceof Error ? err.message : String(err)));
       } finally { inFlight = false; if (epoch.current === current && !countOnly) setLoading(false); }
     };
     const serverChanged = () => {
@@ -119,7 +120,7 @@ export default function NotificationCenter({ onUnreadChange, onOpenIssue, onOpen
       await after?.();
       if (current !== epoch.current) return;
       setRevision((value) => value + 1);
-    } catch (err) { if (current === epoch.current) setError(err instanceof Error ? err.message : String(err)); }
+    } catch (err) { if (current === epoch.current) setError(readableError(err instanceof Error ? err.message : String(err))); }
     finally { if (current === epoch.current) setLoading(false); }
   };
   const openNotification = (notification: WorkspaceNotification) => void run(() => api.notifications.read(notification.id), async () => {
@@ -185,7 +186,7 @@ export default function NotificationCenter({ onUnreadChange, onOpenIssue, onOpen
           try {
             const result = await api.notifications.list(unreadOnly, data.items.length);
             if (epoch.current === current) setData((previous) => ({ ...result, items: [...previous.items, ...result.items] }));
-          } catch (err) { if (current === epoch.current) setError(err instanceof Error ? err.message : String(err)); }
+          } catch (err) { if (current === epoch.current) setError(readableError(err instanceof Error ? err.message : String(err))); }
           finally { paging.current = false; setLoading(false); }
         }}>{t("issues.more")}</button>}
       </div>

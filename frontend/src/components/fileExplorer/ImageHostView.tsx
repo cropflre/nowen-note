@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Check, CheckSquare, ChevronDown, Copy, Download, FileText, Globe, Image as ImageIcon, Loader2, Search } from "lucide-react";
 import { api, resolveAttachmentUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { toast } from "@/lib/toast";
+import { readableError, toast } from "@/lib/toast";
 import { copyText } from "@/lib/clipboard";
 import { createStableFileShareUrl } from "@/lib/fileShareClipboard";
 import { runChunkedBatchRemove } from "@/lib/fileBatchActions";
@@ -90,7 +90,7 @@ export default function ImageHostView({ active, refreshKey, isCurrent, onUpload,
       syncPageItems(result.items);
       if (page > 1 && result.total <= (page - 1) * PAGE_SIZE) setPage(Math.max(1, Math.ceil(result.total / PAGE_SIZE)));
     }).catch((failure: unknown) => {
-      if (!stale && isCurrent()) setError(failure instanceof Error ? failure.message : String(failure));
+      if (!stale && isCurrent()) setError(readableError(failure instanceof Error ? failure.message : String(failure)));
     }).finally(() => { if (!stale && isCurrent()) setLoading(false); });
     return () => { stale = true; };
   }, [scope, query, sort, page, refreshKey, retry, isCurrent, syncPageItems]);

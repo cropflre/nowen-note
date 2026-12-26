@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import type { FileItem } from "@/types";
 import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
+import { readableError } from "@/lib/toast";
 interface AttachmentLibraryPickerProps {
   open: boolean;
   noteId?: string;
@@ -90,7 +91,7 @@ export default function AttachmentLibraryPicker({
       if (sessionRef.current !== session) return;
       onSelect(checked);
     } catch (cause) {
-      if (sessionRef.current === session) setError(cause instanceof Error ? cause.message : t("tiptap.attachmentLibraryLoadFailed"));
+      if (sessionRef.current === session) setError(readableError(cause instanceof Error ? cause.message : t("tiptap.attachmentLibraryLoadFailed")));
     } finally {
       insertPendingRef.current = false;
       setInserting(false);

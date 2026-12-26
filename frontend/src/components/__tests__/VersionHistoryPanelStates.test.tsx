@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/api", () => ({ api: {
   getNoteVersions: mocks.list, getNoteVersion: mocks.open, restoreNoteVersion: mocks.restore, clearNoteVersions: vi.fn(),
 } }));
-vi.mock("@/lib/toast", () => ({ toast: { error: mocks.error, success: vi.fn(), info: vi.fn() } }));
+vi.mock("@/lib/toast", async (original) => ({ ...await original<typeof import("@/lib/toast")>(), toast: { error: mocks.error, success: vi.fn(), info: vi.fn() } }));
 vi.mock("@/components/MarkdownPreview", () => ({ MarkdownPreview: ({ markdown }: { markdown: string }) => <div data-preview>{markdown}</div> }));
 
 import VersionHistoryPanel from "../VersionHistoryPanel";
@@ -58,10 +58,11 @@ describe("版本历史面板", () => {
 
   it("没连上服务器时说明加载失败并能重试，不说成没有版本", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.list.mockRejectedValueOnce(new Error("网络连接已断开"));
+    mocks.list.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await open();
     expect(host.textContent).toContain("加载失败");
-    expect(host.textContent).toContain("网络连接已断开");
+    expect(host.textContent).toContain("暂时无法连接服务器");
+    expect(host.textContent).not.toContain("Failed to fetch");
     expect(host.textContent).not.toContain("暂无版本历史");
     await press("重试");
     expect(host.textContent).toContain("改之前的标题");

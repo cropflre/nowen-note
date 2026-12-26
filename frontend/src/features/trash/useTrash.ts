@@ -3,6 +3,7 @@ import { realtime } from "@/lib/realtime";
 import { trashApi } from "./trashApi";
 import type { TrashBatchResult, TrashItem } from "./trashTypes";
 
+import { readableError } from "@/lib/toast";
 export function useTrash(workspaceId: string, refreshToken: number) {
   const [items, setItems] = useState<TrashItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -19,7 +20,7 @@ export function useTrash(workspaceId: string, refreshToken: number) {
       setItems(response.items);
       setError(null);
     } catch (cause) {
-      if (ticket === generation.current) setError(cause instanceof Error ? cause.message : "");
+      if (ticket === generation.current) setError(readableError(cause instanceof Error ? cause.message : ""));
     } finally {
       if (ticket === generation.current) setLoading(false);
     }

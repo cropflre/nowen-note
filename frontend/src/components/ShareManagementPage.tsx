@@ -55,7 +55,7 @@ import {
   sharePath,
   shareStatusMeta,
 } from "@/lib/shareManagement";
-import { toast } from "@/lib/toast";
+import { readableError, toast } from "@/lib/toast";
 import { openCommentCenter } from "@/lib/noteCommentNavigation";
 import { cn } from "@/lib/utils";
 import { useAppActions } from "@/store/AppContext";
@@ -743,7 +743,7 @@ export default function ShareManagementPage() {
     } catch (loadError: any) {
       // 自动刷新顶替了还没返回的加载时，用户仍在等结果，失败也要报错。
       if (sequence === requestSequence.current && (!background || foregroundPendingRef.current)) {
-        setError(loadError?.message || t("shareManagementUi.loadFailed"));
+        setError(readableError(loadError?.message || t("shareManagementUi.loadFailed")));
       }
     } finally {
       if (sequence === requestSequence.current) {

@@ -22,6 +22,7 @@ import type { FinanceOverview } from "./financeTypes";
 import { Card, EmptyState, Money, categoryLabel, useFinance, useMoneyFormatter } from "./financeUi";
 import { BreakdownList, TrendChart } from "./FinanceCharts";
 
+import { readableError } from "@/lib/toast";
 type KpiTone = "indigo" | "emerald" | "amber" | "rose";
 
 const KPI_TONE: Record<KpiTone, {
@@ -151,7 +152,7 @@ export default function OverviewView({
     setError(null);
     financeApi.overview(month, includeAssets, today)
       .then((next) => { if (!cancelled) setData(next); })
-      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : String(err)); });
+      .catch((err) => { if (!cancelled) setError(readableError(err instanceof Error ? err.message : String(err))); });
     return () => { cancelled = true; };
   }, [changeToken, includeAssets, month, today]);
 

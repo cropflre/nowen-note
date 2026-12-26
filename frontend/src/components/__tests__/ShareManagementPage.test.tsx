@@ -59,7 +59,7 @@ vi.mock("@/components/NotebookShareDialog", () => ({
   ),
 }));
 vi.mock("@/components/ui/confirm", () => ({ confirm: mocks.confirm }));
-vi.mock("@/lib/toast", () => ({ toast: mocks.toast }));
+vi.mock("@/lib/toast", async (original) => ({ ...await original<typeof import("@/lib/toast")>(), toast: mocks.toast }));
 
 const response = {
   items: [{
@@ -423,7 +423,7 @@ describe("ShareManagementPage", () => {
       await returnToWindow();
       expect(mocks.getShareManagement).toHaveBeenCalledTimes(2);
       expect(host.textContent).toContain("我的公开笔记");
-      expect(host.textContent).not.toContain("Failed to fetch");
+      expect(host.textContent).not.toContain("暂时无法连接服务器");
 
       mocks.getShareManagement.mockResolvedValueOnce({
         ...response, items: [{ ...response.items[0], noteTitle: "刚分享的笔记" }],
@@ -438,13 +438,13 @@ describe("ShareManagementPage", () => {
       let finish!: (value: unknown) => void;
       mocks.getShareManagement.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
       await returnToWindow();
-      expect(host.textContent).toContain("Failed to fetch");
+      expect(host.textContent).toContain("暂时无法连接服务器");
       expect(host.textContent).not.toContain("还没有符合条件的分享链接");
 
       await act(async () => { finish(response); });
       await flushEffects();
       expect(host.textContent).toContain("我的公开笔记");
-      expect(host.textContent).not.toContain("Failed to fetch");
+      expect(host.textContent).not.toContain("暂时无法连接服务器");
     });
 
     it("自动刷新顶替了还没返回的加载时，失败要报错，不能显示成没有分享", async () => {
@@ -453,7 +453,7 @@ describe("ShareManagementPage", () => {
         .mockRejectedValueOnce(new Error("Failed to fetch"));
       await openPage();
       await returnToWindow();
-      expect(host.textContent).toContain("Failed to fetch");
+      expect(host.textContent).toContain("暂时无法连接服务器");
       expect(host.textContent).not.toContain("还没有符合条件的分享链接");
     });
 
@@ -467,7 +467,7 @@ describe("ShareManagementPage", () => {
       await act(async () => refresh!.click());
       await flushEffects();
       expect(mocks.getShareManagement).toHaveBeenCalledTimes(3);
-      expect(host.textContent).toContain("Failed to fetch");
+      expect(host.textContent).toContain("暂时无法连接服务器");
     });
   });
 
