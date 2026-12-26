@@ -103,8 +103,8 @@ export default function ServerAddressInput({
         inputMode="url"
         className={
           `block w-full pl-10 ${rightSlot ? "pr-10" : "pr-3"} py-2.5 border border-zinc-200 dark:border-zinc-700 rounded-xl ` +
-          "bg-zinc-50/50 dark:bg-zinc-800/50 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 " +
-          "dark:placeholder-zinc-500 focus:outline-none focus:ring-2 text-sm disabled:cursor-not-allowed " +
+          "bg-zinc-50/50 dark:bg-zinc-800/50 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 " +
+          "dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 text-sm disabled:cursor-not-allowed " +
           ACCENT_CLASS[accent]
         }
       />

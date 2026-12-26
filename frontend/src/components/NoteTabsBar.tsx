@@ -156,7 +156,7 @@ function NoteTabVisual({
       {active && loading ? (
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-primary animate-pulse" />
       ) : tab.contentFormat === "markdown" ? (
-        <span className="shrink-0 rounded border border-emerald-500/30 px-1 text-[9px] font-mono text-emerald-500">
+        <span className="shrink-0 rounded border border-emerald-500/30 px-1 text-[9px] font-mono text-emerald-600">
           MD
         </span>
       ) : null}

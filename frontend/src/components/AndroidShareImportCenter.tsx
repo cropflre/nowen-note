@@ -614,7 +614,7 @@ export default function AndroidShareImportCenter() {
           )}
 
           {destination === "files" && hasSharedText(current) && (
-            <p className="text-xs text-amber-500 flex items-start gap-1.5">
+            <p className="text-xs text-amber-600 flex items-start gap-1.5">
               <AlertTriangle size={14} className="mt-0.5 shrink-0" />
               {appI18n.t("importShareUi.filesOnlyHint")}
             </p>

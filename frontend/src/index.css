@@ -76,7 +76,7 @@
   --pm-text: #374151;
   --pm-heading: #111827;
   --pm-code-bg: #f3f4f6;
-  --pm-code-text: #dc2626;
+  --pm-code-text: #cf1212;
   --pm-pre-bg: #f9fafb;
   --pm-pre-border: #e5e7eb;
   --pm-pre-text: #374151;
@@ -88,6 +88,28 @@
   --pm-scrollbar: #d1d5db;
   --pm-scrollbar-hover: #9ca3af;
   --pm-selection: rgba(59, 130, 246, 0.2);
+
+  /* 组件里写死的 text-zinc-400、text-amber-600 等取这里的值（见 tailwind.config.cjs 的 textColor），各外观下都不低于 4.5:1。 */
+  --text-zinc-400: var(--color-text-tertiary);
+  --text-zinc-500: var(--color-text-secondary);
+  --text-zinc-600: #52525b;
+  --text-red-500: var(--color-accent-danger);
+  --text-red-600: var(--color-accent-danger);
+  --text-rose-500: #c5143e;
+  --text-rose-600: #c5143e;
+  --text-sky-600: #0369a1;
+  --text-amber-600: #a34a0c;
+  --text-emerald-600: #057253;
+  --text-teal-600: #107069;
+  --text-cyan-600: #106d88;
+  --text-orange-600: #b23c0e;
+  --text-green-600: #167339;
+  --text-fuchsia-600: #a81eb6;
+  --text-pink-600: #bf195e;
+  --text-blue-600: #2157e1;
+  --text-violet-600: #7a37ea;
+  --text-purple-600: #8c2de0;
+  --text-indigo-600: #4f46e5;
 }
 
 /* ===== Dark Theme ===== */
@@ -128,6 +150,27 @@
   --pm-scrollbar: #30363d;
   --pm-scrollbar-hover: #484f58;
   --pm-selection: rgba(88, 166, 255, 0.25);
+
+  --text-zinc-400: var(--color-text-secondary);
+  --text-zinc-500: var(--color-text-tertiary);
+  --text-zinc-600: var(--color-text-tertiary);
+  --text-red-500: var(--color-accent-danger);
+  --text-red-600: var(--color-accent-danger);
+  --text-rose-500: #fb7185;
+  --text-rose-600: #fb7185;
+  --text-sky-600: #7dd3fc;
+  --text-amber-600: #fcd34d;
+  --text-emerald-600: #6ee7b7;
+  --text-teal-600: #5eead4;
+  --text-cyan-600: #67e8f9;
+  --text-orange-600: #fdba74;
+  --text-green-600: #86efac;
+  --text-fuchsia-600: #f0abfc;
+  --text-pink-600: #f9a8d4;
+  --text-blue-600: #93c5fd;
+  --text-violet-600: #c4b5fd;
+  --text-purple-600: #d8b4fe;
+  --text-indigo-600: #a5b4fc;
 }
 
 html, body, #root {
@@ -2470,7 +2513,7 @@ body.density-compact {
   --pm-text: #1d1d1f;
   --pm-heading: #000000;
   --pm-code-bg: rgba(0, 0, 0, 0.05);
-  --pm-code-text: #D70015;
+  --pm-code-text: #c00a00;
   --pm-pre-bg: #F6F6F6;
   --pm-pre-border: rgba(0, 0, 0, 0.10);
   --pm-pre-text: #1d1d1f;
@@ -2525,6 +2568,9 @@ body.density-compact {
   --pm-scrollbar: rgba(255, 255, 255, 0.20);
   --pm-scrollbar-hover: rgba(255, 255, 255, 0.35);
   --pm-selection: rgba(10, 132, 255, 0.30);
+
+  --text-rose-500: #fda4af;
+  --text-rose-600: #fda4af;
 }
 
 /* ---------- macOS 鍦嗚浠ょ墝 ---------- */

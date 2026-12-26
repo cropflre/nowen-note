@@ -1736,8 +1736,8 @@ function OrdinaryEditorPane({
     t,
     reconcileActiveNoteFromStore,
     collabYDocRef,
-  });
     cleanBaselineRef: editorCleanBaselineRef,
+  });
 
   const {
     beginEncryption,
@@ -2750,7 +2750,7 @@ const moveToTrash = useCallback(async () => {
             className={cn(
               "inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-mono font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
               isDisplayMarkdown
-                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/15"
+                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/15"
                 : "border-app-border bg-app-hover text-tx-tertiary hover:bg-app-active hover:text-tx-secondary",
             )}
             title={isDisplayMarkdown ? t("note.format.convertToRichText") : t("note.format.convertToMarkdown")}
@@ -2984,7 +2984,7 @@ const moveToTrash = useCallback(async () => {
                   <div className="px-3 py-2 border-b border-app-border">
                     <div className="flex items-center justify-between gap-2 text-[11px] text-tx-tertiary">
                       <span>{activeNote.contentFormat === "plaintext" ? t("note.format.plainText") : isOfficeNote(activeNote) ? t(NOTE_VISUAL_META[resolveNoteVisualKind(activeNote)].labelKey) : activeNote.contentFormat === "markdown" ? t('note.format.markdown') : t('note.format.richText')}</span>
-                      {noteIsHtml && <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-blue-500">HTML</span>}
+                      {noteIsHtml && <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-blue-600">HTML</span>}
                     </div>
                     <div className="mt-1">
                       <PresenceBar users={presenceUsers} isConnected={isConnected} />

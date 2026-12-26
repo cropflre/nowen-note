@@ -96,7 +96,7 @@ export const MathView: React.FC<MathViewProps> = ({
             {source}
           </code>
         )}
-        <span className="text-[10px] text-red-500/80 dark:text-red-400/80 break-words">
+        <span className="text-[10px] text-red-500 dark:text-red-400 break-words">
           {error}
         </span>
       </span>

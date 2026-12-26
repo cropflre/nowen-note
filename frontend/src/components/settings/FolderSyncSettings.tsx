@@ -497,7 +497,7 @@ function ConfigCard({
                   {logs.length === 0 ? <p className="p-1 text-tx-tertiary">{t("folderSync.noLogs")}</p> : logs.slice().reverse().slice(0, 30).map((log) => (
                     <div key={log.id} className="flex gap-2 py-1">
                       <span className="shrink-0 text-tx-tertiary">{formatAppTime(log.createdAt, undefined, undefined, locale)}</span>
-                      <span className={cn("shrink-0 font-semibold", log.type.includes("failed") || log.type === "error" ? "text-rose-500" : log.type.includes("warn") ? "text-amber-500" : "text-emerald-600 dark:text-emerald-400")}>[{log.type}]</span>
+                      <span className={cn("shrink-0 font-semibold", log.type.includes("failed") || log.type === "error" ? "text-rose-500" : log.type.includes("warn") ? "text-amber-600" : "text-emerald-600 dark:text-emerald-400")}>[{log.type}]</span>
                       <span className="break-all text-tx-secondary">{log.message}</span>
                     </div>
                   ))}

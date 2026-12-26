@@ -1835,7 +1835,7 @@ export default function DataManager() {
                           <button
                             type="button"
                             onClick={toggleAll}
-                            className="text-xs text-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium"
+                            className="text-xs text-indigo-600 hover:text-indigo-700 dark:hover:text-indigo-400 font-medium"
                           >
                             {importFiles.every((f) => f.selected) ? t('dataManager.deselectAll') : t('dataManager.selectAll')}
                           </button>
@@ -2950,7 +2950,7 @@ export function DataFileSection() {
                 )}
                 {storageStatus.storage.driver === "s3" && storageStatus.storage.customDomain && (
                   <span className="inline-flex max-w-full items-center gap-1 rounded-lg border border-sky-500/25 bg-sky-500/[0.06] px-2 py-1 font-mono text-sky-700 dark:text-sky-300">
-                    <span className="font-sans text-sky-600/80 dark:text-sky-400/80">{t("dataManager.advancedCopy.customDomain")}</span>
+                    <span className="font-sans text-sky-600 dark:text-sky-400">{t("dataManager.advancedCopy.customDomain")}</span>
                     <span className="truncate">{storageStatus.storage.customDomain}</span>
                   </span>
                 )}

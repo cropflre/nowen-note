@@ -117,7 +117,7 @@ export function SyncIndicator({
         "truncate transition-colors",
         !android && "hidden sm:inline",
         displayStatus === "saving" && "text-accent-primary",
-        displayStatus === "saved" && "text-green-500",
+        displayStatus === "saved" && "text-green-600",
         (displayStatus === "error" || refused) && "text-accent-danger",
         displayStatus === "queued" && !refused && "text-amber-700 dark:text-amber-400",
         displayStatus === "idle" && "text-tx-tertiary group-hover:text-tx-secondary",

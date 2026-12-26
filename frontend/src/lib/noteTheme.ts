@@ -35,7 +35,7 @@ export interface NoteThemeDefinition {
 const defaultLight: NoteThemeTokens = {
   surface: "#ffffff", text: "#1f2328", heading: "#1f2328", muted: "#6b7280",
   border: "#d0d7de", accent: "#0969da", accentHover: "#0550ae",
-  inlineCodeBackground: "#f3f4f6", inlineCodeText: "#dc2626",
+  inlineCodeBackground: "#f3f4f6", inlineCodeText: "#cf1212",
   preBackground: "#0d1117", preText: "#e6edf3", quoteBorder: "#3b82f6",
   quoteText: "#6b7280", softBackground: "#f6f8fa", tableStripe: "#f9fafb",
   markBackground: "#fff3a3", selection: "rgba(59, 130, 246, 0.2)",

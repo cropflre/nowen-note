@@ -206,7 +206,7 @@ export default function RenameContextNoteModal({
             className="w-full rounded-xl border border-app-border bg-app-bg px-3.5 py-2.5 text-sm text-tx-primary outline-none transition-colors placeholder:text-tx-tertiary focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
           />
           {error && <p className="text-xs text-red-500">{error}</p>}
-          {note?.isLocked === 1 && <p className="text-xs text-amber-500">{copy.locked}</p>}
+          {note?.isLocked === 1 && <p className="text-xs text-amber-600">{copy.locked}</p>}
         </div>
 
         <div className="flex items-center justify-end gap-2 border-t border-app-border/75 bg-app-hover/20 px-5 py-3">

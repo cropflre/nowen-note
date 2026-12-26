@@ -302,7 +302,7 @@ export default function NoteIconPickerModal({
           </label>
 
           {invalid && <p className="text-xs text-red-500">{copy.invalid}</p>}
-          {locked && <p className="text-xs text-amber-500">{copy.locked}</p>}
+          {locked && <p className="text-xs text-amber-600">{copy.locked}</p>}
           {error && <p className="text-xs text-red-500">{error}</p>}
         </div>
 

@@ -26,6 +26,14 @@ function fillColor(accent, fill) {
     varColor(opacityValue !== undefined && Number(opacityValue) < 0.5 ? accent : fill)({ opacityValue });
 }
 
+/**
+ * 组件里写死的灰色和状态色文字也按主题取值：原色阶写在浅色底上只有 2.4–4.4:1，深色底上的 zinc-500 只有 3.7:1。
+ * 只换文字，同名的背景和边框不变；取值在 src/index.css，由 appAppearanceContrast.test.ts 逐个外观核对。
+ */
+function readableText(hue, ...shades) {
+  return Object.fromEntries(shades.map((shade) => [shade, varColor(`--text-${hue}-${shade}`)]));
+}
+
 module.exports = {
   darkMode: "class",
   content: [
@@ -117,6 +125,15 @@ module.exports = {
         border: varColor("--color-border"),
         input: varColor("--color-border"),
         ring: varColor("--color-accent-primary"),
+      },
+      textColor: {
+        zinc: readableText("zinc", 400, 500, 600),
+        red: readableText("red", 500, 600),
+        rose: readableText("rose", 500, 600),
+        ...Object.fromEntries(
+          ["sky", "amber", "emerald", "teal", "cyan", "orange", "green", "fuchsia", "pink", "blue", "violet", "purple", "indigo"]
+            .map((hue) => [hue, readableText(hue, 600)]),
+        ),
       },
       backgroundColor: {
         accent: {

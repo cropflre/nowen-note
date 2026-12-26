@@ -785,7 +785,7 @@ export default function MediaExperienceBridge() {
                             {item.kind === "video" ? t("mediaSheet.video") : item.kind === "image" ? t("mediaSheet.image") : t("mediaSheet.unsupported")} · {formatMediaBytes(item.file.size)}
                           </p>
                           {(item.error || item.warning) && (
-                            <p className={cn("mt-1 text-xs", item.error ? "text-red-500" : "text-amber-500")}>{item.error || item.warning}</p>
+                            <p className={cn("mt-1 text-xs", item.error ? "text-red-500" : "text-amber-600")}>{item.error || item.warning}</p>
                           )}
                         </div>
                         <div className="shrink-0">

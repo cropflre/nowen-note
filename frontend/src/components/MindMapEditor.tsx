@@ -3843,7 +3843,7 @@ export default function MindMapCenter({
                     <span className="hidden sm:inline">{t("mindMap.saving")}</span>
                   </span>
                 ) : (
-                  <span className="flex items-center gap-1 text-xs text-green-500 flex-shrink-0">
+                  <span className="flex items-center gap-1 text-xs text-green-600 flex-shrink-0">
                     <Check size={12} />
                     <span className="hidden sm:inline">{t("mindMap.saved")}</span>
                   </span>
@@ -3931,7 +3931,7 @@ export default function MindMapCenter({
                   <MapIcon size={16} />
                 </button>
                 {drawingRelation && (
-                  <span className="text-xs text-amber-500 animate-pulse ml-1">{t("mindMap.drawingRelation")}</span>
+                  <span className="text-xs text-amber-600 animate-pulse ml-1">{t("mindMap.drawingRelation")}</span>
                 )}
                 <button
                   onClick={handleImportMarkdown}

@@ -55,16 +55,16 @@ export function DateBadge({
     cls = "bg-app-hover text-tx-tertiary";
   } else if (isToday(d)) {
     label = t('tasks.today');
-    cls = "bg-indigo-500/10 text-indigo-500";
+    cls = "bg-indigo-500/10 text-indigo-600";
   } else if (isTomorrow(d)) {
     label = t('tasks.tomorrow');
-    cls = "bg-blue-500/10 text-blue-500";
+    cls = "bg-blue-500/10 text-blue-600";
   } else if (isPast(d) && !isToday(d)) {
     label = t('tasks.overdue');
     cls = "bg-red-500/10 text-red-500";
   } else if (isThisWeek(d, { weekStartsOn: 1 })) {
     label = d.toLocaleDateString(i18n.resolvedLanguage || i18n.language, { weekday: "long" });
-    cls = "bg-emerald-500/10 text-emerald-500";
+    cls = "bg-emerald-500/10 text-emerald-600";
   } else {
     label = formatted;
     cls = "bg-app-hover text-tx-secondary";

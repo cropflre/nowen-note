@@ -195,7 +195,7 @@ export default function AttachmentTextPreview({ url, filename, mimeType, size, h
     <div className="flex items-center justify-between px-3 py-1.5 border-b border-app-border bg-app-surface text-[11px]">
       <div className="flex items-center gap-2 text-tx-tertiary min-w-0">
         {langBadge && <span className="px-1.5 py-0.5 rounded bg-app-hover text-tx-secondary uppercase text-[10px] font-mono">{langBadge}</span>}
-        {truncated && <span className="text-amber-500" title={t("attachmentUi.originalSize", { mb: (size / 1024 / 1024).toFixed(1), kb: headBytes / 1024 })}>
+        {truncated && <span className="text-amber-600" title={t("attachmentUi.originalSize", { mb: (size / 1024 / 1024).toFixed(1), kb: headBytes / 1024 })}>
           {t("attachmentUi.truncated", { kb: headBytes / 1024 })}
         </span>}
       </div>

@@ -61,7 +61,7 @@ function NotificationStatusBadge({ t }: { t: (key: string) => string }) {
   }
   if (Notification.permission === "denied") {
     return (
-      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-500">
+      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600">
         {t("tasks.reminder.permissionDenied")}
       </span>
     );
@@ -267,8 +267,8 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
 
   const PRIORITY_CONFIG: Record<number, { label: string; color: string; flagClass: string }> = {
     3: { label: t("tasks.high"), color: "text-red-500", flagClass: "text-red-500" },
-    2: { label: t("tasks.medium"), color: "text-amber-500", flagClass: "text-amber-500" },
-    1: { label: t("tasks.low"), color: "text-blue-400", flagClass: "text-blue-400" },
+    2: { label: t("tasks.medium"), color: "text-amber-600", flagClass: "text-amber-500" },
+    1: { label: t("tasks.low"), color: "text-blue-600", flagClass: "text-blue-400" },
   };
 
   useEffect(() => {

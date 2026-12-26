@@ -324,7 +324,7 @@ export default function MiCloudImport() {
                 </label>
                 <button
                   onClick={() => setShowCookieHelp(!showCookieHelp)}
-                  className="text-xs text-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400"
+                  className="text-xs text-indigo-600 hover:text-indigo-700 dark:hover:text-indigo-400"
                 >
                   {t("miCloud.howToGetCookie")}
                 </button>
@@ -364,7 +364,7 @@ export default function MiCloudImport() {
                       href="https://i.mi.com"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-indigo-500 hover:text-indigo-600 mt-1"
+                      className="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-700 mt-1"
                     >
                       {t("miCloud.openMiCloud")}
                       <ExternalLink size={10} />
@@ -429,7 +429,7 @@ export default function MiCloudImport() {
                 <button
                   onClick={toggleAll}
                   disabled={phase === "importing"}
-                  className="text-xs text-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium disabled:opacity-50"
+                  className="text-xs text-indigo-600 hover:text-indigo-700 dark:hover:text-indigo-400 font-medium disabled:opacity-50"
                 >
                   {notes.every((note) => note.selected) ? t("dataManager.deselectAll") : t("dataManager.selectAll")}
                 </button>

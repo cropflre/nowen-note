@@ -543,7 +543,7 @@ export default function DockerUpdateCenter() {
                     {job.phase === "rolled_back" && (
                       <p className="text-[11px] leading-relaxed text-amber-600 dark:text-amber-400">{t("updateUi.docker.rolledBackHint")}</p>
                     )}
-                    <div className="max-h-36 space-y-1 overflow-y-auto rounded-xl border border-zinc-800/80 bg-zinc-950 p-2.5 font-mono text-[10px] leading-relaxed text-zinc-300 shadow-inner">
+                    <div className="dark max-h-36 space-y-1 overflow-y-auto rounded-xl border border-zinc-800/80 bg-zinc-950 p-2.5 font-mono text-[10px] leading-relaxed text-zinc-300 shadow-inner">
                       {job.logs.slice(-18).map((entry, index) => (
                         <div key={`${entry.at}-${index}`} className={entry.level === "error" ? "text-red-300" : entry.level === "warn" ? "text-amber-300" : ""}>
                           <span className="text-zinc-500">{formatAppTime(entry.at)}</span> {entry.message}

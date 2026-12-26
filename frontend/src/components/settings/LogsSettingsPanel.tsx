@@ -432,7 +432,7 @@ export default function LogsSettingsPanel({ isAdmin }: LogsSettingsPanelProps) {
           <span>{t("logs.privacyNotice")}</span>
         </div>
         {!isAdmin && !localOnly && (
-          <span className="text-[11px] opacity-80">{t("logs.userScopeHint")}</span>
+          <span className="text-[11px]">{t("logs.userScopeHint")}</span>
         )}
       </div>
 

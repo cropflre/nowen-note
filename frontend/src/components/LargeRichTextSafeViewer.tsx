@@ -313,7 +313,7 @@ const VirtualRichTextBlock = React.memo(function VirtualRichTextBlock({
           : "text";
         const codeText = extractNodePlainText(block);
         return (
-          <div className="my-2.5 overflow-hidden rounded-xl border border-app-border/80 bg-zinc-950 text-zinc-100 shadow-xs">
+          <div className="dark my-2.5 overflow-hidden rounded-xl border border-app-border/80 bg-zinc-950 text-zinc-100 shadow-xs">
             <div className="flex items-center justify-between border-b border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] text-zinc-400">
               <span className="font-mono uppercase">{lang}</span>
               <button

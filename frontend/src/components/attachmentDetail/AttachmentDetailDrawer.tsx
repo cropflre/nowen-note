@@ -625,7 +625,7 @@ export default function AttachmentDetailDrawer({
                         <div className="min-w-0 flex-1">
                           <div className={cn(
                             "text-xs font-semibold",
-                            isImageHostMode ? "text-indigo-500" : "text-tx-primary",
+                            isImageHostMode ? "text-indigo-600" : "text-tx-primary",
                           )}>
                             {t("attachmentDetail.shareLink")}
                           </div>
@@ -666,7 +666,7 @@ export default function AttachmentDetailDrawer({
                       <span
                         className={cn(
                           "font-semibold",
-                          isImageHostMode ? "text-indigo-500" : "text-tx-secondary",
+                          isImageHostMode ? "text-indigo-600" : "text-tx-secondary",
                         )}
                       >
                         {t("attachmentDetail.shareLink")}
@@ -764,7 +764,7 @@ export default function AttachmentDetailDrawer({
                                           <span className="shrink-0 text-[9px] px-1 py-px rounded bg-accent-primary/15 text-accent-primary">{t("attachmentDetail.primary")}</span>
                                         )}
                                         {ref.isTrashed === 1 && (
-                                          <span className="shrink-0 text-[9px] px-1 py-px rounded bg-orange-500/15 text-orange-500">{t("attachmentDetail.trash")}</span>
+                                          <span className="shrink-0 text-[9px] px-1 py-px rounded bg-orange-500/15 text-orange-600">{t("attachmentDetail.trash")}</span>
                                         )}
                                       </div>
                                       <div className="text-[10px] text-tx-tertiary truncate">
@@ -821,7 +821,7 @@ export default function AttachmentDetailDrawer({
                                     <div className="text-xs text-tx-primary truncate flex items-center gap-1.5">
                                       <span className="truncate">{diagram.title || t("attachmentDetail.untitled")}</span>
                                       {diagram.isTrashed === 1 && (
-                                        <span className="shrink-0 text-[9px] px-1 py-px rounded bg-orange-500/15 text-orange-500">{t("attachmentDetail.trash")}</span>
+                                        <span className="shrink-0 text-[9px] px-1 py-px rounded bg-orange-500/15 text-orange-600">{t("attachmentDetail.trash")}</span>
                                       )}
                                     </div>
                                     <div className="text-[10px] text-tx-tertiary truncate">

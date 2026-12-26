@@ -822,7 +822,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
     </div>
   ) : null;
 
-  const inputClass = "block w-full rounded-xl border border-zinc-200/85 bg-white/75 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)] backdrop-blur-sm transition-all focus:border-indigo-500/80 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15 dark:border-white/[0.1] dark:bg-zinc-950/55 dark:text-zinc-100 dark:placeholder-zinc-500 dark:focus:border-indigo-400/70 dark:focus:bg-zinc-950/80 dark:focus:ring-indigo-400/20";
+  const inputClass = "block w-full rounded-xl border border-zinc-200/85 bg-white/75 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)] backdrop-blur-sm transition-all focus:border-indigo-500/80 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15 dark:border-white/[0.1] dark:bg-zinc-950/55 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-indigo-400/70 dark:focus:bg-zinc-950/80 dark:focus:ring-indigo-400/20";
 
   return (
     <div
@@ -1021,19 +1021,19 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
                 </div>
                 <dl className="space-y-1.5 rounded-xl bg-white/75 p-2.5 text-xs ring-1 ring-indigo-500/10 dark:bg-black/25 dark:ring-white/[0.06]">
                   <div className="flex gap-2">
-                    <dt className="w-14 flex-shrink-0 text-indigo-500 dark:text-indigo-400">{t("auth.localDesktopLogin.address")}</dt>
+                    <dt className="w-14 flex-shrink-0 text-indigo-600 dark:text-indigo-400">{t("auth.localDesktopLogin.address")}</dt>
                     <dd className="min-w-0 break-all font-mono text-zinc-700 dark:text-zinc-200">{localLoginHint.serverUrl}</dd>
                   </div>
                   <div className="flex gap-2">
-                    <dt className="w-14 flex-shrink-0 text-indigo-500 dark:text-indigo-400">{t("auth.localDesktopLogin.username")}</dt>
+                    <dt className="w-14 flex-shrink-0 text-indigo-600 dark:text-indigo-400">{t("auth.localDesktopLogin.username")}</dt>
                     <dd className="min-w-0 break-all font-mono text-zinc-700 dark:text-zinc-200">{localLoginHint.username}</dd>
                   </div>
                   <div className="flex gap-2">
-                    <dt className="w-14 flex-shrink-0 text-indigo-500 dark:text-indigo-400">{t("auth.localDesktopLogin.password")}</dt>
+                    <dt className="w-14 flex-shrink-0 text-indigo-600 dark:text-indigo-400">{t("auth.localDesktopLogin.password")}</dt>
                     <dd className="min-w-0 break-all font-mono text-zinc-700 dark:text-zinc-200">{localLoginHint.password}</dd>
                   </div>
                   <div className="flex gap-2">
-                    <dt className="w-14 flex-shrink-0 text-indigo-500 dark:text-indigo-400">{t("auth.localDesktopLogin.role")}</dt>
+                    <dt className="w-14 flex-shrink-0 text-indigo-600 dark:text-indigo-400">{t("auth.localDesktopLogin.role")}</dt>
                     <dd className="min-w-0 text-zinc-700 dark:text-zinc-200">{t("auth.localDesktopLogin.roleAdmin")}</dd>
                   </div>
                 </dl>
@@ -1287,7 +1287,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
         </div>
 
         {isClientMode && showServerLogin && (
-          <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.25 }} className="mt-4 px-4 text-center text-[11px] text-zinc-500/80 dark:text-zinc-500">
+          <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.25 }} className="mt-4 px-4 text-center text-[11px] text-zinc-500">
             {t("auth.clientNote")}
           </motion.p>
         )}

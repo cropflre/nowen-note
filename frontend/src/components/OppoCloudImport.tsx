@@ -165,7 +165,7 @@ export default function OppoCloudImport() {
             <div>
               <button
                 onClick={() => setShowHelp(!showHelp)}
-                className="text-xs text-green-500 hover:text-green-600 dark:hover:text-green-400 font-medium mb-2"
+                className="text-xs text-green-600 hover:text-green-700 dark:hover:text-green-400 font-medium mb-2"
               >
                 {t("oppoCloud.howToExport")}
               </button>
@@ -272,7 +272,7 @@ export default function OppoCloudImport() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={toggleAll}
-                  className="text-xs text-green-500 hover:text-green-600 dark:hover:text-green-400 font-medium"
+                  className="text-xs text-green-600 hover:text-green-700 dark:hover:text-green-400 font-medium"
                 >
                   {notes.every((n) => n.selected) ? t("dataManager.deselectAll") : t("dataManager.selectAll")}
                 </button>

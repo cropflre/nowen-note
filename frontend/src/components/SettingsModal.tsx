@@ -294,7 +294,7 @@ function VersionCompareCard() {
           </div>
           <div className="mt-1 font-mono text-sm font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
             {serverError ? (
-              <span className="text-amber-500">{t("settings.versionCompare.unknown")}</span>
+              <span className="text-amber-600">{t("settings.versionCompare.unknown")}</span>
             ) : serverVersion ? (
               <>v{serverVersion}</>
             ) : (
@@ -974,7 +974,7 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               {t('about.authorStory')}
-              <ArrowUpRight size={13} className="text-amber-600/70 transition-transform motion-safe:group-hover/story:translate-x-0.5 motion-safe:group-hover/story:-translate-y-0.5 dark:text-amber-300/70" aria-hidden />
+              <ArrowUpRight size={13} className="text-amber-600 transition-transform motion-safe:group-hover/story:translate-x-0.5 motion-safe:group-hover/story:-translate-y-0.5 dark:text-amber-300/70" aria-hidden />
             </div>
             <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
               {t('about.authorStoryDesc')}
@@ -1543,7 +1543,7 @@ function AppearancePanel({ onOpenTimeZone }: { onOpenTimeZone?: () => void }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-zinc-400 dark:text-zinc-500">{t('settings.importFontHint')}</span>
               {uploadMessage && (
-                <span className={cn("text-xs", uploadSuccess ? "text-emerald-500" : "text-amber-500")}>{uploadMessage}</span>
+                <span className={cn("text-xs", uploadSuccess ? "text-emerald-600" : "text-amber-600")}>{uploadMessage}</span>
               )}
             </div>
           </div>

@@ -276,7 +276,7 @@ export default function ICloudImport() {
             <div>
               <button
                 onClick={() => setShowHelp(!showHelp)}
-                className="text-xs text-blue-500 hover:text-blue-600 dark:hover:text-blue-400 font-medium mb-2"
+                className="text-xs text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 font-medium mb-2"
               >
                 {t("iCloud.howToExport")}
               </button>
@@ -403,7 +403,7 @@ export default function ICloudImport() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={toggleAll}
-                  className="text-xs text-blue-500 hover:text-blue-600 dark:hover:text-blue-400 font-medium"
+                  className="text-xs text-blue-600 hover:text-blue-700 dark:hover:text-blue-400 font-medium"
                 >
                   {notes.every((n) => n.selected)
                     ? t("dataManager.deselectAll")

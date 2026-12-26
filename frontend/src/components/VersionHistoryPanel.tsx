@@ -182,10 +182,10 @@ export default function VersionHistoryPanel({ noteId, noteTitle, onRestore, onCl
   };
 
   const changeTypeLabels: Record<string, { labelKey: string; color: string }> = {
-    edit: { labelKey: "versions.typeEdit", color: "bg-blue-500/10 text-blue-500" },
-    restore: { labelKey: "versions.typeRestore", color: "bg-amber-500/10 text-amber-500" },
-    comment: { labelKey: "versions.typeComment", color: "bg-green-500/10 text-green-500" },
-    guest_edit: { labelKey: "versions.typeGuestEdit", color: "bg-violet-500/10 text-violet-500" },
+    edit: { labelKey: "versions.typeEdit", color: "bg-blue-500/10 text-blue-600" },
+    restore: { labelKey: "versions.typeRestore", color: "bg-amber-500/10 text-amber-600" },
+    comment: { labelKey: "versions.typeComment", color: "bg-green-500/10 text-green-600" },
+    guest_edit: { labelKey: "versions.typeGuestEdit", color: "bg-violet-500/10 text-violet-600" },
   };
 
   return (
@@ -340,7 +340,7 @@ export default function VersionHistoryPanel({ noteId, noteTitle, onRestore, onCl
                         size="sm"
                         variant="ghost"
                         onClick={() => setConfirmRestore(selectedVersion.id)}
-                        className="h-7 text-xs text-amber-500 hover:bg-amber-500/10 flex-shrink-0"
+                        className="h-7 text-xs text-amber-600 hover:bg-amber-500/10 flex-shrink-0"
                       >
                         <RotateCcw size={12} className="mr-1" />
                         {t("versions.restore")}
