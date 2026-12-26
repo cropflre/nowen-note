@@ -374,26 +374,35 @@ test("DCC-005: a larger page of notes compiles no extra statements, and one fail
   assert.equal(cost("大批量", 40), cost("小批量", 2));
   assert.equal(found("大批量正文"), 40);
 
-  // A cached guard must still bind the current row and owner, and reject a foreign ID
-  // after successful rows were applied in the same page. No content or FTS changes may survive.
+  // 同编号的记录已在本机别处：是另一个本机账号的就跳过，不改写对方的数据；在工作区里的说明归属对不上，整页撤回。
+  // 核对用的语句是复用的，每一条都要按当前这行和当前账号重新判断，前面的成功了也不能放过后面的。
+  const { runChangeFeedSuppressed } = await import("../src/sync/suppression");
   const foreignOwner = "foreign-local-owner";
   local.prepare("INSERT INTO users (id, username, passwordHash) VALUES (?, ?, ?)").run(foreignOwner, foreignOwner, "x");
-  local.prepare("INSERT INTO notebooks (id, userId, name) VALUES (?, ?, ?)").run("foreign-local-book", foreignOwner, "foreign");
-  const { runChangeFeedSuppressed } = await import("../src/sync/suppression");
-  // This represents an already synced foreign row, not a competing pending local edit.
+  local.prepare("INSERT INTO workspaces (id, name, ownerId) VALUES (?, ?, ?)").run("local-team", "团队", LOCAL_USER);
+  // 这些记录代表已经同步好的内容，不是还没上传的本机修改。
   local.transaction(() => runChangeFeedSuppressed(local, () => {
-    local.prepare("INSERT INTO notes (id, userId, notebookId, title, content, contentText, contentFormat) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .run("foreign-local-note", foreignOwner, "foreign-local-book", "foreign", "foreign content", "foreign content", "markdown");
+    for (const [noteId, owner, workspaceId] of [["foreign-local-note", foreignOwner, null], ["team-note", LOCAL_USER, "local-team"]]) {
+      local.prepare("INSERT INTO notebooks (id, userId, workspaceId, name) VALUES (?, ?, ?, ?)").run(`${noteId}-book`, owner, workspaceId, "别处");
+      local.prepare("INSERT INTO notes (id, userId, workspaceId, notebookId, title, content, contentText, contentFormat) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(noteId, owner, workspaceId, `${noteId}-book`, "别处", "别处的正文", "别处的正文", "markdown");
+    }
   }))();
-  assert.equal(count(local, "SELECT COUNT(*) AS c FROM sync_outbox WHERE entityId = ?", "foreign-local-note"), 0);
-  const foreignBefore = local.prepare("SELECT * FROM notes WHERE id = ?").get("foreign-local-note");
-  const collision = { ...page("scope-collision", 1)[0], entityId: "foreign-local-note" };
-  assert.throws(() => applyRemoteChanges(local, [...page("scope-collision", 2), collision], options),
+  assert.equal(count(local, "SELECT COUNT(*) AS c FROM sync_outbox WHERE entityId IN ('foreign-local-note', 'team-note')"), 0);
+  const elsewhere = () => local.prepare("SELECT * FROM notes WHERE id IN ('foreign-local-note', 'team-note') ORDER BY id").all();
+  const before = elsewhere();
+  const samePageAs = (entityId: string, prefix: string) => [...page(prefix, 2), { ...page(prefix, 1)[0], entityId }];
+
+  const partial = applyRemoteChanges(local, samePageAs("foreign-local-note", "别人的编号"), options);
+  assert.deepEqual([partial.applied, partial.skipped], [2, 1]);
+  assert.equal(found("别人的编号正文"), 2);
+
+  assert.throws(() => applyRemoteChanges(local, samePageAs("team-note", "归属不符"), options),
     (error: unknown) => (error as { code?: string; diagnostic?: { reason?: string } }).code === "DATA_STRUCTURE"
       && (error as { diagnostic?: { reason?: string } }).diagnostic?.reason === "WORKSPACE_TRANSFER_PARTIAL_PROOF");
-  assert.deepEqual(local.prepare("SELECT * FROM notes WHERE id = ?").get("foreign-local-note"), foreignBefore);
-  assert.equal(count(local, "SELECT COUNT(*) AS c FROM notes WHERE id LIKE ?", "scope-collision-%"), 0);
-  assert.equal(found("scope-collision正文"), 0);
+  assert.equal(count(local, "SELECT COUNT(*) AS c FROM notes WHERE id LIKE '归属不符%'"), 0);
+  assert.equal(found("归属不符正文"), 0);
+  assert.deepEqual(elsewhere(), before);
 
   assert.throws(() => applyRemoteChanges(local, [...page("半途失败", 3), ...page("缺目录", 1, "no-such-folder")], options));
   assert.equal(count(local, "SELECT COUNT(*) AS c FROM notes WHERE id LIKE '半途失败%'"), 0);
