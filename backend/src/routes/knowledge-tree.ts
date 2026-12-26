@@ -198,7 +198,7 @@ app.get("/", (c) => {
         if (!hasAnyPasswordProtectedFolders(db)) {
           const passwordAuthorizedNotes: Array<{ noteId: string; folderIds: string[] }> = [];
           for (const node of nodes) {
-            if (node.resourceType === "note") {
+            if (node.resourceType === "note" && !node.isDeleted) {
               passwordAuthorizedNotes.push({ noteId: node.resourceId, folderIds: [] });
             }
           }

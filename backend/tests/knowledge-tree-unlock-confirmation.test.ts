@@ -68,4 +68,13 @@ test("live knowledge tree confirms only current, correctly bound unlock tokens w
     assert.deepEqual(entry.folderIds.slice().sort(), entry.noteId === ordinary.resourceId ? [] : [outer.id, inner.id].sort());
   }
   assert.deepEqual((await list()).passwordAuthorizedNotes, [{ noteId: ordinary.resourceId, folderIds: [] }]);
+
+  // The quick answer for libraries without any folder password follows the same rule: nothing from the trash.
+  db.prepare("DELETE FROM notebook_passwords").run();
+  assert.equal((await list()).passwordAuthorizedNotes.length, 201);
+  db.prepare("UPDATE knowledge_tree_nodes SET isDeleted = 1 WHERE id = ?").run(ordinary.id);
+  const open = await list();
+  assert.ok(open.nodes.some((node) => node.id === ordinary.id));
+  assert.equal(open.passwordAuthorizedNotes.length, 200);
+  assert.ok(!open.passwordAuthorizedNotes.some((entry) => entry.noteId === ordinary.resourceId));
 });
