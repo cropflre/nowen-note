@@ -222,7 +222,7 @@ test("remote thumbnail failure reuses the already-read source buffer", async (t)
       assert.equal(id, attachmentId);
       assert.equal(mimeType, "image/png");
       assert.equal(width, 240);
-      assert.deepEqual(source, PNG_BYTES);
+      assert.deepEqual(typeof source === "function" ? await source() : source, PNG_BYTES);
       return null;
     },
   }));
@@ -233,10 +233,36 @@ test("remote thumbnail failure reuses the already-read source buffer", async (t)
     assert.equal(response.headers.get("content-type"), "image/png");
     assert.equal(response.headers.get("x-thumbnail-width"), null);
     assert.match(response.headers.get("etag") || "", /-original"$/);
+    // 原图只是暂时顶替缩略图，不能让浏览器在缩略图的地址上记一年。
+    assert.equal(response.headers.get("cache-control"), "public, max-age=60");
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), PNG_BYTES);
     assert.equal(thumbnailAttempts, 1);
     assert.equal(objectReads, 1, "缩略图失败回退原图不得再次读取远程对象");
   } finally {
     fs.renameSync(backupPath, attachmentPath);
   }
+});
+
+test("a page with more pictures than the queue runs at once still gets every thumbnail, reading few originals at a time", async (t) => {
+  if (!isThumbnailable("image/png")) {
+    t.skip("当前平台未启用图片缩略图 MIME 路径");
+    return;
+  }
+  const { getOrCreateThumbnailFromBufferAsync, getThumbnailQueueStats } = await import("../src/services/thumbnails");
+  const { concurrency } = getThumbnailQueueStats();
+  const ids = Array.from({ length: 150 }, (_, index) => `many-${index}`);
+  let held = 0;
+  let mostHeld = 0;
+  const thumbs = await Promise.all(ids.map((id) => getOrCreateThumbnailFromBufferAsync(attachmentsDir, id, async () => {
+    held += 1;
+    mostHeld = Math.max(mostHeld, held);
+    return PNG_BYTES;
+  }, "image/png", 240).finally(() => { held -= 1; })));
+  assert.equal(thumbs.filter((thumb) => thumb?.mimeType === "image/webp").length, ids.length);
+  assert.ok(mostHeld <= concurrency + 1, `同时读入了 ${mostHeld} 张原图`);
+
+  // 已经生成过的不再去取原图：对象存储上每看一眼列表都要重新下载整张图。
+  const again = await getOrCreateThumbnailFromBufferAsync(attachmentsDir, ids[0], async () => { throw new Error("不该再读原图"); }, "image/png", 240);
+  assert.equal(again?.fromCache, true);
+  for (const id of ids) deleteThumbnailsFor(attachmentsDir, id);
 });

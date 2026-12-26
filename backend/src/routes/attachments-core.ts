@@ -754,17 +754,13 @@ export async function handleDownloadAttachment(
           row.mimeType,
           requestedWidth!,
         )
-      : await (async () => {
-          sourceBuffer = await readObject(row.path);
-          if (!sourceBuffer) return null;
-          return createThumbnailFromBuffer(
-            ATTACHMENTS_DIR,
-            row.id,
-            sourceBuffer,
-            row.mimeType,
-            requestedWidth!,
-          );
-        })();
+      : await createThumbnailFromBuffer(
+          ATTACHMENTS_DIR,
+          row.id,
+          async () => (sourceBuffer = await readObject(row.path)),
+          row.mimeType,
+          requestedWidth!,
+        );
     if (thumb) {
       return c.body(toResponseBody(thumb.buffer), 200, {
         "Content-Type": thumb.mimeType,
@@ -793,7 +789,8 @@ export async function handleDownloadAttachment(
   const originalEtag = willServeThumbnail ? computeAttachmentEtag(row.id, "original") : etag;
   const headers: Record<string, string> = {
     "Content-Type": row.mimeType || "application/octet-stream",
-    "Cache-Control": "public, max-age=31536000, immutable",
+    // 要的是缩略图时，原图只是暂时顶替（排队太多、生成失败），过一会儿再要就可能有了，不能让浏览器记一年。
+    "Cache-Control": willServeThumbnail ? "public, max-age=60" : "public, max-age=31536000, immutable",
     ETag: originalEtag,
   };
 

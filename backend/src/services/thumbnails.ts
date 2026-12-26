@@ -65,9 +65,11 @@ function resolveThumbnailConcurrency(): number {
   return Math.min(2, Math.max(1, Math.floor(cpus / 2)));
 }
 
+// 排队的请求只占一个位置，轮到它才读原图。上限放得很宽：排不上就只能把整张原图发出去，
+// 比等一会儿更费内存和流量，而一页图片多、几个人同时看时几十个请求很常见。
 const thumbnailQueue = new BoundedTaskQueue({
   concurrency: resolveThumbnailConcurrency(),
-  maxQueued: 64,
+  maxQueued: 1000,
 });
 const inflightThumbnails = new Map<string, Promise<ThumbnailResult | null>>();
 
@@ -132,6 +134,9 @@ export function isThumbnailable(mime: string | null | undefined): boolean {
   return RASTER_MIMES.has(m);
 }
 
+/** 原图：本机文件的路径、已经读进来的内容，或者轮到它生成时再去读的办法。读不到就返回 null。 */
+type ThumbnailSource = string | Buffer | (() => Promise<Buffer | null>);
+
 interface ThumbnailResult {
   /** 缩略图字节内容 */
   buffer: Buffer;
@@ -156,7 +161,7 @@ interface ThumbnailResult {
 async function getOrCreateThumbnailFromInputAsync(
   attachmentsDir: string,
   attachmentId: string,
-  input: string | Buffer,
+  source: ThumbnailSource,
   sourceMime: string,
   width: number,
 ): Promise<ThumbnailResult | null> {
@@ -190,6 +195,8 @@ async function getOrCreateThumbnailFromInputAsync(
       /* cache miss */
     }
 
+    const input = typeof source === "function" ? await source() : source;
+    if (!input) return null;
     await fs.promises.mkdir(path.join(attachmentsDir, THUMBS_SUBDIR), { recursive: true });
     let effectiveInput = input;
     if (isHeifMime(sourceMime)) {
@@ -256,11 +263,11 @@ export async function getOrCreateThumbnailAsync(
 export async function getOrCreateThumbnailFromBufferAsync(
   attachmentsDir: string,
   attachmentId: string,
-  sourceBuffer: Buffer,
+  source: Exclude<ThumbnailSource, string>,
   sourceMime: string,
   width: number,
 ): Promise<ThumbnailResult | null> {
-  return getOrCreateThumbnailFromInputAsync(attachmentsDir, attachmentId, sourceBuffer, sourceMime, width);
+  return getOrCreateThumbnailFromInputAsync(attachmentsDir, attachmentId, source, sourceMime, width);
 }
 
 /**
