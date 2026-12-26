@@ -114,6 +114,23 @@ describe("normalizeToMarkdown", () => {
     const md = normalizeToMarkdown(json);
     expect(md).toContain("# Hello");
     expect(md).toContain("**bold**");
+    // 旧版把富文本存进了 Markdown 笔记，仍要转换。
+    expect(normalizeToMarkdown(json, "", "markdown")).toBe(md);
+  });
+
+  it.each([
+    ["录音", '<audio controls src="/api/attachments/11111111-2222-4333-8444-555555555555"></audio>'],
+    ["居中段落", '<p align="center">标题</p>'],
+    ["折叠块", "<details><summary>更多</summary>\n\n内容\n\n</details>"],
+  ])("以%s开头的 Markdown 笔记原样返回，不会当成网页再转义一遍", (_name, opening) => {
+    const md = `${opening}\n\n![照片_1](/api/attachments/a_b.png) @[video](/api/attachments/c.mp4) [链接](https://example.com/a_b)\n\n- [ ] 待办`;
+    expect(normalizeToMarkdown(md, "", "markdown")).toBe(md);
+  });
+
+  it("没有声明为 Markdown 的 HTML 片段和整页网页仍转成 Markdown", () => {
+    expect(normalizeToMarkdown("<p>剪藏<strong>片段</strong></p>", "", "tiptap-json")).toBe("剪藏**片段**");
+    expect(normalizeToMarkdown("<p>剪藏<strong>片段</strong></p>")).toBe("剪藏**片段**");
+    expect(normalizeToMarkdown("<!doctype html><html><body><h1>整页</h1></body></html>", "", "markdown")).toBe("# 整页");
   });
 });
 

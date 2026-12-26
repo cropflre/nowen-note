@@ -5,7 +5,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { detectFormat } from "@/lib/contentFormat";
 import { opensInHtmlPreview } from "@/components/HtmlPreviewPane";
-import { isFullHtmlDocument } from "@/lib/detectContentFormat";
+import * as contentFormats from "@/lib/detectContentFormat";
 
 const editorPaneSource = readFileSync(
   path.resolve(__dirname, "../EditorPane.tsx"),
@@ -36,7 +36,7 @@ function previewGate(name: string, context: Record<string, unknown>): unknown {
   const code = name === "htmlPreviewMode" && ts.isCallExpression(expression)
     ? `(${expression.arguments[0].getText(source)})()`
     : expression.getText(source);
-  return runInNewContext(code, { detectFormat, isFullHtmlDocument, opensInHtmlPreview, ...context });
+  return runInNewContext(code, { ...contentFormats, detectFormat, opensInHtmlPreview, ...context });
 }
 
 describe("EditorPane native Markdown collaboration", () => {
@@ -86,6 +86,15 @@ describe("EditorPane native Markdown collaboration", () => {
     expect(previewGate("htmlPreviewMode", { activeNote: null })).toBe(false);
     expect(previewGate("isPendingHtmlNoteSwitch", { activeNote, previewInitializedNoteIdRef: { current: "previous-note" } })).toBe(false);
     expect(previewGate("shouldRenderHtmlPreview", { activeNote, htmlPreviewMode: true, isPendingHtmlNoteSwitch: false })).toBe(false);
+  });
+
+  it("does not label a Markdown note as HTML just because it starts with a recording or another tag", () => {
+    const content = '<audio controls src="/api/attachments/voice"></audio>\n\n![照片](/api/attachments/photo)';
+    const isHtml = (contentFormat: string) => previewGate("isHtml", { activeNote: { id: "note", contentFormat, content }, fmt: detectFormat(content) });
+    expect(isHtml("markdown")).toBe(false);
+    expect(isHtml("plaintext")).toBe(false);
+    expect(isHtml("tiptap-json")).toBe(true);
+    expect(isHtml("html")).toBe(true);
   });
 
   it("always previews contentFormat=html notes, fragments included, until they are converted to rich text", () => {

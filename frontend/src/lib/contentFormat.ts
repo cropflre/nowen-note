@@ -76,8 +76,8 @@ const BlockIdAttrs = Extension.create({
 
 // ---------- 格式识别 ----------
 
-export { detectFormat, type ContentFormat } from "./detectContentFormat";
-import { detectFormat } from "./detectContentFormat";
+export { detectFormat, detectNoteFormat, type ContentFormat } from "./detectContentFormat";
+import { detectNoteFormat } from "./detectContentFormat";
 
 // ---------- Tiptap → MD 转换（惰性初始化） ----------
 
@@ -705,6 +705,7 @@ export function tiptapJsonToMarkdown(jsonOrString: unknown): string {
 /**
  * 把任意格式的 note.content 规范化为 Markdown。
  * MD 编辑器在**打开**笔记时调用；打开后用户编辑保存的就是纯 MD。
+ * 笔记自己声明了格式时要传 contentFormat，见 detectNoteFormat。
  *
  * - md        -> 原样返回
  * - tiptap-json -> 走 tiptapJsonToMarkdown
@@ -713,9 +714,10 @@ export function tiptapJsonToMarkdown(jsonOrString: unknown): string {
  */
 export function normalizeToMarkdown(
   content: string | null | undefined,
-  fallbackText?: string
+  fallbackText?: string,
+  contentFormat?: string | null,
 ): string {
-  const fmt = detectFormat(content);
+  const fmt = detectNoteFormat(content, contentFormat);
   switch (fmt) {
     case "empty":
       return "";

@@ -161,6 +161,21 @@ describe.each([
     });
   }
 
+  it("开头是录音、图片等 HTML 的笔记，反复打开和保存都不改动原文", async () => {
+    let saved = '<audio controls src="/api/attachments/voice"></audio>\n\n![照片_1](/api/attachments/photo) @[video](/api/attachments/clip "a_b.mp4")\n\n[链接](https://example.com/a_b)';
+    for (const [index, typed] of ["一", "二", "三"].entries()) {
+      await act(async () => { root.unmount(); });
+      root = createRoot(container);
+      await mount(makeNote(`html-first-${index}`, saved));
+      expect(text()).toBe(saved);
+      await act(async () => { type(typed); });
+      await autosave();
+      expect(savedTexts().pop()).toBe(`${saved}${typed}`);
+      saved += typed;
+      vi.useRealTimers();
+    }
+  });
+
   it("发出后、回声到达前输入的字留在屏幕上，并随下一次自动保存写出", async () => {
     await typeThroughAutosave("echo");
 

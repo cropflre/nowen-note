@@ -199,6 +199,26 @@ describe("HTML note back to rich text", () => {
   });
 });
 
+describe("Markdown notes that start with an HTML tag", () => {
+  const markdown = `<p align="center">封面</p>\n\n![截图](${ATTACHMENT})\n\n[文档](https://example.com/a_b) 与 **重点**\n\n- [x] 完成`;
+
+  it("keeps images, links and task lists when converted to rich text", () => {
+    const doc = JSON.parse(convertNoteContent(markdown, "", "tiptap-json", "说明", "markdown").content) as JSONContent;
+    expect(nodesOfType(doc, "image").map((image) => image.attrs?.src)).toEqual([ATTACHMENT]);
+    expect(nodesOfType(doc, "taskItem").map((item) => item.attrs?.checked)).toEqual([true]);
+    const texts = nodesOfType(doc, "text");
+    expect(texts.find((node) => node.text === "文档")?.marks?.[0]).toMatchObject({ type: "link", attrs: { href: "https://example.com/a_b" } });
+    expect(texts.map((node) => node.text).join("")).not.toMatch(/[\\[\]*]/);
+  });
+
+  it("keeps them when converted to display-only HTML", () => {
+    const page = new DOMParser().parseFromString(convertNoteContent(markdown, "", "html", "说明", "markdown").content, "text/html");
+    expect(page.querySelector("img")?.getAttribute("src")).toBe(ATTACHMENT);
+    expect(page.querySelector("a")?.getAttribute("href")).toBe("https://example.com/a_b");
+    expect(page.body.textContent).not.toMatch(/[\\[\]*]/);
+  });
+});
+
 describe("HTML note to Markdown", () => {
   it("converts a full HTML page to Markdown without its title, styles or scripts", () => {
     const page = "<!DOCTYPE html><html><head><meta charset=\"gbk\"><title>原网页标题</title><style>.card{color:#c00}</style>"

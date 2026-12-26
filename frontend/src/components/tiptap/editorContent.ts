@@ -1,4 +1,4 @@
-import { Editor } from "@tiptap/react";
+import { Editor, type Content } from "@tiptap/react";
 import { markdownToSimpleHtml } from "@/lib/importService";
 import { repairTiptapJson } from "@/lib/tiptapSchemaRepair";
 import { markdownToHtml as mdToFullHtml, detectFormat as detectContentFormat } from "@/lib/contentFormat";
@@ -100,7 +100,7 @@ function removeEmptyParagraphsBeforeImages(doc: any): any {
   return changed ? { ...doc, content: cleaned.length > 0 ? cleaned : [{ type: "paragraph" }] } : doc;
 }
 
-export function parseContent(content: string): any {
+export function parseContent(content: string, contentFormat?: string | null): Content {
   if (!content || content === "{}") {
     return { type: "doc", content: [{ type: "paragraph" }] };
   }
@@ -140,7 +140,7 @@ export function parseContent(content: string): any {
   }
 
   // 2) HTML 字符串：Tiptap 直接能吃
-  if (/^<\w/.test(trimmed)) {
+  if (contentFormat !== "markdown" && /^<\w/.test(trimmed)) {
     return content;
   }
 

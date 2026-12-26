@@ -140,7 +140,7 @@ export function useNoteContextActions({
       return;
     }
 
-    const converted = convertNoteContent(current.content, current.contentText, targetFormat);
+    const converted = convertNoteContent(current.content, current.contentText, targetFormat, current.title, current.contentFormat);
     const updated = await api.updateNoteConfirmed(current.id, {
       ...converted,
       version: current.version,
@@ -450,7 +450,7 @@ export function useNoteContextActions({
           // 右键菜单只持有 noteId，需要先拉一次完整笔记拿到 content
           const fresh = await api.getNote(targetId);
           const { exportNoteAsDocx, downloadDocxBlob } = await import("@/lib/wordNoteService");
-          const blob = await exportNoteAsDocx(fresh.content || "", fresh.title || "未命名笔记", undefined, fresh.id);
+          const blob = await exportNoteAsDocx(fresh.content || "", fresh.title || "未命名笔记", undefined, fresh.id, fresh.contentFormat);
           await downloadDocxBlob(blob, fresh.title || "未命名笔记");
           toast.dismiss(toastId);
           toast.success(t('export.exportComplete'));

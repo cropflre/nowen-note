@@ -60,8 +60,8 @@ const MarkdownEditor = forwardRef<NoteEditorHandle, MarkdownEditorProps>(
     // mistaken for a pathological long-line Markdown document. Emergency rich text must skip the
     // conversion completely so the pre-mount safety boundary remains intact.
     const normalizedMarkdown = useMemo(
-      () => richTextSafeMode ? "" : normalizeToMarkdown(note.content, note.contentText),
-      [note.content, note.contentText, richTextSafeMode],
+      () => richTextSafeMode ? "" : normalizeToMarkdown(note.content, note.contentText, note.contentFormat),
+      [note.content, note.contentText, note.contentFormat, richTextSafeMode],
     );
     const optimizedMode = useMemo(
       () => !richTextSafeMode && shouldUseLargeMarkdownOptimizedMode(normalizedMarkdown),

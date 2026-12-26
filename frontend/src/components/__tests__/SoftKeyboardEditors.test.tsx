@@ -134,6 +134,24 @@ describe("安卓软键盘：每个富文本编辑器都按实体键处理", () =
     });
   }
 
+  it("正文以 HTML 标签开头的 Markdown：任务说明和只读界面仍按 Markdown 显示，再保存也不加反斜杠", async () => {
+    const markdown = '<p align="center">封面</p>\n\n[文档](https://example.com/a_b) 与 **重点**';
+    const saved = vi.fn();
+    const description = await mount(<TaskDescriptionRichEditor taskId="t" value={markdown} placeholder="" onSave={saved} />);
+    expect(description.view.dom.querySelector("strong")?.textContent).toBe("重点");
+    expect(description.view.dom.textContent).toContain("文档 与 重点");
+    await act(async () => { description.commands.insertContentAt(description.state.doc.content.size - 1, "。"); });
+    await wait(600);
+    expect(saved.mock.calls.pop()?.[0]).toContain("[文档](https://example.com/a_b) 与 **重点。**");
+
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    const page = await mount(<TiptapEditor note={note([], { content: markdown, contentFormat: "markdown" })} editable={false} isGuest presentationMode onUpdate={() => {}} />);
+    expect(page.view.dom.querySelector("strong")?.textContent).toBe("重点");
+    expect(page.view.dom.querySelector("a")?.getAttribute("href")).toBe("https://example.com/a_b");
+    expect(page.view.dom.textContent).not.toMatch(/\*\*|\]\(/);
+  });
+
   it("在代码块里按回车：换行，光标后面的代码不丢", async () => {
     const editor = await mount(<TiptapEditor note={note([{ type: "codeBlock", content: [text("第一行代码")] }, p("后")])} onUpdate={() => {}} />);
     await caretIn(editor, "第一行代码", 2);

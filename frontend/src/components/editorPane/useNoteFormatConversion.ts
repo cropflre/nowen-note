@@ -85,6 +85,7 @@ export function useNoteFormatConversion({
         snapshot.contentText,
         targetFormat,
         initialNote.title,
+        initialNote.contentFormat,
       );
       actions.setSyncStatus("saving");
       const updated = await api.updateNoteConfirmed(noteId, {

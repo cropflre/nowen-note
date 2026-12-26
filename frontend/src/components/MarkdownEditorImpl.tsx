@@ -636,7 +636,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
   // 移动端处于只读/阅读模式时自动呈现渲染后的预览视图；切回编辑态时无缝恢复用户视图模式。
   const effectiveViewMode: MarkdownViewMode = !editable && isMobile ? "preview" : viewMode;
   const [previewMarkdown, setPreviewMarkdown] = useState(() =>
-    normalizeToMarkdown(note.content, note.contentText)
+    normalizeToMarkdown(note.content, note.contentText, note.contentFormat)
   );
   const [sourcePaneWidthPercent, setSourcePaneWidthPercent] = useState(50);
   const previewDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1250,7 +1250,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     if (!hostRef.current) return;
     if (viewRef.current) return; // �����ظ�����
 
-    const initialDoc = normalizeToMarkdown(note.content, note.contentText);
+    const initialDoc = normalizeToMarkdown(note.content, note.contentText, note.contentFormat);
 
     const saveKeymap = keymap.of([
       {
@@ -1918,7 +1918,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       return;
     }
 
-    const nextDoc = normalizeToMarkdown(note.content, note.contentText);
+    const nextDoc = normalizeToMarkdown(note.content, note.contentText, note.contentFormat);
     const currentDoc = view.state.doc.toString();
     if (currentDoc !== nextDoc) {
       isSettingContent.current = true;

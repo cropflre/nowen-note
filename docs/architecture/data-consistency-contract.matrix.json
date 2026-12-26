@@ -288,7 +288,8 @@
         { "file": "frontend/src/lib/__tests__/moduleRoutes.test.ts", "case": "DCC-002: flushes active note before navigating to a module route and preserves pushState history" },
         { "file": "frontend/src/components/__tests__/MarkdownEditor.collaboration.test.tsx", "case": "DCC-002: 加密内容不进共享文档，逐字打出来的也走普通保存，还没写回来时接着写的字照样再存" },
         { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-002 / DCC-005: 断网时新建并反复修改，恢复后送到的是最后写的内容" },
-        { "file": "backend/tests/block-authority-incremental-write.test.ts", "case": "DCC-002 saving step by step leaves the same block records as writing the note at once" }
+        { "file": "backend/tests/block-authority-incremental-write.test.ts", "case": "DCC-002 saving step by step leaves the same block records as writing the note at once" },
+        { "file": "frontend/src/components/__tests__/MarkdownEditor.autosaveEcho.test.tsx", "case": "开头是录音、图片等 HTML 的笔记，反复打开和保存都不改动原文" }
       ]
     },
     {

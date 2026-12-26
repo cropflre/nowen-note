@@ -587,7 +587,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   const initialEditorContentRef = useRef<{ noteId: string; content: Content } | null>(null);
   if (initialEditorContentRef.current?.noteId !== note.id) {
     const startedAt = isPhaseAPerfEnabled() ? performance.now() : 0;
-    initialEditorContentRef.current = { noteId: note.id, content: parseContent(note.content) };
+    initialEditorContentRef.current = { noteId: note.id, content: parseContent(note.content, note.contentFormat) };
     if (startedAt) {
       recordPhaseAPerfEvent({
         type: "tiptap-parse-content",
@@ -1385,7 +1385,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         lastSyncedNoteIdRef.current = note.id;
       }
 
-      const parsed = parseContent(note.content);
+      const parsed = parseContent(note.content, note.contentFormat);
       if (!isEquivalentTiptapDocument(editor, parsed)) {
         const previousSelection = editor.state.selection;
         // 标记正在设置内容，阻止 onUpdate 触发保存

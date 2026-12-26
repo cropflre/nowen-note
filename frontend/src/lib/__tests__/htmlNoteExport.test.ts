@@ -217,4 +217,15 @@ describe("HTML note export", () => {
     expect(body).toContain("完成");
     expect(body).not.toMatch(/&lt;|color:#c00|原网页标题|alert/);
   });
+
+  it("exports a Markdown note that starts with an HTML tag to Word as formatted text", async () => {
+    const markdown = '<p align="center">封面</p>\n\n**重点**内容\n\n[文档](https://example.com/a_b)\n\n- 第一条';
+    const blob = await exportNoteAsDocx(markdown, "说明", undefined, undefined, "markdown");
+    const zip = await JSZip.loadAsync(await readBlob(blob));
+    const body = await zip.file("word/document.xml")!.async("string");
+
+    for (const text of ["封面", "重点", "文档", "第一条"]) expect(body).toContain(text);
+    expect(body).toContain("<w:b/>");
+    expect(body).not.toMatch(/\*\*|\]\(|&lt;p/);
+  });
 });

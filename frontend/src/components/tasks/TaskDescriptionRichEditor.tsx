@@ -111,7 +111,7 @@ export default function TaskDescriptionRichEditor({ taskId, value, placeholder, 
       TableHeader,
       TableCell,
     ],
-    content: markdownToTiptapJSON(resolveTaskAttachmentMarkdownForEditor(normalizeToMarkdown(value || ""))),
+    content: markdownToTiptapJSON(resolveTaskAttachmentMarkdownForEditor(normalizeToMarkdown(value || "", "", "markdown"))),
     editorProps: {
       attributes: {
         class: "task-description-prosemirror min-h-[180px] px-3 py-3 text-sm leading-6 text-tx-primary outline-none",
@@ -156,7 +156,7 @@ export default function TaskDescriptionRichEditor({ taskId, value, placeholder, 
 
   useEffect(() => {
     if (!editor) return;
-    const normalized = normalizeToMarkdown(value || "");
+    const normalized = normalizeToMarkdown(value || "", "", "markdown");
     if (normalized === latestDraftRef.current || normalized === lastEmittedRef.current) return;
     latestDraftRef.current = normalized;
     lastEmittedRef.current = normalized;

@@ -1,5 +1,5 @@
 import { aiProvenanceParagraph, readNoteAiProvenance } from "./aiContentProvenance";
-import { detectFormat, markdownToTiptapJSON } from "@/lib/contentFormat";
+import { detectNoteFormat, markdownToTiptapJSON } from "@/lib/contentFormat";
 // lib/wordNoteService.ts —— Word 笔记创建、附件替换、导入和导出入口
 
 import { api } from "./api";
@@ -162,10 +162,11 @@ export async function exportNoteAsDocx(
   title: string,
   author?: string,
   noteId?: string,
+  contentFormat?: string,
 ): Promise<Blob> {
   let parsed: any = null;
   try {
-    const format = detectFormat(noteContent);
+    const format = detectNoteFormat(noteContent, contentFormat);
     // HTML 笔记按「转为富文本」同一套规则整篇转成文档结构，不把 HTML 源码当成一段文字写进 Word。
     parsed = format === "html"
       ? JSON.parse((await import("./htmlAttachmentNote")).convertHtmlToTiptapNote(noteContent, { filename: title, wholeDocument: true }).content)

@@ -99,7 +99,7 @@ import { useNoteLoader } from "@/hooks/useNoteLoader";
 import { useRealtimeNote } from "@/hooks/useRealtimeNote";
 import { useYDoc } from "@/hooks/useYDoc";
 import { realtime } from "@/lib/realtime";
-import { normalizeToMarkdown, detectFormat, markdownToPlainText } from "@/lib/contentFormat";
+import { normalizeToMarkdown, detectFormat, detectNoteFormat, markdownToPlainText } from "@/lib/contentFormat";
 import {
   resolveEditorMode,
   persistEditorMode,
@@ -1292,7 +1292,7 @@ function OrdinaryEditorPane({
       // 服务器会把别处的修改并进共享文档，页面不用写正文，也不用等正在写的字停下来；标题仍要各自保存。
       const followed = collabProviderRef.current?.followsNotes() === true;
       const shared = followed && editorHandleRef.current?.isShared?.() === true;
-      const freshMarkdown = collabDoc && !followed ? normalizeToMarkdown(fresh.content, fresh.contentText) : null;
+      const freshMarkdown = collabDoc && !followed ? normalizeToMarkdown(fresh.content, fresh.contentText, fresh.contentFormat) : null;
       const yTextAlreadyFresh = freshMarkdown !== null && getCollabMarkdownSnapshot() === freshMarkdown;
       const snapshot = shared ? getCurrentEditorSnapshot(editorHandleRef) : null;
       const unsaved = shared
@@ -1580,8 +1580,8 @@ function OrdinaryEditorPane({
   useEffect(() => {
     if (!activeNote) return;
     previewInitializedNoteIdRef.current = activeNote.id;
-    const fmt = detectFormat(activeNote.content);
-    const isHtml = activeNote.contentFormat === "html" || (activeNote.contentFormat !== "plaintext" && fmt === "html");
+    const isHtml = activeNote.contentFormat === "html"
+      || (activeNote.contentFormat !== "plaintext" && detectNoteFormat(activeNote.content, activeNote.contentFormat) === "html");
     const isFullDoc = isHtml && opensInHtmlPreview(activeNote);
     setHtmlPreviewMode(isFullDoc);
     setNoteIsHtml(isHtml);

@@ -4,7 +4,7 @@ import {
   markdownToPlainText,
   markdownToTiptapJSON,
   normalizeToMarkdown,
-  detectFormat,
+  detectNoteFormat,
 } from "@/lib/contentFormat";
 import { assertEncryptedBlocksPreserved } from "./encryptedNotes/blockDocument";
 
@@ -83,14 +83,17 @@ export function convertNoteContent(
   contentText: string,
   targetFormat: NoteFormatConversionTarget,
   title = "",
+  contentFormat?: string | null,
 ) {
+  const detected = detectNoteFormat(content, contentFormat);
+  const sourceFormat = detected === "md" ? "markdown" : detected;
   const markdown = prepareMarkdownForFormatConversion(
-    normalizeToMarkdown(content || "", contentText || ""),
+    normalizeToMarkdown(content || "", contentText || "", contentFormat),
   );
   const plainText = markdownToPlainText(markdown) || contentText || "";
 
   if (targetFormat === "markdown") {
-    assertEncryptedBlocksPreserved(content, detectFormat(content) === "md" ? "markdown" : detectFormat(content), markdown, "markdown");
+    assertEncryptedBlocksPreserved(content, sourceFormat, markdown, "markdown");
     return {
       content: markdown,
       contentText: plainText,
@@ -100,7 +103,6 @@ export function convertNoteContent(
 
   if (targetFormat === "html") {
     // 富文本直接按编辑器 schema 生成 HTML，保留块 ID、任务列表、表格与附件图片；Markdown 先转成富文本文档。
-    const sourceFormat = detectFormat(content) === "md" ? "markdown" : detectFormat(content);
     const doc = sourceFormat === "tiptap-json" ? JSON.parse(content) : markdownToTiptapJSON(markdown);
     const html = wrapNoteHtmlDocument(generateHTML(doc, getTiptapExtensions()), title);
     // HTML 存不下加密块：含加密块时这里抛 EncryptedContentError，拒绝转换。
@@ -113,7 +115,7 @@ export function convertNoteContent(
   }
 
   const converted = JSON.stringify(markdownToTiptapJSON(markdown));
-  assertEncryptedBlocksPreserved(content, detectFormat(content) === "md" ? "markdown" : detectFormat(content), converted, "tiptap-json");
+  assertEncryptedBlocksPreserved(content, sourceFormat, converted, "tiptap-json");
   return {
     content: converted,
     contentText: plainText,

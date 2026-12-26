@@ -71,6 +71,19 @@ export function detectFormat(content: string | null | undefined): ContentFormat 
 }
 
 /**
+ * 按笔记声明的格式判断正文。Markdown 笔记以录音、居中段落、折叠块等 HTML 标签开头时仍是 Markdown：
+ * 当成网页再转换一遍，后面的图片和链接会被转义成普通文字，而且每打开并保存一次就多转义一层。
+ * 整页网页仍按网页转换。
+ */
+export function detectNoteFormat(
+  content: string | null | undefined,
+  contentFormat: string | null | undefined,
+): ContentFormat {
+  const format = detectFormat(content);
+  return format === "html" && contentFormat === "markdown" && !isFullHtmlDocument(content || "") ? "md" : format;
+}
+
+/**
  * 打开笔记时是否默认只读预览：`contentFormat: "html"` 的笔记一律预览（编辑前须整篇转为富文本）；
  * 历史剪藏按富文本格式存下的整页网页同样预览；纯文本笔记里的 HTML 源码不算。
  */

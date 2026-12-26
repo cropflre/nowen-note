@@ -206,8 +206,8 @@ const LargeMarkdownSafeEditor = forwardRef<
   onHeadingsChangeRef.current = onHeadingsChange;
 
   const initialMarkdown = useMemo(
-    () => normalizeToMarkdown(note.content, note.contentText),
-    [note.content, note.contentText],
+    () => normalizeToMarkdown(note.content, note.contentText, note.contentFormat),
+    [note.content, note.contentText, note.contentFormat],
   );
 
   const runtimeDecision = useMemo(() => resolveEditorRuntimeDecision({

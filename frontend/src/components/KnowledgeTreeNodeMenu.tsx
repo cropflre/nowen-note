@@ -729,7 +729,7 @@ export default function KnowledgeTreeNodeMenu({
       return;
     }
 
-    const converted = convertNoteContent(current.content, current.contentText, targetFormat, current.title);
+    const converted = convertNoteContent(current.content, current.contentText, targetFormat, current.title, current.contentFormat);
     const updated = await api.updateNoteConfirmed(current.id, {
       ...converted,
       version: current.version,
@@ -835,7 +835,7 @@ export default function KnowledgeTreeNodeMenu({
       } else if (actionId === "export_note_word") {
         const fresh = await api.getNote(noteId);
         const { exportNoteAsDocx, downloadDocxBlob } = await import("@/lib/wordNoteService");
-        const blob = await exportNoteAsDocx(fresh.content || "", fresh.title || t("common.untitledNote"), undefined, fresh.id);
+        const blob = await exportNoteAsDocx(fresh.content || "", fresh.title || t("common.untitledNote"), undefined, fresh.id, fresh.contentFormat);
         await downloadDocxBlob(blob, fresh.title || t("common.untitledNote"));
       } else if (actionId === "export_note_html") {
         if (!(await exportSingleNoteAsHtml(noteId))) {
