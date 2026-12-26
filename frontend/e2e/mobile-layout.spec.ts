@@ -220,6 +220,8 @@ for (const width of [320, 390, 430, 1280]) {
         await route.fulfill({ response, json: users.map((user: Record<string, unknown>) => ({ ...user, displayName: "很长的用户显示名称".repeat(8), email: "long-email-address".repeat(10) + "@example.com" })) });
       });
       await navigate(page, "设置");
+      // 手机上设置页铺满全屏，后面没有遮罩：底色必须不透明，否则会透出笔记列表的文字。
+      if (width < 768) await expect(page.locator(".nowen-settings-shell")).toHaveCSS("background-color", /^rgb\(/);
       await page.getByRole("button", { name: "用户管理", exact: true }).click();
       const card = page.locator("li").filter({ has: page.getByTitle("重置密码", { exact: true }) }).first();
       await expect(card).toBeVisible();

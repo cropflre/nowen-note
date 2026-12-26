@@ -43,6 +43,13 @@
     0 8px 20px -8px rgba(99, 102, 241, 0.32);
 }
 
+/* 手机上设置页铺满全屏，后面没有遮罩：半透明的底色会透出笔记列表的文字，所以垫一层不透明的背景。 */
+@media not all and (min-width: 768px) {
+  .nowen-settings-shell {
+    background-color: var(--color-bg);
+  }
+}
+
 .nowen-settings-sidebar {
   background: var(--settings-sidebar-bg);
 }
