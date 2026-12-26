@@ -117,6 +117,24 @@ function canUseSecureAsyncClipboard(): boolean {
 }
 
 /**
+ * 原样复制，不改写附件地址。只用于确定没有带签名地址的文字，例如访客自己写的正文：
+ * 访客没有登录，换不到稳定的分享链接。
+ */
+export function copyExactText(raw: string): Promise<boolean> {
+  if (canUseSecureAsyncClipboard()) {
+    try {
+      return Promise.resolve(navigator.clipboard.writeText(raw)).then(
+        () => true,
+        () => execCommandCopy(raw),
+      );
+    } catch {
+      return Promise.resolve(execCommandCopy(raw));
+    }
+  }
+  return Promise.resolve(execCommandCopy(raw));
+}
+
+/**
  * 统一的剪贴板复制工具
  * ---------------------------------------------------------------------------
  * - 普通文本零前置 await：在点击事件同步调用栈内直接触发 clipboard.writeText 或
@@ -132,19 +150,7 @@ export function copyText(text: string): Promise<boolean> {
   const raw = String(text);
 
   // 快路径：不含附件 URL 的普通文本，保持同步栈内直接触发剪贴板写入。
-  if (!hasPotentialSignedAttachmentUrl(raw)) {
-    if (canUseSecureAsyncClipboard()) {
-      try {
-        return Promise.resolve(navigator.clipboard.writeText(raw)).then(
-          () => true,
-          () => execCommandCopy(raw),
-        );
-      } catch {
-        return Promise.resolve(execCommandCopy(raw));
-      }
-    }
-    return Promise.resolve(execCommandCopy(raw));
-  }
+  if (!hasPotentialSignedAttachmentUrl(raw)) return copyExactText(raw);
 
   // 含附件 URL：必须先做稳定分享转换；转换失败时直接返回 false，绝不回退泄漏临时 URL。
   const stabilizePromise = stabilizeClipboardAttachmentLinks(raw);

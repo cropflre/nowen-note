@@ -13,6 +13,12 @@ import type {
 import { request } from "./client";
 import { getBaseUrl, sharedFetch } from "./connection";
 
+/** 公开分享接口的错误：带上状态码和服务器给的代码，页面据此决定重试、重新输入密码还是登录。 */
+async function sharedRequestError(res: Response): Promise<Error> {
+  const body = await res.json().catch(() => ({})) as { error?: string; code?: string };
+  return Object.assign(new Error(body.error || `请求失败: ${res.status}`), { code: body.code, status: res.status });
+}
+
 export const sharingApi = {
   // Shares (分享管理)
   createShare: (data: { noteId?: string; mindmapId?: string; permission?: string; password?: string; expiresAt?: string; maxViews?: number }) =>
@@ -75,10 +81,7 @@ export const sharingApi = {
       headers: withShareSessionHeader(),
       cache: "no-store",
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || `请求失败: ${res.status}`);
-    }
+    if (!res.ok) throw await sharedRequestError(res);
     return res.json();
   },
   verifySharePassword: async (token: string, password: string): Promise<{ success: boolean; accessToken: string }> => {
@@ -87,19 +90,13 @@ export const sharingApi = {
       headers: withShareSessionHeader({ "Content-Type": "application/json" }),
       body: JSON.stringify({ password }),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || `请求失败: ${res.status}`);
-    }
+    if (!res.ok) throw await sharedRequestError(res);
     return res.json();
   },
   getSharedContent: async (token: string, accessToken?: string): Promise<SharedNoteContent> => {
     const headers = withShareSessionHeader(accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined);
     const res = await sharedFetch(`${getBaseUrl()}/shared/${token}/content`, { headers, cache: "no-store" });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || `请求失败: ${res.status}`);
-    }
+    if (!res.ok) throw await sharedRequestError(res);
     return res.json();
   },
 
@@ -107,6 +104,9 @@ export const sharingApi = {
     token: string,
     data: {
       title?: string;
+      /** 动手改标题、正文时它们原来的样子，见 SharedNoteContent.contentRevision。 */
+      baseTitle?: string;
+      contentRevision?: string;
       content?: string;
       contentText?: string;
       contentFormat?: string | null;
@@ -117,7 +117,8 @@ export const sharingApi = {
     },
     accessToken?: string,
     requiresLogin = false,
-  ): Promise<{ success?: true; noteId?: string; mindmapId?: string; title: string; mindmapData?: string; contentFormat?: string | null; version: number; updatedAt: string; guestName?: string }> => {
+    init: Pick<RequestInit, "keepalive" | "signal"> = {},
+  ): Promise<{ success?: true; noteId?: string; mindmapId?: string; title: string; mindmapData?: string; contentFormat?: string | null; contentRevision?: string; version: number; updatedAt: string; guestName?: string }> => {
     const loginToken = requiresLogin ? getAccessToken() : null;
     const headers = withShareSessionHeader({
       "Content-Type": "application/json",
@@ -125,26 +126,16 @@ export const sharingApi = {
       ...(loginToken ? { "X-Login-Token": loginToken } : {}),
     });
     const res = await sharedFetch(`${getBaseUrl()}/shared/${token}/content`, {
-      method: "PUT", headers, body: JSON.stringify(data),
+      ...init, method: "PUT", headers, body: JSON.stringify(data),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      const error = new Error(err.error || `请求失败: ${res.status}`) as Error & { code?: string; currentVersion?: number; status?: number };
-      error.code = err.code;
-      error.currentVersion = err.currentVersion;
-      error.status = res.status;
-      throw error;
-    }
+    if (!res.ok) throw await sharedRequestError(res);
     return res.json();
   },
 
   pollSharedNote: async (token: string, accessToken?: string): Promise<{ version: number; updatedAt: string }> => {
     const headers = withShareSessionHeader(accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined);
     const res = await sharedFetch(`${getBaseUrl()}/shared/${token}/poll`, { headers, cache: "no-store" });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || `请求失败: ${res.status}`);
-    }
+    if (!res.ok) throw await sharedRequestError(res);
     return res.json();
   },
 
@@ -162,10 +153,7 @@ export const sharingApi = {
     const res = await sharedFetch(`${getBaseUrl()}/shared/${token}/comments`, {
       method: "POST", headers, body: JSON.stringify(data),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || `请求失败: ${res.status}`);
-    }
+    if (!res.ok) throw await sharedRequestError(res);
     return res.json();
   },
 };

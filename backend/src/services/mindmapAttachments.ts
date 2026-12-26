@@ -196,6 +196,25 @@ export function publicMindmapData(raw: string): string {
   return JSON.stringify(data);
 }
 
+/**
+ * 访客存回来的图：公开页面拿不到附件和任务的编号，按节点 id 从现有的图里补回去，不然一保存就丢了。
+ * 访客自己带来的不算数，否则能把别人的文件挂进这张图。
+ */
+export function keepPrivateMindmapParts(edited: string, stored: string): string {
+  if (![edited, stored].some((raw) => raw.includes('"attachments"') || raw.includes('"taskId"'))) return edited;
+  const kept = new Map<unknown, Record<string, unknown>>();
+  forEachObject(JSON.parse(stored), ({ id, taskId, attachments }) => {
+    if (taskId !== undefined || attachments !== undefined) kept.set(id, { taskId, attachments });
+  });
+  const data = JSON.parse(edited) as unknown;
+  forEachObject(data, (value) => {
+    delete value.taskId;
+    delete value.attachments;
+    Object.assign(value, kept.get(value.id));
+  });
+  return JSON.stringify(data);
+}
+
 export type MindmapAttachmentBlock = "FEATURE_DISABLED";
 
 /**

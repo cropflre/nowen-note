@@ -142,6 +142,28 @@
   max-width: 100%;
 }
 
+/* 纸张在深色主题下也是白的，正文用浅色主题那套颜色 */
+.dark .nowen-word-paper {
+  --pm-text: #374151;
+  --pm-heading: #111827;
+  --pm-code-bg: #f3f4f6;
+  --pm-code-text: #dc2626;
+  --pm-pre-bg: #f9fafb;
+  --pm-pre-border: #e5e7eb;
+  --pm-pre-text: #374151;
+  --pm-blockquote-border: #3b82f6;
+  --pm-blockquote-text: #6b7280;
+  --pm-hr: #e5e7eb;
+  --pm-placeholder: #6a7484;
+  --pm-task-done: #6a7484;
+  --pm-selection: rgba(59, 130, 246, 0.2);
+}
+
+.dark .nowen-word-paper .ProseMirror a {
+  color: #1d4ed8;
+  text-decoration-color: currentColor;
+}
+
 .nowen-word-editor-shell[data-high-contrast="true"] .nowen-word-paper {
   border: 2px solid #111827;
   color: #000000;

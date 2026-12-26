@@ -25,9 +25,12 @@ let closeDb: () => void;
 let sequence = 0;
 
 before(async () => {
-  const [schema, shares] = await Promise.all([import("../src/db/schema"), import("../src/routes/shares")]);
+  const [schema, shares, { ensureMindmapSchema }] = await Promise.all([
+    import("../src/db/schema"), import("../src/routes/shares"), import("../src/lib/mindmap-schema"),
+  ]);
   closeDb = schema.closeDb;
   db = schema.getDb();
+  ensureMindmapSchema(db);
   owner = shares.sharesRouter;
   guest = shares.sharedRouter;
   db.prepare("INSERT INTO users (id, username, passwordHash) VALUES (?, ?, 'hash')").run(OWNER, OWNER);
@@ -250,4 +253,39 @@ test("笔记移到回收站后分享链接打不开也存不进去，恢复后�
   assert.equal(noteOf(id).content, "已删除的正文");
   db.prepare("UPDATE notes SET isTrashed = 0 WHERE id = ?").run(id);
   assert.equal((await read(token)).content, "已删除的正文");
+});
+
+test("访客改导图不会弄丢节点上的附件和任务，也不能把别的文件挂进来", async () => {
+  const attachments = [{ id: IMAGE, name: "合同.pdf", mimeType: "application/pdf", size: 12 }];
+  const node = (id: string, label: string, extra: object = {}) => ({ id, text: label, children: [], ...extra });
+  const stored = { root: node("root", "计划", { children: [node("c1", "签约", { attachments, taskId: "task-1" }), node("c2", "付款", { attachments })] }) };
+  db.prepare("INSERT INTO mindmaps (id, userId, title, data, updatedAt) VALUES ('map', ?, '导图', ?, '2026-12-14 00:00:00.000')").run(OWNER, JSON.stringify(stored));
+  const mapOf = () => {
+    const row = db.prepare("SELECT data, updatedAt FROM mindmaps WHERE id = 'map'").get() as { data: string; updatedAt: string };
+    return { ...row, nodes: JSON.parse(row.data).root.children as Array<Record<string, unknown>> };
+  };
+  const share = await call(owner, "POST", "/", { mindmapId: "map", permission: "edit" });
+  assert.equal(share.status, 201);
+  const token = share.data.shareToken as string;
+
+  const shown = await read(token);
+  assert.ok(!shown.mindmapData.includes(IMAGE) && !shown.mindmapData.includes("task-1"), "公开页面看不到附件和任务的编号");
+  const edited = JSON.parse(shown.mindmapData);
+  edited.root.children = [
+    { ...edited.root.children[0], text: "已签约" },
+    node("c3", "访客加的", { attachments: [{ id: "somebody-elses-file", name: "x" }], taskId: "somebody-elses-task" }),
+  ];
+  const body = { mindmapData: JSON.stringify(edited), expectedUpdatedAt: shown.updatedAt };
+  const saved = await save(token, body);
+  assert.equal(saved.status, 200);
+  assert.ok(!saved.data.mindmapData.includes(IMAGE));
+  assert.deepEqual(mapOf().nodes, [node("c1", "已签约", { attachments, taskId: "task-1" }), node("c3", "访客加的")]);
+
+  // 回应丢了，页面原样重发：已经存着同样的内容，不能当成和别人冲突。
+  const { updatedAt } = mapOf();
+  const again = await save(token, body);
+  assert.deepEqual([again.status, again.data.updatedAt, mapOf().updatedAt], [200, updatedAt, updatedAt]);
+
+  const late = await save(token, { ...body, title: "晚到的标题" });
+  assert.deepEqual([late.status, late.data.code], [409, "VERSION_CONFLICT"]);
 });

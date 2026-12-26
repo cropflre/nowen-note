@@ -58,7 +58,8 @@
         { "file": "backend/tests/note-title-collab-save.test.ts", "case": "DCC-001: an open page is told which version its collaborative text was stored as" },
         { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-001: 换一篇笔记会换一个编辑区，上一篇的同步状态不留在新打开的这篇上" },
         { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-001: 标题存好了，协同的正文还没送到，就不说已经保存" },
-        { "file": "backend/tests/share-guest-edit.test.ts", "case": "上一次保存的回应丢了，重发同样的内容算保存成功，不会报冲突也不多存一份" }
+        { "file": "backend/tests/share-guest-edit.test.ts", "case": "上一次保存的回应丢了，重发同样的内容算保存成功，不会报冲突也不多存一份" },
+        { "file": "frontend/src/components/__tests__/SharedNoteViewGuestEditing.test.tsx", "case": "导图没存上时不显示已保存，改动还在，重试后才算存上" }
       ]
     },
     {
@@ -435,7 +436,9 @@
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-003: 没送到的协同修改登记在本机，服务器把它写回笔记才撤掉" },
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-003: 不打开那篇笔记，重新连上后也会把协同修改补送出去" },
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-003: 连不上服务器或文件夹还锁着时，未送出的协同修改原样留着" },
-        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-003: 副栏没保存成功，内容留在待发队列里再送，草稿也还在" }
+        { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-003: 副栏没保存成功，内容留在待发队列里再送，草稿也还在" },
+        { "file": "frontend/src/components/__tests__/SharedNoteViewGuestEditing.test.tsx", "case": "服务器忙时自己隔一会儿重试，间隔逐次加长，存上后提示消失" },
+        { "file": "frontend/src/components/__tests__/SharedNoteViewGuestEditing.test.tsx", "case": "登录失效时不离开页面，在别的标签页登录后自动存上" }
       ]
     },
     {
@@ -672,7 +675,10 @@
         { "file": "frontend/src/components/__tests__/EditorSplitView.types.test.tsx", "case": "DCC-004: 网页和文件夹同步来的附件在副栏里只能看，不会被当成富文本改写" },
         { "file": "frontend/src/components/__tests__/EditorSplitView.types.test.tsx", "case": "DCC-004: 表格在副栏里显示内容，不会变成一篇看不见内容的空笔记" },
         { "file": "backend/tests/share-guest-edit.test.ts", "case": "主人只置顶、移动或改了标题时访客接着存得上，正文真被改过才算冲突" },
-        { "file": "backend/tests/share-guest-edit.test.ts", "case": "访客改标题时主人也改了标题，保留主人的并提示冲突；只改标题不动正文" }
+        { "file": "backend/tests/share-guest-edit.test.ts", "case": "访客改标题时主人也改了标题，保留主人的并提示冲突；只改标题不动正文" },
+        { "file": "frontend/src/components/__tests__/SharedNoteViewGuestEditing.test.tsx", "case": "点开始编辑先载入最新内容，不从早先打开的旧内容改起" },
+        { "file": "frontend/src/components/__tests__/SharedNoteViewGuestEditing.test.tsx", "case": "别人改过正文时留着访客写的，能复制，确认后才换成最新内容" },
+        { "file": "backend/tests/share-guest-edit.test.ts", "case": "访客改导图不会弄丢节点上的附件和任务，也不能把别的文件挂进来" }
       ]
     },
     {

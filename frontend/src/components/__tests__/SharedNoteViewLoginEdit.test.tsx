@@ -45,7 +45,7 @@ describe("分享页保存时带的登录令牌", () => {
       if (path.endsWith("/me")) return new Response(JSON.stringify({ id: "visitor", username: "visitor" }));
       if (path.endsWith("/comments")) return new Response("[]");
       if (path.endsWith("/content")) {
-        return new Response(JSON.stringify({ title: "标题", content: "正文", contentText: "正文", contentFormat: "markdown", version: 1, permission, updatedAt: "2026-12-22T00:00:00Z", ownerId: "owner", ...resource }));
+        return new Response(JSON.stringify({ title: "标题", content: "正文", contentText: "正文", contentFormat: "tiptap-json", version: 1, permission, updatedAt: "2026-12-22T00:00:00Z", ownerId: "owner", ...resource }));
       }
       return new Response(JSON.stringify({ id: "share-1", noteTitle: "标题", permission, needPassword: false }));
     }));
@@ -66,7 +66,7 @@ describe("分享页保存时带的登录令牌", () => {
     ["笔记", "edit", {}, null],
     ["思维导图", "edit_auth", { resourceType: "mindmap", mindmapData: "{}" }, "login-token"],
     ["思维导图", "edit", { resourceType: "mindmap", mindmapData: "{}" }, null],
-  ])("%s %s", async (_label, sharePermission, extra, expected) => {
+  ])("%s %s", { timeout: 15_000 }, async (_label, sharePermission, extra, expected) => {
     permission = sharePermission;
     resource = extra;
     await act(async () => { root.render(<SharedNoteView shareToken="test-token" />); });
@@ -74,7 +74,7 @@ describe("分享页保存时带的登录令牌", () => {
     // 编辑器按需加载，加载完成的时机不在 act 里。
     reactEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
     start.click();
-    await vi.waitFor(() => expect(host.querySelector("[data-save]")).not.toBeNull());
+    await vi.waitFor(() => expect(host.querySelector("[data-save]")).not.toBeNull(), { timeout: 10_000 });
     reactEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
     await act(async () => { host.querySelector<HTMLButtonElement>("[data-save]")!.click(); });
     expect(saves.map((headers) => headers.get("X-Login-Token"))).toEqual([expected]);

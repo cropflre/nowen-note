@@ -14,7 +14,8 @@ interface SharedMindMapPreviewProps {
   title: string;
   editable?: boolean;
   saving?: boolean;
-  onSave?: (payload: { title: string; mindmapData: string }) => Promise<void> | void;
+  /** 存上后 data 和 title 会变成这次交出的内容；载入别人改过的导图时换 key 重新打开。 */
+  onSave?: (payload: { title: string; mindmapData: string }) => void;
 }
 
 const MIN_SCALE = 0.2;
@@ -82,13 +83,21 @@ export default function SharedMindMapPreview({
 
   const [draftTitle, setDraftTitle] = useState(title);
   const [draftData, setDraftData] = useState<MindMapData | null>(() => parseMindMapSnapshotData(data));
-  const [dirty, setDirty] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const nextTitle = draftTitle.trim() || title || t("mindMap.untitled");
+  const draftJson = useMemo(() => (touched ? JSON.stringify(draftData) : data), [data, draftData, touched]);
+  const dirty = draftJson !== data || (touched && nextTitle !== title);
 
+  // 改动要点“保存修改”才会发出去，没保存就离开时先提醒。
   useEffect(() => {
-    setDraftTitle(title);
-    setDraftData(parseMindMapSnapshotData(data));
-    setDirty(false);
-  }, [data, title]);
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   const parsed = useMemo(() => {
     const mapData = draftData ?? parseMindMapSnapshotData(data);
@@ -151,15 +160,6 @@ export default function SharedMindMapPreview({
     }
   };
 
-  const handleSave = async () => {
-    if (!onSave || !parsed) return;
-    await onSave({
-      title: draftTitle.trim() || title || "无标题导图",
-      mindmapData: JSON.stringify(parsed.mapData),
-    });
-    setDirty(false);
-  };
-
   if (!parsed) {
     return (
       <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-6 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/40 dark:text-zinc-400">
@@ -182,14 +182,14 @@ export default function SharedMindMapPreview({
             {editable ? t("sharedReader.mapEditing") : t("sharedReader.mapReadOnly")}
           </span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {editable && onSave && (
             <>
               <button
                 type="button"
                 disabled={saving || !dirty}
-                onClick={() => void handleSave()}
-                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() => onSave({ title: nextTitle, mindmapData: draftJson })}
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-indigo-600 px-2.5 py-1 text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
                 <span>{saving ? t("sharedReader.mapSaving") : dirty ? t("sharedReader.mapSaveChanges") : t("sharedReader.saved")}</span>
@@ -319,7 +319,7 @@ export default function SharedMindMapPreview({
                 value={draftTitle}
                 onChange={(e) => {
                   setDraftTitle(e.target.value);
-                  setDirty(true);
+                  setTouched(true);
                 }}
                 className="h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm text-zinc-900 outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
               />
@@ -349,7 +349,7 @@ export default function SharedMindMapPreview({
                             },
                           };
                         });
-                        setDirty(true);
+                        setTouched(true);
                       }}
                       className="h-8 min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-2 text-xs text-zinc-900 outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                     />
@@ -371,7 +371,7 @@ export default function SharedMindMapPreview({
                           if (!prev?.root) return prev;
                           return { ...prev, root: updateNodeText(cloneMindMapNode(prev.root), node.id, text) };
                         });
-                        setDirty(true);
+                        setTouched(true);
                       }}
                       className="h-8 min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-2 text-xs text-zinc-900 outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                     />
@@ -386,12 +386,12 @@ export default function SharedMindMapPreview({
                             ...prev,
                             root: appendChildNode(cloneMindMapNode(prev.root), node.id, {
                               id: makeNodeId(),
-                              text: "新节点",
+                              text: t("mindMap.newNode"),
                               children: [],
                             }),
                           };
                         });
-                        setDirty(true);
+                        setTouched(true);
                       }}
                       className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-200/70 hover:text-indigo-600 dark:text-zinc-400 dark:hover:bg-zinc-800"
                     >
@@ -407,7 +407,7 @@ export default function SharedMindMapPreview({
                             if (!prev?.root) return prev;
                             return { ...prev, root: removeNodeById(cloneMindMapNode(prev.root), node.id) };
                           });
-                          setDirty(true);
+                          setTouched(true);
                         }}
                         className="rounded-md p-1.5 text-zinc-400 hover:bg-rose-500/10 hover:text-rose-500"
                       >

@@ -440,6 +440,18 @@
   min-height: 240px;
 }
 
+/* 只读显示整份演示文稿：分享页和公开目录 */
+.ppt-deck-preview {
+  gap: 16px;
+  align-items: center;
+  background: none;
+}
+
+/* 版式名称是给编辑的人看的 */
+.ppt-deck-preview .ppt-slide-footer > span:first-child {
+  visibility: hidden;
+}
+
 @media print {
   .ppt-toolbar,
   .ppt-sidebar,

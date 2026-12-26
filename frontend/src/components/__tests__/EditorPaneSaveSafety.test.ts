@@ -16,8 +16,12 @@ const saveSource = readFileSync(path.resolve(__dirname, "../editorPane/useEditor
 const noteAiSource = readFileSync(path.resolve(__dirname, "../editorPane/useNoteAI.ts"), "utf8");
 const indicatorSource = readFileSync(path.resolve(__dirname, "../editorPane/SyncIndicator.tsx"), "utf8");
 
-const sharedNoteViewSource = readFileSync(
-  path.resolve(__dirname, "../SharedNoteView.tsx"),
+const guestNoteEditorSource = readFileSync(
+  path.resolve(__dirname, "../share/GuestNoteEditor.tsx"),
+  "utf8",
+);
+const guestSaveSource = readFileSync(
+  path.resolve(__dirname, "../share/useGuestNoteEditing.ts"),
   "utf8",
 );
 
@@ -405,20 +409,9 @@ describe("shared editing save safety", () => {
       "updateSharedContent: async (",
       "pollSharedNote: async (",
     );
-    const fakeNote = sourceBetween(
-      sharedNoteViewSource,
-      "const fakeNoteForEditing = useMemo<Note | null>(() => {",
-      "useEffect(() => {",
-    );
-    const guestSave = sourceBetween(
-      sharedNoteViewSource,
-      "const handleGuestSave = useCallback(async",
-      "// 卸载时清理定时器",
-    );
-
     expect(sharedContentType).toContain("contentFormat?: string | null");
     expect(apiUpdateSharedContent).toContain("contentFormat?: string | null");
-    expect(fakeNote).toContain("contentFormat: content.contentFormat || \"tiptap-json\"");
-    expect(guestSave).toContain("contentFormat: content.contentFormat || \"tiptap-json\"");
+    expect(guestNoteEditorSource).toContain("contentFormat: contentFormat || \"tiptap-json\"");
+    expect(guestSaveSource).toContain("contentFormat: base.contentFormat || \"tiptap-json\"");
   });
 });

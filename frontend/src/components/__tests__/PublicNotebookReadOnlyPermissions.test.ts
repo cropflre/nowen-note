@@ -45,9 +45,11 @@ describe("shared note read-only permissions", () => {
   it("keeps the split editor read-only and ignores stale update callbacks", () => {
     expect(splitViewSource).toContain('import { canWriteNote } from "@/lib/notePermissions";');
     expect(splitViewSource).toContain(
-      "const editable = !!note && canWriteNote(note) && note.id === noteId && !readOnly && state.activeNote?.id !== noteId && !note.isLocked && !note.isTrashed && !loadingState.pendingNoteId;",
+      "const editable = !!note && canWriteNote(note) && note.id === noteId && !readOnly && !viewOnly && state.activeNote?.id !== noteId && !closed && !loadingState.pendingNoteId;",
     );
-    expect(splitViewSource).toMatch(/readOnly\s*\|\|[\s\S]*!canWriteNote\(current\)/);
+    expect(splitViewSource).toContain("const closed = tabMeta ? tabMeta.isLocked || tabMeta.isTrashed : note?.isLocked || note?.isTrashed;");
+    // 实际效果见 EditorSplitView.autosaveEcho.test.tsx。
+    expect(splitViewSource).toMatch(/savesRef\.current && [^;]*canWriteNote\(noteRef\.current\)\) await handleUpdate\(data\);/);
   });
 
   it("uses a chrome-free Tiptap presentation mode on public pages", () => {

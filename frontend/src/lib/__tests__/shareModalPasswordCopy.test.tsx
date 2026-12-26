@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/api", () => ({ api: {
   getSharesByNote: mocks.list, getMe: mocks.getMe,
   createShare: mocks.create, updateShare: mocks.update,
+  getNoteSlim: async () => ({ contentFormat: "tiptap-json" }),
 } }));
 vi.mock("@/lib/clipboard", () => ({ copyText: mocks.copy }));
 vi.mock("@/lib/toast", () => ({ toast: {

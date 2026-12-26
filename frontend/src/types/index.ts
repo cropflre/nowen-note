@@ -1000,8 +1000,12 @@ export interface SharedNoteContent {
   content: string;
   contentText: string;
   contentFormat?: string | null;
+  /** 正文的编号，保存时带回去，服务器据此分辨正文有没有被别人改过。旧服务器不给。 */
+  contentRevision?: string;
   noteType?: string | null;
   excelData?: string;
+  /** 轻量表格的内容。 */
+  sheetData?: string;
   permission: SharePermission;
   updatedAt: string;
   version?: number;

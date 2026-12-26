@@ -15,6 +15,7 @@ import {
   utcSqlToLocalDateTimeInput,
 } from "@/lib/dateTime";
 import { copyText } from "@/lib/clipboard";
+import { resolveNoteViewer } from "@/lib/noteViewer";
 import { ShareCopySession, formatShareWithPassword } from "@/lib/shareCopySession";
 import {
   buildPublicWebUrl,
@@ -55,6 +56,7 @@ export default function ShareModal({ noteId, noteTitle, resourceType = "note", i
   const [copied, setCopied] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [permission, setPermission] = useState<SharePermission>("view");
+  const [guestsCanEdit, setGuestsCanEdit] = useState(true);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [expiresAt, setExpiresAt] = useState("");
@@ -126,6 +128,15 @@ export default function ShareModal({ noteId, noteTitle, resourceType = "note", i
       .catch(() => { if (!cancelled) setCanManagePublicOrigin(false); });
     return () => { cancelled = true; };
   }, []);
+  // 演示文稿、表格和网页没有访客编辑；查不到类型时照常列出，由服务器把关。
+  useEffect(() => {
+    if (resourceType !== "note") return;
+    let cancelled = false;
+    api.getNoteSlim(noteId)
+      .then((note) => { if (!cancelled) setGuestsCanEdit(!["ppt", "table", "html"].includes(resolveNoteViewer(note))); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [noteId, resourceType]);
   useEffect(() => {
     setOriginDraft(siteConfig.publicWebOrigin);
   }, [siteConfig.publicWebOrigin]);
@@ -347,7 +358,7 @@ export default function ShareModal({ noteId, noteTitle, resourceType = "note", i
             <section className="border-b border-app-border/75 bg-app-hover/20 p-5 max-sm:p-3.5 lg:border-b-0 lg:border-r">
               <div className="mb-4 flex items-center gap-2 max-sm:mb-2"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-accent-primary/10 text-accent-primary"><Settings2 size={14} /></span><h3 className="text-sm font-semibold text-tx-primary">{editingId ? t("shareUi.editShareSettings") : t("shareUi.createNewShare")}</h3></div>
               <div className="space-y-3 max-sm:space-y-2">
-                <label className="block space-y-1"><span className="text-xs font-medium text-tx-secondary">{t("shareUi.permission")}</span><select className="h-10 w-full rounded-xl border border-app-border/85 bg-app-bg px-3 text-sm outline-none transition-all focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 max-sm:h-9" value={permission} onChange={(event) => setPermission(event.target.value as SharePermission)}><option value="view">{t("shareUi.viewOnly")}</option><option value="comment">{t("shareUi.viewAndComment")}</option><option value="edit">{t("shareUi.guestCanEdit")}</option><option value="edit_auth">{t("shareUi.signedInCanEdit")}</option></select></label>
+                <label className="block space-y-1"><span className="text-xs font-medium text-tx-secondary">{t("shareUi.permission")}</span><select className="h-10 w-full rounded-xl border border-app-border/85 bg-app-bg px-3 text-sm outline-none transition-all focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 max-sm:h-9" value={permission} onChange={(event) => setPermission(event.target.value as SharePermission)}><option value="view">{t("shareUi.viewOnly")}</option><option value="comment">{t("shareUi.viewAndComment")}</option>{guestsCanEdit && <option value="edit">{t("shareUi.guestCanEdit")}</option>}{guestsCanEdit && <option value="edit_auth">{t("shareUi.signedInCanEdit")}</option>}</select>{!guestsCanEdit && <span className="block text-[11px] text-tx-tertiary">{t("shareUi.editUnsupported")}</span>}</label>
                 {!editingId && (
                   <button
                     type="button"

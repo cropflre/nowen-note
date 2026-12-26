@@ -7,7 +7,7 @@ import { api, resolveAttachmentUrl } from "@/lib/api";
 import { getPersistentAttachmentUrl, requiresVerifiedAttachmentAccess } from "@/lib/noteAttachmentAccessBridge";
 import { formatAppDate } from "@/lib/dateTime";
 import VoiceMemoAudio from "@/components/VoiceMemoAudio";
-import { ShareInfo, SharedNoteContent, ShareComment, Note } from "@/types";
+import { ShareInfo, SharedNoteContent, ShareComment } from "@/types";
 import ExcelWorkbookPreview from "@/components/ExcelWorkbookPreview";
 import SharedMindMapPreview from "@/components/SharedMindMapPreview";
 import { cn } from "@/lib/utils";
@@ -21,8 +21,13 @@ import rehypeSanitize from "rehype-sanitize";
 import { sanitizeForShare, sanitizeSvg } from "@/lib/sanitizeHtml";
 import { MotionPhotoOverlay, SharedPhotoMotionBridge } from "@/components/MotionPhotoOverlay";
 import { AttachmentPhotoPreview } from "@/components/attachmentPreview/AttachmentPhotoPreview";
-import type { NoteEditorUpdatePayload } from "@/components/editors/types";
+import { confirm } from "@/components/ui/confirm";
+import GuestNoteEditor from "@/components/share/GuestNoteEditor";
+import GuestSaveNotice from "@/components/share/GuestSaveNotice";
+import { needsSharePassword, useGuestNoteEditing } from "@/components/share/useGuestNoteEditing";
+import { copyExactText } from "@/lib/clipboard";
 import { detectFormat } from "@/lib/detectContentFormat";
+import { resolveNoteViewer } from "@/lib/noteViewer";
 import MermaidView from "@/components/MermaidView";
 import { isMermaidLang, renderMermaid } from "@/lib/mermaidRenderer";
 import { renderKatex } from "@/lib/katexRenderer";
@@ -39,17 +44,9 @@ import {
   renderSharedMindMapPlaceholder,
 } from "@/lib/sharedMindMapSnapshots";
 
-// Reading a share must not download the editor or image lightbox.
-const PlainTextEditor = React.lazy(async () => {
-  const { initializeSharedEditorRuntime } = await import("@/lib/sharedEditorRuntime");
-  await initializeSharedEditorRuntime();
-  return import("@/components/PlainTextEditor");
-});
-const TiptapEditor = React.lazy(async () => {
-  const { initializeSharedEditorRuntime } = await import("@/lib/sharedEditorRuntime");
-  await initializeSharedEditorRuntime();
-  return import("@/components/TiptapEditor");
-});
+// Reading a share must not download the image lightbox, slides or tables it does not show.
+const DeckPreview = React.lazy(() => import("@/components/DeckPreview"));
+const SheetTablePreview = React.lazy(() => import("@/components/SheetTablePreview"));
 const FullscreenImageViewer = React.lazy(async () => {
   await import("@/i18n");
   return import("@/components/FullscreenImageViewer");
@@ -67,6 +64,10 @@ interface SharedOutlineHeading {
 
 interface SharedNoteViewProps {
   shareToken: string;
+}
+
+function isEditablePermission(permission: string | undefined): boolean {
+  return permission === "edit" || permission === "edit_auth";
 }
 
 export function isExternalHttpLink(href: string): boolean {
@@ -134,7 +135,13 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
   const { t } = useTranslation();
   const { siteConfig } = useSiteSettings();
   const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
-  const [content, setContent] = useState<SharedNoteContent | null>(null);
+  const [content, setShownContent] = useState<SharedNoteContent | null>(null);
+  /** 和 content 同步，保存和轮询的回调里随时能拿到最新的。 */
+  const contentRef = useRef<SharedNoteContent | null>(null);
+  const setContent = useCallback((next: SharedNoteContent) => {
+    contentRef.current = next;
+    setShownContent(next);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [needPassword, setNeedPassword] = useState(false);
@@ -144,9 +151,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
   const [accessToken, setAccessToken] = useState<string | null>(null);
 
   // Phase 4: 同步轮询
-  const [currentVersion, setCurrentVersion] = useState<number | null>(null);
   const [hasUpdate, setHasUpdate] = useState(false);
-  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   // Phase 3: 评论
   const [comments, setComments] = useState<ShareComment[]>([]);
@@ -167,15 +172,11 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
   const [nicknameDraft, setNicknameDraft] = useState("");
   /** 昵称输入校验错误 */
   const [nicknameError, setNicknameError] = useState("");
-  /** 保存状态：idle/saving/saved/error */
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const [saveError, setSaveError] = useState<string>("");
-  /** 用最新的 version / accessToken / guestName / content 供 debounce 回调使用 */
-  const latestVersionRef = useRef<number | null>(null);
-  const accessTokenRef = useRef<string | null>(null);
   const guestNameRef = useRef<string>(guestName);
-  const saveTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const savedIdleTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const loginUrl = `/login?redirect=${encodeURIComponent(`/share/${shareToken}`)}`;
+  const {
+    editorRef, save, loading: loadingLatest, session, onUpdate: handleGuestUpdate, retrySave, loadLatest, reportProblem, isSaving,
+  } = useGuestNoteEditing({ shareToken, accessToken, guestName, contentRef, setContent, onSaved: setHasUpdate });
   // PM HTML 渲染容器 ref：用于在内容注入后扫描 .shared-mermaid-block 占位，
   // 异步把每个占位替换为 mermaid 渲染出的 SVG（避开 dangerouslySetInnerHTML
   // 无法挂载 React 子树的限制）
@@ -193,19 +194,24 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
     images: FullscreenImageItem[];
     initialIndex: number;
   } | null>(null);
-  const isReadOnlyContent = !(isEditing && (content?.permission === "edit" || content?.permission === "edit_auth"));
+  const canEdit = isEditablePermission(content?.permission);
+  const isReadOnlyContent = !(isEditing && canEdit);
+  const viewer = content ? resolveNoteViewer(content) : "richtext";
+  // 旧版把 Markdown 存成过富文本格式，仍按 Markdown 显示。
+  const showsMarkdown = viewer === "markdown" || (viewer === "richtext" && detectFormat(content?.content || "") === "md");
   const sharedMarkdownForDisplay = useMemo(
-  () => content && content.contentFormat !== "plaintext" && detectFormat(content.content) === "md"
-    ? preprocessSharedMindMapMarkdown(prepareSharedMarkdownForDisplay(content.content))
-    : "",
-  [content?.content, content?.contentFormat],
-);
+    () => content?.content && isReadOnlyContent && showsMarkdown
+      ? preprocessSharedMindMapMarkdown(prepareSharedMarkdownForDisplay(content.content))
+      : "",
+    [content?.content, isReadOnlyContent, showsMarkdown],
+  );
 
+  const showsHtml = viewer === "html" || viewer === "word" || viewer === "encrypted" || (viewer === "richtext" && !showsMarkdown);
   const sharedHtmlForDisplay = useMemo(
-    () => content?.content && content.contentFormat !== "plaintext" && detectFormat(content.content) !== "md"
+    () => content?.content && isReadOnlyContent && showsHtml
       ? sanitizeForShare(renderContent(content.content))
       : "",
-    [content?.content, content?.contentFormat],
+    [content?.content, isReadOnlyContent, showsHtml],
   );
 
   useEffect(() => {
@@ -301,8 +307,6 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
   }, [content?.content, isReadOnlyContent, t]);
 
   useEffect(() => { guestNameRef.current = guestName; }, [guestName]);
-  useEffect(() => { accessTokenRef.current = accessToken; }, [accessToken]);
-  useEffect(() => { latestVersionRef.current = currentVersion; }, [currentVersion]);
 
   /**
    * 当前登录用户 id（仅当浏览器有 nowen-token 时尝试获取）。
@@ -482,6 +486,20 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
     };
   }, []);
 
+  // 评论没载到不影响看正文，打开评论栏时再试。
+  const commentsLoadedRef = useRef(false);
+  const loadComments = useCallback(async (token?: string) => {
+    try {
+      setComments(await api.getSharedComments(shareToken, token));
+      commentsLoadedRef.current = true;
+    } catch (error) {
+      console.error("加载评论失败:", error);
+    }
+  }, [shareToken]);
+  useEffect(() => {
+    if (showComments && !commentsLoadedRef.current) void loadComments(accessToken || undefined);
+  }, [accessToken, loadComments, showComments]);
+
   // 加载分享信息
   useEffect(() => {
     const load = async () => {
@@ -495,13 +513,8 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
           // 无密码保护，直接加载内容
           const data = await api.getSharedContent(shareToken);
           setContent(data);
-          setCurrentVersion(data.version || null);
           setLoading(false);
-          // 加载评论
-          if (info.permission !== "view") {
-            const cmts = await api.getSharedComments(shareToken);
-            setComments(cmts);
-          }
+          if (info.permission !== "view") void loadComments();
         }
       } catch (e: any) {
         setError(e.message || "sharedReader.loadFailed");
@@ -509,7 +522,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
       }
     };
     load();
-  }, [shareToken]);
+  }, [loadComments, shareToken, setContent]);
 
   // 密码验证
   const handleVerify = async () => {
@@ -519,17 +532,12 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
     try {
       const result = await api.verifySharePassword(shareToken, password.trim());
       setAccessToken(result.accessToken);
-      setNeedPassword(false);
 
-      // 加载内容
+      // 正文载到了才离开密码页，没载到时留在这里说明原因、可以再试
       const data = await api.getSharedContent(shareToken, result.accessToken);
       setContent(data);
-      setCurrentVersion(data.version || null);
-      // 加载评论
-      if (shareInfo?.permission !== "view") {
-        const cmts = await api.getSharedComments(shareToken, result.accessToken);
-        setComments(cmts);
-      }
+      setNeedPassword(false);
+      if (shareInfo?.permission !== "view") void loadComments(result.accessToken);
     } catch (e: any) {
       setPasswordError(e.message || "sharedReader.verifyFailed");
     } finally {
@@ -543,37 +551,64 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
   };
 
   // Phase 4: 同步轮询（每 5 秒检测一次更新）
+  const polling = !!content && !loading && !needPassword;
   useEffect(() => {
-    if (!content || loading || needPassword) return;
-
+    if (!polling) return;
     const poll = async () => {
       try {
         const data = await api.pollSharedNote(shareToken, accessToken || undefined);
-        if (currentVersion !== null && data.version > currentVersion) {
-          setHasUpdate(true);
-        }
+        const shown = contentRef.current;
+        // 自己的保存还没收到结果时，服务器上的新版本可能就是它。
+        if (!shown || isSaving()) return;
+        const newer = shown.resourceType === "mindmap"
+          ? data.updatedAt !== shown.updatedAt
+          : data.version > (shown.version ?? data.version);
+        if (newer) setHasUpdate(true);
       } catch {
         // 轮询失败不处理（可能过期等）
       }
     };
+    const timer = setInterval(poll, 5000);
+    return () => clearInterval(timer);
+  }, [shareToken, accessToken, polling, isSaving]);
 
-    pollIntervalRef.current = setInterval(poll, 5000);
-    return () => {
-      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-    };
-  }, [shareToken, accessToken, content, loading, needPassword, currentVersion]);
-
-  // 手动刷新内容
-  const handleRefresh = async () => {
+  /** 载入最新内容：点“有新版本”、解决冲突时用；startEditing 表示载入后开始编辑。 */
+  const reload = useCallback(async (startEditing = false) => {
     try {
-      const data = await api.getSharedContent(shareToken, accessToken || undefined);
-      setContent(data);
-      setCurrentVersion(data.version || null);
+      const next = await loadLatest(() => confirm({
+        title: t("sharedReader.discardTitle"),
+        description: t("sharedReader.discardDescription"),
+        confirmText: t("sharedReader.loadLatest"),
+        danger: true,
+      }));
+      if (!next) return;
       setHasUpdate(false);
-    } catch (e: any) {
-      console.error("刷新内容失败:", e);
+      const editable = isEditablePermission(next.permission) && !next.isLocked;
+      if (startEditing && next.isLocked) toast.error(t("sharedReader.noteLocked"));
+      setIsEditing((editing) => (editing || startEditing) && editable);
+    } catch (cause) {
+      const { code, message } = (cause ?? {}) as { code?: string; message?: string };
+      if (!needsSharePassword(code)) toast.error(t("sharedReader.loadLatestFailed"));
+      else if (isEditing) reportProblem({ code, message });
+      else setNeedPassword(true);
     }
-  };
+  }, [isEditing, loadLatest, reportProblem, t]);
+
+  const handleCopyMine = useCallback(async () => {
+    const written = editorRef.current?.getSnapshot?.();
+    const shown = contentRef.current;
+    const title = written?.title ?? shown?.title ?? "";
+    const isText = shown?.contentFormat === "markdown" || shown?.contentFormat === "plaintext";
+    const text = isText ? projectMarkdownForUser(written?.content ?? shown?.content ?? "") : written?.contentText ?? shown?.contentText ?? "";
+    const copied = await copyExactText([title, text].filter(Boolean).join("\n\n"));
+    if (copied) toast.success(t("sharedReader.copied"));
+    else toast.error(t("sharedReader.copyFailed"));
+  }, [editorRef, t]);
+
+  const handleReenterPassword = useCallback(async (value: string) => {
+    const result = await api.verifySharePassword(shareToken, value);
+    setAccessToken(result.accessToken);
+  }, [shareToken]);
 
   // 提交评论
   const handleSubmitComment = async () => {
@@ -590,6 +625,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
       setNewComment("");
     } catch (e: any) {
       console.error("提交评论失败:", e);
+      toast.error(t("sharedReader.commentFailed"));
     } finally {
       setSubmittingComment(false);
     }
@@ -605,15 +641,8 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
    * - 已有昵称：直接进入编辑模式
    */
   const handleStartEditing = useCallback(() => {
-    if (!content) return;
     // 支持 edit / edit_auth 两档；其他权限拒绝
-    const isEditable = content.permission === "edit" || content.permission === "edit_auth";
-    if (!isEditable) return;
-    if (content.isLocked) {
-      setSaveError("sharedReader.noteLocked");
-      setSaveStatus("error");
-      return;
-    }
+    if (!content || !isEditablePermission(content.permission)) return;
     // edit_auth 前置门禁：检查浏览器是否已有 nowen-token；没有就直接跳登录页，
     // 不要让用户输完昵称再被服务端 401 弹回——体验会很差。
     // 真正的合法性校验在后端 PUT /shared/:token/content 里二次确认（防绕过）。
@@ -621,8 +650,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
       let hasToken = false;
       try { hasToken = !!localStorage.getItem("nowen-token"); } catch { /* ignore */ }
       if (!hasToken) {
-        const redirect = encodeURIComponent(`/share/${shareToken}`);
-        window.location.assign(`/login?redirect=${redirect}`);
+        window.location.assign(loginUrl);
         return;
       }
     }
@@ -630,13 +658,13 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
     if (isOwnerViewing) {
       // 给 guestName 兜底一个值（用于审计 changeSummary）：
       // 优先 displayName/username，否则给个固定 "作者" 字样，避免后端 GUEST_NAME_REQUIRED
-      const ownerLabel = viewerDisplayName.trim() || "作者";
+      const ownerLabel = viewerDisplayName.trim().slice(0, 32) || t("sharedReader.author");
       if (!guestNameRef.current.trim()) {
         // 注意：这里**不**写入 localStorage，避免污染同浏览器的访客昵称缓存
         setGuestName(ownerLabel);
         guestNameRef.current = ownerLabel;
       }
-      setIsEditing(true);
+      void reload(true);
       return;
     }
     if (!guestNameRef.current.trim()) {
@@ -645,14 +673,14 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
       setShowNicknameModal(true);
       return;
     }
-    setIsEditing(true);
-  }, [content, isOwnerViewing, viewerDisplayName, shareToken]);
+    void reload(true);
+  }, [content, isOwnerViewing, viewerDisplayName, loginUrl, reload, t]);
 
   /**
    * 昵称弹窗提交：
    * - 校验非空、长度 ≤ 32
    * - 写入 localStorage，供下次自动回填
-   * - 关闭弹窗并进入编辑模式
+   * - 关闭弹窗，还没在编辑时进入编辑模式
    */
   const handleConfirmNickname = useCallback(() => {
     const name = nicknameDraft.trim();
@@ -667,171 +695,8 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
     try { localStorage.setItem(GUEST_NAME_KEY, name); } catch { /* 忽略存储失败 */ }
     setGuestName(name);
     setShowNicknameModal(false);
-    setIsEditing(true);
-  }, [nicknameDraft]);
-
-  /**
-   * 访客端 onUpdate 回调：
-   * - TiptapEditor 内部已做 500ms debounce，这里直接调 API
-   * - 发生 409 版本冲突时，自动拉取最新内容刷新（注意：这会丢弃本地未保存改动，所以先提示）
-   */
-  const handleGuestSave = useCallback(async (data: NoteEditorUpdatePayload) => {
-    if (!content) return;
-    if (!guestNameRef.current.trim()) {
-      // 正常流程里不会走到这，但防御一下
-      setShowNicknameModal(true);
-      return;
-    }
-    setSaveStatus("saving");
-    setSaveError("");
-    try {
-      const result = await api.updateSharedContent(
-        shareToken,
-        {
-          title: data.title,
-          // NoteEditorUpdatePayload.content / contentText 在 CRDT 模式下可能缺省；
-          // updateSharedContent 目前签名要求 string，这里兜底为 ""（相当于无变更提交）。
-          content: data.content ?? "",
-          contentText: data.contentText ?? "",
-          contentFormat: content.contentFormat || "tiptap-json",
-          version: latestVersionRef.current ?? undefined,
-          guestName: guestNameRef.current.trim(),
-        },
-        accessTokenRef.current || undefined,
-        content.permission === "edit_auth",
-      );
-      latestVersionRef.current = result.version;
-      setCurrentVersion(result.version);
-      // 仅更新内容对象中的元数据字段，避免把刚刚输入的 content/contentText 回塞到 state
-      // 否则会触发 TiptapEditor 的 note.content 变化 → 可能引起光标抖动（与先前修复思路一致）
-      setContent((prev) => prev ? {
-        ...prev,
-        version: result.version,
-        updatedAt: result.updatedAt,
-        contentFormat: result.contentFormat ?? prev.contentFormat,
-      } : prev);
-      setHasUpdate(false); // 自己刚保存过，清掉"有新版本"提示
-      setSaveStatus("saved");
-      if (savedIdleTimerRef.current) clearTimeout(savedIdleTimerRef.current);
-      savedIdleTimerRef.current = setTimeout(() => setSaveStatus("idle"), 2000);
-    } catch (e: any) {
-      console.error("访客保存失败:", e);
-      setSaveStatus("error");
-      if (e?.code === "VERSION_CONFLICT") {
-        setSaveError("sharedReader.versionConflict");
-      } else if (e?.code === "NOTE_LOCKED") {
-        setSaveError("sharedReader.noteLockedDuringEdit");
-        setIsEditing(false);
-      } else if (e?.code === "GUEST_NAME_REQUIRED") {
-        setSaveError("sharedReader.guestNameRequired");
-        setShowNicknameModal(true);
-      } else if (e?.code === "LOGIN_REQUIRED") {
-        // edit_auth 权限：未登录用户的写入会被后端拒绝。
-        // 引导用户跳到登录页，附带 redirect 参数让登录成功后自动回到本分享页。
-        // 用 window.location.assign 而非 history.pushState：因为登录页是
-        // AuthGate 接管的整页路由，需要硬切才能正确触发；返回时也借浏览器
-        // 后退或登录成功后的 redirect 跳转回来。
-        setSaveError("sharedReader.loginRedirect");
-        setIsEditing(false);
-        const redirect = encodeURIComponent(`/share/${shareToken}`);
-        // 给用户一点时间看到提示再跳
-        setTimeout(() => {
-          window.location.assign(`/login?redirect=${redirect}`);
-        }, 800);
-      } else {
-        setSaveError(e?.message || "sharedReader.saveFailed");
-      }
-    }
-  }, [content, shareToken]);
-
-  const handleGuestMindMapSave = useCallback(async (payload: { title: string; mindmapData: string }) => {
-    if (!content) return;
-    if (!guestNameRef.current.trim()) {
-      setShowNicknameModal(true);
-      return;
-    }
-    setSaveStatus("saving");
-    setSaveError("");
-    try {
-      const result = await api.updateSharedContent(
-        shareToken,
-        {
-          title: payload.title,
-          mindmapData: payload.mindmapData,
-          expectedUpdatedAt: content.updatedAt,
-          guestName: guestNameRef.current.trim(),
-        },
-        accessTokenRef.current || undefined,
-        content.permission === "edit_auth",
-      );
-      setContent((prev) => prev ? {
-        ...prev,
-        title: result.title || prev.title,
-        mindmapData: result.mindmapData ?? payload.mindmapData,
-        updatedAt: result.updatedAt,
-      } : prev);
-      setHasUpdate(false);
-      setSaveStatus("saved");
-      if (savedIdleTimerRef.current) clearTimeout(savedIdleTimerRef.current);
-      savedIdleTimerRef.current = setTimeout(() => setSaveStatus("idle"), 2000);
-    } catch (cause) {
-      const e = cause as { code?: string; message?: string } | null;
-      setSaveStatus("error");
-      if (e?.code === "VERSION_CONFLICT") {
-        setSaveError("sharedReader.mapConflict");
-      } else if (e?.code === "GUEST_NAME_REQUIRED") {
-        setSaveError("sharedReader.guestNameRequired");
-        setShowNicknameModal(true);
-      } else if (e?.code === "LOGIN_REQUIRED") {
-        setSaveError("sharedReader.loginRedirect");
-        setIsEditing(false);
-        const redirect = encodeURIComponent(`/share/${shareToken}`);
-        setTimeout(() => { window.location.assign(`/login?redirect=${redirect}`); }, 800);
-      } else {
-        setSaveError(e?.message || "sharedReader.saveFailed");
-      }
-    }
-  }, [content, shareToken]);
-
-  // 卸载时清理定时器
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      if (savedIdleTimerRef.current) clearTimeout(savedIdleTimerRef.current);
-    };
-  }, []);
-
-  // 构造一个供 TiptapEditor 使用的"伪 Note"。TiptapEditor 只用到
-  // note.id（用作 effect key）、note.title、note.content、note.contentText、note.isLocked 等字段，
-  // 其他字段给予合理默认值即可。
-  // 注意：id 用 noteId ?? shareToken，保证在分享会话内稳定、不会每次 re-render 变化（否则编辑器会 re-init）。
-  const fakeNoteForEditing = useMemo<Note | null>(() => {
-    if (!content) return null;
-    return {
-      id: content.noteId || shareToken,
-      userId: "",
-      notebookId: "",
-      workspaceId: null,
-      title: content.title || "",
-      content: content.content || "{}",
-      contentText: content.contentText || "",
-      isPinned: 0,
-      isFavorite: 0,
-      isLocked: content.isLocked ? 1 : 0,
-      isArchived: 0,
-      isTrashed: 0,
-      trashedAt: null,
-      sortOrder: 0,
-      version: content.version || 0,
-      createdAt: content.updatedAt,
-      updatedAt: content.updatedAt,
-      contentFormat: content.contentFormat || "tiptap-json",
-      tags: [],
-    } as Note;
-    // 仅当 noteId/permission 变化时重建；content 的 title/正文 在编辑态下由编辑器自己管理，
-    // 避免把 debounce 保存回塞的数据再次喂给编辑器导致光标抖动。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [content?.noteId, shareToken, content?.permission, content?.isLocked, content?.contentFormat]);
+    if (!isEditing) void reload(true);
+  }, [isEditing, nicknameDraft, reload]);
 
   useEffect(() => {
     if (!isReadOnlyContent) {
@@ -1237,7 +1102,8 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
             {/* 更新提示 */}
             {hasUpdate && (
               <button
-                onClick={handleRefresh}
+                onClick={() => void reload()}
+                disabled={loadingLatest}
                 className="flex items-center gap-1.5 px-2.5 py-1 text-[10px] rounded-full bg-sky-500/12 text-sky-600 ring-1 ring-inset ring-sky-500/20 hover:bg-sky-500/20 dark:text-sky-300 transition-colors font-semibold"
               >
                 <RefreshCw size={11} />
@@ -1261,9 +1127,8 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
 
             {/* 访客编辑：入口按钮 / 昵称徽章 / 保存状态
                 permission === 'edit'      ：访客填昵称即可编辑
-                permission === 'edit_auth' ：必须登录；点击编辑后若未登录会被后端 401，
-                                              前端在 handleGuestSave 里捕获 LOGIN_REQUIRED 跳登录页 */}
-            {(content.permission === "edit" || content.permission === "edit_auth") && !content.isLocked && (
+                permission === 'edit_auth' ：必须登录；编辑途中登录失效时写的内容留在页面里，重新登录后接着保存 */}
+            {canEdit && !content.isLocked && (
               <>
                 {isEditing ? (
                   <>
@@ -1291,23 +1156,24 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                     {/* 保存状态 */}
                     <span className={cn(
                       "flex items-center gap-1 px-2.5 py-1 text-[10px] rounded-xl font-semibold",
-                      saveStatus === "saving" && "bg-amber-500/12 text-amber-600 dark:text-amber-300",
-                      saveStatus === "saved" && "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300",
-                      saveStatus === "error" && "bg-rose-500/12 text-rose-600 dark:text-rose-300",
-                      saveStatus === "idle" && "bg-zinc-100 dark:bg-zinc-800 text-zinc-400",
+                      save.status === "saving" && "bg-amber-500/12 text-amber-600 dark:text-amber-300",
+                      save.status === "saved" && "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300",
+                      save.status === "error" && "bg-rose-500/12 text-rose-600 dark:text-rose-300",
+                      save.status === "idle" && "bg-zinc-100 dark:bg-zinc-800 text-zinc-400",
                     )}>
-                      {saveStatus === "saving" && <><Loader2 size={11} className="animate-spin" />{t("sharedReader.saving")}</>}
-                      {saveStatus === "saved" && <><Check size={11} />{t("sharedReader.saved")}</>}
-                      {saveStatus === "error" && <><AlertCircle size={11} />{t("sharedReader.saveFailed")}</>}
-                      {saveStatus === "idle" && <>{t("sharedReader.ready")}</>}
+                      {save.status === "saving" && <><Loader2 size={11} className="animate-spin" />{t("sharedReader.saving")}</>}
+                      {save.status === "saved" && <><Check size={11} />{t("sharedReader.saved")}</>}
+                      {save.status === "error" && <><AlertCircle size={11} />{t("sharedReader.saveFailed")}</>}
+                      {save.status === "idle" && <>{t("sharedReader.ready")}</>}
                     </span>
                   </>
                 ) : (
                   <button
                     onClick={handleStartEditing}
+                    disabled={loadingLatest}
                     className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold shadow-sm shadow-indigo-500/25 transition-all hover:-translate-y-[1px] active:translate-y-[0.5px]"
                   >
-                    <Edit3 size={11} />
+                    {loadingLatest ? <Loader2 size={11} className="animate-spin" /> : <Edit3 size={11} />}
                     {t("sharedReader.startEditing")}
                   </button>
                 )}
@@ -1325,13 +1191,21 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
             </span>
           </div>
         </div>
-        {/* 保存失败时的错误提示条 */}
-        {saveStatus === "error" && saveError && (
-          <div className={cn(sharePageWidthClass(siteConfig.sharePageWidth), "mx-auto px-4 pb-2 -mt-1")}>
-            <p className="text-[11px] text-rose-500 flex items-center gap-1">
-              <AlertCircle size={11} />
-              {localizedSharedError(saveError)}
-            </p>
+        {/* 访客写的内容没存上 */}
+        {save.problem && (
+          <div className={cn(sharePageWidthClass(siteConfig.sharePageWidth), "mx-auto px-4 pb-3")}>
+            <GuestSaveNotice
+              problem={save.problem}
+              reason={localizedSharedError(save.problem.message || t("sharedReader.saveFailed"))}
+              mindMap={content.resourceType === "mindmap"}
+              busy={save.status === "saving" || loadingLatest}
+              signInUrl={loginUrl}
+              onRetry={retrySave}
+              onCopy={handleCopyMine}
+              onLoadLatest={() => void reload()}
+              onPassword={handleReenterPassword}
+              describeError={localizedSharedError}
+            />
           </div>
         )}
       </header>
@@ -1344,7 +1218,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
         </div>
       )}
 
-      {/* 笔记内容：edit / edit_auth + isEditing 时走 TiptapEditor；否则继续走只读 HTML 渲染 */}
+      {/* 笔记内容：edit / edit_auth + isEditing 时按类型打开编辑器；否则只读显示 */}
       <main
         className={cn(
           "mx-auto px-4 py-6 sm:py-8",
@@ -1354,28 +1228,31 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
         <section className="min-w-0 rounded-[24px] border border-zinc-200/75 bg-white/88 px-5 py-6 shadow-[0_14px_40px_-24px_rgba(15,23,42,0.16)] backdrop-blur-md sm:px-9 sm:py-9 dark:border-white/[0.08] dark:bg-zinc-900/72 dark:shadow-[0_20px_56px_-24px_rgba(0,0,0,0.68)]">
           {content.resourceType === "mindmap" && content.mindmapData ? (
             <SharedMindMapPreview
+              key={session}
               data={content.mindmapData}
               title={content.title}
-              editable={isEditing && (content.permission === "edit" || content.permission === "edit_auth")}
-              saving={saveStatus === "saving"}
-              onSave={handleGuestMindMapSave}
+              editable={!isReadOnlyContent}
+              saving={save.status === "saving"}
+              onSave={handleGuestUpdate}
             />
           ) : content.noteType === "excel" && content.excelData ? (
             <ExcelWorkbookPreview data={content.excelData} title={content.title} />
-          ) : isEditing && (content.permission === "edit" || content.permission === "edit_auth") && fakeNoteForEditing ? (
-            <div className="shared-note-editor">
-              <React.Suspense fallback={<div role="status">{t("sharedReader.editorLoading")}</div>}>
-                {content.contentFormat === "plaintext" ? <PlainTextEditor key={fakeNoteForEditing.id} note={fakeNoteForEditing} onUpdate={handleGuestSave} editable={!content.isLocked} isGuest /> : <TiptapEditor
-                  note={fakeNoteForEditing}
-                  onUpdate={handleGuestSave}
-                  editable={!content.isLocked}
-                  isGuest
-                />}
-              </React.Suspense>
-            </div>
-          ) : content.contentFormat === "plaintext" ? (
+          ) : viewer === "table" || viewer === "ppt" ? (
+            <React.Suspense fallback={<div role="status"><Loader2 size={20} className="mx-auto animate-spin text-indigo-500" /></div>}>
+              {viewer === "ppt" ? <DeckPreview content={content.content} /> : <SheetTablePreview data={content.sheetData || ""} />}
+            </React.Suspense>
+          ) : !isReadOnlyContent ? (
+            <GuestNoteEditor
+              key={session}
+              shareToken={shareToken}
+              content={content}
+              editorRef={editorRef}
+              editable={!content.isLocked && !loadingLatest}
+              onUpdate={handleGuestUpdate}
+            />
+          ) : viewer === "plaintext" ? (
             <pre className="whitespace-pre-wrap break-words text-tx-primary" style={{ fontFamily: "inherit" }}>{content.content}</pre>
-          ) : detectFormat(content.content) === "md" ? (
+          ) : showsMarkdown ? (
             // 新编辑器保存的 Markdown：用 react-markdown 渲染
             <div
               ref={pmRenderRef}

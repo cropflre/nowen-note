@@ -191,6 +191,22 @@ describe("分屏副栏的保存", () => {
     expect(loadDraft("secondary")).toMatchObject({ content: "甲", editorMode: "md" });
   });
 
+  it("没有写权限、已锁定或在回收站的笔记，副栏只能看；没有写权限时迟来的改动也不发", async () => {
+    const editable = () => view().state.facet(EditorView.editable);
+    expect(editable()).toBe(true);
+    for (const extra of [{ permission: "read" }, { permission: "comment" }, { isLocked: 1 }, { isTrashed: 1 }]) {
+      vi.useRealTimers();
+      await act(async () => root.unmount());
+      stubs.getNote.mockResolvedValue({ ...secondaryNote, ...extra });
+      await open();
+      expect(editable()).toBe(false);
+      if (!("permission" in extra)) continue;
+      await type("迟来的字");
+      await autosave();
+    }
+    expect(stubs.update).not.toHaveBeenCalled();
+  });
+
   it("DCC-002: 副栏换成只读参考时，刚写的字先交出去", async () => {
     await type("甲");
     await press("切换为只读参考");

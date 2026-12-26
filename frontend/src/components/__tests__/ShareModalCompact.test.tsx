@@ -7,13 +7,13 @@ import zhCNMessages from "@/i18n/locales/zh-CN.json";
 const mocks = vi.hoisted(() => ({
   list: vi.fn(), getMe: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(),
   updateOrigin: vi.fn(), copy: vi.fn(), scrollTo: vi.fn(), unlockFolder: vi.fn(), close: vi.fn(),
-  success: vi.fn(), warning: vi.fn(), info: vi.fn(), error: vi.fn(),
+  success: vi.fn(), warning: vi.fn(), info: vi.fn(), error: vi.fn(), slim: vi.fn(),
 }));
 const originState = vi.hoisted(() => ({ requiresAnonymousCheck: true }));
 
 vi.mock("@/lib/api", () => ({ api: {
   getSharesByNote: mocks.list, getMe: mocks.getMe,
-  createShare: mocks.create, updateShare: mocks.update, deleteShare: mocks.remove,
+  createShare: mocks.create, updateShare: mocks.update, deleteShare: mocks.remove, getNoteSlim: mocks.slim,
 } }));
 vi.mock("@/lib/knowledgeTreeApi", () => ({ knowledgeTreeApi: { unlockFolder: mocks.unlockFolder } }));
 vi.mock("@/lib/clipboard", () => ({ copyText: mocks.copy }));
@@ -96,6 +96,7 @@ beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.list.mockImplementation(async () => [...rows]);
   mocks.getMe.mockResolvedValue({ role: "user" });
+  mocks.slim.mockResolvedValue({ contentFormat: "tiptap-json", noteType: "normal" });
   mocks.create.mockImplementation(async () => {
     rows = [baseShare];
     return baseShare;
@@ -158,6 +159,24 @@ describe("ShareModal below the sm breakpoint", () => {
     const [sentence] = region(toggle).querySelectorAll("p");
     expect(sentence.textContent).toBe(ui.dedicatedOrigin);
     expect(sentence.className).toContain("max-sm:hidden");
+  });
+
+  it("只给访客能编辑的笔记列出编辑权限，演示文稿、表格和网页说明原因", async () => {
+    const permissions = () => [...host.querySelectorAll("option")].map((option) => option.value);
+    await render();
+    expect(permissions()).toEqual(["view", "comment", "edit", "edit_auth"]);
+    expect(host.textContent).not.toContain(ui.editUnsupported);
+    for (const note of [{ contentFormat: "ppt-json", noteType: "ppt" }, { noteType: "sheet" }, { noteType: "excel" }, { contentFormat: "html" }]) {
+      act(() => root.unmount());
+      mocks.slim.mockResolvedValue(note);
+      await render();
+      expect(permissions()).toEqual(["view", "comment"]);
+      expect(host.textContent).toContain(ui.editUnsupported);
+    }
+    act(() => root.unmount());
+    mocks.slim.mockRejectedValue(new Error("offline"));
+    await render();
+    expect(permissions()).toEqual(["view", "comment", "edit", "edit_auth"]);
   });
 
   it("keeps permission and the create button in view and folds the optional fields", async () => {

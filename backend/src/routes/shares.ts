@@ -26,7 +26,7 @@ import { consumeShareViewSession, findSingleShareByToken, installSingleShareGuar
 import { checkCredentialAttempt, getClientIp as getCredentialClientIp, hashClientIp, recordCredentialFailure, recordCredentialSuccess } from "../lib/share-credential-rate-limit";
 import { collectSharedMindMapSnapshots } from "../services/sharedMindMapSnapshots";
 import { effectiveSharePermission, fitsSharedNote, isReadOnlyShare, publicNoteContent, SHARE_EDIT_UNSUPPORTED, sharedContentRevision, type SharedNote } from "../services/sharedNoteContent";
-import { publicMindmapData } from "../services/mindmapAttachments";
+import { keepPrivateMindmapParts, publicMindmapData } from "../services/mindmapAttachments";
 import { ensureMindmapShareSchema } from "../lib/mindmap-share-schema";
 import { wouldDropFlowchart } from "../lib/flowchartData";
 import { requireUnlocked, unlockedFoldersOf } from "../services/folderUnlockRequirement";
@@ -798,11 +798,9 @@ sharedRouter.put("/:token/content", async (c) => {
     }
     const existing = accessRow.mindmapId ? readShareableMindmap(db, accessRow.mindmapId) : undefined;
     if (!existing) return c.json({ error: "思维导图不存在或已被删除" }, 404);
-    if (expectedUpdatedAt && existing.updatedAt && expectedUpdatedAt !== existing.updatedAt) {
-      return c.json({ error: "思维导图已被其他人修改，请刷新后重试", code: "VERSION_CONFLICT", updatedAt: existing.updatedAt }, 409);
-    }
-    const nextData = typeof mindmapData === "string" ? mindmapData : existing.data;
+    let nextData = existing.data;
     try {
+      if (typeof mindmapData === "string") nextData = keepPrivateMindmapParts(mindmapData, existing.data);
       const parsed = JSON.parse(nextData);
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         return c.json({ error: "思维导图数据格式无效" }, 400);
@@ -814,20 +812,27 @@ sharedRouter.put("/:token/content", async (c) => {
       return c.json({ error: "不能用空白结构覆盖流程图内容", code: "FLOWCHART_OVERWRITE_BLOCKED" }, 400);
     }
     const nextTitle = typeof title === "string" && title.trim() ? title.trim().slice(0, 200) : existing.title;
-    const nowIso = new Date().toISOString();
-    db.prepare("UPDATE mindmaps SET title = ?, data = ?, updatedAt = ? WHERE id = ?")
-      .run(nextTitle, nextData, nowIso, existing.id);
-    logAudit(c.req.header("X-User-Id") || "", "share", "mindmap_guest_edit", {
-      shareId: accessRow.id,
-      mindmapId: existing.id,
-      guestName: trimmedName,
-    }, { targetType: "mindmap", targetId: existing.id });
+    let updatedAt = existing.updatedAt;
+    // 已经存着同样的内容时算保存成功：多半是上次存上了，回应没送到。
+    if (nextData !== existing.data || nextTitle !== existing.title) {
+      if (expectedUpdatedAt && existing.updatedAt && expectedUpdatedAt !== existing.updatedAt) {
+        return c.json({ error: "思维导图已被其他人修改，请刷新后重试", code: "VERSION_CONFLICT", updatedAt: existing.updatedAt }, 409);
+      }
+      updatedAt = new Date().toISOString();
+      db.prepare("UPDATE mindmaps SET title = ?, data = ?, updatedAt = ? WHERE id = ?")
+        .run(nextTitle, nextData, updatedAt, existing.id);
+      logAudit(c.req.header("X-User-Id") || "", "share", "mindmap_guest_edit", {
+        shareId: accessRow.id,
+        mindmapId: existing.id,
+        guestName: trimmedName,
+      }, { targetType: "mindmap", targetId: existing.id });
+    }
     return c.json({
       id: existing.id,
       mindmapId: existing.id,
       title: nextTitle,
       mindmapData: publicMindmapData(nextData),
-      updatedAt: nowIso,
+      updatedAt,
       version: 1,
     });
   }
