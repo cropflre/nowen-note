@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { copyText } from "@/lib/clipboard";
 import { stabilizeClipboardAttachmentLinks } from "@/lib/fileShareClipboard";
 
 const ATTACHMENT_ID = "11111111-2222-4333-8444-555555555555";
@@ -80,6 +81,23 @@ describe("stabilizeClipboardAttachmentLinks", () => {
     expect(result).not.toContain("scope=");
     expect(createShare).toHaveBeenCalledTimes(1);
     expect(createShare).toHaveBeenCalledWith(ATTACHMENT_ID);
+  });
+
+  it("the shared copy function never hands out the temporary address of the first or only attachment", async () => {
+    const writeText = vi.fn<[string], Promise<void>>().mockResolvedValue(undefined);
+    const before = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ attachmentId: ATTACHMENT_ID, url: STABLE_URL }))));
+    try {
+      for (const wrap of [(url: string) => url, (url: string) => `![one](${url})\n![two](${url})`]) {
+        expect(await copyText(wrap(signedUrl("user")))).toBe(true);
+        expect(writeText).toHaveBeenLastCalledWith(wrap(STABLE_URL));
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      if (before) Object.defineProperty(navigator, "clipboard", before);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
   });
 
   it("replaces temporary URLs inside Markdown snippets", async () => {
