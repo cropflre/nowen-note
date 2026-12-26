@@ -1208,6 +1208,27 @@ describe("TaskCenter quick-add integration", () => {
             expect(document.activeElement).toBe(menuButton);
         });
 
+        it("keeps every batch action in a narrow toolbar as a named icon instead of wrapping its text", async () => {
+            apiMocks.getTasks.mockResolvedValue([makeTask({ id: "task-batch", title: "Batch me" })]);
+            const measured = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 348, 56));
+            try {
+                await renderTaskCenter(root);
+                const toolbar = host.querySelector<HTMLElement>("[data-task-toolbar]")!;
+                const enter = [...toolbar.querySelectorAll<HTMLButtonElement>("#task-more-tools button")].find((button) => button.textContent === "tasks.selectMode")!;
+                await act(async () => { enter.click(); await flush(); });
+                for (const name of ["tasks.selectAll", "tasks.batchComplete", "tasks.batchDelete", "tasks.batchCancel"]) {
+                    const button = toolbar.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+                    expect(button, name).not.toBeNull();
+                    expect(button!.title).toBe(name);
+                    expect(button!.textContent?.trim()).toBe("");
+                }
+                await act(async () => { toolbar.querySelector<HTMLButtonElement>('button[aria-label="tasks.batchCancel"]')!.click(); await flush(); });
+                expect(toolbar.querySelector('button[aria-label="tasks.batchCancel"]')).toBeNull();
+            } finally {
+                measured.mockRestore();
+            }
+        });
+
         it("filters the task list with the contextual quick-filter strip and resets cleanly", async () => {
             apiMocks.getTasks.mockResolvedValue([
                 makeTask({ id: "t-high", title: "紧急发布", priority: 3, dueDate: "2026-07-09", projectId: "p1" }),

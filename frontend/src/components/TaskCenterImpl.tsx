@@ -115,6 +115,9 @@ function hasOpenMenuDialog(menu: HTMLElement | null): boolean {
 
 const TOOLBAR_MENU_ITEM_CLASS = "flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-tx-secondary transition-colors hover:bg-app-hover hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary";
 const TOOLBAR_MENU_GROUP_LABEL_CLASS = "px-2.5 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-tx-tertiary";
+const BATCH_SELECT_CLASS = "border border-app-border/75 bg-app-elevated/85 text-tx-secondary hover:bg-app-surface hover:text-tx-primary";
+const BATCH_COMPLETE_CLASS = "bg-emerald-500/12 font-medium text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-300";
+const BATCH_DELETE_CLASS = "bg-rose-500/12 font-medium text-rose-600 hover:bg-rose-500/20 dark:text-rose-300";
 
 type TaskQuickFilter = "all" | "high" | "scheduled" | "unassigned";
 
@@ -1724,9 +1727,11 @@ export default function TaskCenter() {
             )}
           >
             <div className="flex min-w-0 shrink items-center gap-2.5">
-              <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500/20 via-indigo-400/18 to-violet-500/20 text-sky-600 ring-1 ring-sky-500/20 dark:text-sky-300 [&_svg]:h-3.5 [&_svg]:w-3.5">
-                {selectedProjectId ? <FolderOpen size={14} /> : (FILTERS.find((f) => f.key === filter)?.icon || <Inbox size={14} />)}
-              </span>
+              {(!selectMode || toolbarWidth >= 520) && (
+                <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500/20 via-indigo-400/18 to-violet-500/20 text-sky-600 ring-1 ring-sky-500/20 dark:text-sky-300 [&_svg]:h-3.5 [&_svg]:w-3.5">
+                  {selectedProjectId ? <FolderOpen size={14} /> : (FILTERS.find((f) => f.key === filter)?.icon || <Inbox size={14} />)}
+                </span>
+              )}
               <h1 className="truncate text-base font-bold tracking-tight text-tx-primary">
                 {selectedProjectId
                   ? projects.find((p) => p.id === selectedProjectId)?.name || t("tasks.allTasks")
@@ -1741,41 +1746,43 @@ export default function TaskCenter() {
             <div className="ml-auto flex flex-1 items-center justify-end gap-2">
               {selectMode ? (
                 <>
-                  <span className="rounded-full bg-accent-primary/12 px-2.5 py-1 text-xs font-semibold text-accent-primary">{t("tasks.selectedCount", { count: selectedIds.size })}</span>
-                  {!isCalendarMode && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={selectedIds.size === flatOrderedTasks.length ? handleDeselectAll : handleSelectAll}
-                        className="hidden items-center gap-1 rounded-xl border border-app-border/75 bg-app-elevated/85 px-2.5 py-1.5 text-xs text-tx-secondary transition-colors hover:bg-app-surface hover:text-tx-primary md:inline-flex"
-                      >
-                        <CheckSquare size={14} />
-                        {selectedIds.size === flatOrderedTasks.length ? t("tasks.deselectAll") : t("tasks.selectAll")}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleBatchComplete}
-                        disabled={selectedIds.size === 0}
-                        className="hidden items-center gap-1 rounded-xl bg-emerald-500/12 px-2.5 py-1.5 text-xs font-medium text-emerald-600 transition-colors hover:bg-emerald-500/20 disabled:opacity-40 dark:text-emerald-300 md:inline-flex"
-                      >
-                        <CheckSquare size={14} /> {t("tasks.batchComplete")}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleBatchDelete}
-                        disabled={selectedIds.size === 0}
-                        className="hidden items-center gap-1 rounded-xl bg-rose-500/12 px-2.5 py-1.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-500/20 disabled:opacity-40 dark:text-rose-300 md:inline-flex"
-                      >
-                        <Trash2 size={14} /> {t("tasks.batchDelete")}
-                      </button>
-                    </>
-                  )}
+                  <span className="shrink-0 whitespace-nowrap rounded-full bg-accent-primary/12 px-2.5 py-1 text-xs font-semibold text-accent-primary">{t("tasks.selectedCount", { count: selectedIds.size })}</span>
+                  {/* Without room for the words the actions stay as named icons; wrapped or pushed out they could not be used. */}
+                  {!isCalendarMode && [
+                    selectedIds.size === flatOrderedTasks.length
+                      ? { label: t("tasks.deselectAll"), icon: CheckCheck, run: handleDeselectAll, disabled: false, tone: BATCH_SELECT_CLASS }
+                      : { label: t("tasks.selectAll"), icon: CheckCheck, run: handleSelectAll, disabled: false, tone: BATCH_SELECT_CLASS },
+                    { label: t("tasks.batchComplete"), icon: CheckSquare, run: handleBatchComplete, disabled: selectedIds.size === 0, tone: BATCH_COMPLETE_CLASS },
+                    { label: t("tasks.batchDelete"), icon: Trash2, run: handleBatchDelete, disabled: selectedIds.size === 0, tone: BATCH_DELETE_CLASS },
+                  ].map(({ label, icon: Icon, run, disabled, tone }) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={run}
+                      disabled={disabled}
+                      aria-label={label}
+                      title={label}
+                      className={cn(
+                        "hidden h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary disabled:opacity-40 md:inline-flex",
+                        toolbarWidth >= 880 ? "px-2.5" : "w-8",
+                        tone,
+                      )}
+                    >
+                      <Icon size={14} aria-hidden="true" />
+                      {toolbarWidth >= 880 && <span>{label}</span>}
+                    </button>
+                  ))}
                   <button
                     type="button"
                     onClick={() => { setSelectMode(false); setSelectedIds(new Set()); }}
-                    className="rounded-xl px-2.5 py-1.5 text-xs text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+                    aria-label={t("tasks.batchCancel")}
+                    title={t("tasks.batchCancel")}
+                    className={cn(
+                      "inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-xl text-xs text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
+                      toolbarWidth >= 520 ? "px-2.5" : "w-8",
+                    )}
                   >
-                    {t("tasks.batchCancel")}
+                    {toolbarWidth >= 520 ? t("tasks.batchCancel") : <XIcon size={15} aria-hidden="true" />}
                   </button>
                 </>
               ) : (
