@@ -557,7 +557,12 @@
       "created": "模板已创建",
       "failed": "操作失败",
       "deleteConfirm": "确定删除此模板？",
-      "itemCount": "{{count}} 个任务"
+      "itemCount": "{{count}} 个任务",
+      "builtinSection": "推荐场景模板",
+      "builtinBadge": "推荐",
+      "mySection": "我的模板",
+      "previewTitle": "包含任务预览",
+      "saveToMine": "保存到我的模板"
     },
     "dependencies": {
       "title": "依赖关系",
@@ -862,7 +867,10 @@
       "slotDuplicated": "已复制时段",
       "slotDeleted": "已删除时段",
       "invalidSlotTime": "结束时间必须晚于开始时间",
-      "slotTitleRequired": "请填写事项内容"
+      "slotTitleRequired": "请填写事项内容",
+      "presetFitness": "每周健身计划",
+      "presetDiet": "每日饮食计划",
+      "quickAddPresetBar": "一键叠加预设："
     }
   },
   "habits": {
@@ -1151,6 +1159,14 @@
       "extract": {
         "label": "从文字提取待办",
         "text": "明天上午整理资料，下午修复同步 Bug，周五前完成测试报告，下周一提交版本。请提取待办，日期不明确时提醒我确认。"
+      },
+      "fitness": {
+        "label": "制定每周健身计划",
+        "text": "帮我制定从明天开始的每周健身计划：周一练胸肩、周三练背和手臂、周五练臀腿和核心、周日慢跑40分钟，每次训练前后包含热身和拉伸。请用每周重复任务表达。"
+      },
+      "diet": {
+        "label": "制定7天饮食计划",
+        "text": "帮我制定从明天开始的7天减脂高蛋白饮食计划：包含今日食材采购、集中备餐，以及每天规律三餐与饮水提醒（用每日重复任务表达），周末复盘下周食谱。"
       }
     },
     "advanced": "高级选项",

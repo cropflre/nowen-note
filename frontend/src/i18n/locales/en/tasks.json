@@ -557,7 +557,12 @@
       "created": "Template created",
       "failed": "Operation failed",
       "deleteConfirm": "Delete this template?",
-      "itemCount": "{{count}} items"
+      "itemCount": "{{count}} items",
+      "builtinSection": "Recommended Scene Templates",
+      "builtinBadge": "Preset",
+      "mySection": "My Templates",
+      "previewTitle": "Included tasks preview",
+      "saveToMine": "Save to My Templates"
     },
     "dependencies": {
       "title": "Dependencies",
@@ -862,7 +867,10 @@
       "slotDuplicated": "Time slot duplicated",
       "slotDeleted": "Time slot deleted",
       "invalidSlotTime": "End time must be after start time",
-      "slotTitleRequired": "Please enter an activity title"
+      "slotTitleRequired": "Please enter an activity title",
+      "presetFitness": "Weekly Workout",
+      "presetDiet": "Daily Meal Plan",
+      "quickAddPresetBar": "Quick-add preset:"
     }
   },
   "habits": {
@@ -1151,6 +1159,14 @@
       "extract": {
         "label": "Extract tasks",
         "text": "Organize material tomorrow morning, fix the sync bug in the afternoon, finish the test report by Friday, and submit the release next Monday. Extract tasks and flag unclear dates."
+      },
+      "fitness": {
+        "label": "Weekly workout plan",
+        "text": "Create a weekly workout plan starting tomorrow: push day on Monday, pull day on Wednesday, legs and core on Friday, and a 40-minute easy run on Sunday, including warm-up and stretching. Use weekly repeating tasks."
+      },
+      "diet": {
+        "label": "7-day meal plan",
+        "text": "Create a 7-day high-protein healthy meal plan starting tomorrow: include grocery shopping and batch meal prep, daily balanced meals and hydration reminders as repeating tasks, and a weekend menu review."
       }
     },
     "advanced": "Advanced options",

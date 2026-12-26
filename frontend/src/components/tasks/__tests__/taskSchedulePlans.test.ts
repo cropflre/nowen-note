@@ -93,11 +93,30 @@ describe("taskSchedulePlans helpers", () => {
     expect(shiftMonthKey("2026-12", 1)).toBe("2027-01");
   });
 
-  it("provides localized quick-start presets", () => {
+  it("provides localized quick-start presets including fitness and diet without overlap", () => {
     const zh = buildPresetPlans(true);
     const en = buildPresetPlans(false);
-    expect(zh.map((p) => p.key)).toEqual(["workday", "weekend", "monthly_review"]);
-    expect(en.map((p) => p.key)).toEqual(["workday", "weekend", "monthly_review"]);
+    expect(zh.map((p) => p.key)).toEqual(["workday", "weekend", "monthly_review", "fitness", "diet"]);
+    expect(en.map((p) => p.key)).toEqual(["workday", "weekend", "monthly_review", "fitness", "diet"]);
     expect(zh[0].input.slots.length).toBeGreaterThanOrEqual(3);
+
+    const fitness = zh.find((p) => p.key === "fitness")!;
+    const diet = zh.find((p) => p.key === "diet")!;
+    const workday = zh.find((p) => p.key === "workday")!;
+    expect(fitness.input.applyMode).toBe("merge");
+    expect(fitness.input.scheduleType).toBe("custom_weekly");
+    expect(diet.input.applyMode).toBe("merge");
+    expect(diet.input.scheduleType).toBe("daily");
+
+    // Merging workday + diet + fitness on the same day should have zero time conflicts
+    const combinedSlots = [workday, diet, fitness].flatMap((preset) =>
+      preset.input.slots.map((slot, idx) => ({
+        planId: preset.key,
+        id: `${preset.key}-${idx}`,
+        startTime: slot.startTime,
+        endTime: slot.endTime ?? null,
+      })),
+    );
+    expect([...findConflictingScheduleSlotKeys(combinedSlots)]).toEqual([]);
   });
 });

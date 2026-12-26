@@ -12,6 +12,7 @@ import {
   ChevronUp,
   Clock3,
   Copy,
+  Dumbbell,
   Layers,
   ListPlus,
   Loader2,
@@ -23,6 +24,7 @@ import {
   Save,
   Sparkles,
   Trash2,
+  UtensilsCrossed,
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -79,6 +81,8 @@ import {
   timeToMinutes,
   totalScheduleMinutes,
   type RuleSummaryLabels,
+  type SchedulePlanPreset,
+  type SchedulePlanPresetKey,
 } from "./taskSchedulePlans";
 import { TaskSchedulePlanEditor } from "./TaskSchedulePlanEditor";
 
@@ -260,6 +264,34 @@ export function TaskTimePlanner({
   }, [t]);
 
   const presets = useMemo(() => buildPresetPlans(isZh), [isZh]);
+
+  const getPresetLabel = useCallback(
+    (key: SchedulePlanPresetKey) => {
+      switch (key) {
+        case "workday":
+          return t("tasks.schedulePlans.presetWorkday");
+        case "weekend":
+          return t("tasks.schedulePlans.presetWeekend");
+        case "monthly_review":
+          return t("tasks.schedulePlans.presetMonthlyReview");
+        case "fitness":
+          return t("tasks.schedulePlans.presetFitness");
+        case "diet":
+          return t("tasks.schedulePlans.presetDiet");
+      }
+    },
+    [t],
+  );
+
+  const renderPresetIcon = (preset: SchedulePlanPreset, size = 12) => {
+    if (preset.key === "fitness") {
+      return <Dumbbell size={size} className="text-rose-500" />;
+    }
+    if (preset.key === "diet") {
+      return <UtensilsCrossed size={size} className="text-cyan-500" />;
+    }
+    return <Sparkles size={size} className="text-accent-primary" />;
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -1088,14 +1120,8 @@ export function TaskTimePlanner({
                               onClick={() => void handleCreatePreset(preset.input)}
                               className="inline-flex items-center gap-1.5 rounded-xl border border-app-border bg-app-bg px-3 py-1.5 text-xs font-medium text-tx-primary transition-all hover:border-accent-primary/40 hover:text-accent-primary active:scale-[0.98] disabled:opacity-50"
                             >
-                              <Sparkles size={12} className="text-accent-primary" />
-                              <span>
-                                {preset.key === "workday"
-                                  ? t("tasks.schedulePlans.presetWorkday")
-                                  : preset.key === "weekend"
-                                    ? t("tasks.schedulePlans.presetWeekend")
-                                    : t("tasks.schedulePlans.presetMonthlyReview")}
-                              </span>
+                              {renderPresetIcon(preset, 12)}
+                              <span>{getPresetLabel(preset.key)}</span>
                             </button>
                           ))}
                         </div>
@@ -1664,22 +1690,34 @@ export function TaskTimePlanner({
                         type="button"
                         disabled={savingPlan}
                         onClick={() => void handleCreatePreset(preset.input)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-app-border bg-app-surface px-3 py-2 text-xs font-medium text-tx-primary transition-all hover:border-accent-primary/40 hover:text-accent-primary active:scale-[0.98]"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-app-border bg-app-surface px-3 py-2 text-xs font-medium text-tx-primary transition-all hover:border-accent-primary/40 hover:text-accent-primary active:scale-[0.98] disabled:opacity-50"
                       >
-                        <Sparkles size={13} className="text-accent-primary" />
-                        <span>
-                          {preset.key === "workday"
-                            ? t("tasks.schedulePlans.presetWorkday")
-                            : preset.key === "weekend"
-                              ? t("tasks.schedulePlans.presetWeekend")
-                              : t("tasks.schedulePlans.presetMonthlyReview")}
-                        </span>
+                        {renderPresetIcon(preset, 13)}
+                        <span>{getPresetLabel(preset.key)}</span>
                       </button>
                     ))}
                   </div>
                 </div>
               ) : (
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-app-border/80 bg-app-bg/70 px-3 py-2">
+                    <span className="text-[11px] font-medium text-tx-tertiary">
+                      {t("tasks.schedulePlans.quickAddPresetBar")}
+                    </span>
+                    {presets.map((preset) => (
+                      <button
+                        key={preset.key}
+                        type="button"
+                        disabled={savingPlan}
+                        onClick={() => void handleCreatePreset(preset.input)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-app-border bg-app-surface px-2.5 py-1 text-[11px] font-medium text-tx-secondary transition-colors hover:border-accent-primary/40 hover:text-accent-primary disabled:opacity-50"
+                      >
+                        {renderPresetIcon(preset, 11)}
+                        <span>{getPresetLabel(preset.key)}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2">
                   {plans.map((plan) => (
                     <div
                       key={plan.id}
@@ -1791,6 +1829,7 @@ export function TaskTimePlanner({
                       </div>
                     </div>
                   ))}
+                  </div>
                 </div>
               )}
             </div>

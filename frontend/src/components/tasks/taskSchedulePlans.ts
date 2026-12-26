@@ -151,8 +151,16 @@ export function formatScheduleRuleSummary(
   }
 }
 
+export type SchedulePlanPresetKey =
+  | "workday"
+  | "weekend"
+  | "monthly_review"
+  | "fitness"
+  | "diet";
+
 export interface SchedulePlanPreset {
-  key: "workday" | "weekend" | "monthly_review";
+  key: SchedulePlanPresetKey;
+  category: "routine" | "fitness" | "diet";
   input: SchedulePlanInput;
 }
 
@@ -161,6 +169,7 @@ export function buildPresetPlans(isZh: boolean): SchedulePlanPreset[] {
     return [
       {
         key: "workday",
+        category: "routine",
         input: {
           name: "周一到周五 · 高效工作日",
           description: "工作日固定作息与深度工作时间表",
@@ -179,6 +188,7 @@ export function buildPresetPlans(isZh: boolean): SchedulePlanPreset[] {
       },
       {
         key: "weekend",
+        category: "routine",
         input: {
           name: "周末计划 · 充电与生活",
           description: "周六日专属节奏，自动替代工作日计划",
@@ -197,6 +207,7 @@ export function buildPresetPlans(isZh: boolean): SchedulePlanPreset[] {
       },
       {
         key: "monthly_review",
+        category: "routine",
         input: {
           name: "每月月末 · 复盘与整理",
           description: "叠加在月末最后一天执行，不替换原有日程",
@@ -210,12 +221,50 @@ export function buildPresetPlans(isZh: boolean): SchedulePlanPreset[] {
           ],
         },
       },
+      {
+        key: "fitness",
+        category: "fitness",
+        input: {
+          name: "每周健身计划 · 力量与有氧",
+          description: "周一/三/五/日叠加训练安排，不覆盖原有工作日程",
+          color: "#ef4444",
+          scheduleType: "custom_weekly",
+          applyMode: "merge",
+          priority: 30,
+          rule: { weekdays: [1, 3, 5, 0], weekInterval: 1 },
+          slots: [
+            { startTime: "19:15", endTime: "19:30", title: "动态热身与关节激活", note: "肩髋活动度 + 轻量激活 2 组，预防受伤", priority: 2 },
+            { startTime: "19:30", endTime: "20:15", title: "主训练（推/拉/下肢/有氧轮换）", note: "周一上肢推、周三上肢拉、周五下肢与核心、周日低强度有氧", priority: 3 },
+            { startTime: "20:15", endTime: "20:30", title: "静态拉伸与练后补水", note: "重点拉伸目标肌群，补充水分与蛋白质", priority: 1 },
+          ],
+        },
+      },
+      {
+        key: "diet",
+        category: "diet",
+        input: {
+          name: "每日饮食计划 · 均衡三餐",
+          description: "每天叠加三餐与饮水节点，辅助规律饮食与体重管理",
+          color: "#06b6d4",
+          scheduleType: "daily",
+          applyMode: "merge",
+          priority: 15,
+          rule: {},
+          slots: [
+            { startTime: "07:45", endTime: "08:15", title: "早餐 · 优质蛋白 + 复合碳水", note: "例如：鸡蛋 2 个 + 全麦吐司/燕麦 + 无糖豆浆或牛奶", priority: 2 },
+            { startTime: "12:00", endTime: "12:40", title: "午餐 · 拳头主食 + 掌心蛋白 + 双拳蔬菜", note: "优先清蒸/煎烤做法，控制油脂与精制糖", priority: 2 },
+            { startTime: "16:30", endTime: "16:45", title: "下午补水与轻加餐", note: "喝水 500ml；如饥饿可补充无糖酸奶、坚果或低糖水果", priority: 1 },
+            { startTime: "18:00", endTime: "18:30", title: "晚餐 · 清淡高纤控碳", note: "鱼虾/鸡胸/豆腐配深色蔬菜，睡前 3 小时尽量不进食", priority: 2 },
+          ],
+        },
+      },
     ];
   }
 
   return [
     {
       key: "workday",
+      category: "routine",
       input: {
         name: "Mon–Fri · Focus Routine",
         description: "Core weekday schedule for deep work and wrap-up",
@@ -234,6 +283,7 @@ export function buildPresetPlans(isZh: boolean): SchedulePlanPreset[] {
     },
     {
       key: "weekend",
+      category: "routine",
       input: {
         name: "Weekend · Recharge & Life",
         description: "Dedicated Saturday & Sunday rhythm",
@@ -252,6 +302,7 @@ export function buildPresetPlans(isZh: boolean): SchedulePlanPreset[] {
     },
     {
       key: "monthly_review",
+      category: "routine",
       input: {
         name: "Month-End · Review Overlay",
         description: "Overlays on the last day of each month",
@@ -262,6 +313,43 @@ export function buildPresetPlans(isZh: boolean): SchedulePlanPreset[] {
         rule: { includeLastDay: true },
         slots: [
           { startTime: "19:30", endTime: "20:30", title: "Monthly review & goal reset", note: "", priority: 3 },
+        ],
+      },
+    },
+    {
+      key: "fitness",
+      category: "fitness",
+      input: {
+        name: "Weekly Workout · Strength & Cardio",
+        description: "Overlays on Mon/Wed/Fri/Sun without replacing your main routine",
+        color: "#ef4444",
+        scheduleType: "custom_weekly",
+        applyMode: "merge",
+        priority: 30,
+        rule: { weekdays: [1, 3, 5, 0], weekInterval: 1 },
+        slots: [
+          { startTime: "19:15", endTime: "19:30", title: "Dynamic warm-up & mobility", note: "Joint mobility and 2 light activation sets", priority: 2 },
+          { startTime: "19:30", endTime: "20:15", title: "Main workout (Push / Pull / Legs / Cardio)", note: "Mon push, Wed pull, Fri legs & core, Sun Zone-2 cardio", priority: 3 },
+          { startTime: "20:15", endTime: "20:30", title: "Cool-down stretch & hydration", note: "Static stretch target muscles and rehydrate", priority: 1 },
+        ],
+      },
+    },
+    {
+      key: "diet",
+      category: "diet",
+      input: {
+        name: "Daily Meal Plan · Balanced Nutrition",
+        description: "Overlays daily meal and hydration checkpoints on top of your routine",
+        color: "#06b6d4",
+        scheduleType: "daily",
+        applyMode: "merge",
+        priority: 15,
+        rule: {},
+        slots: [
+          { startTime: "07:45", endTime: "08:15", title: "Breakfast · High protein + complex carbs", note: "e.g., 2 eggs, oats or whole-grain toast, unsweetened milk/soy milk", priority: 2 },
+          { startTime: "12:00", endTime: "12:40", title: "Lunch · Balanced protein, carbs & greens", note: "Lean protein, moderate whole grains, generous vegetables", priority: 2 },
+          { startTime: "16:30", endTime: "16:45", title: "Afternoon hydration & light snack", note: "500ml water; optional Greek yogurt, nuts, or low-GI fruit", priority: 1 },
+          { startTime: "18:00", endTime: "18:30", title: "Dinner · Light, fiber-rich & lower carb", note: "Fish, poultry, or tofu with leafy greens; finish 3h before sleep", priority: 2 },
         ],
       },
     },

@@ -557,7 +557,12 @@
       "created": "模板已建立",
       "failed": "操作失敗",
       "deleteConfirm": "確定刪除此模板？",
-      "itemCount": "{{count}} 個任務"
+      "itemCount": "{{count}} 個任務",
+      "builtinSection": "推薦場景範本",
+      "builtinBadge": "推薦",
+      "mySection": "我的範本",
+      "previewTitle": "包含任務預覽",
+      "saveToMine": "儲存到我的範本"
     },
     "dependencies": {
       "title": "依賴關係",
@@ -862,7 +867,10 @@
       "slotDuplicated": "已複製時段",
       "slotDeleted": "已刪除時段",
       "invalidSlotTime": "結束時間必須晚於開始時間",
-      "slotTitleRequired": "請填寫事項內容"
+      "slotTitleRequired": "請填寫事項內容",
+      "presetFitness": "每週健身計畫",
+      "presetDiet": "每日飲食計畫",
+      "quickAddPresetBar": "一鍵疊加預設："
     }
   },
   "habits": {
@@ -1151,6 +1159,14 @@
       "extract": {
         "label": "從文字提取待辦",
         "text": "明天上午整理資料，下午修復同步 Bug，週五前完成測試報告，下週一提交版本。請提取待辦，日期不明確時提醒我確認。"
+      },
+      "fitness": {
+        "label": "制定每週健身計畫",
+        "text": "幫我制定從明天開始的每週健身計畫：週一練胸肩、週三練背與手臂、週五練臀腿與核心、週日慢跑40分鐘，每次訓練前後包含熱身與伸展。請用每週重複任務表達。"
+      },
+      "diet": {
+        "label": "制定7天飲食計畫",
+        "text": "幫我制定從明天開始的7天減脂高蛋白飲食計畫：包含今日食材採購、集中備餐，以及每天規律三餐與飲水提醒（用每日重複任務表達），週末回顧下週食譜。"
       }
     },
     "advanced": "高階選項",

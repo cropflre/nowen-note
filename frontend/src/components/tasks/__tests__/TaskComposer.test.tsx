@@ -104,6 +104,12 @@ describe("AI Task Composer", () => {
     await act(async () => finish({ previewId: "late", timezone: "UTC", tasks: [candidate("Private", "a")], warnings: [] }));
     expect(document.body.textContent).not.toContain("Private");
   });
+  it("fills fitness and diet quick examples into the composer input", async () => {
+    await click("Weekly workout plan");
+    expect(document.querySelector("textarea")!.value).toContain("workout plan");
+    await click("7-day meal plan");
+    expect(document.querySelector("textarea")!.value).toContain("meal plan");
+  });
   it("renders model HTML as text, and English and Chinese have matching keys", async () => {
     vi.mocked(previewTaskComposition).mockResolvedValue({ previewId: "p", timezone: "UTC", tasks: [candidate("<img src=x onerror=alert(1)>", "a", { reason: "<script>alert(1)</script>" })], warnings: [] });
     await generate(); expect(document.querySelector("script, img")).toBeNull();

@@ -557,7 +557,12 @@
       "created": "템플릿 생성 완료",
       "failed": "작업 실패",
       "deleteConfirm": "이 템플릿을 삭제하시겠습니까?",
-      "itemCount": "{{count}} 개 항목"
+      "itemCount": "{{count}} 개 항목",
+      "builtinSection": "추천 시나리오 템플릿",
+      "builtinBadge": "추천",
+      "mySection": "내 템플릿",
+      "previewTitle": "포함된 할 일 미리보기",
+      "saveToMine": "내 템플릿에 저장"
     },
     "dependencies": {
       "title": "의존성",
@@ -862,7 +867,10 @@
       "slotDuplicated": "시간대를 복제했습니다",
       "slotDeleted": "시간대를 삭제했습니다",
       "invalidSlotTime": "종료 시각은 시작 시각보다 늦어야 합니다",
-      "slotTitleRequired": "할 일 내용을 입력해 주세요"
+      "slotTitleRequired": "할 일 내용을 입력해 주세요",
+      "presetFitness": "주간 운동 플랜",
+      "presetDiet": "매일 식단 플랜",
+      "quickAddPresetBar": "프리셋 빠르게 추가:"
     }
   },
   "habits": {
@@ -1151,6 +1159,14 @@
       "extract": {
         "label": "할 일 추출",
         "text": "내일 오전에 자료 정리하고, 오후에 동기화 버그 수정, 금요일까지 테스트 보고서 완성, 다음 월요일에 릴리스 제출. 할 일 추출하고 모호한 일정은 표시."
+      },
+      "fitness": {
+        "label": "주간 운동 계획",
+        "text": "내일부터 시작하는 주간 운동 계획을 만들어 주세요: 월요일 가슴·어깨, 수요일 등·팔, 금요일 하체·코어, 일요일 40분 조깅. 워밍업과 스트레칭을 포함하고 매주 반복 할 일로 구성해 주세요."
+      },
+      "diet": {
+        "label": "7일 식단 계획",
+        "text": "내일부터 시작하는 7일 고단백 건강 식단 계획을 만들어 주세요: 장보기와 밀프렙 준비, 매일 균형 잡힌 식사와 수분 섭취 알림(매일 반복 할 일), 주말 식단 점검을 포함해 주세요."
       }
     },
     "advanced": "고급 옵션",
