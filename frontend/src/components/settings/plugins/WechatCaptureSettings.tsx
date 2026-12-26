@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { openInternalNoteLink } from "@/lib/blockNavigation";
+import { readClipboardText } from "@/lib/clipboardRead";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { MessageCircle, RefreshCw } from "lucide-react";
 import { wechatCaptureApi, type WechatCaptureStatus, type WechatInboxItem } from "@/lib/pluginApi";
@@ -81,7 +82,7 @@ export function WechatCaptureSettings({ onOpenNote }: { onOpenNote?: (noteId: st
   };
   const readClipboard = () => void act(async () => {
     let value: string;
-    try { value = await navigator.clipboard.readText(); }
+    try { value = await readClipboardText(); }
     catch { throw new Error(t("wechatCapture.clipboardUnreadable")); }
     const result = parseWechatArticleInput(value);
     if (result.issue) throw new Error(t(`wechatCapture.${result.issue === "linkMissing" ? "clipboardNoLinks" : result.issue}`));

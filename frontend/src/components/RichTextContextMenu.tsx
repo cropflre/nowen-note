@@ -34,6 +34,7 @@ import {
   type BlockTarget,
 } from "./blockMenuActions";
 import { useEditorExperiencePrefs } from "@/lib/editorExperiencePreferences";
+import { pasteFromClipboard } from "@/lib/clipboardRead";
 import { toast } from "@/lib/toast";
 import { PluginIcon } from "@/components/PluginSlotRenderer";
 import { getHostContextState, pluginMenuEntries, runPluginCallback, usePluginSlots } from "@/lib/unrestrictedPluginHost";
@@ -146,29 +147,17 @@ export default function RichTextContextMenu({
     "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-xs text-tx-primary transition-colors hover:bg-app-hover disabled:opacity-40";
   const dividerClass = "my-1 h-px bg-app-border/70";
 
-  const handleCutSelection = async () => {
+  /** 与快捷键走同一条路：图片、表格和格式一起进剪贴板，放不进去就不删除。 */
+  const toClipboard = (action: "copy" | "cut") => {
     onClose();
-    if (!hasSelection) return;
-    await onCopySelection();
-    editor.chain().focus().deleteSelection().run();
+    editor.view.focus();
+    try { return document.execCommand(action); } catch { return false; }
   };
 
-  const handlePastePlain = async () => {
+  const handlePaste = async () => {
     onClose();
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text) {
-        editor.chain().focus().insertContent(text).run();
-        return;
-      }
-    } catch {
-      // Clipboard API unavailable or blocked
-    }
-    try {
-      document.execCommand("paste");
-    } catch {
-      toast.info(t("editorExperience.pasteShortcutHint"));
-    }
+    editor.view.focus();
+    if (!await pasteFromClipboard(editor.view.dom)) toast.info(t("editorExperience.pasteShortcutHint"));
   };
 
   const runBlockAction = async (action: "copy" | "cut" | "paste" | "delete") => {
@@ -231,17 +220,17 @@ export default function RichTextContextMenu({
         <>
           {!hidden.has("clipboard") && (
             <>
-              <button type="button" role="menuitem" disabled={!hasSelection} className={itemClass} onClick={() => void handleCutSelection()}>
+              <button type="button" role="menuitem" disabled={!hasSelection} className={itemClass} onClick={() => { if (!toClipboard("cut")) toast.info(t("tiptap.copySelectionFail")); }}>
                 <Scissors size={14} className="text-tx-secondary" />
                 <span className="flex-1">{t("common.cut", { defaultValue: "剪切" })}</span>
                 <span className="text-[10px] text-tx-tertiary">Ctrl+X</span>
               </button>
-              <button type="button" role="menuitem" disabled={!hasSelection} className={itemClass} onClick={() => { onClose(); void onCopySelection(); }}>
+              <button type="button" role="menuitem" disabled={!hasSelection} className={itemClass} onClick={() => { if (toClipboard("copy")) toast.success(t("tiptap.copySelectionText")); else void onCopySelection(); }}>
                 <Copy size={14} className="text-tx-secondary" />
                 <span className="flex-1">{t("common.copy", { defaultValue: "复制" })}</span>
                 <span className="text-[10px] text-tx-tertiary">Ctrl+C</span>
               </button>
-              <button type="button" role="menuitem" className={itemClass} onClick={() => void handlePastePlain()}>
+              <button type="button" role="menuitem" className={itemClass} onClick={() => void handlePaste()}>
                 <ClipboardPaste size={14} className="text-tx-secondary" />
                 <span className="flex-1">{t("common.paste", { defaultValue: "粘贴" })}</span>
                 <span className="text-[10px] text-tx-tertiary">Ctrl+V</span>

@@ -16,6 +16,7 @@ import type { Editor } from "@tiptap/react";
 import { TextSelection, Selection } from "@tiptap/pm/state";
 import { Slice, Fragment } from "@tiptap/pm/model";
 import { copyText } from "@/lib/clipboard";
+import { readClipboard } from "@/lib/clipboardRead";
 import { sanitizeForPaste } from "@/lib/sanitizeHtml";
 import { isTextBox, TEXT_BOX_DEFAULT_ATTRS } from "./extensions/textBox";
 
@@ -393,26 +394,14 @@ export async function cutBlock(editor: Editor, from: number): Promise<boolean> {
  * 从系统剪贴板读取内容，粘贴到「我们点击的那一行」：
  *  - 空块  → 删除空块后把内容插到该位置（粘在点击行，而不是它的下一行）
  *  - 非空块 → 插到点击块「之前」（绝不插到「之后」，避免「粘到下一行」）
- * 优先富文本 HTML，降级纯文本。需浏览器授予 clipboard-read 权限（菜单点击属用户手势）。
+ * 优先富文本 HTML，降级纯文本。浏览器里需授予 clipboard-read 权限（菜单点击属用户手势）。
  */
 export async function pasteBlock(editor: Editor, from: number): Promise<boolean> {
-  if (!editor.isEditable || typeof navigator === "undefined" || !navigator.clipboard) return false;
+  if (!editor.isEditable) return false;
   const snapshot = editor.state.doc;
-  let html = "";
-  let text = "";
-  try {
-    const items = navigator.clipboard.read ? await navigator.clipboard.read() : [];
-    for (const item of items) {
-      if (item.types.includes("text/html")) {
-        html = await (await item.getType("text/html")).text();
-      } else if (item.types.includes("text/plain")) {
-        text = await (await item.getType("text/plain")).text();
-      }
-    }
-    if (!html && !text && navigator.clipboard.readText) text = await navigator.clipboard.readText();
-  } catch {
-    return false;
-  }
+  const contents = await readClipboard().catch(() => null);
+  if (!contents) return false;
+  const { html, text } = contents;
   if (editor.isDestroyed || !editor.isEditable || !editor.state.doc.eq(snapshot)) return false;
   const content = html ? sanitizeForPaste(html) : text.split(/\r?\n/).map((line) => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] }));
   if (!html && !text) return false;

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { pluginContextMenuItems } from "@/components/PluginSlotRenderer";
 import { useContextMenu } from "@/hooks/useContextMenu";
 import { copyText } from "@/lib/clipboard";
+import { readClipboardText } from "@/lib/clipboardRead";
 import { readEditorExperiencePrefs } from "@/lib/editorExperiencePreferences";
 import { projectMarkdownForUser } from "@/lib/markdownUserContent";
 import { toast } from "@/lib/toast";
@@ -52,7 +53,7 @@ const MarkdownPluginContextMenu = React.forwardRef<MarkdownPluginContextMenuHand
     view.focus();
     if (runPluginMenuAction(action, context)) return;
     if (action === "paste") {
-      try { replaceSelection(await navigator.clipboard.readText(), "input.paste"); }
+      try { replaceSelection(await readClipboardText(), "input.paste"); }
       catch { toast.error(t("markdownPluginMenu.pasteBlocked")); }
     } else if (!await copyText(context.selectionText)) toast.error(t("common.copyFailed"));
     else if (action === "cut" && view.state.doc === doc) {

@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(AttachmentMediaPlugin.class);
     registerPlugin(AttachmentTransferPlugin.class);
     registerPlugin(CaptureRecoveryPlugin.class);
+    registerPlugin(ClipboardReadPlugin.class);
     registerPlugin(EncryptedContentGuardPlugin.class);
     registerPlugin(ServerTlsDiagnosticsPlugin.class);
     registerPlugin(HotUpdateRuntimePlugin.class);
