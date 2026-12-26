@@ -879,6 +879,16 @@
       "presetFitness": "Weekly Workout",
       "presetDiet": "Daily Meal Plan",
       "quickAddPresetBar": "Quick-add preset:"
+    },
+    "mascotLines": {
+      "first": "An empty list feels as fresh as sparkling water 🫧",
+      "second": "Got a sudden idea? Press Enter to catch it in the list ✨",
+      "third": "One small check at a time, steadily moving forward 🌟"
+    },
+    "overdueUnits": {
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h",
+      "days": "{{count}} d"
     }
   },
   "habits": {
@@ -957,6 +967,8 @@
     "emptyHint": "Write your first moment above",
     "loadMore": "Load More",
     "loadingMore": "Loading...",
+    "loadFailed": "Failed to load moments",
+    "retry": "Retry",
     "statsLine": "{{total}} total · {{today}} today",
     "addImage": "Add image",
     "image": "Image",
@@ -1085,7 +1097,12 @@
     "aiReportSources": "Read {{count}} posts",
     "aiReportTitle": "AI weekly / monthly report",
     "aiReportUse": "Use in composer",
-    "aiReportWeek": "This week"
+    "aiReportWeek": "This week",
+    "mascotLines": {
+      "first": "Pop the thought of this moment into a bubble 🫧",
+      "second": "You can paste screenshots, drop in videos and use Markdown ✨",
+      "third": "Pick a mood for today and write your first moment 😊"
+    }
   },
   "calendar": {
     "week": {

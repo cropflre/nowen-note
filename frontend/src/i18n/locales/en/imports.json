@@ -125,6 +125,29 @@
       "forest-calm": "Forest calm",
       "warm-paper": "Warm paper",
       "high-contrast": "Accessible high contrast"
+    },
+    "slideCopyName": "{{title}} (copy)",
+    "untitledCopy": "Copied slide",
+    "samples": {
+      "coverTitle": "Presentation title",
+      "coverSubtitle": "Subtitle · Presenter / Date",
+      "sectionTitle": "Part one",
+      "quoteTitle": "Key idea",
+      "summaryTitle": "Summary and next steps",
+      "pageTitle": "Slide title",
+      "pointOne": "Point one: state the key message briefly",
+      "pointTwo": "Point two: add supporting data or an example",
+      "rightTitle": "Right column title",
+      "compareOne": "Comparison point one",
+      "compareTwo": "Comparison point two",
+      "quote": "Write the idea or quotation you want to emphasize here.",
+      "quoteAuthor": "— Source / Author",
+      "deckTitle": "Untitled presentation",
+      "deckSubtitle": "Press Tab to move between fields and F5 to present full screen",
+      "tipsTitle": "Highlights",
+      "tipKeyboard": "Full keyboard control and an accessible high-contrast theme",
+      "tipLayouts": "Seven common layouts to switch between, aligned automatically",
+      "tipPptx": "Import and export standard .pptx files for PowerPoint and WPS"
     }
   },
   "urlImport": {

@@ -74,7 +74,8 @@ export function LineHeightPopover({ editor, iconSize = 15, compact = false }: Li
   };
 
   const btnSize = compact ? 14 : iconSize;
-  const currentLabel = LINE_HEIGHT_PRESETS.find((preset) => preset.value === currentLineHeight)?.label;
+  const currentPreset = LINE_HEIGHT_PRESETS.find((preset) => preset.value === currentLineHeight);
+  const currentLabel = currentPreset && t(`editorToolbar.lineHeights.${currentPreset.key}`);
 
   return (
     <div ref={ref} className="relative" onMouseDown={(e) => e.preventDefault()}>
@@ -113,7 +114,7 @@ export function LineHeightPopover({ editor, iconSize = 15, compact = false }: Li
                   currentLineHeight === preset.value && "bg-accent-primary/15 text-accent-primary",
                 )}
               >
-                <span className="text-[13px] font-medium leading-tight">{preset.label}</span>
+                <span className="text-[13px] font-medium leading-tight">{t(`editorToolbar.lineHeights.${preset.key}`)}</span>
                 <span className="text-[10px] text-tx-tertiary">{Number(preset.value).toFixed(1)}</span>
               </button>
             ))}

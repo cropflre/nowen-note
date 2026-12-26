@@ -125,6 +125,29 @@
       "forest-calm": "포레스트 캄",
       "warm-paper": "따뜻한 종이",
       "high-contrast": "접근성 고대비"
+    },
+    "slideCopyName": "{{title}} (사본)",
+    "untitledCopy": "복사한 슬라이드",
+    "samples": {
+      "coverTitle": "프레젠테이션 제목",
+      "coverSubtitle": "부제목 · 발표자 / 날짜",
+      "sectionTitle": "1부",
+      "quoteTitle": "핵심 생각",
+      "summaryTitle": "요약 및 다음 단계",
+      "pageTitle": "슬라이드 제목",
+      "pointOne": "요점 1: 핵심 내용을 간결하게",
+      "pointTwo": "요점 2: 근거가 되는 데이터나 사례",
+      "rightTitle": "오른쪽 열 제목",
+      "compareOne": "비교 요점 1",
+      "compareTwo": "비교 요점 2",
+      "quote": "강조하고 싶은 생각이나 인용문을 여기에 입력하세요.",
+      "quoteAuthor": "— 출처 / 저자",
+      "deckTitle": "제목 없는 프레젠테이션",
+      "deckSubtitle": "Tab으로 편집 영역을 옮기고 F5로 전체 화면 발표를 시작하세요",
+      "tipsTitle": "주요 내용",
+      "tipKeyboard": "키보드만으로 조작할 수 있고 고대비 테마도 지원합니다",
+      "tipLayouts": "자주 쓰는 7가지 레이아웃을 바꿔 쓸 수 있고 자동으로 정렬됩니다",
+      "tipPptx": "표준 .pptx 파일을 가져오고 내보내 PowerPoint와 WPS에서 열 수 있습니다"
     }
   },
   "urlImport": {

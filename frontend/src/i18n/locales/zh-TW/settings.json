@@ -852,6 +852,8 @@
     "emptyHint": "編輯儲存後會自動記錄",
     "noTitle": "無標題",
     "loadFailed": "載入失敗",
+    "retry": "重試",
+    "restoreFailed": "恢復版本失敗",
     "emptyContent": "（空內容）",
     "selectHint": "選擇一個版本檢視內容",
     "versionLabel": "版本 {{version}}",

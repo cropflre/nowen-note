@@ -24,7 +24,7 @@ import {
 import { toast } from "@/lib/toast";
 import type { Share, SharePermission } from "@/types";
 import { cn } from "@/lib/utils";
-import { SHARE_UNLOCK_HINT, useFolderUnlock } from "@/hooks/useFolderUnlock";
+import { useFolderUnlock } from "@/hooks/useFolderUnlock";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
 import "@/components/permission-dialog-playful.css";
@@ -52,7 +52,7 @@ export default function ShareModal({ noteId, noteTitle, resourceType = "note", i
   const [shares, setShares] = useState<Share[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const { withFolderUnlock, folderUnlockDialog } = useFolderUnlock(SHARE_UNLOCK_HINT);
+  const { withFolderUnlock, folderUnlockDialog } = useFolderUnlock(t("shareManagementUi.unlockHint"));
   const [copied, setCopied] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [permission, setPermission] = useState<SharePermission>("view");

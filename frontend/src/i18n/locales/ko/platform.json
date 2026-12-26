@@ -48,7 +48,21 @@
     "failedAssets": "불러오지 못한 이미지/리소스",
     "canceled": "저장이 취소됨",
     "deviceFolder": "다운로드/Nowen Note",
-    "failed": "내보내기 실패"
+    "failed": "내보내기 실패",
+    "phases": {
+      "prepare": "준비하는 중…",
+      "assets": "이미지와 글꼴을 불러오는 중…",
+      "render": "이미지를 만드는 중…",
+      "renderPage": "{{current}}/{{total}}페이지를 만드는 중…",
+      "save": "저장하는 중…"
+    },
+    "notices": {
+      "paged": "내용이 길어 여러 장의 이미지로 나누었습니다.",
+      "scaled": "내용이 길어 이미지 배율을 {{scale}}배로 낮췄습니다.",
+      "missingImages": "불러오지 못한 이미지 {{number}}개는 자리 표시 이미지로 대체했습니다.",
+      "shareUnsupported": "이 브라우저는 파일 공유를 지원하지 않아 다운로드했습니다.",
+      "shareOpened": "시스템 공유 화면을 열었습니다"
+    }
   },
   "platformUi": {
     "hotUpdate": "핫 업데이트",

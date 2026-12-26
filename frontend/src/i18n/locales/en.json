@@ -120,7 +120,21 @@
     "failedAssets": "Images/resources that failed to load",
     "canceled": "Save canceled",
     "deviceFolder": "Download/Nowen Note",
-    "failed": "Export failed"
+    "failed": "Export failed",
+    "phases": {
+      "prepare": "Preparing…",
+      "assets": "Loading images and fonts…",
+      "render": "Rendering the image…",
+      "renderPage": "Rendering page {{current}} of {{total}}…",
+      "save": "Saving…"
+    },
+    "notices": {
+      "paged": "The note is too long for one image, so it was split into pages.",
+      "scaled": "The note is long, so the image scale was lowered to {{scale}}×.",
+      "missingImages": "Images that could not be loaded and were replaced by placeholders: {{number}}.",
+      "shareUnsupported": "This browser can’t share files, so the image was downloaded instead.",
+      "shareOpened": "Opened the system share sheet"
+    }
   },
   "mindMapAppearanceUi": {
     "label": "Node style",
@@ -1278,6 +1292,29 @@
       "forest-calm": "Forest calm",
       "warm-paper": "Warm paper",
       "high-contrast": "Accessible high contrast"
+    },
+    "slideCopyName": "{{title}} (copy)",
+    "untitledCopy": "Copied slide",
+    "samples": {
+      "coverTitle": "Presentation title",
+      "coverSubtitle": "Subtitle · Presenter / Date",
+      "sectionTitle": "Part one",
+      "quoteTitle": "Key idea",
+      "summaryTitle": "Summary and next steps",
+      "pageTitle": "Slide title",
+      "pointOne": "Point one: state the key message briefly",
+      "pointTwo": "Point two: add supporting data or an example",
+      "rightTitle": "Right column title",
+      "compareOne": "Comparison point one",
+      "compareTwo": "Comparison point two",
+      "quote": "Write the idea or quotation you want to emphasize here.",
+      "quoteAuthor": "— Source / Author",
+      "deckTitle": "Untitled presentation",
+      "deckSubtitle": "Press Tab to move between fields and F5 to present full screen",
+      "tipsTitle": "Highlights",
+      "tipKeyboard": "Full keyboard control and an accessible high-contrast theme",
+      "tipLayouts": "Seven common layouts to switch between, aligned automatically",
+      "tipPptx": "Import and export standard .pptx files for PowerPoint and WPS"
     }
   },
   "knowledgeTreeMenu": {
@@ -2803,7 +2840,8 @@
     "conversionHint": "The note will open in the other editor without moving. Complex formatting may look slightly different.",
     "templateSnapshot": "The template saves a separate snapshot of this note and its local attachments.",
     "templateNameRequired": "Enter a template name",
-    "templateNameTooLong": "Use at most 200 characters for the template name"
+    "templateNameTooLong": "Use at most 200 characters for the template name",
+    "moveMindmapToTrashConfirm": "Move “{{title}}” to the trash?"
   },
   "share": {
     "outline": {
@@ -3223,7 +3261,8 @@
     "videoInsertedFromFileManager": "Video inserted",
     "videoUploadFailed": "Video upload failed",
     "videoUploaded": "Video uploaded",
-    "videoUploading": "Uploading video..."
+    "videoUploading": "Uploading video...",
+    "linkPlaceholder": "https://example.com  or  https://example.com \"Title\""
   },
   "searchReplace": {
     "toolbarTitle": "Find & Replace (Ctrl+F)",
@@ -5262,6 +5301,16 @@
       "presetFitness": "Weekly Workout",
       "presetDiet": "Daily Meal Plan",
       "quickAddPresetBar": "Quick-add preset:"
+    },
+    "mascotLines": {
+      "first": "An empty list feels as fresh as sparkling water 🫧",
+      "second": "Got a sudden idea? Press Enter to catch it in the list ✨",
+      "third": "One small check at a time, steadily moving forward 🌟"
+    },
+    "overdueUnits": {
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h",
+      "days": "{{count}} d"
     }
   },
   "habits": {
@@ -5888,6 +5937,8 @@
     "emptyHint": "Write your first moment above",
     "loadMore": "Load More",
     "loadingMore": "Loading...",
+    "loadFailed": "Failed to load moments",
+    "retry": "Retry",
     "statsLine": "{{total}} total · {{today}} today",
     "addImage": "Add image",
     "image": "Image",
@@ -6016,7 +6067,12 @@
     "aiReportSources": "Read {{count}} posts",
     "aiReportTitle": "AI weekly / monthly report",
     "aiReportUse": "Use in composer",
-    "aiReportWeek": "This week"
+    "aiReportWeek": "This week",
+    "mascotLines": {
+      "first": "Pop the thought of this moment into a bubble 🫧",
+      "second": "You can paste screenshots, drop in videos and use Markdown ✨",
+      "third": "Pick a mood for today and write your first moment 😊"
+    }
   },
   "download": {
     "title": "Download clients",
@@ -6196,6 +6252,8 @@
     "emptyHint": "Versions are recorded automatically on save",
     "noTitle": "Untitled",
     "loadFailed": "Failed to load",
+    "retry": "Retry",
+    "restoreFailed": "Failed to restore this version",
     "emptyContent": "(Empty content)",
     "selectHint": "Select a version to preview",
     "versionLabel": "Version {{version}}",
@@ -8467,7 +8525,20 @@
     "bgColorValue": "Background: {{value}}",
     "textColor": "Text",
     "background": "Background",
-    "clear": "Clear"
+    "clear": "Clear",
+    "fontSizes": {
+      "small": "Small",
+      "normal": "Normal",
+      "large": "Large",
+      "xLarge": "Extra large"
+    },
+    "lineHeights": {
+      "compact": "Compact",
+      "normal": "Normal",
+      "comfortable": "Comfortable",
+      "loose": "Loose",
+      "double": "Double"
+    }
   },
   "desktopSafety": {
     "openFailed": "Could not open the data directory",
@@ -8614,7 +8685,8 @@
     "movedRoot": "Moved to root",
     "moveRootFailed": "Couldn’t move to root",
     "movedItemsRoot": "Moved to root · {{count}}",
-    "moveItemsRoot": "Move selection to root ({{count}})"
+    "moveItemsRoot": "Move selection to root ({{count}})",
+    "scrollbar": "Content tree scrollbar"
   },
   "issues": {
     "title": "Workspace issues",
@@ -9851,6 +9923,12 @@
         "added": "Added to the “{{layout}}” layout of your dashboard (layouts stay on this device)",
         "alreadyAdded": "This app is already in the current layout",
         "layoutFull": "The current layout already has {{max}} cards. Remove one first."
+      },
+      "greetings": {
+        "night": "Quiet night",
+        "morning": "Good morning",
+        "afternoon": "Good afternoon",
+        "evening": "Good evening"
       }
     },
     "builtin": {

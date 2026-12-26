@@ -930,7 +930,8 @@
     "movedRoot": "Moved to root",
     "moveRootFailed": "Couldn’t move to root",
     "movedItemsRoot": "Moved to root · {{count}}",
-    "moveItemsRoot": "Move selection to root ({{count}})"
+    "moveItemsRoot": "Move selection to root ({{count}})",
+    "scrollbar": "Content tree scrollbar"
   },
   "issues": {
     "title": "Workspace issues",

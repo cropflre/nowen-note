@@ -852,6 +852,8 @@
     "emptyHint": "Versions are recorded automatically on save",
     "noTitle": "Untitled",
     "loadFailed": "Failed to load",
+    "retry": "Retry",
+    "restoreFailed": "Failed to restore this version",
     "emptyContent": "(Empty content)",
     "selectHint": "Select a version to preview",
     "versionLabel": "Version {{version}}",

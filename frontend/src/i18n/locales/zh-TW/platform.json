@@ -48,7 +48,21 @@
     "failedAssets": "載入失敗的圖片/資源",
     "canceled": "已取消儲存",
     "deviceFolder": "下載/Nowen Note",
-    "failed": "匯出失敗"
+    "failed": "匯出失敗",
+    "phases": {
+      "prepare": "正在準備…",
+      "assets": "正在載入圖片和字型…",
+      "render": "正在產生圖片…",
+      "renderPage": "正在產生第 {{current}}/{{total}} 頁…",
+      "save": "正在儲存…"
+    },
+    "notices": {
+      "paged": "內容太長，已自動改為分頁圖片。",
+      "scaled": "內容較長，清晰度已自動調整為 {{scale}} 倍。",
+      "missingImages": "有 {{number}} 張圖片無法載入，匯出結果中以佔位圖代替。",
+      "shareUnsupported": "目前的瀏覽器不支援分享檔案，已改為下載。",
+      "shareOpened": "已開啟系統分享面板"
+    }
   },
   "platformUi": {
     "hotUpdate": "熱更新",

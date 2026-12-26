@@ -879,6 +879,16 @@
       "presetFitness": "每週健身計畫",
       "presetDiet": "每日飲食計畫",
       "quickAddPresetBar": "一鍵疊加預設："
+    },
+    "mascotLines": {
+      "first": "清單空空如也，像喝了一口冰氣泡水一樣清爽 🫧",
+      "second": "有靈光一閃的想法？按 Enter 馬上抓進清單裡 ✨",
+      "third": "一步一個小勾勾，今天也在穩穩向前走 🌟"
+    },
+    "overdueUnits": {
+      "minutes": "{{count}} 分鐘",
+      "hours": "{{count}} 小時",
+      "days": "{{count}} 天"
     }
   },
   "habits": {
@@ -957,6 +967,8 @@
     "emptyHint": "在上方寫下你的第一條動態吧",
     "loadMore": "載入更多",
     "loadingMore": "載入中...",
+    "loadFailed": "說說載入失敗",
+    "retry": "重試",
     "statsLine": "共 {{total}} 條 · 今日 {{today}} 條",
     "addImage": "新增圖片",
     "image": "圖片",
@@ -1085,7 +1097,12 @@
     "aiReportSources": "已讀取 {{count}} 條說說",
     "aiReportTitle": "AI 週報 / 月報",
     "aiReportUse": "放入釋出框",
-    "aiReportWeek": "本週"
+    "aiReportWeek": "本週",
+    "mascotLines": {
+      "first": "把此刻冒出來的小念頭裝進氣泡裡吧 🫧",
+      "second": "支援直接貼上截圖、拖入影片和 Markdown 喔 ✨",
+      "third": "給今天挑個心情小貼紙，寫下第一條瞬間吧 😊"
+    }
   },
   "calendar": {
     "week": {

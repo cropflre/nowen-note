@@ -33,11 +33,7 @@ const COMPACT_ICONS: Record<TaskEmptyStateType, React.ReactNode> = {
   "no-projects": <FolderOpen size={22} />,
 };
 
-const MASCOT_BOOP_LINES = [
-  "清单空空如也，像喝了一口冰气泡水一样清爽 🫧",
-  "有灵光一闪的想法？按 Enter 马上抓进清单里 ✨",
-  "一步一个小勾勾，今天也在稳稳向前走 🌟",
-];
+const MASCOT_BOOP_LINES = ["first", "second", "third"];
 
 /** 俏皮拟人化「小清单精灵」空状态插画：悬停轻浮，点击弹跳打气。 */
 function PlayfulTaskMascot({ onBoop }: { onBoop: () => void }) {
@@ -162,7 +158,7 @@ export function TaskEmptyState({ type, title, description, actionLabel, onAction
       </span>
       {(boopIndex !== null || resolvedDescription) && (
         <span className={cn("mt-1.5 max-w-[300px] text-center leading-5 text-tx-secondary", compact ? "text-[11px]" : "text-xs")}>
-          {boopIndex !== null ? MASCOT_BOOP_LINES[boopIndex] : resolvedDescription}
+          {boopIndex !== null ? t(`tasks.mascotLines.${MASCOT_BOOP_LINES[boopIndex]}`) : resolvedDescription}
         </span>
       )}
       {resolvedAction && onAction && (

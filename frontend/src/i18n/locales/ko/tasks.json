@@ -879,6 +879,16 @@
       "presetFitness": "주간 운동 플랜",
       "presetDiet": "매일 식단 플랜",
       "quickAddPresetBar": "프리셋 빠르게 추가:"
+    },
+    "mascotLines": {
+      "first": "목록이 텅 비었어요. 시원한 탄산수처럼 상쾌하네요 🫧",
+      "second": "번뜩이는 생각이 있나요? Enter를 눌러 바로 담아 두세요 ✨",
+      "third": "하나씩 체크하며 오늘도 차근차근 나아가요 🌟"
+    },
+    "overdueUnits": {
+      "minutes": "{{count}}분",
+      "hours": "{{count}}시간",
+      "days": "{{count}}일"
     }
   },
   "habits": {
@@ -957,6 +967,8 @@
     "emptyHint": "위에 첫 번째 순간을 작성하세요",
     "loadMore": "더 로드",
     "loadingMore": "불러오는 중…",
+    "loadFailed": "순간을 불러오지 못했습니다",
+    "retry": "다시 시도",
     "statsLine": "전체 {{total}}개 · 오늘 {{today}}개",
     "addImage": "이미지 추가",
     "image": "이미지",
@@ -1085,7 +1097,12 @@
     "aiReportSources": "{{count}}개의 게시물 읽기",
     "aiReportTitle": "AI 주간/월간 보고서",
     "aiReportUse": "콤포저에서 사용",
-    "aiReportWeek": "이 주"
+    "aiReportWeek": "이 주",
+    "mascotLines": {
+      "first": "지금 떠오른 작은 생각을 방울에 담아 보세요 🫧",
+      "second": "스크린샷 붙여넣기, 동영상 끌어다 놓기, Markdown도 쓸 수 있어요 ✨",
+      "third": "오늘의 기분을 고르고 첫 순간을 적어 보세요 😊"
+    }
   },
   "calendar": {
     "week": {

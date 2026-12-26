@@ -1,5 +1,7 @@
 // office/ir/presentation.ts —— 自研 PPT 演示文稿内部数据模型（纯 TS，无 DOM/React 依赖）
 
+import i18next from "i18next";
+
 export type PptLayoutId =
   | "cover"
   | "section"
@@ -129,6 +131,11 @@ const VALID_THEMES = new Set<PptThemeId>(Object.keys(PPT_THEMES) as PptThemeId[]
 
 let slideSeq = 0;
 
+/** 新建幻灯片时的示例文字，跟着界面语言走；翻译还没加载时用中文。 */
+function sample(key: string, fallback: string): string {
+  return i18next.t(`pptEditor.samples.${key}`, { defaultValue: fallback }) || fallback;
+}
+
 export function createSlideId(): string {
   slideSeq += 1;
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -147,29 +154,29 @@ export function createSlide(
     layout: safeLayout,
     title: partial.title ?? (
       safeLayout === "cover"
-        ? "演示文稿标题"
+        ? sample("coverTitle", "演示文稿标题")
         : safeLayout === "section"
-          ? "第一部分"
+          ? sample("sectionTitle", "第一部分")
           : safeLayout === "quote"
-            ? "核心观点"
+            ? sample("quoteTitle", "核心观点")
             : safeLayout === "summary"
-              ? "总结与下一步"
-              : "页面标题"
+              ? sample("summaryTitle", "总结与下一步")
+              : sample("pageTitle", "页面标题")
     ),
-    subtitle: partial.subtitle ?? (safeLayout === "cover" ? "副标题 · 汇报人 / 日期" : ""),
+    subtitle: partial.subtitle ?? (safeLayout === "cover" ? sample("coverSubtitle", "副标题 · 汇报人 / 日期") : ""),
     bullets: Array.isArray(partial.bullets)
       ? partial.bullets.map((b) => String(b))
       : safeLayout === "cover" || safeLayout === "section" || safeLayout === "quote"
         ? []
-        : ["要点一：简明阐述核心信息", "要点二：补充支撑数据或案例"],
-    rightTitle: partial.rightTitle ?? (safeLayout === "two-column" ? "右侧栏标题" : ""),
+        : [sample("pointOne", "要点一：简明阐述核心信息"), sample("pointTwo", "要点二：补充支撑数据或案例")],
+    rightTitle: partial.rightTitle ?? (safeLayout === "two-column" ? sample("rightTitle", "右侧栏标题") : ""),
     rightBullets: Array.isArray(partial.rightBullets)
       ? partial.rightBullets.map((b) => String(b))
       : safeLayout === "two-column"
-        ? ["对比要点一", "对比要点二"]
+        ? [sample("compareOne", "对比要点一"), sample("compareTwo", "对比要点二")]
         : [],
-    quote: partial.quote ?? (safeLayout === "quote" ? "在这里输入希望强调的核心观点或引言。" : ""),
-    quoteAuthor: partial.quoteAuthor ?? (safeLayout === "quote" ? "—— 出处 / 作者" : ""),
+    quote: partial.quote ?? (safeLayout === "quote" ? sample("quote", "在这里输入希望强调的核心观点或引言。") : ""),
+    quoteAuthor: partial.quoteAuthor ?? (safeLayout === "quote" ? sample("quoteAuthor", "—— 出处 / 作者") : ""),
     imageUrl: typeof partial.imageUrl === "string" ? partial.imageUrl : "",
     imageAlt: typeof partial.imageAlt === "string" ? partial.imageAlt : "",
     notes: typeof partial.notes === "string" ? partial.notes : "",
@@ -178,7 +185,7 @@ export function createSlide(
 }
 
 export function createDefaultPptDeck(title?: string): PptDeckIR {
-  const safeTitle = (title || "").trim() || "无标题 PPT 演示文稿";
+  const safeTitle = (title || "").trim() || sample("deckTitle", "无标题 PPT 演示文稿");
   return {
     version: 1,
     aspectRatio: "16:9",
@@ -186,14 +193,14 @@ export function createDefaultPptDeck(title?: string): PptDeckIR {
     slides: [
       createSlide("cover", {
         title: safeTitle,
-        subtitle: "按 Tab 键切换编辑区域，按 F5 进入全屏放映",
+        subtitle: sample("deckSubtitle", "按 Tab 键切换编辑区域，按 F5 进入全屏放映"),
       }),
       createSlide("title-body", {
-        title: "核心要点",
+        title: sample("tipsTitle", "核心要点"),
         bullets: [
-          "支持全键盘操作与无障碍高对比主题",
-          "支持 7 种常用版式一键切换，自动对齐不跑版",
-          "支持导入 / 导出标准 .pptx 文件，可在 PowerPoint / WPS 中打开",
+          sample("tipKeyboard", "支持全键盘操作与无障碍高对比主题"),
+          sample("tipLayouts", "支持 7 种常用版式一键切换，自动对齐不跑版"),
+          sample("tipPptx", "支持导入 / 导出标准 .pptx 文件，可在 PowerPoint / WPS 中打开"),
         ],
       }),
     ],

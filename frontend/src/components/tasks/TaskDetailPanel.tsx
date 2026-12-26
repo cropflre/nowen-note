@@ -483,6 +483,7 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
       setShowAddReminder(false);
     } catch (err) {
       console.error("Failed to create reminder:", err);
+      toast.error(err instanceof Error && err.message ? err.message : t("common.operationFailed"));
     }
   };
 
@@ -1083,7 +1084,7 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
               {customCalendar === "gregorian" && customFrequency === "week" && (
                 <div className="flex items-center gap-1 flex-wrap">
                   <span className="text-[11px] text-tx-tertiary mr-1">{t("tasks.repeat.onDays", { defaultValue: "重复于" })}:</span>
-                  {["日", "一", "二", "三", "四", "五", "六"].map((label, i) => (
+                  {["sun", "mon", "tue", "wed", "thu", "fri", "sat"].map((day, i) => (
                     <button key={i} type="button"
                       onClick={() => {
                         const weekdays = customWeekdays.includes(i)
@@ -1093,9 +1094,9 @@ export const TaskDetailPanel = React.forwardRef<HTMLDivElement, {
                         setCustomWeekdays(normalizedWeekdays);
                         pushRepeatJson({ weekdays: normalizedWeekdays });
                       }}
-                      className={cn("w-7 h-7 rounded-full text-[11px] font-medium transition-colors",
+                      className={cn("h-7 min-w-7 rounded-full px-1 text-[11px] font-medium transition-colors",
                         customWeekdays.includes(i) ? "bg-accent-primary text-white" : "bg-app-surface border border-app-border text-tx-secondary hover:bg-app-hover")}>
-                      {label}
+                      {t(`calendar.week.${day}`)}
                     </button>
                   ))}
                 </div>

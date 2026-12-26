@@ -87,12 +87,13 @@ describe("SharedNoteCommentDisplayRuntime", () => {
     expect(comment.createdAt).toBe("2026-08-04T05:00:00.000Z");
   });
 
-  it("falls back from displayName to guestName and finally 匿名", () => {
+  it("falls back from displayName to guestName, and leaves an unnamed visitor to the page language", () => {
     expect(normalizeSharedCommentDisplayName({
       ...BASE_COMMENT,
       guestName: " 小王 ",
     }).username).toBe("小王");
-    expect(normalizeSharedCommentDisplayName(BASE_COMMENT).username).toBe("匿名");
+    expect(normalizeSharedCommentDisplayName(BASE_COMMENT).username).toBe("");
+    expect(normalizeSharedCommentDisplayName({ ...BASE_COMMENT, displayName: "匿名" }).username).toBe("");
   });
 
   it("preserves invalid timestamps instead of replacing them with the current time", () => {

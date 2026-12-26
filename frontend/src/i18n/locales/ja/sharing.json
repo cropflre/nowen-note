@@ -930,7 +930,8 @@
     "movedRoot": "ルートに移動しました",
     "moveRootFailed": "ルートに移動できませんでした",
     "movedItemsRoot": "{{count}} 件をルートに移動しました",
-    "moveItemsRoot": "{{count}} 件をルートに移動"
+    "moveItemsRoot": "{{count}} 件をルートに移動",
+    "scrollbar": "コンテンツツリーのスクロールバー"
   },
   "issues": {
     "title": "ワークスペースの問題",

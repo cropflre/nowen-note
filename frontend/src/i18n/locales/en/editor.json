@@ -523,7 +523,8 @@
     "videoInsertedFromFileManager": "Video inserted",
     "videoUploadFailed": "Video upload failed",
     "videoUploaded": "Video uploaded",
-    "videoUploading": "Uploading video..."
+    "videoUploading": "Uploading video...",
+    "linkPlaceholder": "https://example.com  or  https://example.com \"Title\""
   },
   "editorTabs": {
     "close": "Close tab",
@@ -932,7 +933,20 @@
     "bgColorValue": "Background: {{value}}",
     "textColor": "Text",
     "background": "Background",
-    "clear": "Clear"
+    "clear": "Clear",
+    "fontSizes": {
+      "small": "Small",
+      "normal": "Normal",
+      "large": "Large",
+      "xLarge": "Extra large"
+    },
+    "lineHeights": {
+      "compact": "Compact",
+      "normal": "Normal",
+      "comfortable": "Comfortable",
+      "loose": "Loose",
+      "double": "Double"
+    }
   },
   "editorActions": {
     "menuLabel": "Extension actions",

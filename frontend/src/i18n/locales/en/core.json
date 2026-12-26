@@ -535,7 +535,8 @@
     "conversionHint": "The note will open in the other editor without moving. Complex formatting may look slightly different.",
     "templateSnapshot": "The template saves a separate snapshot of this note and its local attachments.",
     "templateNameRequired": "Enter a template name",
-    "templateNameTooLong": "Use at most 200 characters for the template name"
+    "templateNameTooLong": "Use at most 200 characters for the template name",
+    "moveMindmapToTrashConfirm": "Move “{{title}}” to the trash?"
   },
   "searchReplace": {
     "toolbarTitle": "Find & Replace (Ctrl+F)",

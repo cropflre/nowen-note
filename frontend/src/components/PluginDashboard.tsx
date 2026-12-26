@@ -28,11 +28,8 @@ const SIZE_CLASS: Record<WidgetSize, string> = { small: "", medium: "md:col-span
 function playfulTimeBadge(locale: string): { emoji: string; greeting: string; todayLabel: string } {
   const now = new Date();
   const hour = now.getHours();
-  const isEn = locale.toLowerCase().startsWith("en");
   const emoji = hour < 6 ? "🌙" : hour < 12 ? "☀️" : hour < 18 ? "🌤️" : "✨";
-  const greeting = isEn
-    ? (hour < 6 ? "Quiet night" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening")
-    : (hour < 6 ? "夜深好梦" : hour < 12 ? "早安，元气开工" : hour < 18 ? "午后好时光" : "晚上好，轻松复盘");
+  const greeting = hour < 6 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
   const todayLabel = new Intl.DateTimeFormat(locale || "zh-CN", { month: "short", day: "numeric", weekday: "short" }).format(now);
   return { emoji, greeting, todayLabel };
 }
@@ -232,7 +229,7 @@ export default function PluginDashboard() {
             <h2 id="dashboard-heading" className="text-base font-bold tracking-tight text-tx-primary">{t("extensionCenter.workbench.title")}</h2>
             <span className="inline-flex items-center gap-1 rounded-full border border-app-border/80 bg-app-surface/85 px-2.5 py-0.5 text-xs font-medium text-tx-primary shadow-xs">
               <span aria-hidden>{timeBadge.emoji}</span>
-              <span>{timeBadge.greeting}</span>
+              <span>{t(`extensionCenter.workbench.greetings.${timeBadge.greeting}`)}</span>
             </span>
             <span className="hidden items-center gap-1 rounded-full bg-app-surface/65 px-2 py-0.5 font-mono text-[11px] text-tx-secondary sm:inline-flex">
               <Sparkles size={11} className="text-amber-500" aria-hidden />

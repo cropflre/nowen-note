@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { localDateRangeToUtcSqlBounds } from "@/lib/dateTime";
 import type { Diary } from "@/types";
+import { toast } from "@/lib/toast";
 import { formatDateKey, getMonthGrid, groupDiariesByDate } from "@/lib/sayCalendar";
 import SayCalendarDayPanel from "@/components/diary/SayCalendarDayPanel";
 import { useHolidayCalendar } from "@/hooks/useHolidayCalendar";
@@ -52,9 +53,11 @@ export default function SayCalendarView({
       setItems(data.items || []);
     } catch (e) {
       console.error("Load calendar month failed:", e);
+      toast.error(e instanceof Error && e.message ? e.message : t("diary.loadFailed"));
     } finally {
       setLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 切换语言不用重新加载
   }, [year, month]);
 
   useEffect(() => {

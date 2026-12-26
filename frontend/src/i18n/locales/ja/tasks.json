@@ -879,6 +879,16 @@
       "presetFitness": "週間筋トレプラン",
       "presetDiet": "毎日の食事プラン",
       "quickAddPresetBar": "プリセットを追加："
+    },
+    "mascotLines": {
+      "first": "リストは空っぽ。冷たい炭酸水みたいにすっきり 🫧",
+      "second": "ひらめいたことは、Enter ですぐリストへ ✨",
+      "third": "ひとつずつチェックして、今日も着実に前へ 🌟"
+    },
+    "overdueUnits": {
+      "minutes": "{{count}}分",
+      "hours": "{{count}}時間",
+      "days": "{{count}}日"
     }
   },
   "habits": {
@@ -957,6 +967,8 @@
     "emptyHint": "ここに最初のモーメントを書く",
     "loadMore": "詳細をもっと読み込む",
     "loadingMore": "読み込み中…",
+    "loadFailed": "モーメントを読み込めませんでした",
+    "retry": "再試行",
     "statsLine": "合計{{total}}件 · {{today}}日分",
     "addImage": "画像を追加",
     "image": "画像",
@@ -1085,7 +1097,12 @@
     "aiReportSources": "{{count}}件の投稿を読む",
     "aiReportTitle": "AI週次／月次レポート",
     "aiReportUse": "コンポーザーで使用",
-    "aiReportWeek": "今週"
+    "aiReportWeek": "今週",
+    "mascotLines": {
+      "first": "いま浮かんだ小さな思いを泡に閉じ込めよう 🫧",
+      "second": "スクリーンショットの貼り付け、動画のドロップ、Markdown も使えます ✨",
+      "third": "今日の気分を選んで、最初のモーメントを書いてみよう 😊"
+    }
   },
   "calendar": {
     "week": {

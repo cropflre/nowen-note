@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, History, RotateCcw, ChevronRight, FileText, Loader2, AlertTriangle, Trash2 } from "lucide-react";
+import { X, History, RotateCcw, ChevronLeft, FileText, Loader2, AlertTriangle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { api } from "@/lib/api";
@@ -11,7 +11,7 @@ import { toast } from "@/lib/toast";
 import { MarkdownPreview } from "@/components/MarkdownPreview";
 import { normalizeToMarkdown } from "@/lib/contentFormat";
 import { formatAppDate } from "@/lib/dateTime";
-import { MobileBackClose } from "@/hooks/useMobileBackClose";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
 interface VersionHistoryPanelProps {
   noteId: string;
@@ -64,6 +64,8 @@ export default function VersionHistoryPanel({ noteId, noteTitle, onRestore, onCl
   const [versions, setVersions] = useState<NoteVersion[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  /** 没加载到的原因；null 表示没有出错。 */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [previewVersion, setPreviewVersion] = useState<VersionPreviewState | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -71,6 +73,16 @@ export default function VersionHistoryPanel({ noteId, noteTitle, onRestore, onCl
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const selectedVersion = previewVersion?.version || null;
+
+  const closePreview = () => {
+    setPreviewVersion(null);
+    setConfirmRestore(null);
+  };
+  // 手机上只放得下一栏：正在看某个版本时先退回列表，再关面板。
+  const panelRef = useOverlayEscape<HTMLDivElement>(true, () => {
+    if (selectedVersion && window.matchMedia?.("(max-width: 639px)").matches) closePreview();
+    else onClose();
+  });
 
   const handleClearAll = async () => {
     if (clearing) return;
@@ -95,12 +107,15 @@ export default function VersionHistoryPanel({ noteId, noteTitle, onRestore, onCl
   };
 
   const loadVersions = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const data = await api.getNoteVersions(noteId);
       setVersions(data.versions);
       setTotal(data.total);
     } catch (e) {
       console.error("加载版本历史失败:", e);
+      setLoadError(e instanceof Error ? e.message : "");
     } finally {
       setLoading(false);
     }
@@ -157,6 +172,7 @@ export default function VersionHistoryPanel({ noteId, noteTitle, onRestore, onCl
       onClose();
     } catch (e: any) {
       console.error("恢复版本失败:", e);
+      toast.error(t("versions.restoreFailed") + (e?.message ? `: ${e.message}` : ""));
     } finally {
       setRestoring(false);
     }
@@ -190,13 +206,17 @@ export default function VersionHistoryPanel({ noteId, noteTitle, onRestore, onCl
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/60 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <MobileBackClose onBack={onClose} />
       <motion.div
+        ref={panelRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("versions.title")}
         initial={{ opacity: 0, scale: 0.95, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95 }}
         transition={{ duration: 0.2 }}
-        className="w-full max-w-2xl mx-4 bg-app-elevated rounded-xl shadow-2xl border border-app-border overflow-hidden max-h-[85vh] flex flex-col"
+        className="w-full max-w-2xl mx-4 bg-app-elevated outline-none rounded-xl shadow-2xl border border-app-border overflow-hidden max-h-[85vh] flex flex-col"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-app-border">
@@ -254,12 +274,19 @@ export default function VersionHistoryPanel({ noteId, noteTitle, onRestore, onCl
         {/* Content */}
         <div className="flex flex-1 overflow-hidden min-h-0">
           {/* 版本列表 */}
-          <div className="w-1/2 border-r border-app-border flex flex-col">
+          <div className={cn("w-full sm:w-1/2 sm:border-r border-app-border flex flex-col", selectedVersion && "hidden sm:flex")}>
             <ScrollArea className="flex-1">
               <div className="py-2">
                 {loading ? (
                   <div className="flex items-center justify-center py-12">
                     <Loader2 size={20} className="animate-spin text-tx-tertiary" />
+                  </div>
+                ) : loadError !== null ? (
+                  <div className="px-4 py-12 text-center" role="alert">
+                    <AlertTriangle size={24} className="mx-auto mb-2 text-amber-500" />
+                    <p className="text-xs text-tx-secondary">{t("versions.loadFailed")}</p>
+                    {loadError && <p className="mt-0.5 text-[11px] text-tx-tertiary break-words">{loadError}</p>}
+                    <Button size="sm" variant="outline" onClick={() => void loadVersions()} className="mt-3 h-8 text-xs">{t("versions.retry")}</Button>
                   </div>
                 ) : versions.length === 0 ? (
                   <div className="text-center py-12">
@@ -299,11 +326,14 @@ export default function VersionHistoryPanel({ noteId, noteTitle, onRestore, onCl
           </div>
 
           {/* 预览区域 */}
-          <div className="w-1/2 flex flex-col">
+          <div className={cn("w-full sm:w-1/2 min-w-0 flex flex-col", !selectedVersion && "hidden sm:flex")}>
             {selectedVersion ? (
               <>
                 <div className="px-4 py-3 border-b border-app-border bg-app-bg/50">
                   <div className="flex items-center justify-between gap-2">
+                    <button onClick={closePreview} aria-label={t("common.back")} title={t("common.back")} className="-ml-2 p-1.5 rounded-lg text-tx-tertiary hover:bg-app-hover hover:text-tx-secondary sm:hidden">
+                      <ChevronLeft size={18} />
+                    </button>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-medium text-tx-primary truncate">{selectedVersion.title}</p>
                       <div className="mt-1 flex items-center gap-1.5 text-[10px] text-tx-tertiary">

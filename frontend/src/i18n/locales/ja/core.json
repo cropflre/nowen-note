@@ -535,7 +535,8 @@
     "conversionHint": "ノートの場所は変えずにエディターを切り替えます。複雑な書式は変換後に少し変わる場合があります。",
     "templateSnapshot": "ノートの現在の内容とローカルの添付ファイルを独立したスナップショットとしてテンプレートに保存します。",
     "templateNameRequired": "テンプレート名を入力してください",
-    "templateNameTooLong": "テンプレート名は 200 文字以内にしてください"
+    "templateNameTooLong": "テンプレート名は 200 文字以内にしてください",
+    "moveMindmapToTrashConfirm": "「{{title}}」をゴミ箱に移動しますか？"
   },
   "searchReplace": {
     "toolbarTitle": "検索と置換（Ctrl+F）",

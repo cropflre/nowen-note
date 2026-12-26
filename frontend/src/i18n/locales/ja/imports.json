@@ -125,6 +125,29 @@
       "forest-calm": "森の静けさ",
       "warm-paper": "ウォームペーパー",
       "high-contrast": "アクセシブル高コントラスト"
+    },
+    "slideCopyName": "{{title}}（コピー）",
+    "untitledCopy": "コピーしたスライド",
+    "samples": {
+      "coverTitle": "プレゼンテーションのタイトル",
+      "coverSubtitle": "サブタイトル · 発表者 / 日付",
+      "sectionTitle": "第1部",
+      "quoteTitle": "中心となる考え",
+      "summaryTitle": "まとめと次のステップ",
+      "pageTitle": "スライドのタイトル",
+      "pointOne": "ポイント1：伝えたいことを簡潔に",
+      "pointTwo": "ポイント2：根拠となるデータや事例",
+      "rightTitle": "右の列のタイトル",
+      "compareOne": "比較ポイント1",
+      "compareTwo": "比較ポイント2",
+      "quote": "強調したい考えや引用をここに入力します。",
+      "quoteAuthor": "—— 出典 / 著者",
+      "deckTitle": "無題のプレゼンテーション",
+      "deckSubtitle": "Tab で編集欄を移動、F5 で全画面表示",
+      "tipsTitle": "主なポイント",
+      "tipKeyboard": "キーボードだけで操作でき、見やすい高コントラストのテーマもあります",
+      "tipLayouts": "よく使う7種類のレイアウトを切り替えでき、自動で整列します",
+      "tipPptx": "標準の .pptx を読み込み・書き出しでき、PowerPoint や WPS で開けます"
     }
   },
   "urlImport": {

@@ -120,7 +120,21 @@
     "failedAssets": "載入失敗的圖片/資源",
     "canceled": "已取消儲存",
     "deviceFolder": "下載/Nowen Note",
-    "failed": "匯出失敗"
+    "failed": "匯出失敗",
+    "phases": {
+      "prepare": "正在準備…",
+      "assets": "正在載入圖片和字型…",
+      "render": "正在產生圖片…",
+      "renderPage": "正在產生第 {{current}}/{{total}} 頁…",
+      "save": "正在儲存…"
+    },
+    "notices": {
+      "paged": "內容太長，已自動改為分頁圖片。",
+      "scaled": "內容較長，清晰度已自動調整為 {{scale}} 倍。",
+      "missingImages": "有 {{number}} 張圖片無法載入，匯出結果中以佔位圖代替。",
+      "shareUnsupported": "目前的瀏覽器不支援分享檔案，已改為下載。",
+      "shareOpened": "已開啟系統分享面板"
+    }
   },
   "mindMapAppearanceUi": {
     "label": "節點樣式",
@@ -1278,6 +1292,29 @@
       "forest-calm": "森系青綠",
       "warm-paper": "暖紙米白",
       "high-contrast": "無障礙高對比"
+    },
+    "slideCopyName": "{{title}}（副本）",
+    "untitledCopy": "副本頁",
+    "samples": {
+      "coverTitle": "簡報標題",
+      "coverSubtitle": "副標題 · 簡報者 / 日期",
+      "sectionTitle": "第一部分",
+      "quoteTitle": "核心觀點",
+      "summaryTitle": "總結與下一步",
+      "pageTitle": "頁面標題",
+      "pointOne": "要點一：簡明闡述核心資訊",
+      "pointTwo": "要點二：補充支撐資料或案例",
+      "rightTitle": "右側欄標題",
+      "compareOne": "對比要點一",
+      "compareTwo": "對比要點二",
+      "quote": "在這裡輸入希望強調的核心觀點或引言。",
+      "quoteAuthor": "—— 出處 / 作者",
+      "deckTitle": "無標題 PPT 簡報",
+      "deckSubtitle": "按 Tab 鍵切換編輯區域，按 F5 進入全螢幕放映",
+      "tipsTitle": "核心要點",
+      "tipKeyboard": "支援全鍵盤操作與無障礙高對比主題",
+      "tipLayouts": "支援 7 種常用版式一鍵切換，自動對齊不跑版",
+      "tipPptx": "支援匯入 / 匯出標準 .pptx 檔案，可在 PowerPoint / WPS 中開啟"
     }
   },
   "knowledgeTreeMenu": {
@@ -2803,7 +2840,8 @@
     "conversionHint": "筆記會在原位置切換編輯器。複雜排版在兩種格式間轉換時可能略有差異。",
     "templateSnapshot": "範本會儲存目前筆記內容與本機附件的獨立快照。",
     "templateNameRequired": "範本名稱不可空白",
-    "templateNameTooLong": "範本名稱不得超過 200 個字元"
+    "templateNameTooLong": "範本名稱不得超過 200 個字元",
+    "moveMindmapToTrashConfirm": "確定將「{{title}}」移到回收站嗎？"
   },
   "share": {
     "outline": {
@@ -3223,7 +3261,8 @@
     "videoInsertedFromFileManager": "影片已插入",
     "videoUploadFailed": "影片上傳失敗",
     "videoUploaded": "影片已上傳",
-    "videoUploading": "正在上傳影片..."
+    "videoUploading": "正在上傳影片...",
+    "linkPlaceholder": "https://example.com  或  https://example.com \"標題\""
   },
   "searchReplace": {
     "toolbarTitle": "查詢替換 (Ctrl+F)",
@@ -5262,6 +5301,16 @@
       "presetFitness": "每週健身計畫",
       "presetDiet": "每日飲食計畫",
       "quickAddPresetBar": "一鍵疊加預設："
+    },
+    "mascotLines": {
+      "first": "清單空空如也，像喝了一口冰氣泡水一樣清爽 🫧",
+      "second": "有靈光一閃的想法？按 Enter 馬上抓進清單裡 ✨",
+      "third": "一步一個小勾勾，今天也在穩穩向前走 🌟"
+    },
+    "overdueUnits": {
+      "minutes": "{{count}} 分鐘",
+      "hours": "{{count}} 小時",
+      "days": "{{count}} 天"
     }
   },
   "habits": {
@@ -5888,6 +5937,8 @@
     "emptyHint": "在上方寫下你的第一條動態吧",
     "loadMore": "載入更多",
     "loadingMore": "載入中...",
+    "loadFailed": "說說載入失敗",
+    "retry": "重試",
     "statsLine": "共 {{total}} 條 · 今日 {{today}} 條",
     "addImage": "新增圖片",
     "image": "圖片",
@@ -6016,7 +6067,12 @@
     "aiReportSources": "已讀取 {{count}} 條說說",
     "aiReportTitle": "AI 週報 / 月報",
     "aiReportUse": "放入釋出框",
-    "aiReportWeek": "本週"
+    "aiReportWeek": "本週",
+    "mascotLines": {
+      "first": "把此刻冒出來的小念頭裝進氣泡裡吧 🫧",
+      "second": "支援直接貼上截圖、拖入影片和 Markdown 喔 ✨",
+      "third": "給今天挑個心情小貼紙，寫下第一條瞬間吧 😊"
+    }
   },
   "download": {
     "title": "下載客戶端",
@@ -6196,6 +6252,8 @@
     "emptyHint": "編輯儲存後會自動記錄",
     "noTitle": "無標題",
     "loadFailed": "載入失敗",
+    "retry": "重試",
+    "restoreFailed": "恢復版本失敗",
     "emptyContent": "（空內容）",
     "selectHint": "選擇一個版本檢視內容",
     "versionLabel": "版本 {{version}}",
@@ -8467,7 +8525,20 @@
     "bgColorValue": "背景: {{value}}",
     "textColor": "文字",
     "background": "背景",
-    "clear": "清除"
+    "clear": "清除",
+    "fontSizes": {
+      "small": "小",
+      "normal": "標準",
+      "large": "大",
+      "xLarge": "特大"
+    },
+    "lineHeights": {
+      "compact": "緊湊",
+      "normal": "標準",
+      "comfortable": "舒適",
+      "loose": "寬鬆",
+      "double": "雙倍"
+    }
   },
   "desktopSafety": {
     "openFailed": "開啟資料目錄失敗",
@@ -8614,7 +8685,8 @@
     "movedRoot": "已移至根目錄",
     "moveRootFailed": "無法移至根目錄",
     "movedItemsRoot": "已將 {{count}} 項移至根目錄",
-    "moveItemsRoot": "將 {{count}} 項移至根目錄"
+    "moveItemsRoot": "將 {{count}} 項移至根目錄",
+    "scrollbar": "內容樹捲動條"
   },
   "issues": {
     "title": "工作區議題",
@@ -9851,6 +9923,12 @@
         "added": "已新增到工作台的“{{layout}}”佈局（佈局只儲存在此裝置）",
         "alreadyAdded": "這個應用已在當前佈局中",
         "layoutFull": "當前佈局已有 {{max}} 張卡片，請先移除一張再新增"
+      },
+      "greetings": {
+        "night": "夜深好夢",
+        "morning": "早安，元氣開工",
+        "afternoon": "午後好時光",
+        "evening": "晚安，輕鬆回顧"
       }
     },
     "builtin": {

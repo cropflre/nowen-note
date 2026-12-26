@@ -535,7 +535,8 @@
     "conversionHint": "노트 위치는 그대로 유지되고 편집기가 바뀝니다. 복잡한 서식은 변환 후 조금 다르게 보일 수 있습니다.",
     "templateSnapshot": "현재 노트 내용과 로컬 첨부 파일의 독립적인 스냅샷을 템플릿에 저장합니다.",
     "templateNameRequired": "템플릿 이름을 입력하세요",
-    "templateNameTooLong": "템플릿 이름은 200자 이내로 입력하세요"
+    "templateNameTooLong": "템플릿 이름은 200자 이내로 입력하세요",
+    "moveMindmapToTrashConfirm": "“{{title}}”을(를) 휴지통으로 옮길까요?"
   },
   "searchReplace": {
     "toolbarTitle": "찾기 및 바꾸기(Ctrl+F)",

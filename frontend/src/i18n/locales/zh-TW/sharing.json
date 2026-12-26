@@ -930,7 +930,8 @@
     "movedRoot": "已移至根目錄",
     "moveRootFailed": "無法移至根目錄",
     "movedItemsRoot": "已將 {{count}} 項移至根目錄",
-    "moveItemsRoot": "將 {{count}} 項移至根目錄"
+    "moveItemsRoot": "將 {{count}} 項移至根目錄",
+    "scrollbar": "內容樹捲動條"
   },
   "issues": {
     "title": "工作區議題",

@@ -523,7 +523,8 @@
     "videoInsertedFromFileManager": "ビデオを挿入しました",
     "videoUploadFailed": "ビデオのアップロードに失敗しました",
     "videoUploaded": "ビデオをアップロードしました",
-    "videoUploading": "動画をアップロード中…"
+    "videoUploading": "動画をアップロード中…",
+    "linkPlaceholder": "https://example.com  または  https://example.com \"タイトル\""
   },
   "editorTabs": {
     "close": "タブを閉じる",
@@ -932,7 +933,20 @@
     "bgColorValue": "背景：{{value}}",
     "textColor": "テキスト",
     "background": "背景",
-    "clear": "クリア"
+    "clear": "クリア",
+    "fontSizes": {
+      "small": "小",
+      "normal": "標準",
+      "large": "大",
+      "xLarge": "特大"
+    },
+    "lineHeights": {
+      "compact": "狭い",
+      "normal": "標準",
+      "comfortable": "ゆったり",
+      "loose": "広い",
+      "double": "2倍"
+    }
   },
   "editorActions": {
     "menuLabel": "エクステンション操作",

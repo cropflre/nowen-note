@@ -969,6 +969,7 @@ function ComposeBox({ onPost }: { onPost: () => void }) {
       onPost();
     } catch (e) {
       console.error("Post failed:", e);
+      toast.error(e instanceof Error && e.message ? e.message : t("common.operationFailed"));
     } finally {
       setPosting(false);
     }
@@ -2514,6 +2515,8 @@ export default function DiaryCenter() {
   const [items, setItems] = useState<Diary[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  /** 时间线没加载到的原因；null 表示没有出错。 */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [stats, setStats] = useState<DiaryStats | null>(null);
@@ -2557,6 +2560,7 @@ export default function DiaryCenter() {
     async (reset = false) => {
       if (reset) setLoading(true);
       else setLoadingMore(true);
+      setLoadError(null);
 
       try {
         const cursor = reset ? undefined : nextCursor || undefined;
@@ -2574,12 +2578,15 @@ export default function DiaryCenter() {
         setNextCursor(data.nextCursor);
       } catch (e) {
         console.error("Load timeline failed:", e);
+        const reason = e instanceof Error ? e.message : "";
+        if (reset) setLoadError(reason);
+        else toast.error(reason || t("diary.loadFailed"));
       } finally {
         setLoading(false);
         setLoadingMore(false);
       }
     },
-    [nextCursor, activeFilters],
+    [nextCursor, activeFilters, t],
   );
 
   // 加载统计：跟着筛选走，让"共 N 条"反映当前范围
@@ -2703,8 +2710,7 @@ export default function DiaryCenter() {
     setNextCursor(null);
     loadTimeline(true);
     loadStats();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loadTimeline, loadStats]);
 
   // 删除
   const handleDelete = useCallback(async (id: string) => {
@@ -2714,9 +2720,9 @@ export default function DiaryCenter() {
       loadStats();
     } catch (e) {
       console.error("Delete failed:", e);
+      toast.error(e instanceof Error && e.message ? e.message : t("common.operationFailed"));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loadStats, t]);
 
   // 编辑保存：用后端返回的最新 Diary 替换列表中对应项；
   // 不重排（保持原 createdAt 顺序），不重拉时间线（避免编辑过程中的视觉跳动）。
@@ -2888,6 +2894,13 @@ export default function DiaryCenter() {
               </div>
 
               {/* 时间线 */}
+              {!loading && loadError !== null && (
+                <div role="alert" className={cn("flex flex-col items-center rounded-3xl border border-dashed border-app-border/80 bg-app-elevated/60 px-6 text-center", items.length > 0 ? "mb-6 py-5" : "py-14")}>
+                  <p className="text-sm text-tx-secondary">{t("diary.loadFailed")}</p>
+                  {loadError && <p className="mt-1 break-words text-xs text-tx-tertiary">{loadError}</p>}
+                  <button type="button" onClick={() => void loadTimeline(true)} className="mt-3 rounded-full border border-app-border/80 bg-app-elevated/85 px-5 py-2 text-xs font-medium text-tx-secondary transition-colors hover:bg-app-surface hover:text-tx-primary">{t("diary.retry")}</button>
+                </div>
+              )}
               {loading ? (
                 <div className="space-y-3 py-2">
                   {[0, 1, 2].map((index) => (
@@ -2900,7 +2913,7 @@ export default function DiaryCenter() {
                     </div>
                   ))}
                 </div>
-              ) : items.length === 0 ? (
+              ) : items.length === 0 ? (loadError === null &&
                 <PlayfulMomentEmptyState isFiltering={isFiltering} t={t} />
               ) : (
                 <div className="space-y-6">
@@ -2988,11 +3001,7 @@ export default function DiaryCenter() {
   );
 }
 
-const MOMENT_BOOP_LINES = [
-  "把此刻冒出来的小念头装进气泡里吧 🫧",
-  "支持直接粘贴截图、拖入视频和 Markdown 哦 ✨",
-  "给今天挑个心情小贴纸，写下第一条瞬间吧 😊",
-];
+const MOMENT_BOOP_LINES = ["first", "second", "third"];
 
 /** 俏皮拟人化「气泡心情精灵」空状态：悬停微晃，点击开心弹跳。 */
 function PlayfulMomentEmptyState({
@@ -3077,7 +3086,7 @@ function PlayfulMomentEmptyState({
       </p>
       <p className="mt-1.5 max-w-xs text-xs leading-5 text-tx-secondary">
         {boopIndex !== null
-          ? MOMENT_BOOP_LINES[boopIndex]
+          ? t(`diary.mascotLines.${MOMENT_BOOP_LINES[boopIndex]}`)
           : isFiltering
             ? t("diary.emptyFilteredHint")
             : t("diary.emptyHint")}

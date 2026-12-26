@@ -48,7 +48,21 @@
     "failedAssets": "読み込めなかった画像・リソース",
     "canceled": "保存をキャンセルしました",
     "deviceFolder": "ダウンロード/Nowen Note",
-    "failed": "エクスポート失敗"
+    "failed": "エクスポート失敗",
+    "phases": {
+      "prepare": "準備しています…",
+      "assets": "画像とフォントを読み込んでいます…",
+      "render": "画像を生成しています…",
+      "renderPage": "{{current}}/{{total}} ページを生成しています…",
+      "save": "保存しています…"
+    },
+    "notices": {
+      "paged": "内容が長いため、ページごとの画像に分割しました。",
+      "scaled": "内容が長いため、画像の倍率を {{scale}} 倍に下げました。",
+      "missingImages": "読み込めなかった画像 {{number}} 件は、プレースホルダーに置き換えました。",
+      "shareUnsupported": "このブラウザーではファイルを共有できないため、ダウンロードしました。",
+      "shareOpened": "システムの共有メニューを開きました"
+    }
   },
   "platformUi": {
     "hotUpdate": "ホットアップデート",

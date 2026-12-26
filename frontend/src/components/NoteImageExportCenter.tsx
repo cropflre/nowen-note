@@ -111,7 +111,7 @@ export default function NoteImageExportCenter() {
     if (!request || busy) return;
     setBusy(true);
     setResult(null);
-    setProgress({ phase: "prepare", current: 0, total: 1, message: "正在准备…" });
+    setProgress({ phase: "prepare", current: 0, total: 1 });
 
     const next = await exportNoteImageDetailed(request.note, {
       format,
@@ -378,7 +378,9 @@ export default function NoteImageExportCenter() {
                 <div className="rounded-2xl border border-accent-primary/25 bg-accent-primary/[0.06] p-4">
                   <div className="flex items-center gap-2 text-sm font-medium text-tx-primary">
                     <Loader2 size={16} className="animate-spin text-accent-primary" />
-                    {progress.message}
+                    {progress.phase === "render" && progress.total > 1
+                      ? t("noteImageExportUi.phases.renderPage", { current: Math.min(progress.current + 1, progress.total), total: progress.total })
+                      : t(`noteImageExportUi.phases.${progress.phase}`)}
                   </div>
                   <div className="mt-3 h-2 overflow-hidden rounded-full bg-app-hover">
                     <div className="nowen-center-sheen h-full rounded-full bg-accent-primary transition-all" style={{ width: `${progress.total ? Math.max(8, (progress.current / progress.total) * 100) : 12}%` }} />

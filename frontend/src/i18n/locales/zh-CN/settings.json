@@ -852,6 +852,8 @@
     "emptyHint": "编辑保存后会自动记录",
     "noTitle": "无标题",
     "loadFailed": "加载失败",
+    "retry": "重试",
+    "restoreFailed": "恢复版本失败",
     "emptyContent": "（空内容）",
     "selectHint": "选择一个版本查看内容",
     "versionLabel": "版本 {{version}}",

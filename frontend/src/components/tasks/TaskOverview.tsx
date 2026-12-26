@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { CalendarDays, Clock } from "lucide-react";
 import type { Task, TaskStats } from "@/types";
 import { cn } from "@/lib/utils";
@@ -55,15 +56,15 @@ function formatCountdown(targetMs: number): string {
 }
 
 /** 格式式逾期时长 */
-function formatOverdue(targetMs: number): string {
+function formatOverdue(targetMs: number, t: TFunction): string {
   const diff = Date.now() - targetMs;
   if (diff <= 0) return "";
   const totalMin = Math.floor(diff / 60000);
-  if (totalMin < 60) return `${totalMin}分钟`;
+  if (totalMin < 60) return t("tasks.overdueUnits.minutes", { count: totalMin });
   const totalHours = Math.floor(totalMin / 60);
-  if (totalHours < 24) return `${totalHours}小时`;
+  if (totalHours < 24) return t("tasks.overdueUnits.hours", { count: totalHours });
   const days = Math.floor(totalHours / 24);
-  return `${days}天`;
+  return t("tasks.overdueUnits.days", { count: days });
 }
 
 export function TaskOverview({
@@ -105,7 +106,7 @@ export function TaskOverview({
     const targetMs = new Date(dueStr.includes("T") ? dueStr : dueStr + "T23:59:59").getTime();
     isOverdue = isTaskDateOverdue(nearestDue.dueDate!, nearestDue.dueAt);
     if (isOverdue) {
-      countdownStr = formatOverdue(targetMs);
+      countdownStr = formatOverdue(targetMs, t);
     } else {
       countdownStr = formatCountdown(targetMs);
     }

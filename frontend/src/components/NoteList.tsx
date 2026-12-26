@@ -1761,7 +1761,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
           : null;
         const mindmapMenuItems: ContextMenuItem[] = targetMapNode
           ? [
-              { id: "open", label: "打开脑图", icon: <BrainCircuit size={14} /> },
+              { id: "open", label: t("knowledgeTreeMenu.openMindmap"), icon: <BrainCircuit size={14} /> },
               ...((!targetMapNode.sharedRootId || targetMapNode.access?.capabilities?.canReshare)
                 ? [{ id: "share_mindmap", label: t("common.share", "分享"), icon: <Share2 size={14} /> }]
                 : []),
@@ -1802,7 +1802,7 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
                 } else if (actionId === "delete") {
                   const ok = await confirm({
                     title: t("noteList.moveToTrash", "移到回收站"),
-                    description: `确定将“${targetMapNode.title}”移到回收站吗？`,
+                    description: t("noteList.moveMindmapToTrashConfirm", { title: targetMapNode.title }),
                     danger: true,
                   });
                   if (!ok) return;

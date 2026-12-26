@@ -1,3 +1,5 @@
+import i18next from "i18next";
+
 const TREE_SCROLL_SELECTOR =
   '[data-sidebar-variant="desktop"] [data-swipe-blocker="knowledge-tree-scroll"]';
 const STYLE_ID = "nowen-knowledge-tree-custom-scrollbar-style";
@@ -185,7 +187,6 @@ function attachScrollbar(scrollElement: HTMLElement): ScrollController | null {
   track.tabIndex = 0;
   track.setAttribute("role", "scrollbar");
   track.setAttribute("aria-orientation", "vertical");
-  track.setAttribute("aria-label", "内容树滚动条");
   track.setAttribute("aria-controls", scrollElement.id);
 
   const thumb = document.createElement("div");
@@ -219,6 +220,7 @@ function attachScrollbar(scrollElement: HTMLElement): ScrollController | null {
     track.hidden = trackHeight <= 0;
     track.dataset.scrollable = String(latestMetrics.visible);
     track.setAttribute("aria-disabled", String(!latestMetrics.visible));
+    track.setAttribute("aria-label", i18next.t("knowledgeTreeUi.scrollbar"));
     track.style.top = `${scrollElement.offsetTop}px`;
     track.style.height = `${trackHeight}px`;
     thumb.style.height = `${latestMetrics.thumbHeight}px`;

@@ -930,7 +930,8 @@
     "movedRoot": "최상위로 이동했습니다",
     "moveRootFailed": "최상위로 이동하지 못했습니다",
     "movedItemsRoot": "{{count}}개를 최상위로 이동했습니다",
-    "moveItemsRoot": "{{count}}개를 최상위로 이동"
+    "moveItemsRoot": "{{count}}개를 최상위로 이동",
+    "scrollbar": "콘텐츠 트리 스크롤바"
   },
   "issues": {
     "title": "작업 공간 문제",

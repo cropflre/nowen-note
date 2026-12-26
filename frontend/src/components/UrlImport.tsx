@@ -5,6 +5,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useApp, useAppActions } from "@/store/AppContext";
 import { api } from "@/lib/api";
+import { openNoteById } from "@/lib/blockNavigation";
 
 type Phase = "idle" | "importing" | "done" | "error";
 
@@ -157,13 +158,9 @@ export default function UrlImport() {
                 {t("urlImport.imagesDownloaded", { count: lastResult.images.downloaded })}
               </span>
               <button
-                onClick={async () => {
-                  try {
-                    const note = await api.getNote(lastResult.noteId);
-                    actions.setActiveNote(note);
-                  } catch (e) {
-                    console.warn("打开笔记失败", e);
-                  }
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent("nowen:close-settings"));
+                  openNoteById(lastResult.noteId);
                 }}
                 className="ml-auto inline-flex items-center gap-1 text-purple-600 dark:text-purple-400 hover:underline"
               >

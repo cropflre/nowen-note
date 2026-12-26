@@ -336,6 +336,7 @@ export default function Sidebar({ variant = "mobile" }: { variant?: "desktop" | 
       }
     } catch (error) {
       console.error("[Sidebar] failed to delete tag:", error);
+      toast.error(error instanceof Error && error.message ? error.message : t("common.operationFailed"));
     }
   };
 
@@ -650,6 +651,7 @@ export default function Sidebar({ variant = "mobile" }: { variant?: "desktop" | 
               actions.setTags(await api.getTags());
             } catch (error) {
               console.error("[Sidebar] failed to update tag color:", error);
+              toast.error(error instanceof Error && error.message ? error.message : t("common.operationFailed"));
             }
           }}
           onClose={() => setTagColorPopover(null)}

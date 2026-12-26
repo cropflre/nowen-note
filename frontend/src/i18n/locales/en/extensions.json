@@ -573,6 +573,12 @@
         "added": "Added to the “{{layout}}” layout of your dashboard (layouts stay on this device)",
         "alreadyAdded": "This app is already in the current layout",
         "layoutFull": "The current layout already has {{max}} cards. Remove one first."
+      },
+      "greetings": {
+        "night": "Quiet night",
+        "morning": "Good morning",
+        "afternoon": "Good afternoon",
+        "evening": "Good evening"
       }
     },
     "builtin": {

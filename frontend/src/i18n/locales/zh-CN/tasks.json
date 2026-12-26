@@ -879,6 +879,16 @@
       "presetFitness": "每周健身计划",
       "presetDiet": "每日饮食计划",
       "quickAddPresetBar": "一键叠加预设："
+    },
+    "mascotLines": {
+      "first": "清单空空如也，像喝了一口冰气泡水一样清爽 🫧",
+      "second": "有灵光一闪的想法？按 Enter 马上抓进清单里 ✨",
+      "third": "一步一个小勾勾，今天也在稳稳向前走 🌟"
+    },
+    "overdueUnits": {
+      "minutes": "{{count}}分钟",
+      "hours": "{{count}}小时",
+      "days": "{{count}}天"
     }
   },
   "habits": {
@@ -957,6 +967,8 @@
     "emptyHint": "在上方写下你的第一条动态吧",
     "loadMore": "加载更多",
     "loadingMore": "加载中...",
+    "loadFailed": "说说加载失败",
+    "retry": "重试",
     "statsLine": "共 {{total}} 条 · 今日 {{today}} 条",
     "addImage": "添加图片",
     "image": "图片",
@@ -1085,7 +1097,12 @@
     "aiReportSources": "已读取 {{count}} 条说说",
     "aiReportTitle": "AI 周报 / 月报",
     "aiReportUse": "放入发布框",
-    "aiReportWeek": "本周"
+    "aiReportWeek": "本周",
+    "mascotLines": {
+      "first": "把此刻冒出来的小念头装进气泡里吧 🫧",
+      "second": "支持直接粘贴截图、拖入视频和 Markdown 哦 ✨",
+      "third": "给今天挑个心情小贴纸，写下第一条瞬间吧 😊"
+    }
   },
   "calendar": {
     "week": {

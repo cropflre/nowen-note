@@ -573,6 +573,12 @@
         "added": "已添加到工作台的“{{layout}}”布局（布局只保存在此设备）",
         "alreadyAdded": "这个应用已在当前布局中",
         "layoutFull": "当前布局已有 {{max}} 张卡片，请先移除一张再添加"
+      },
+      "greetings": {
+        "night": "夜深好梦",
+        "morning": "早安，元气开工",
+        "afternoon": "午后好时光",
+        "evening": "晚上好，轻松复盘"
       }
     },
     "builtin": {

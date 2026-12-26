@@ -535,7 +535,8 @@
     "conversionHint": "筆記會在原位置切換編輯器。複雜排版在兩種格式間轉換時可能略有差異。",
     "templateSnapshot": "範本會儲存目前筆記內容與本機附件的獨立快照。",
     "templateNameRequired": "範本名稱不可空白",
-    "templateNameTooLong": "範本名稱不得超過 200 個字元"
+    "templateNameTooLong": "範本名稱不得超過 200 個字元",
+    "moveMindmapToTrashConfirm": "確定將「{{title}}」移到回收站嗎？"
   },
   "searchReplace": {
     "toolbarTitle": "查詢替換 (Ctrl+F)",

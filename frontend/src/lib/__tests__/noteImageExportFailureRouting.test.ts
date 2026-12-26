@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import { saveAs } from "file-saver";
 import { exportNoteImageDetailed } from "@/lib/noteImageExportCore";
 
@@ -20,6 +21,8 @@ vi.mock("@/lib/nativeImageSave", () => ({
   saveBlobToSystemFile: mocks.saveBlobToSystemFile,
   shareNativeFiles: vi.fn(),
 }));
+
+beforeAll(async () => { await i18n.changeLanguage("zh-CN"); });
 
 const note = {
   id: "note-777",

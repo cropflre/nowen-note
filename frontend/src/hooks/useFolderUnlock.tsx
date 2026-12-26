@@ -8,8 +8,6 @@ interface LockedFolder {
   title: string;
 }
 
-export const SHARE_UNLOCK_HINT = "解锁后会继续刚才的操作。访客打开链接不需要这个密码。";
-
 /**
  * 操作因目录没解锁被服务端拒绝时，就地要目录密码，解锁后接着做。
  * 用户取消，或看不到那个上级目录（服务端不返回 folder）时，照常抛出原来的错误。

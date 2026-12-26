@@ -535,7 +535,8 @@
     "conversionHint": "笔记会在原位置切换编辑器。复杂排版在两种格式之间转换时可能略有差异。",
     "templateSnapshot": "模板会保存当前笔记内容和本地附件的独立快照。",
     "templateNameRequired": "模板名称不能为空",
-    "templateNameTooLong": "模板名称不能超过 200 个字符"
+    "templateNameTooLong": "模板名称不能超过 200 个字符",
+    "moveMindmapToTrashConfirm": "确定将“{{title}}”移到回收站吗？"
   },
   "searchReplace": {
     "toolbarTitle": "查找替换 (Ctrl+F)",

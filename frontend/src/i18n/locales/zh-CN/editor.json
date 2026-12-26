@@ -523,7 +523,8 @@
     "videoInsertedFromFileManager": "视频已插入",
     "videoUploadFailed": "视频上传失败",
     "videoUploaded": "视频已上传",
-    "videoUploading": "正在上传视频..."
+    "videoUploading": "正在上传视频...",
+    "linkPlaceholder": "https://example.com  或  https://example.com \"标题\""
   },
   "editorTabs": {
     "close": "关闭标签",
@@ -932,7 +933,20 @@
     "bgColorValue": "背景: {{value}}",
     "textColor": "文字",
     "background": "背景",
-    "clear": "清除"
+    "clear": "清除",
+    "fontSizes": {
+      "small": "小",
+      "normal": "标准",
+      "large": "大",
+      "xLarge": "超大"
+    },
+    "lineHeights": {
+      "compact": "紧凑",
+      "normal": "标准",
+      "comfortable": "舒适",
+      "loose": "宽松",
+      "double": "双倍"
+    }
   },
   "editorActions": {
     "menuLabel": "扩展动作",

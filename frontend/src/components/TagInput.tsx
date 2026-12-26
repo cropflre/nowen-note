@@ -100,14 +100,16 @@ export default function TagInput({ noteId, noteTags, onTagsChange, mobileCompact
 
       const newTags = [...noteTags, tag];
       onTagsChange?.(newTags);
-    } catch (err) {
-      console.error("Failed to add tag:", err);
-    } finally {
-      setIsAdding(false);
       setInputValue("");
       setSuggestions([]);
+    } catch (err) {
+      console.error("Failed to add tag:", err);
+      // 打好的名字留在输入框里，稍后可以直接再按一次
+      toast.error(err instanceof Error && err.message ? err.message : t("common.operationFailed"));
+    } finally {
+      setIsAdding(false);
     }
-  }, [noteId, noteTags, state.tags, isAdding, actions, onTagsChange]);
+  }, [noteId, noteTags, state.tags, isAdding, actions, onTagsChange, t]);
 
   // 移除标签
   const removeTag = useCallback(async (tagId: string) => {
@@ -120,8 +122,9 @@ export default function TagInput({ noteId, noteTags, onTagsChange, mobileCompact
       actions.setTags(allTags);
     } catch (err) {
       console.error("Failed to remove tag:", err);
+      toast.error(err instanceof Error && err.message ? err.message : t("common.operationFailed"));
     }
-  }, [noteId, noteTags, actions, onTagsChange]);
+  }, [noteId, noteTags, actions, onTagsChange, t]);
 
   // 键盘事件
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -223,6 +226,7 @@ export default function TagInput({ noteId, noteTags, onTagsChange, mobileCompact
                       actions.setTags(allTags);
                     } catch (err) {
                       console.error("Failed to update tag color:", err);
+                      toast.error(err instanceof Error && err.message ? err.message : t("common.operationFailed"));
                     }
                   }}
                 />

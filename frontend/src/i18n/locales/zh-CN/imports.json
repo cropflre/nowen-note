@@ -125,6 +125,29 @@
       "forest-calm": "森系青绿",
       "warm-paper": "暖纸米白",
       "high-contrast": "无障碍高对比"
+    },
+    "slideCopyName": "{{title}}（副本）",
+    "untitledCopy": "副本页",
+    "samples": {
+      "coverTitle": "演示文稿标题",
+      "coverSubtitle": "副标题 · 汇报人 / 日期",
+      "sectionTitle": "第一部分",
+      "quoteTitle": "核心观点",
+      "summaryTitle": "总结与下一步",
+      "pageTitle": "页面标题",
+      "pointOne": "要点一：简明阐述核心信息",
+      "pointTwo": "要点二：补充支撑数据或案例",
+      "rightTitle": "右侧栏标题",
+      "compareOne": "对比要点一",
+      "compareTwo": "对比要点二",
+      "quote": "在这里输入希望强调的核心观点或引言。",
+      "quoteAuthor": "—— 出处 / 作者",
+      "deckTitle": "无标题 PPT 演示文稿",
+      "deckSubtitle": "按 Tab 键切换编辑区域，按 F5 进入全屏放映",
+      "tipsTitle": "核心要点",
+      "tipKeyboard": "支持全键盘操作与无障碍高对比主题",
+      "tipLayouts": "支持 7 种常用版式一键切换，自动对齐不跑版",
+      "tipPptx": "支持导入 / 导出标准 .pptx 文件，可在 PowerPoint / WPS 中打开"
     }
   },
   "urlImport": {

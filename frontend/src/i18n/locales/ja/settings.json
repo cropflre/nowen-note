@@ -852,6 +852,8 @@
     "emptyHint": "保存時に自動でバージョンが記録されます",
     "noTitle": "無題",
     "loadFailed": "読み込みに失敗しました",
+    "retry": "再試行",
+    "restoreFailed": "バージョンの復元に失敗しました",
     "emptyContent": "（空のコンテンツ）",
     "selectHint": "プレビューするバージョンを選択してください",
     "versionLabel": "バージョン {{version}}",

@@ -313,11 +313,11 @@ export function formatFontFamilyDisplayName(
 }
 
 /** 预设字号档位（px） */
-export const FONT_SIZE_PRESETS: { label: string; value: string; key: string }[] = [
-  { label: "小", value: "12px", key: "small" },
-  { label: "标准", value: "16px", key: "normal" },
-  { label: "大", value: "20px", key: "large" },
-  { label: "超大", value: "24px", key: "xLarge" },
+export const FONT_SIZE_PRESETS: { value: string; key: string }[] = [
+  { value: "12px", key: "small" },
+  { value: "16px", key: "normal" },
+  { value: "20px", key: "large" },
+  { value: "24px", key: "xLarge" },
 ];
 
 /** 颜色 swatch 预设：暗色模式下也能保持可读 */

@@ -43,13 +43,14 @@ function getCommentDisplayRuntimeState(): CommentDisplayRuntimeState {
  */
 export function normalizeSharedCommentDisplayName(comment: ShareComment): ShareComment {
   const normalizedComment = normalizeShareCommentTimestamp(comment);
+  // 服务端给没留名字的访客填「匿名」；这里留空，由页面按访客自己的语言显示
   const displayName = [
     normalizedComment.displayName,
     normalizedComment.guestName,
     normalizedComment.username,
   ]
-    .find((value) => typeof value === "string" && value.trim())
-    ?.trim() || "匿名";
+    .map((value) => value?.trim())
+    .find((value) => value && value !== "匿名") ?? "";
 
   if (
     normalizedComment.username === displayName &&

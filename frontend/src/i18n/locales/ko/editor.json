@@ -523,7 +523,8 @@
     "videoInsertedFromFileManager": "비디오 삽입",
     "videoUploadFailed": "비디오 업로드 실패",
     "videoUploaded": "비디오 업로드 완료",
-    "videoUploading": "동영상 업로드 중…"
+    "videoUploading": "동영상 업로드 중…",
+    "linkPlaceholder": "https://example.com  또는  https://example.com \"제목\""
   },
   "editorTabs": {
     "close": "탭 닫기",
@@ -932,7 +933,20 @@
     "bgColorValue": "배경: {{value}}",
     "textColor": "텍스트",
     "background": "배경",
-    "clear": "지우기"
+    "clear": "지우기",
+    "fontSizes": {
+      "small": "작게",
+      "normal": "보통",
+      "large": "크게",
+      "xLarge": "아주 크게"
+    },
+    "lineHeights": {
+      "compact": "좁게",
+      "normal": "보통",
+      "comfortable": "여유 있게",
+      "loose": "넓게",
+      "double": "2배"
+    }
   },
   "editorActions": {
     "menuLabel": "확장 기능",

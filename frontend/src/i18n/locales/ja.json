@@ -120,7 +120,21 @@
     "failedAssets": "読み込めなかった画像・リソース",
     "canceled": "保存をキャンセルしました",
     "deviceFolder": "ダウンロード/Nowen Note",
-    "failed": "エクスポート失敗"
+    "failed": "エクスポート失敗",
+    "phases": {
+      "prepare": "準備しています…",
+      "assets": "画像とフォントを読み込んでいます…",
+      "render": "画像を生成しています…",
+      "renderPage": "{{current}}/{{total}} ページを生成しています…",
+      "save": "保存しています…"
+    },
+    "notices": {
+      "paged": "内容が長いため、ページごとの画像に分割しました。",
+      "scaled": "内容が長いため、画像の倍率を {{scale}} 倍に下げました。",
+      "missingImages": "読み込めなかった画像 {{number}} 件は、プレースホルダーに置き換えました。",
+      "shareUnsupported": "このブラウザーではファイルを共有できないため、ダウンロードしました。",
+      "shareOpened": "システムの共有メニューを開きました"
+    }
   },
   "mindMapAppearanceUi": {
     "label": "ノードのスタイル",
@@ -1278,6 +1292,29 @@
       "forest-calm": "森の静けさ",
       "warm-paper": "ウォームペーパー",
       "high-contrast": "アクセシブル高コントラスト"
+    },
+    "slideCopyName": "{{title}}（コピー）",
+    "untitledCopy": "コピーしたスライド",
+    "samples": {
+      "coverTitle": "プレゼンテーションのタイトル",
+      "coverSubtitle": "サブタイトル · 発表者 / 日付",
+      "sectionTitle": "第1部",
+      "quoteTitle": "中心となる考え",
+      "summaryTitle": "まとめと次のステップ",
+      "pageTitle": "スライドのタイトル",
+      "pointOne": "ポイント1：伝えたいことを簡潔に",
+      "pointTwo": "ポイント2：根拠となるデータや事例",
+      "rightTitle": "右の列のタイトル",
+      "compareOne": "比較ポイント1",
+      "compareTwo": "比較ポイント2",
+      "quote": "強調したい考えや引用をここに入力します。",
+      "quoteAuthor": "—— 出典 / 著者",
+      "deckTitle": "無題のプレゼンテーション",
+      "deckSubtitle": "Tab で編集欄を移動、F5 で全画面表示",
+      "tipsTitle": "主なポイント",
+      "tipKeyboard": "キーボードだけで操作でき、見やすい高コントラストのテーマもあります",
+      "tipLayouts": "よく使う7種類のレイアウトを切り替えでき、自動で整列します",
+      "tipPptx": "標準の .pptx を読み込み・書き出しでき、PowerPoint や WPS で開けます"
     }
   },
   "knowledgeTreeMenu": {
@@ -2803,7 +2840,8 @@
     "conversionHint": "ノートの場所は変えずにエディターを切り替えます。複雑な書式は変換後に少し変わる場合があります。",
     "templateSnapshot": "ノートの現在の内容とローカルの添付ファイルを独立したスナップショットとしてテンプレートに保存します。",
     "templateNameRequired": "テンプレート名を入力してください",
-    "templateNameTooLong": "テンプレート名は 200 文字以内にしてください"
+    "templateNameTooLong": "テンプレート名は 200 文字以内にしてください",
+    "moveMindmapToTrashConfirm": "「{{title}}」をゴミ箱に移動しますか？"
   },
   "share": {
     "outline": {
@@ -3223,7 +3261,8 @@
     "videoInsertedFromFileManager": "ビデオを挿入しました",
     "videoUploadFailed": "ビデオのアップロードに失敗しました",
     "videoUploaded": "ビデオをアップロードしました",
-    "videoUploading": "動画をアップロード中…"
+    "videoUploading": "動画をアップロード中…",
+    "linkPlaceholder": "https://example.com  または  https://example.com \"タイトル\""
   },
   "searchReplace": {
     "toolbarTitle": "検索と置換（Ctrl+F）",
@@ -5262,6 +5301,16 @@
       "presetFitness": "週間筋トレプラン",
       "presetDiet": "毎日の食事プラン",
       "quickAddPresetBar": "プリセットを追加："
+    },
+    "mascotLines": {
+      "first": "リストは空っぽ。冷たい炭酸水みたいにすっきり 🫧",
+      "second": "ひらめいたことは、Enter ですぐリストへ ✨",
+      "third": "ひとつずつチェックして、今日も着実に前へ 🌟"
+    },
+    "overdueUnits": {
+      "minutes": "{{count}}分",
+      "hours": "{{count}}時間",
+      "days": "{{count}}日"
     }
   },
   "habits": {
@@ -5888,6 +5937,8 @@
     "emptyHint": "ここに最初のモーメントを書く",
     "loadMore": "詳細をもっと読み込む",
     "loadingMore": "読み込み中…",
+    "loadFailed": "モーメントを読み込めませんでした",
+    "retry": "再試行",
     "statsLine": "合計{{total}}件 · {{today}}日分",
     "addImage": "画像を追加",
     "image": "画像",
@@ -6016,7 +6067,12 @@
     "aiReportSources": "{{count}}件の投稿を読む",
     "aiReportTitle": "AI週次／月次レポート",
     "aiReportUse": "コンポーザーで使用",
-    "aiReportWeek": "今週"
+    "aiReportWeek": "今週",
+    "mascotLines": {
+      "first": "いま浮かんだ小さな思いを泡に閉じ込めよう 🫧",
+      "second": "スクリーンショットの貼り付け、動画のドロップ、Markdown も使えます ✨",
+      "third": "今日の気分を選んで、最初のモーメントを書いてみよう 😊"
+    }
   },
   "download": {
     "title": "クライアントのダウンロード",
@@ -6196,6 +6252,8 @@
     "emptyHint": "保存時に自動でバージョンが記録されます",
     "noTitle": "無題",
     "loadFailed": "読み込みに失敗しました",
+    "retry": "再試行",
+    "restoreFailed": "バージョンの復元に失敗しました",
     "emptyContent": "（空のコンテンツ）",
     "selectHint": "プレビューするバージョンを選択してください",
     "versionLabel": "バージョン {{version}}",
@@ -8467,7 +8525,20 @@
     "bgColorValue": "背景：{{value}}",
     "textColor": "テキスト",
     "background": "背景",
-    "clear": "クリア"
+    "clear": "クリア",
+    "fontSizes": {
+      "small": "小",
+      "normal": "標準",
+      "large": "大",
+      "xLarge": "特大"
+    },
+    "lineHeights": {
+      "compact": "狭い",
+      "normal": "標準",
+      "comfortable": "ゆったり",
+      "loose": "広い",
+      "double": "2倍"
+    }
   },
   "desktopSafety": {
     "openFailed": "データディレクトリを開けませんでした",
@@ -8614,7 +8685,8 @@
     "movedRoot": "ルートに移動しました",
     "moveRootFailed": "ルートに移動できませんでした",
     "movedItemsRoot": "{{count}} 件をルートに移動しました",
-    "moveItemsRoot": "{{count}} 件をルートに移動"
+    "moveItemsRoot": "{{count}} 件をルートに移動",
+    "scrollbar": "コンテンツツリーのスクロールバー"
   },
   "issues": {
     "title": "ワークスペースの問題",
@@ -9851,6 +9923,12 @@
         "added": "「{{layout}}」レイアウトにダッシュボードに追加されました（レイアウトはこのデバイス上に保存されます）",
         "alreadyAdded": "このアプリはすでに現在のレイアウトに含まれています",
         "layoutFull": "現在のレイアウトには{{max}}枚のカードが含まれています。まず1枚を削除してください。"
+      },
+      "greetings": {
+        "night": "夜も更けました",
+        "morning": "おはようございます",
+        "afternoon": "こんにちは",
+        "evening": "こんばんは"
       }
     },
     "builtin": {

@@ -10,12 +10,12 @@ const LINE_HEIGHT_TYPES = [
   "tableHeader",
 ] as const;
 
-export const LINE_HEIGHT_PRESETS: { label: string; value: string; key: string }[] = [
-  { label: "紧凑", value: "1", key: "compact" },
-  { label: "标准", value: "1.4", key: "normal" },
-  { label: "舒适", value: "1.6", key: "comfortable" },
-  { label: "宽松", value: "1.8", key: "loose" },
-  { label: "双倍", value: "2", key: "double" },
+export const LINE_HEIGHT_PRESETS: { value: string; key: string }[] = [
+  { value: "1", key: "compact" },
+  { value: "1.4", key: "normal" },
+  { value: "1.6", key: "comfortable" },
+  { value: "1.8", key: "loose" },
+  { value: "2", key: "double" },
 ];
 
 declare module "@tiptap/core" {

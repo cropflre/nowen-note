@@ -930,7 +930,8 @@
     "movedRoot": "已移动到根目录",
     "moveRootFailed": "移动到根目录失败",
     "movedItemsRoot": "已将 {{count}} 项移动到根目录",
-    "moveItemsRoot": "将 {{count}} 项移动到根目录"
+    "moveItemsRoot": "将 {{count}} 项移动到根目录",
+    "scrollbar": "内容树滚动条"
   },
   "issues": {
     "title": "工作区议题",

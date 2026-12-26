@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import i18n from "@/i18n";
 import { chooseRasterPlan, computePageSlices } from "@/lib/noteImageExportCore";
 import { noteContentToExportHtml } from "@/lib/exportService";
 import {
@@ -8,6 +9,8 @@ import {
   normalizeExportTable,
   normalizeExportTables,
 } from "@/lib/noteImageExportTables";
+
+beforeAll(async () => { await i18n.changeLanguage("zh-CN"); });
 
 describe("note image export canvas planning", () => {
   it("keeps ordinary notes as a single high-resolution long image", () => {
@@ -35,7 +38,7 @@ describe("note image export canvas planning", () => {
 
     expect(plan.mode).toBe("pages");
     expect(plan.slices.length).toBeGreaterThan(10);
-    expect(plan.warning).toContain("Canvas");
+    expect(plan.warning).toBe("内容太长，已自动改为分页图片。");
     expect(plan.slices.reduce((sum, slice) => sum + slice.height, 0)).toBe(24000);
   });
 

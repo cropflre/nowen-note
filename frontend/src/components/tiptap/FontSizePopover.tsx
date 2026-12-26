@@ -121,7 +121,7 @@ export function FontSizePopover({ editor, iconSize = 15, compact = false }: Font
                 )}
               >
                 {/* 弹层内统一字号，避免 24px"超大"撑破布局；预览效果在编辑区呈现 */}
-                <span className="text-[13px] font-medium leading-tight">{p.label}</span>
+                <span className="text-[13px] font-medium leading-tight">{t(`editorToolbar.fontSizes.${p.key}`)}</span>
                 <span className="text-[10px] text-tx-tertiary">{p.value}</span>
               </button>
             ))}

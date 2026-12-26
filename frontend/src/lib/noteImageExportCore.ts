@@ -1,6 +1,7 @@
 import { AI_CONTENT_LABEL, readNoteAiProvenance, type AiProvenance } from "@/lib/aiContentProvenance";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { addAiImageMetadata, aiXmpMetadata, readHtmlAiProvenance } from "@/lib/aiExportMetadata";
+import i18next from "i18next";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
 import { common, createLowlight } from "lowlight";
@@ -47,7 +48,6 @@ export interface NoteImageExportProgress {
   phase: "prepare" | "assets" | "render" | "save";
   current: number;
   total: number;
-  message: string;
 }
 
 export interface NoteImageExportOptions {
@@ -449,7 +449,7 @@ async function prepareHost(
   themeOption: NoteImageExportTheme,
   progress?: (progress: NoteImageExportProgress) => void,
 ): Promise<PreparedHost> {
-  progress?.({ phase: "prepare", current: 0, total: 1, message: "正在生成最终预览…" });
+  progress?.({ phase: "prepare", current: 0, total: 1 });
 
   let bodyHtml = noteContentToExportHtml(note.content || "", note.contentText || "", note.contentFormat);
   // #790：图片/SVG 导出也必须冻结实时脑图引用，不能依赖导出后的应用运行时。
@@ -472,7 +472,7 @@ async function prepareHost(
     ],
   });
 
-  progress?.({ phase: "assets", current: 0, total: 1, message: "正在加载图片和字体…" });
+  progress?.({ phase: "assets", current: 0, total: 1 });
   bodyHtml = await inlineRemainingImages(bodyHtml, failedResources);
   assertExportHtmlHasContent(note.contentText || "", bodyHtml, "note-image");
 
@@ -536,7 +536,7 @@ async function prepareHost(
     throw new Error(`有 ${overflowingTables.length} 个表格仍超出导出画布，已停止生成可能缺列的图片`);
   }
   const height = Math.max(120, Math.ceil(article.scrollHeight));
-  progress?.({ phase: "assets", current: 1, total: 1, message: "图片和字体已准备完成" });
+  progress?.({ phase: "assets", current: 1, total: 1 });
 
   return {
     host,
@@ -613,7 +613,7 @@ export function chooseRasterPlan(args: {
       scale: Math.min(requestedScale, 2),
       slices: computePageSlices(args.height, PAGE_SLICE_HEIGHT, args.blockBottoms || []),
       warning: args.layout !== "pages"
-        ? "内容超过浏览器安全 Canvas 尺寸，已自动改为分页图片，避免生成空白图。"
+        ? i18next.t("noteImageExportUi.notices.paged")
         : undefined,
     };
   }
@@ -623,7 +623,7 @@ export function chooseRasterPlan(args: {
     scale: clamp(safeScale, 0.85, requestedScale),
     slices: [{ offset: 0, height: args.height }],
     warning: safeScale < requestedScale
-      ? `为避免 Canvas 超限，导出倍率已自动调整为 ${safeScale.toFixed(2)}x。`
+      ? i18next.t("noteImageExportUi.notices.scaled", { scale: safeScale.toFixed(2) })
       : undefined,
   };
 }
@@ -736,7 +736,7 @@ async function saveFiles(
       file.displayPath = saved.displayPath;
     }
     return {
-      displayPath: files.length === 1 ? files[0].displayPath : `Pictures/Nowen Note（${files.length} 张）`,
+      displayPath: files.length === 1 ? files[0].displayPath : "Pictures/Nowen Note",
       openUri: files[0]?.uri,
       files,
     };
@@ -755,28 +755,28 @@ async function saveFiles(
       ? { blob: files[0].blob, name: files[0].fileName }
       : await zipFiles(files, baseName);
     saveAs(target.blob, target.name);
-    return { displayPath: "浏览器下载目录（具体位置由浏览器设置决定）", files };
+    return { displayPath: i18next.t("noteImageExportUi.browserDownloads"), files };
   }
 
   if (destination === "share") {
     if (isAndroidNative()) {
       await shareNativeFiles(files.map((file) => ({ blob: file.blob, fileName: file.fileName, mimeType: file.mimeType })));
-      return { displayPath: "已打开 Android 系统分享面板", files };
+      return { displayPath: i18next.t("noteImageExportUi.notices.shareOpened"), files };
     }
 
     const shareFiles = files.map((file) => new File([file.blob], file.fileName, { type: file.mimeType }));
     if (navigator.share && (!navigator.canShare || navigator.canShare({ files: shareFiles }))) {
       await navigator.share({ files: shareFiles, title: baseName });
-      return { displayPath: "已打开系统分享面板", files };
+      return { displayPath: i18next.t("noteImageExportUi.notices.shareOpened"), files };
     }
-    warnings.push("当前浏览器不支持文件分享，已改为下载。 ");
+    warnings.push(i18next.t("noteImageExportUi.notices.shareUnsupported"));
   }
 
   const target = files.length === 1
     ? { blob: files[0].blob, name: files[0].fileName }
     : await zipFiles(files, baseName);
   saveAs(target.blob, target.name);
-  return { displayPath: "浏览器下载目录（具体位置由浏览器设置决定）", files };
+  return { displayPath: i18next.t("noteImageExportUi.browserDownloads"), files };
 }
 
 export async function exportNoteImageDetailed(
@@ -796,7 +796,7 @@ export async function exportNoteImageDetailed(
     let paginated = false;
 
     if (format === "svg") {
-      options.onProgress?.({ phase: "render", current: 0, total: 1, message: "正在生成 SVG…" });
+      options.onProgress?.({ phase: "render", current: 0, total: 1 });
       const blob = createSvgBlob(prepared, provenance);
       files = [{
         blob,
@@ -805,7 +805,7 @@ export async function exportNoteImageDetailed(
         width: prepared.width,
         height: prepared.height + (provenance ? Math.ceil(Math.max(16, Math.ceil(Math.min(prepared.width, prepared.height) * 0.06)) * 1.7) : 0),
       }];
-      options.onProgress?.({ phase: "render", current: 1, total: 1, message: "SVG 已生成" });
+      options.onProgress?.({ phase: "render", current: 1, total: 1 });
     } else {
       const plan = chooseRasterPlan({
         width: prepared.width,
@@ -824,7 +824,6 @@ export async function exportNoteImageDetailed(
           phase: "render",
           current: index,
           total: plan.slices.length,
-          message: plan.slices.length > 1 ? `正在渲染第 ${index + 1}/${plan.slices.length} 页…` : "正在渲染高清图片…",
         });
         const canvas = await renderSlice(prepared, plan.slices[index], plan.scale, provenance);
         const blob = await addAiImageMetadata(await canvasToBlob(canvas, mimeType, quality), provenance);
@@ -837,10 +836,10 @@ export async function exportNoteImageDetailed(
           height: canvas.height,
         });
       }
-      options.onProgress?.({ phase: "render", current: plan.slices.length, total: plan.slices.length, message: "图片渲染完成" });
+      options.onProgress?.({ phase: "render", current: plan.slices.length, total: plan.slices.length });
     }
 
-    options.onProgress?.({ phase: "save", current: 0, total: files.length, message: "正在保存导出结果…" });
+    options.onProgress?.({ phase: "save", current: 0, total: files.length });
     const saved = await saveFiles(files, destination, baseName, warnings);
     if (saved.canceled) {
       return {
@@ -854,10 +853,10 @@ export async function exportNoteImageDetailed(
         paginated,
       };
     }
-    options.onProgress?.({ phase: "save", current: files.length, total: files.length, message: "导出完成" });
+    options.onProgress?.({ phase: "save", current: files.length, total: files.length });
 
     if (prepared.failedResources.length) {
-      warnings.push(`有 ${prepared.failedResources.length} 张图片或资源加载失败，导出结果中已放置占位图。`);
+      warnings.push(i18next.t("noteImageExportUi.notices.missingImages", { number: prepared.failedResources.length }));
     }
 
     return {

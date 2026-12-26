@@ -120,7 +120,21 @@
     "failedAssets": "加载失败的图片/资源",
     "canceled": "已取消保存",
     "deviceFolder": "下载/Nowen Note",
-    "failed": "导出失败"
+    "failed": "导出失败",
+    "phases": {
+      "prepare": "正在准备…",
+      "assets": "正在加载图片和字体…",
+      "render": "正在生成图片…",
+      "renderPage": "正在生成第 {{current}}/{{total}} 页…",
+      "save": "正在保存…"
+    },
+    "notices": {
+      "paged": "内容太长，已自动改为分页图片。",
+      "scaled": "内容较长，清晰度已自动调整为 {{scale}} 倍。",
+      "missingImages": "有 {{number}} 张图片没能加载，导出结果里用占位图代替。",
+      "shareUnsupported": "当前浏览器不支持分享文件，已改为下载。",
+      "shareOpened": "已打开系统分享面板"
+    }
   },
   "mindMapAppearanceUi": {
     "label": "节点样式",
@@ -1278,6 +1292,29 @@
       "forest-calm": "森系青绿",
       "warm-paper": "暖纸米白",
       "high-contrast": "无障碍高对比"
+    },
+    "slideCopyName": "{{title}}（副本）",
+    "untitledCopy": "副本页",
+    "samples": {
+      "coverTitle": "演示文稿标题",
+      "coverSubtitle": "副标题 · 汇报人 / 日期",
+      "sectionTitle": "第一部分",
+      "quoteTitle": "核心观点",
+      "summaryTitle": "总结与下一步",
+      "pageTitle": "页面标题",
+      "pointOne": "要点一：简明阐述核心信息",
+      "pointTwo": "要点二：补充支撑数据或案例",
+      "rightTitle": "右侧栏标题",
+      "compareOne": "对比要点一",
+      "compareTwo": "对比要点二",
+      "quote": "在这里输入希望强调的核心观点或引言。",
+      "quoteAuthor": "—— 出处 / 作者",
+      "deckTitle": "无标题 PPT 演示文稿",
+      "deckSubtitle": "按 Tab 键切换编辑区域，按 F5 进入全屏放映",
+      "tipsTitle": "核心要点",
+      "tipKeyboard": "支持全键盘操作与无障碍高对比主题",
+      "tipLayouts": "支持 7 种常用版式一键切换，自动对齐不跑版",
+      "tipPptx": "支持导入 / 导出标准 .pptx 文件，可在 PowerPoint / WPS 中打开"
     }
   },
   "knowledgeTreeMenu": {
@@ -2803,7 +2840,8 @@
     "conversionHint": "笔记会在原位置切换编辑器。复杂排版在两种格式之间转换时可能略有差异。",
     "templateSnapshot": "模板会保存当前笔记内容和本地附件的独立快照。",
     "templateNameRequired": "模板名称不能为空",
-    "templateNameTooLong": "模板名称不能超过 200 个字符"
+    "templateNameTooLong": "模板名称不能超过 200 个字符",
+    "moveMindmapToTrashConfirm": "确定将“{{title}}”移到回收站吗？"
   },
   "share": {
     "outline": {
@@ -3223,7 +3261,8 @@
     "videoInsertedFromFileManager": "视频已插入",
     "videoUploadFailed": "视频上传失败",
     "videoUploaded": "视频已上传",
-    "videoUploading": "正在上传视频..."
+    "videoUploading": "正在上传视频...",
+    "linkPlaceholder": "https://example.com  或  https://example.com \"标题\""
   },
   "searchReplace": {
     "toolbarTitle": "查找替换 (Ctrl+F)",
@@ -5262,6 +5301,16 @@
       "presetFitness": "每周健身计划",
       "presetDiet": "每日饮食计划",
       "quickAddPresetBar": "一键叠加预设："
+    },
+    "mascotLines": {
+      "first": "清单空空如也，像喝了一口冰气泡水一样清爽 🫧",
+      "second": "有灵光一闪的想法？按 Enter 马上抓进清单里 ✨",
+      "third": "一步一个小勾勾，今天也在稳稳向前走 🌟"
+    },
+    "overdueUnits": {
+      "minutes": "{{count}}分钟",
+      "hours": "{{count}}小时",
+      "days": "{{count}}天"
     }
   },
   "habits": {
@@ -5888,6 +5937,8 @@
     "emptyHint": "在上方写下你的第一条动态吧",
     "loadMore": "加载更多",
     "loadingMore": "加载中...",
+    "loadFailed": "说说加载失败",
+    "retry": "重试",
     "statsLine": "共 {{total}} 条 · 今日 {{today}} 条",
     "addImage": "添加图片",
     "image": "图片",
@@ -6016,7 +6067,12 @@
     "aiReportSources": "已读取 {{count}} 条说说",
     "aiReportTitle": "AI 周报 / 月报",
     "aiReportUse": "放入发布框",
-    "aiReportWeek": "本周"
+    "aiReportWeek": "本周",
+    "mascotLines": {
+      "first": "把此刻冒出来的小念头装进气泡里吧 🫧",
+      "second": "支持直接粘贴截图、拖入视频和 Markdown 哦 ✨",
+      "third": "给今天挑个心情小贴纸，写下第一条瞬间吧 😊"
+    }
   },
   "download": {
     "title": "下载客户端",
@@ -6196,6 +6252,8 @@
     "emptyHint": "编辑保存后会自动记录",
     "noTitle": "无标题",
     "loadFailed": "加载失败",
+    "retry": "重试",
+    "restoreFailed": "恢复版本失败",
     "emptyContent": "（空内容）",
     "selectHint": "选择一个版本查看内容",
     "versionLabel": "版本 {{version}}",
@@ -8467,7 +8525,20 @@
     "bgColorValue": "背景: {{value}}",
     "textColor": "文字",
     "background": "背景",
-    "clear": "清除"
+    "clear": "清除",
+    "fontSizes": {
+      "small": "小",
+      "normal": "标准",
+      "large": "大",
+      "xLarge": "超大"
+    },
+    "lineHeights": {
+      "compact": "紧凑",
+      "normal": "标准",
+      "comfortable": "舒适",
+      "loose": "宽松",
+      "double": "双倍"
+    }
   },
   "desktopSafety": {
     "openFailed": "打开数据目录失败",
@@ -8614,7 +8685,8 @@
     "movedRoot": "已移动到根目录",
     "moveRootFailed": "移动到根目录失败",
     "movedItemsRoot": "已将 {{count}} 项移动到根目录",
-    "moveItemsRoot": "将 {{count}} 项移动到根目录"
+    "moveItemsRoot": "将 {{count}} 项移动到根目录",
+    "scrollbar": "内容树滚动条"
   },
   "issues": {
     "title": "工作区议题",
@@ -9851,6 +9923,12 @@
         "added": "已添加到工作台的“{{layout}}”布局（布局只保存在此设备）",
         "alreadyAdded": "这个应用已在当前布局中",
         "layoutFull": "当前布局已有 {{max}} 张卡片，请先移除一张再添加"
+      },
+      "greetings": {
+        "night": "夜深好梦",
+        "morning": "早安，元气开工",
+        "afternoon": "午后好时光",
+        "evening": "晚上好，轻松复盘"
       }
     },
     "builtin": {

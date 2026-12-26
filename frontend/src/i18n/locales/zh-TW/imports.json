@@ -125,6 +125,29 @@
       "forest-calm": "森系青綠",
       "warm-paper": "暖紙米白",
       "high-contrast": "無障礙高對比"
+    },
+    "slideCopyName": "{{title}}（副本）",
+    "untitledCopy": "副本頁",
+    "samples": {
+      "coverTitle": "簡報標題",
+      "coverSubtitle": "副標題 · 簡報者 / 日期",
+      "sectionTitle": "第一部分",
+      "quoteTitle": "核心觀點",
+      "summaryTitle": "總結與下一步",
+      "pageTitle": "頁面標題",
+      "pointOne": "要點一：簡明闡述核心資訊",
+      "pointTwo": "要點二：補充支撐資料或案例",
+      "rightTitle": "右側欄標題",
+      "compareOne": "對比要點一",
+      "compareTwo": "對比要點二",
+      "quote": "在這裡輸入希望強調的核心觀點或引言。",
+      "quoteAuthor": "—— 出處 / 作者",
+      "deckTitle": "無標題 PPT 簡報",
+      "deckSubtitle": "按 Tab 鍵切換編輯區域，按 F5 進入全螢幕放映",
+      "tipsTitle": "核心要點",
+      "tipKeyboard": "支援全鍵盤操作與無障礙高對比主題",
+      "tipLayouts": "支援 7 種常用版式一鍵切換，自動對齊不跑版",
+      "tipPptx": "支援匯入 / 匯出標準 .pptx 檔案，可在 PowerPoint / WPS 中開啟"
     }
   },
   "urlImport": {

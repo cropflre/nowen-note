@@ -32,7 +32,7 @@ export function useLinkActions({ editor, t }: LinkActionsOptions) {
 
     const url = await promptDialog({
       title: t("tiptap.link"),
-      placeholder: 'https://example.com  或  https://example.com "标题"',
+      placeholder: t("tiptap.linkPlaceholder"),
       defaultValue,
       confirmText: t("common.confirm"),
       cancelText: t("common.cancel"),

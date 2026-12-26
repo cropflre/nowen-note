@@ -852,6 +852,8 @@
     "emptyHint": "저장 시 자동으로 버전 기록됩니다",
     "noTitle": "제목 없음",
     "loadFailed": "로드에 실패했습니다",
+    "retry": "다시 시도",
+    "restoreFailed": "버전 복원에 실패했습니다",
     "emptyContent": "(빈 내용)",
     "selectHint": "미리 볼 버전을 선택하세요",
     "versionLabel": "버전 {{version}}",

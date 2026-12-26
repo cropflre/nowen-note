@@ -573,6 +573,12 @@
         "added": "已新增到工作台的“{{layout}}”佈局（佈局只儲存在此裝置）",
         "alreadyAdded": "這個應用已在當前佈局中",
         "layoutFull": "當前佈局已有 {{max}} 張卡片，請先移除一張再新增"
+      },
+      "greetings": {
+        "night": "夜深好夢",
+        "morning": "早安，元氣開工",
+        "afternoon": "午後好時光",
+        "evening": "晚安，輕鬆回顧"
       }
     },
     "builtin": {

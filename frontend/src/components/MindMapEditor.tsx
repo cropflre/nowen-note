@@ -1806,8 +1806,9 @@ export default function MindMapCenter({
       setMaps((prev) => prev.map((m) => m.id === mapId ? { ...m, starred: (updated as any).starred } : m));
     } catch (err) {
       console.error("Failed to toggle star:", err);
+      toast.error(err instanceof Error && err.message ? err.message : t("common.operationFailed"));
     }
-  }, []);
+  }, [t]);
 
   const handleSelect = useCallback(async (id: string) => {
     const requestId = ++mapLoadRequestRef.current;

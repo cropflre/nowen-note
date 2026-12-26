@@ -391,7 +391,7 @@ const PptDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     const copy = createSlide(currentSlide.layout, {
       ...currentSlide,
       id: undefined,
-      title: currentSlide.title ? `${currentSlide.title}（副本）` : "副本页",
+      title: currentSlide.title ? t("pptEditor.slideCopyName", { title: currentSlide.title }) : t("pptEditor.untitledCopy"),
     });
     const insertAt = safeActiveIndex + 1;
     updateDeck(
