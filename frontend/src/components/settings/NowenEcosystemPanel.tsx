@@ -4,10 +4,8 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useTranslation } from "react-i18next";
 import {
   ArrowUpRight,
-  BookOpenText,
   BookmarkCheck,
   Check,
-  Clapperboard,
   Copy,
   ExternalLink,
   Globe,
@@ -18,6 +16,8 @@ import {
   ZoomIn,
 } from "lucide-react";
 import miniProgramQr from "@/assets/community/nowen-miniprogram.png";
+import nowenReaderLogo from "@/assets/ecosystem/nowen-reader.png";
+import nowenVideoLogo from "@/assets/ecosystem/nowen-video.svg";
 import { MOTION_SPRING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import {
@@ -30,7 +30,9 @@ const MINI_PROGRAM_NAME = "NOWEN弄文";
 
 interface EcosystemProductConfig {
   id: "video" | "reader" | "bookmark" | "miniprogram";
-  icon: typeof Clapperboard;
+  icon?: typeof BookmarkCheck;
+  logoSrc?: string;
+  logoClassName?: string;
   toneClass: string;
   cardTint: string;
   pillTone: string;
@@ -42,8 +44,9 @@ interface EcosystemProductConfig {
 const ECOSYSTEM_PRODUCTS: EcosystemProductConfig[] = [
   {
     id: "video",
-    icon: Clapperboard,
-    toneClass: "from-rose-500/25 to-amber-500/20 text-rose-600 ring-rose-500/25 dark:text-rose-300",
+    logoSrc: nowenVideoLogo,
+    logoClassName: "scale-[1.04]",
+    toneClass: "bg-[#0b182e] ring-slate-900/15 dark:ring-white/15",
     cardTint: "from-rose-500/[0.07] via-white/90 to-amber-500/[0.04] dark:from-rose-500/[0.11] dark:via-zinc-900/75 dark:to-amber-500/[0.06]",
     pillTone: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
     githubUrl: "https://github.com/cropflre/nowen-video",
@@ -51,8 +54,8 @@ const ECOSYSTEM_PRODUCTS: EcosystemProductConfig[] = [
   },
   {
     id: "reader",
-    icon: BookOpenText,
-    toneClass: "from-violet-500/25 to-indigo-500/20 text-violet-600 ring-violet-500/25 dark:text-violet-300",
+    logoSrc: nowenReaderLogo,
+    toneClass: "bg-[#040e21] ring-slate-900/15 dark:ring-white/15",
     cardTint: "from-violet-500/[0.07] via-white/90 to-indigo-500/[0.04] dark:from-violet-500/[0.11] dark:via-zinc-900/75 dark:to-indigo-500/[0.06]",
     pillTone: "bg-violet-500/10 text-violet-700 dark:text-violet-300",
     githubUrl: "https://github.com/cropflre/nowen-reader",
@@ -202,6 +205,9 @@ export default function NowenEcosystemPanel() {
                     <div className="flex min-w-0 items-start gap-3">
                       <PlayfulSettingsEmblem
                         icon={product.icon}
+                        imageSrc={product.logoSrc}
+                        imageAlt={name}
+                        imageClassName={product.logoClassName}
                         toneClass={product.toneClass}
                         size="md"
                         title={name}

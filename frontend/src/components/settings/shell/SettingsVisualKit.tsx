@@ -17,7 +17,10 @@ const SPARKLE_VECTORS = [
 ] as const;
 
 export interface PlayfulSettingsEmblemProps {
-  icon: LucideIcon;
+  icon?: LucideIcon;
+  imageSrc?: string;
+  imageAlt?: string;
+  imageClassName?: string;
   toneClass: string;
   size?: "sm" | "md" | "lg";
   title?: string;
@@ -30,6 +33,9 @@ export interface PlayfulSettingsEmblemProps {
  */
 export function PlayfulSettingsEmblem({
   icon: Icon,
+  imageSrc,
+  imageAlt,
+  imageClassName,
   toneClass,
   size = "md",
   title,
@@ -69,14 +75,26 @@ export function PlayfulSettingsEmblem({
       title={title}
       aria-label={title}
       className={cn(
-        "nowen-playful-emblem inline-flex shrink-0 cursor-pointer select-none items-center justify-center bg-gradient-to-br ring-1 ring-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
+        "nowen-playful-emblem inline-flex shrink-0 cursor-pointer select-none items-center justify-center ring-1 ring-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
+        !imageSrc && "bg-gradient-to-br",
         sizeClass,
         toneClass,
         booped && "nowen-playful-emblem--booped",
         className,
       )}
     >
-      <Icon size={iconSize} aria-hidden />
+      {imageSrc ? (
+        <span className="block h-full w-full overflow-hidden rounded-[inherit]">
+          <img
+            src={imageSrc}
+            alt={imageAlt ?? title ?? ""}
+            draggable={false}
+            className={cn("h-full w-full object-cover", imageClassName)}
+          />
+        </span>
+      ) : (
+        Icon && <Icon size={iconSize} aria-hidden />
+      )}
       {!reducedMotion && burstKey > 0 && (
         <span key={burstKey} aria-hidden className="pointer-events-none absolute inset-0 overflow-visible">
           {SPARKLE_VECTORS.map((vec, index) => (

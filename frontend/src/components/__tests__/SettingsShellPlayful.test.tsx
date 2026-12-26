@@ -192,6 +192,14 @@ describe("SettingsModal playful & tactile shell", () => {
     expect(text).toContain("弄文书签");
     expect(text).toContain("NOWEN弄文");
 
+    // Verify official Nowen brand logos render for Nowen Video and NowenReader
+    const videoLogo = document.body.querySelector<HTMLImageElement>('img[alt="弄文影视"]');
+    const readerLogo = document.body.querySelector<HTMLImageElement>('img[alt="弄文阅读"]');
+    expect(videoLogo).toBeTruthy();
+    expect(videoLogo?.getAttribute("src")).toBeTruthy();
+    expect(readerLogo).toBeTruthy();
+    expect(readerLogo?.getAttribute("src")).toBeTruthy();
+
     // Verify WeChat Mini Program QR code renders and opens Lightbox on click
     const qrBtn = document.body.querySelector<HTMLButtonElement>('button[aria-label="NOWEN弄文微信小程序码"]')!;
     expect(qrBtn).toBeTruthy();
