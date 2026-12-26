@@ -128,6 +128,20 @@ describe("HtmlPreviewPane responsive clipped article (#789)", () => {
     expect(responsiveStyles).toMatch(/:where\(pre, pre \*, code, code \*\)[\s\S]*?white-space: pre !important/);
   });
 
+  it("gives headings, lists, links and quotes a default look that inline styles can still override", () => {
+    const styles = readFileSync(resolve(process.cwd(), "src/components/HtmlPreviewPane.css"), "utf8");
+    const base = styles.slice(0, styles.indexOf("@media"));
+    for (const [tag, property] of [
+      ["h1", "font-size"], ["h2", "font-size"], ["h3", "font-size"], ["h4", "font-weight"], ["p", "margin"],
+      ["ul", "list-style"], ["ol", "list-style"], ["a", "color"], ["blockquote", "border-left"], ["code", "background"],
+    ]) {
+      const rules = [...base.matchAll(/^\.html-preview-content :where\(([^)]*)\) \{([^}]*)\}/gm)]
+        .filter(([, tags, body]) => tags.split(", ").includes(tag) && new RegExp(`^\\s*${property}:`, "m").test(body));
+      expect(rules, `${tag} ${property}`).toHaveLength(1);
+      expect(rules[0][2]).not.toMatch(new RegExp(`${property}:[^;]*!important`));
+    }
+  });
+
   it("continues rendering full-page clones in a sandboxed iframe without the fragment CSS wrapper", async () => {
     const fullPage = '<!DOCTYPE html><html><head><title>网页克隆</title></head><body><p style="width:980px">完整网页</p></body></html>';
     await act(async () => {

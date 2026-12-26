@@ -6,6 +6,7 @@ import { MarkdownPreview } from "@/components/MarkdownPreview";
 import { NoteLinkPreviewAnchor } from "@/components/NoteLinkPreview";
 import { openInternalNoteLink } from "@/lib/blockNavigation";
 import { resolveAttachmentUrl } from "@/lib/api";
+import { COMPACT_MARKDOWN_CLASS } from "@/lib/compactMarkdown";
 import { cn } from "@/lib/utils";
 import type { Note } from "@/types";
 
@@ -307,7 +308,7 @@ export default function DailyJournalContentPreview({
         <TiptapJournalPreview content={note.content || ""} fallback={note.contentText || ""} />
       ) : format === "html" ? (
         <div
-          className="prose prose-sm max-w-none text-tx-secondary prose-a:text-accent-primary prose-p:my-2 dark:prose-invert"
+          className={cn("text-sm text-tx-secondary", COMPACT_MARKDOWN_CLASS)}
           dangerouslySetInnerHTML={{ __html: safeHtml }}
         />
       ) : (

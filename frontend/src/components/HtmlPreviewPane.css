@@ -14,6 +14,96 @@
   box-sizing: border-box;
 }
 
+/* Tailwind 的重置去掉了标题大小、列表符号和链接颜色，片段自己又没带样式，这里补上默认排版。
+ * :where() 不增加优先级，写在标签上的样式照常生效。 */
+.html-preview-content {
+  color: var(--pm-text);
+  line-height: 1.7;
+}
+
+.html-preview-content :where(p) {
+  margin: 0.6em 0;
+}
+
+.html-preview-content :where(h1, h2, h3, h4, h5, h6) {
+  margin: 1.2em 0 0.5em;
+  color: var(--pm-heading);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.html-preview-content :where(h1) {
+  font-size: 1.6em;
+}
+
+.html-preview-content :where(h2) {
+  font-size: 1.35em;
+}
+
+.html-preview-content :where(h3) {
+  font-size: 1.15em;
+}
+
+.html-preview-content :where(ul, ol) {
+  margin: 0.6em 0;
+  padding-left: 1.6em;
+}
+
+.html-preview-content :where(ul) {
+  list-style: disc;
+}
+
+.html-preview-content :where(ol) {
+  list-style: decimal;
+}
+
+.html-preview-content :where(li) {
+  margin: 0.25em 0;
+}
+
+.html-preview-content :where(li > p) {
+  margin: 0;
+}
+
+.html-preview-content :where(a) {
+  color: var(--color-accent-primary);
+  text-decoration: underline;
+}
+
+.html-preview-content :where(blockquote) {
+  margin: 1em 0;
+  padding-left: 1em;
+  border-left: 3px solid var(--pm-blockquote-border);
+  color: var(--pm-blockquote-text);
+}
+
+.html-preview-content :where(code) {
+  padding: 0.15em 0.4em;
+  border-radius: 4px;
+  background: var(--pm-code-bg);
+  font-size: 0.9em;
+}
+
+.html-preview-content :where(pre) {
+  margin: 1em 0;
+  padding: 0.75em 1em;
+  border: 1px solid var(--pm-pre-border);
+  border-radius: 8px;
+  background: var(--pm-pre-bg);
+  color: var(--pm-pre-text);
+}
+
+.html-preview-content :where(pre code) {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.html-preview-content :where(hr) {
+  margin: 1.5em 0;
+  border-top: 1px solid var(--pm-hr);
+}
+
 /* The imported source URL is often one long unbroken mp.weixin.qq.com link. */
 .html-preview-content :where(a) {
   overflow-wrap: anywhere !important;

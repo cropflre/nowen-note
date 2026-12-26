@@ -10,7 +10,7 @@
  *
  *   2. **HTML 片段**（普通 clipper 剪藏）：
  *      使用 DOMPurify + `dangerouslySetInnerHTML` 渲染，
- *      配合 Tailwind prose 样式。
+ *      默认排版见 HtmlPreviewPane.css。
  *
  * 安全：
  *   - iframe 模式使用 sandbox 属性限制脚本执行
@@ -286,14 +286,7 @@ const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
             ref={containerRef}
             data-inline-comment-surface="html"
             data-inline-comment-note-id={note.id}
-            className="html-preview-content prose prose-sm dark:prose-invert max-w-none
-              prose-headings:text-zinc-800 dark:prose-headings:text-zinc-200
-              prose-p:text-zinc-600 dark:prose-p:text-zinc-300
-              prose-a:text-indigo-500
-              prose-code:text-indigo-600 dark:prose-code:text-indigo-400
-              prose-blockquote:border-indigo-300 dark:prose-blockquote:border-indigo-700
-              prose-pre:bg-zinc-900 prose-pre:text-zinc-100
-              prose-img:rounded-lg prose-img:border prose-img:border-zinc-200 dark:prose-img:border-zinc-800"
+            className="html-preview-content"
             onClick={handleClick}
             dangerouslySetInnerHTML={{ __html: cleanHtml }}
           />
