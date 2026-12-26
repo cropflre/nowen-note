@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, getCurrentWorkspace } from "@/lib/api";
 import { pushAppPathState } from "@/lib/appPathNavigation";
+import { getModuleRoutePath } from "@/lib/moduleRoutes";
 import {
   formatAppDate,
   formatDateKeyInTimeZone,
@@ -38,7 +39,7 @@ function useCardData<T>(load: () => Promise<T>, refreshKey: string): [Load<T>, (
 function useOpenInApp() {
   const actions = useAppActions();
   const openView = useCallback((view: ViewMode) => {
-    pushAppPathState("/");
+    pushAppPathState(getModuleRoutePath(view) ?? "/");
     actions.setViewMode(view);
     actions.setMobileView("list");
   }, [actions]);

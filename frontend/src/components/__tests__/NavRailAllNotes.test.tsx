@@ -130,3 +130,24 @@ it.each(["desktop", "mobile"] as const)("only shows AI entries with a verified c
   await render(variant);
   for (const label of aiEntries) expect(entryFor(label)).toBeNull();
 });
+
+it("pushes canonical module routes when clicking full-page sidebar modules", async () => {
+  mock.aiAvailable = true;
+  await render("desktop");
+  const cases: Array<[string, string]> = [
+    ["sidebar.dailyRecords", "/diary"],
+    ["sidebar.tasks", "/tasks"],
+    ["sidebar.fileManager", "/files"],
+    ["sidebar.shareManagement", "/shares"],
+    ["sidebar.aiChat", "/ai-chat"],
+    ["sidebar.favorites", "/favorites"],
+    ["sidebar.finance", "/finance"],
+    ["sidebar.trash", "/trash"],
+  ];
+  for (const [label, expectedPath] of cases) {
+    const button = host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
+    expect(button, `missing rail button ${label}`).not.toBeNull();
+    act(() => button!.click());
+    expect(window.location.pathname).toBe(expectedPath);
+  }
+});

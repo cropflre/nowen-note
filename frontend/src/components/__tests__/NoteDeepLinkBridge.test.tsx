@@ -307,6 +307,61 @@ describe("NoteDeepLinkBridge", () => {
     }
   });
 
+  it("DCC-002: browser Back/Forward leaving a note for a module route flushes pending edits first", async () => {
+    mocks.state.activeNote = note(NOTE_A);
+    mocks.state.viewMode = "notebook";
+    window.history.replaceState(null, "", `/notes/${NOTE_A}`);
+    const saved = vi.fn();
+    window.addEventListener("nowen:before-note-switch", saved);
+    try {
+      await act(async () => {
+        root.render(<NoteDeepLinkBridge />);
+      });
+      expect(saved).not.toHaveBeenCalled();
+
+      window.history.replaceState(null, "", "/tasks");
+      await act(async () => {
+        window.dispatchEvent(new PopStateEvent("popstate"));
+        await Promise.resolve();
+      });
+
+      expect(saved).toHaveBeenCalledTimes(1);
+      expect(mocks.cancelNoteLoad).toHaveBeenCalled();
+      expect(window.location.pathname).toBe("/tasks");
+    } finally {
+      window.removeEventListener("nowen:before-note-switch", saved);
+    }
+  });
+
+  it("replaces root with the active note URL instead of pushing a duplicate history entry when returning from a module", async () => {
+    mocks.state.activeNote = note(NOTE_A);
+    mocks.state.viewMode = "tasks";
+    window.history.replaceState(null, "", "/tasks");
+    await act(async () => {
+      root.render(<NoteDeepLinkBridge />);
+    });
+
+    const pushSpy = vi.spyOn(window.history, "pushState");
+    const replaceSpy = vi.spyOn(window.history, "replaceState");
+    try {
+      window.history.pushState(null, "", "/");
+      pushSpy.mockClear();
+      replaceSpy.mockClear();
+      mocks.state.viewMode = "all";
+      await act(async () => {
+        root.render(<NoteDeepLinkBridge />);
+        await Promise.resolve();
+      });
+
+      expect(window.location.pathname).toBe(`/notes/${NOTE_A}`);
+      expect(replaceSpy).toHaveBeenCalledTimes(1);
+      expect(pushSpy).not.toHaveBeenCalled();
+    } finally {
+      pushSpy.mockRestore();
+      replaceSpy.mockRestore();
+    }
+  });
+
   it("does not overwrite another module route with a stale active note", async () => {
     mocks.state.activeNote = note(NOTE_A);
     mocks.state.viewMode = "mindmaps";

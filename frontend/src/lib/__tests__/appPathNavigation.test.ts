@@ -28,8 +28,24 @@ describe("app path navigation", () => {
     ["https://note.example.com/nowen/sheets/sheet-one", "/sheets/sheet-one"],
     ["https://note.example.com/nowen/trash", "/trash"],
     ["https://note.example.com/nowen/favorites", "/favorites"],
+    ["https://note.example.com/nowen/finance", "/finance"],
+    ["https://note.example.com/nowen/diary", "/diary"],
+    ["https://note.example.com/nowen/tasks", "/tasks"],
+    ["https://note.example.com/nowen/files", "/files"],
+    ["https://note.example.com/nowen/shares", "/shares"],
+    ["https://note.example.com/nowen/ai-chat", "/ai-chat"],
   ])("子路径 URL %s 解析为应用路由", (href, expected) => {
     expect(resolveCurrentAppPathname(href, false)).toBe(expected);
+  });
+
+  it.each([
+    ["/diary", "https://note.example.com/nowen/tasks", "/nowen/diary"],
+    ["/tasks", "https://note.example.com/nowen/files", "/nowen/tasks"],
+    ["/files", "https://note.example.com/nowen/shares", "/nowen/files"],
+    ["/shares", "https://note.example.com/nowen/ai-chat", "/nowen/shares"],
+    ["/ai-chat", "https://note.example.com/nowen/", "/nowen/ai-chat"],
+  ])("模块路由导航 %s 保留反代部署前缀", (appPath, currentHref, expected) => {
+    expect(buildAppPathUrl(appPath, currentHref, false)).toBe(expected);
   });
 
   it.each([

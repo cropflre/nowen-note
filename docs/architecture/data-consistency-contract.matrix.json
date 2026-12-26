@@ -201,6 +201,8 @@
         { "file": "frontend/src/components/__tests__/PluginRichTextGate.test.tsx", "case": "DCC-002: offers a reload when plugin extensions change, and rebuilds only when nothing would be lost" },
         { "file": "backend/tests/sync-v2-attachment-source-device.test.ts", "case": "DCC-002: local attachment changes carry the upload source to the server" },
         { "file": "frontend/src/components/__tests__/NoteDeepLinkBridge.test.tsx", "case": "DCC-002: browser Back/Forward lets the open editor save pending input before leaving its note" },
+        { "file": "frontend/src/components/__tests__/NoteDeepLinkBridge.test.tsx", "case": "DCC-002: browser Back/Forward leaving a note for a module route flushes pending edits first" },
+        { "file": "frontend/src/lib/__tests__/moduleRoutes.test.ts", "case": "DCC-002: flushes active note before navigating to a module route and preserves pushState history" },
         { "file": "backend/tests/sync-v2-first-download-cost.test.ts", "case": "DCC-002: favourites downloaded from another account id are not queued for upload again" }
       ]
     },

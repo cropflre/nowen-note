@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/aiProfiles", () => ({ aiProfiles: mocks, getAIProfilesScope: () => mocks.scope }));
 
-import { rememberAIProfileConnection, useAIConnectionAvailable } from "@/lib/aiConnection";
+import { rememberAIProfileConnection, useAIConnectionAvailable, useAIConnectionStatus } from "@/lib/aiConnection";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -156,5 +156,25 @@ describe("AI connection availability", () => {
     });
     expect(container.querySelector("button")).toBeNull();
     expect(mocks.testActive).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports checking while the cold-start probe is in flight before resolving to available or unavailable", async () => {
+    let finish!: (result: { success: boolean }) => void;
+    mocks.testActive.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    function StatusProbe() {
+      return <span data-status={useAIConnectionStatus()} />;
+    }
+
+    await act(async () => root.render(<StatusProbe />));
+    expect(container.querySelector("span")?.getAttribute("data-status")).toBe("checking");
+
+    await act(async () => finish({ success: true }));
+    expect(container.querySelector("span")?.getAttribute("data-status")).toBe("available");
+
+    mocks.testActive.mockResolvedValueOnce({ success: false });
+    await act(async () => {
+      window.dispatchEvent(new Event("nowen:ai-manual-enabled-changed"));
+    });
+    expect(container.querySelector("span")?.getAttribute("data-status")).toBe("unavailable");
   });
 });

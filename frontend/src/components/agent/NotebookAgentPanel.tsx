@@ -10,6 +10,7 @@ import { formatAppDateTime, getEffectiveTimeZone } from "@/lib/dateTime";
 import { workflowActive, type AgentWorkflow, type AgentTaskDraft } from "@/lib/agentWorkflow";
 import { getTaskComposerContext, isTaskComposerContextCurrent, refreshAgentTaskResults } from "@/lib/taskComposerApi";
 import { queueTaskNavigation } from "@/lib/taskNotifications";
+import { navigateToModulePath } from "@/lib/moduleNavigation";
 import { useApp, useAppActions } from "@/store/AppContext";
 import type { Notebook } from "@/types";
 import { Button } from "@/components/ui/button";
@@ -108,7 +109,7 @@ export default function NotebookAgentPanel({ workspaceId, onNavigateToNote, onOp
     lock.current = true; setBusy(true);
     try {
       await refreshAgentTaskResults(context, [id]);
-      if (current()) { queueTaskNavigation(id); actions.setViewMode("tasks"); }
+      if (current()) { queueTaskNavigation(id); navigateToModulePath("tasks"); actions.setViewMode("tasks"); }
     } catch { if (current()) setError(t("agent.workflow.refreshWarning")); }
     finally { lock.current = false; if (current()) setBusy(false); }
   }
