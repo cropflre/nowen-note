@@ -100,7 +100,8 @@ export async function startBackend(options: {
     call: async (method, url, headers = {}, body) => {
       const response = await fetch(origin + url, {
         method,
-        headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
+        // 服务端 5 秒就关掉空闲连接，机器忙时复用它会偶发 fetch failed。
+        headers: { Connection: "close", ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
       const text = await response.text();
