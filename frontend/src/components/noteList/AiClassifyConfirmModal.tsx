@@ -82,7 +82,7 @@ export function AiClassifyConfirmModal({
         </div>
 
         {/* 全选行 */}
-        <div className="px-4 py-2 border-b border-app-border flex items-center gap-2 bg-app-subtle/50">
+        <div className="px-4 py-2 border-b border-app-border flex items-center gap-2 bg-app-surface/50">
           <input
             type="checkbox"
             checked={allChecked}

@@ -664,7 +664,7 @@ const LargeMarkdownSafeEditor = forwardRef<
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
               <span>{modeTitle}</span>
-              <span className="rounded-full border border-current/20 px-2 py-0.5 text-[10px] font-medium opacity-80">
+              <span className="rounded-full border border-current px-2 py-0.5 text-[10px] font-medium opacity-80">
                 {formatLargeMarkdownSize(sourceCharacters || initialMarkdown.length)}
               </span>
             </div>

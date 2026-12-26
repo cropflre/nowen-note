@@ -17,7 +17,7 @@ export default function ServerConnectionSettings() {
     return () => events.forEach((event) => window.removeEventListener(event, refresh));
   }, []);
   if (!isNativeCapacitor() || isMobileLocalMode() || !connection.serverUrl) return null;
-  return <section className="space-y-3 rounded-lg border p-4">
+  return <section className="space-y-3 rounded-lg border border-app-border p-4">
     <h3 className="text-sm font-medium">{t("serverConnection.title")}</h3>
     <dl className="space-y-2 text-sm">
       <div><dt className="text-xs text-muted-foreground">{t("serverConnection.server")}</dt>

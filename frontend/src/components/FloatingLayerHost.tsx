@@ -198,7 +198,7 @@ export default function FloatingLayerHost() {
             aria-pressed={active || undefined}
             title={component.description || component.label}
             onClick={() => activate(component)}
-            className={`rounded-xl p-2.5 transition-colors ${active ? "bg-accent-subtle text-accent-primary" : "text-tx-secondary hover:bg-app-hover hover:text-tx-primary"}`}
+            className={`rounded-xl p-2.5 transition-colors ${active ? "bg-accent-primary/10 text-accent-primary" : "text-tx-secondary hover:bg-app-hover hover:text-tx-primary"}`}
           >
             <Icon size={19} aria-hidden="true" />
           </button>

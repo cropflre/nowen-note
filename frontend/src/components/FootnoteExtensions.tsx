@@ -300,7 +300,7 @@ const FootnoteDefView: React.FC<NodeViewProps> = ({
                   cancel();
                 }
               }}
-              className="bg-transparent text-tx-primary outline-none border-b border-bd-secondary min-w-[40px] max-w-[120px] px-0.5"
+              className="bg-transparent text-tx-primary outline-none border-b border-app-border min-w-[40px] max-w-[120px] px-0.5"
               placeholder="id"
               spellCheck={false}
             />

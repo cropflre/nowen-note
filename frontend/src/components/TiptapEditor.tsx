@@ -3102,7 +3102,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
                 downloadGuestAttachment(linkedAttachmentId, linkBubble.filename || "");
               }
             }}
-            className="text-xs text-app-muted hover:text-app-accent truncate max-w-[160px] underline-offset-2 hover:underline"
+            className="text-xs text-app-muted hover:text-accent-primary truncate max-w-[160px] underline-offset-2 hover:underline"
           >
             {linkBubble.href}
           </a>

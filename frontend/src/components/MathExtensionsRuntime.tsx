@@ -39,7 +39,7 @@ function DeferredMathPlaceholder({
     return (
       <code
         data-math-placeholder="inline"
-        className="inline-block max-w-[24rem] cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap rounded border border-bd-secondary bg-app-bg-secondary px-1 py-0.5 align-middle text-[11px] text-tx-secondary"
+        className="inline-block max-w-[24rem] cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap rounded border border-app-border bg-app-surface px-1 py-0.5 align-middle text-[11px] text-tx-secondary"
         title={requiresInteraction ? t("editorTaskAudit.mathExtensionsRuntime6") : t("editorTaskAudit.mathExtensionsRuntime3")}
         onClick={onEdit}
       >
@@ -51,7 +51,7 @@ function DeferredMathPlaceholder({
   return (
     <div
       data-math-placeholder="block"
-      className="my-2 flex min-h-20 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-bd-secondary bg-app-bg-secondary px-4 py-3 text-center"
+      className="my-2 flex min-h-20 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-app-border bg-app-surface px-4 py-3 text-center"
       onDoubleClick={onEdit}
     >
       <code className="max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[12px] text-tx-secondary">
@@ -62,7 +62,7 @@ function DeferredMathPlaceholder({
       </span>
       <button
         type="button"
-        className="rounded-md border border-bd-secondary bg-app-elevated px-2.5 py-1 text-[11px] text-tx-primary hover:bg-app-hover"
+        className="rounded-md border border-app-border bg-app-elevated px-2.5 py-1 text-[11px] text-tx-primary hover:bg-app-hover"
         onMouseDown={(event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -185,7 +185,7 @@ export const RuntimeMathNodeView: React.FC<RuntimeMathNodeViewProps> = ({
             placeholder={displayMode ? t("editorTaskAudit.mathExtensionsRuntime7") : t("editorTaskAudit.mathExtensionsRuntime8")}
             spellCheck={false}
           />
-          <div className="border-t border-bd-secondary bg-app-bg-secondary px-2 py-1">
+          <div className="border-t border-app-border bg-app-surface px-2 py-1">
             <MathView source={draft} display={displayMode} />
           </div>
         </div>

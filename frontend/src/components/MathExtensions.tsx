@@ -138,7 +138,7 @@ const MathNodeView: React.FC<NodeViewProps & { displayMode: boolean }> = ({
             placeholder={displayMode ? t("editorTaskAudit.mathExtensions1") : t("editorTaskAudit.mathExtensions2")}
             spellCheck={false}
           />
-          <div className="math-edit-preview border-t border-bd-secondary px-2 py-1 bg-app-bg-secondary">
+          <div className="math-edit-preview border-t border-app-border px-2 py-1 bg-app-surface">
             <MathView source={draft} display={displayMode} />
           </div>
         </div>

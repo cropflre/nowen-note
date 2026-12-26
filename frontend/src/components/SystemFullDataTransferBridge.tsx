@@ -221,7 +221,7 @@ function NoticeBox({ notice }: { notice: Notice }) {
             <span className="select-all break-all font-mono text-[11px]">{appI18n.t("systemTransferUi.reference", { id: notice.reference })}</span>
             <button
               type="button"
-              className="inline-flex items-center gap-1 rounded border border-current/20 px-2 py-0.5 hover:bg-black/5 dark:hover:bg-white/5"
+              className="inline-flex items-center gap-1 rounded border border-current px-2 py-0.5 hover:bg-black/5 dark:hover:bg-white/5"
               title={appI18n.t("systemTransferUi.copyReferenceHint")}
               onClick={() => {
                 if (!navigator.clipboard?.writeText) {

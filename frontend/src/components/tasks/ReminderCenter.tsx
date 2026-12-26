@@ -251,7 +251,7 @@ export function ReminderCenter({ open, onClose, onSelectTask }: ReminderCenterPr
           )}
           {!isLoading && !error && overview && isEmpty && (
             <div className="flex flex-col items-center justify-center px-8 py-14 text-center">
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-bg-hover text-tx-secondary">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-app-hover text-tx-secondary">
                 <BellOff size={22} />
               </div>
               <div className="text-sm font-medium text-tx-primary">
@@ -264,7 +264,7 @@ export function ReminderCenter({ open, onClose, onSelectTask }: ReminderCenterPr
                 type="button"
                 onClick={load}
                 disabled={isLoading}
-                className="mt-5 inline-flex items-center gap-1.5 rounded-md border border-app-border bg-bg-primary px-3 py-1.5 text-xs font-medium text-tx-secondary shadow-sm hover:bg-bg-hover hover:text-tx-primary disabled:opacity-60 transition-colors"
+                className="mt-5 inline-flex items-center gap-1.5 rounded-md border border-app-border bg-app-elevated px-3 py-1.5 text-xs font-medium text-tx-secondary shadow-sm hover:bg-app-hover hover:text-tx-primary disabled:opacity-60 transition-colors"
               >
                 <RefreshCw size={12} className={isLoading ? "animate-spin" : ""} />
                 {t("tasks.reminderCenter.refresh")}
@@ -281,7 +281,7 @@ export function ReminderCenter({ open, onClose, onSelectTask }: ReminderCenterPr
                     <button
                       type="button"
                       onClick={() => toggleGroup(key)}
-                      className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-tx-secondary hover:bg-bg-hover transition-colors"
+                      className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-tx-secondary hover:bg-app-hover transition-colors"
                     >
                       <span className="flex items-center gap-1.5">
                         {icon}
@@ -293,7 +293,7 @@ export function ReminderCenter({ open, onClose, onSelectTask }: ReminderCenterPr
                           ? "bg-red-500/15 text-red-500"
                           : key === "today" && items.length > 0
                           ? "bg-amber-500/15 text-amber-500"
-                          : "bg-bg-hover text-tx-tertiary"
+                          : "bg-app-hover text-tx-tertiary"
                       )}>
                         {items.length}
                       </span>
@@ -310,7 +310,7 @@ export function ReminderCenter({ open, onClose, onSelectTask }: ReminderCenterPr
                               <button
                                 type="button"
                                 onClick={() => handleClickItem(item)}
-                                className="flex-1 text-left px-4 py-2.5 hover:bg-bg-hover transition-colors"
+                                className="flex-1 text-left px-4 py-2.5 hover:bg-app-hover transition-colors"
                               >
                                 <div className="text-sm text-tx-primary truncate">
                                   {item.taskTitle}
@@ -350,7 +350,7 @@ export function ReminderCenter({ open, onClose, onSelectTask }: ReminderCenterPr
                                     setActionMenuId(actionMenuId === item.reminderId ? null : item.reminderId);
                                     setSnoozeMenuId(null);
                                   }}
-                                  className="p-1.5 rounded-md text-tx-tertiary hover:text-tx-primary hover:bg-bg-hover transition-colors"
+                                  className="p-1.5 rounded-md text-tx-tertiary hover:text-tx-primary hover:bg-app-hover transition-colors"
                                   disabled={acting === item.reminderId}
                                   title={t("tasks.reminderCenter.moreActions")}
                                   aria-label={t("tasks.reminderCenter.moreActions")}
@@ -368,12 +368,12 @@ export function ReminderCenter({ open, onClose, onSelectTask }: ReminderCenterPr
                                   animate={{ opacity: 1, y: 0 }}
                                   exit={{ opacity: 0, y: -4 }}
                                   transition={{ duration: 0.12 }}
-                                  className="absolute right-3 top-full z-10 bg-bg-primary border border-app-border rounded-lg shadow-lg py-1 min-w-[140px]"
+                                  className="absolute right-3 top-full z-10 bg-app-elevated border border-app-border rounded-lg shadow-lg py-1 min-w-[140px]"
                                 >
                                   <button
                                     type="button"
                                     onClick={(e) => { e.stopPropagation(); handleClickItem(item); }}
-                                    className="w-full text-left px-3 py-1.5 text-xs text-tx-secondary hover:text-tx-primary hover:bg-bg-hover flex items-center gap-2"
+                                    className="w-full text-left px-3 py-1.5 text-xs text-tx-secondary hover:text-tx-primary hover:bg-app-hover flex items-center gap-2"
                                   >
                                     <ExternalLink size={12} />
                                     {t("tasks.reminderCenter.goToTask")}
@@ -386,7 +386,7 @@ export function ReminderCenter({ open, onClose, onSelectTask }: ReminderCenterPr
                                         e.stopPropagation();
                                         setSnoozeMenuId(snoozeMenuId === item.reminderId ? null : item.reminderId);
                                       }}
-                                      className="w-full text-left px-3 py-1.5 text-xs text-tx-secondary hover:text-tx-primary hover:bg-bg-hover flex items-center gap-2"
+                                      className="w-full text-left px-3 py-1.5 text-xs text-tx-secondary hover:text-tx-primary hover:bg-app-hover flex items-center gap-2"
                                     >
                                       <Clock size={12} />
                                       {t("tasks.reminderCenter.snooze")}
@@ -398,7 +398,7 @@ export function ReminderCenter({ open, onClose, onSelectTask }: ReminderCenterPr
                                       type="button"
                                       onClick={(e) => { e.stopPropagation(); handleDisableReminder(item); }}
                                       disabled={acting === item.reminderId}
-                                      className="w-full text-left px-3 py-1.5 text-xs text-tx-secondary hover:text-tx-primary hover:bg-bg-hover flex items-center gap-2"
+                                      className="w-full text-left px-3 py-1.5 text-xs text-tx-secondary hover:text-tx-primary hover:bg-app-hover flex items-center gap-2"
                                     >
                                       <BellOff size={12} />
                                       {t("tasks.reminderCenter.disableReminder")}
@@ -410,7 +410,7 @@ export function ReminderCenter({ open, onClose, onSelectTask }: ReminderCenterPr
                                       type="button"
                                       onClick={(e) => { e.stopPropagation(); handleEnableReminder(item); }}
                                       disabled={acting === item.reminderId}
-                                      className="w-full text-left px-3 py-1.5 text-xs text-tx-secondary hover:text-tx-primary hover:bg-bg-hover flex items-center gap-2"
+                                      className="w-full text-left px-3 py-1.5 text-xs text-tx-secondary hover:text-tx-primary hover:bg-app-hover flex items-center gap-2"
                                     >
                                       <Bell size={12} />
                                       {t("tasks.reminderCenter.enableReminder")}
@@ -428,7 +428,7 @@ export function ReminderCenter({ open, onClose, onSelectTask }: ReminderCenterPr
                                   animate={{ opacity: 1, y: 0 }}
                                   exit={{ opacity: 0, y: -4 }}
                                   transition={{ duration: 0.12 }}
-                                  className="absolute right-3 top-full mt-[60px] z-10 bg-bg-primary border border-app-border rounded-lg shadow-lg py-1 min-w-[120px]"
+                                  className="absolute right-3 top-full mt-[60px] z-10 bg-app-elevated border border-app-border rounded-lg shadow-lg py-1 min-w-[120px]"
                                 >
                                   {SNOOZE_OPTIONS.map((opt) => (
                                     <button
@@ -436,7 +436,7 @@ export function ReminderCenter({ open, onClose, onSelectTask }: ReminderCenterPr
                                       type="button"
                                       onClick={(e) => { e.stopPropagation(); handleSnooze(item, opt.compute); }}
                                       disabled={acting === item.reminderId}
-                                      className="w-full text-left px-3 py-1.5 text-xs text-tx-secondary hover:text-tx-primary hover:bg-bg-hover"
+                                      className="w-full text-left px-3 py-1.5 text-xs text-tx-secondary hover:text-tx-primary hover:bg-app-hover"
                                     >
                                       {t(`tasks.reminderCenter.snooze${opt.key}`)}
                                     </button>
