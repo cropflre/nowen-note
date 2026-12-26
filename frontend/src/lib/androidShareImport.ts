@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { PluginListenerHandle } from "@capacitor/core";
+import { saveStoredDeviceFile, type SavedDeviceFile } from "./storedDeviceFile";
 
 export type AndroidShareItemStatus = "ready" | "blocked" | "error";
 
@@ -107,6 +108,25 @@ export async function uploadAndroidShareItem(options: {
   folderId?: string;
 }): Promise<AndroidShareUploadResult> {
   return ShareImport.uploadItem(options);
+}
+
+/**
+ * 分享进来的文件已经存在应用私有目录里，直接变成手机上的附件，由附件队列上传：
+ * 刚建的笔记服务器还不认识，没有网络时也能导入。本机接不住时返回 null。
+ */
+export async function saveAndroidShareItemLocally(
+  payloadId: string,
+  item: AndroidShareItem,
+  noteId: string | null,
+): Promise<SavedDeviceFile | null> {
+  if (!item.sha256) return null;
+  const { Directory, Filesystem } = await import("@capacitor/filesystem");
+  // 目录与 ShareImportPlugin 的 PENDING_DIR 一致，文件名是「编号.扩展名」。
+  const directory = `pending-share-imports/${payloadId}`;
+  const { files } = await Filesystem.readdir({ path: directory, directory: Directory.Data });
+  const name = files.find((file) => file.name.startsWith(`${item.id}.`))?.name;
+  if (!name) return null;
+  return saveStoredDeviceFile({ path: `${directory}/${name}`, filename: item.name, mimeType: item.mimeType, size: item.size, sha256: item.sha256 }, noteId);
 }
 
 export async function completeAndroidShareItems(

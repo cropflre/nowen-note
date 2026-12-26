@@ -96,9 +96,11 @@ public class ShareImportPlugin extends Plugin {
         intent.putExtra(HANDLED_EXTRA, true);
 
         Intent snapshot = new Intent(intent);
+        // 来源要当场取：离开 onNewIntent 之后系统给的是最初打开应用的程序，不是这次分享的。
+        String sourcePackage = resolveSourcePackage(activity, snapshot);
         CAPTURE_EXECUTOR.execute(() -> {
             try {
-                JSONObject payload = buildPayload(activity, snapshot);
+                JSONObject payload = buildPayload(activity, snapshot, sourcePackage);
                 if (payload == null) return;
                 appendPayload(activity, payload);
                 notifyShareReceived(payload.optString("id"));
@@ -323,14 +325,13 @@ public class ShareImportPlugin extends Plugin {
         });
     }
 
-    private static JSONObject buildPayload(Activity activity, Intent intent) throws Exception {
+    private static JSONObject buildPayload(Activity activity, Intent intent, String sourcePackage) throws Exception {
         String payloadId = UUID.randomUUID().toString();
         JSONObject payload = new JSONObject();
         payload.put("id", payloadId);
         payload.put("action", intent.getAction() == null ? "unknown" : intent.getAction());
         payload.put("createdAt", System.currentTimeMillis());
 
-        String sourcePackage = resolveSourcePackage(activity, intent);
         payload.put("sourcePackage", sourcePackage);
         payload.put("sourceLabel", resolveSourceLabel(activity, sourcePackage));
 

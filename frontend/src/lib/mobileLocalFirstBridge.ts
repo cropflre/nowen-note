@@ -1,6 +1,6 @@
 import { getCurrentWorkspace } from "./api.impl";
 import { api, getBaseUrl, type SearchPage, type SearchPageOptions } from "./api";
-import { newLocalId, type NoteQuery } from "./localRepository";
+import { newLocalId, type AttachmentSource, type NoteQuery } from "./localRepository";
 import { knowledgeTreeDescendantIds } from "./knowledgeTreeMultiSelect";
 import type { KnowledgeTreeNode } from "./knowledgeTreeApi";
 import { ROOT_DOCUMENT_NOTEBOOK_PREFIX } from "./rootDocumentCreatePolicy";
@@ -8,7 +8,7 @@ import type { NativeLocalRepository } from "./nativeLocalRepository";
 import type { Note, NoteListItem, Notebook, Tag, Workspace } from "@/types";
 import { getMobileLocalUser, isMobileLocalMode } from "./mobileLocalMode";
 import { installMobileLocalKnowledgeTreeBridge } from "./mobileLocalKnowledgeTreeBridge";
-import { installMobileLocalModuleBridge } from "./mobileLocalModuleBridge";
+import { ensureFileLibraryNote, installMobileLocalModuleBridge } from "./mobileLocalModuleBridge";
 import { installMobileLocalAdvancedTaskBridge } from "./mobileLocalAdvancedTaskBridge";
 import { installMobileLocalAttachmentFolderBridge } from "./mobileLocalAttachmentFolderBridge";
 import { installMobileLocalNoteRelationsBridge } from "./mobileLocalNoteRelationsBridge";
@@ -22,6 +22,7 @@ import { decideLegacyFavorites, listLegacyFavoriteIds } from "./nativeLegacyFavo
 import { setLegacyFavoritesSource } from "./legacyFavoritesPrompt";
 import { setReadableNotes } from "./mobileSyncOverview";
 import { setNativeAttachmentResolver } from "./noteAttachmentAccessBridge";
+import { setStoredFileSaver } from "./storedDeviceFile";
 
 let installed = false;
 
@@ -390,28 +391,34 @@ export function installMobileLocalFirstBridge(
   target.searchNotes = async (query: string, limit = 10) => (await searchNotes(query, limit))
     .map(({ id, title, notebookId, updatedAt }) => ({ id, title, notebookId, updatedAt }));
 
-  target.attachments.upload = async (noteId: string, file: File, options?: { signal?: AbortSignal }) => {
-    // Word 导入、团队空间新建等流程先在服务器建笔记，手机还没拉到它；附件跟着笔记直接交给服务器。
-    if (!deviceOnlyMode && !(await repository.notes.get(noteId))) return originals.attachmentUpload(noteId, file, options);
-    if (!deviceOnlyMode) await assertNativeAttachmentSize(file.size);
+  const saveAttachment = async (
+    input: { noteId: string; filename: string; mimeType: string; size: number; uploadSource?: string },
+    source: AttachmentSource,
+  ) => {
+    if (!deviceOnlyMode) await assertNativeAttachmentSize(input.size);
     const id = newLocalId();
-    const record = await repository.attachments.save({
-      id,
-      noteId,
-      filename: file.name,
-      mimeType: await resolvePhotoUploadMime(file),
-      blob: file,
-    });
+    const { noteId, filename, mimeType, uploadSource } = input;
+    const record = await repository.attachments.save({ id, noteId, filename, mimeType, uploadSource, ...source });
     // 登记「附件编号对应哪个本机文件」，界面靠它显示；正文只写稳定地址。
     await repository.attachments.resolveUrl(id);
     return {
       ...record,
       url: `/api/attachments/${id}`,
-      category: record.mimeType.startsWith("image/") ? "image" : "file",
+      category: record.mimeType.startsWith("image/") ? "image" as const : "file" as const,
       // 只存进了手机，由附件队列在后台上传。
       pendingUpload: !deviceOnlyMode,
     };
   };
+  target.attachments.upload = async (noteId: string, file: File, options?: { signal?: AbortSignal }) => {
+    // Word 导入、团队空间新建等流程先在服务器建笔记，手机还没拉到它；附件跟着笔记直接交给服务器。
+    if (!deviceOnlyMode && !(await repository.notes.get(noteId))) return originals.attachmentUpload(noteId, file, options);
+    return saveAttachment({ noteId, filename: file.name, mimeType: await resolvePhotoUploadMime(file), size: file.size }, { blob: file });
+  };
+  setStoredFileSaver(async ({ path, filename, mimeType, size, sha256 }, noteId) => {
+    if (noteId && !(await repository.notes.get(noteId))) return null;
+    return saveAttachment(noteId ? { noteId, filename, mimeType, size }
+      : { noteId: await ensureFileLibraryNote(repository), filename, mimeType, size, uploadSource: "file_manager" }, { file: { path, size, sha256 } });
+  });
   const prepareAttachment = (id: string) => { void repository.prepareAttachmentUrl(id).catch(() => undefined); };
   setNativeAttachmentResolver(prepareAttachment);
   target.attachments.urlFor = (id: string) => {
@@ -429,6 +436,7 @@ export function installMobileLocalFirstBridge(
     active = false;
     setLegacyFavoritesSource(null);
     setNativeAttachmentResolver(null);
+    setStoredFileSaver(null);
     setReadableNotes(null);
     passwordGuard.dispose();
     // 子 Bridge 按安装的逆序恢复，避免 wrapper 恢复到另一个 wrapper 上。

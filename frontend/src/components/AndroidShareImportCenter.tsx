@@ -32,6 +32,7 @@ import {
   isAndroidShareImportAvailable,
   onAndroidShareReceived,
   onAndroidShareUploadProgress,
+  saveAndroidShareItemLocally,
   uploadAndroidShareItem,
   type AndroidShareItem,
   type AndroidSharePayload,
@@ -42,6 +43,7 @@ import {
   type SharedUploadedAttachment,
 } from "@/lib/androidShareImportContent";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
+import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 
 type Destination = "files" | "existing" | "new";
 type ItemRunState = { status: "idle" | "uploading" | "success" | "error"; progress: number; error?: string };
@@ -118,10 +120,11 @@ export default function AndroidShareImportCenter() {
   const [itemRuns, setItemRuns] = useState<Record<string, ItemRunState>>({});
   const mountedRef = useRef(true);
 
-  const token = typeof localStorage !== "undefined" ? localStorage.getItem("nowen-token") || "" : "";
+  // 登录页上不弹；「仅此设备」空间不需要登录。
+  const signedIn = Boolean(typeof localStorage !== "undefined" && localStorage.getItem("nowen-token")) || isMobileLocalMode();
   const current = payloads.find((payload) => !dismissedPayloadIds.has(payload.id)) || null;
   const postpone = () => { if (current && !running) setDismissedPayloadIds((previous) => new Set(previous).add(current.id)); };
-  useMobileBackClose(available && !!current && !!token, postpone);
+  useMobileBackClose(available && !!current && signedIn, postpone);
   const readyItems = current?.items.filter((item) => item.status === "ready") || [];
   const nonReadyItems = current?.items.filter((item) => item.status !== "ready") || [];
 
@@ -180,7 +183,7 @@ export default function AndroidShareImportCenter() {
   }, [current?.id]);
 
   useEffect(() => {
-    if (!current || !token) return;
+    if (!current || !signedIn) return;
     let cancelled = false;
     setOptionsLoading(true);
     Promise.all([
@@ -198,10 +201,10 @@ export default function AndroidShareImportCenter() {
       if (!cancelled) setOptionsLoading(false);
     });
     return () => { cancelled = true; };
-  }, [current?.id, token]);
+  }, [current?.id, signedIn]);
 
   useEffect(() => {
-    if (!current || !token) return;
+    if (!current || !signedIn) return;
     let cancelled = false;
     setOptionsLoading(true);
     api.getNotebooks(workspaceId).then((items) => {
@@ -218,10 +221,10 @@ export default function AndroidShareImportCenter() {
       if (!cancelled) setOptionsLoading(false);
     });
     return () => { cancelled = true; };
-  }, [current?.id, token, workspaceId]);
+  }, [current?.id, signedIn, workspaceId]);
 
   useEffect(() => {
-    if (!current || !token || destination !== "existing") return;
+    if (!current || !signedIn || destination !== "existing") return;
     let cancelled = false;
     const params: Record<string, string> = { workspaceId };
     if (notebookId) params.notebookId = notebookId;
@@ -237,7 +240,7 @@ export default function AndroidShareImportCenter() {
       }
     });
     return () => { cancelled = true; };
-  }, [current?.id, token, destination, workspaceId, notebookId]);
+  }, [current?.id, signedIn, destination, workspaceId, notebookId]);
 
   const visibleNotes = useMemo(() => {
     const query = noteQuery.trim().toLowerCase();
@@ -255,15 +258,19 @@ export default function AndroidShareImportCenter() {
     target: "files" | "attachment",
     targetNoteId?: string,
   ) => {
-    const apiBaseUrl = getBaseUrl();
-    if (!/^https?:\/\//i.test(apiBaseUrl)) {
-      throw new Error(appI18n.t("importShareUi.noServer"));
-    }
-    const authToken = localStorage.getItem("nowen-token") || "";
-    if (!authToken) throw new Error(appI18n.t("importShareUi.expiredLogin"));
-    setActiveUploadItemId(item.id);
     setRun(item.id, { status: "uploading", progress: 0 });
     try {
+      const saved = target === "attachment" || isMobileLocalMode()
+        ? await saveAndroidShareItemLocally(payload.id, item, targetNoteId ?? null) : null;
+      if (saved) {
+        setRun(item.id, { status: "success", progress: 100 });
+        return saved;
+      }
+      const apiBaseUrl = getBaseUrl();
+      if (!/^https?:\/\//i.test(apiBaseUrl)) throw new Error(appI18n.t("importShareUi.noServer"));
+      const authToken = localStorage.getItem("nowen-token") || "";
+      if (!authToken) throw new Error(appI18n.t("importShareUi.expiredLogin"));
+      setActiveUploadItemId(item.id);
       const result = await uploadAndroidShareItem({
         payloadId: payload.id,
         itemId: item.id,
@@ -414,7 +421,7 @@ export default function AndroidShareImportCenter() {
     await cancelAndroidShareUpload(activeUploadItemId);
   }, [activeUploadItemId]);
 
-  if (!available || !current || !token) return null;
+  if (!available || !current || !signedIn) return null;
 
   const canSubmit = destination === "files"
     ? readyItems.length > 0

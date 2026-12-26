@@ -118,6 +118,26 @@ describe("native attachment upload source", () => {
   });
 });
 
+describe("files shared from other apps", () => {
+  it("DCC-007: 手机上已有的文件不读进网页，直接成为等待上传的附件", async () => {
+    await db.run("INSERT INTO sync_profiles (id,name,serverUrl,remoteUserId,enabled,createdAt,updatedAt) VALUES ('profile','A','https://example.com','user',1,'now','now')");
+    await db.run("INSERT INTO sync_devices (profileId,deviceId,platform,createdAt) VALUES ('profile','device','android','now')");
+    await insertNote("target");
+    const copied: unknown[] = [];
+    const files = {
+      copyIn: async (input: { attachmentId: string; size: number; sha256: string }) => { copied.push(input); return { attachmentId:input.attachmentId, path:`files/${input.attachmentId}`, size:input.size, sha256:input.sha256, mtime:0, uri:"" }; },
+      resolveUrl: async () => null,
+      remove: async () => undefined,
+    };
+    const writer = new NativeLocalRepository({ db, attachments: files as never, accountId: "account", userId: "user", getScopeKey: () => "personal" });
+    await writer.attachments.save({ id:"shared", noteId:"target", filename:"clip.mp4", mimeType:"video/mp4", file:{ path:"pending-share-imports/p/i.mp4", size:9, sha256:"def" } });
+    expect(copied).toEqual([{ attachmentId:"shared", path:"pending-share-imports/p/i.mp4", size:9, sha256:"def" }]);
+    expect(await db.query("SELECT noteId,filename,mimeType,size,hash,available,transferStatus FROM attachments WHERE id='shared'"))
+      .toEqual([{ noteId:"target", filename:"clip.mp4", mimeType:"video/mp4", size:9, hash:"def", available:1, transferStatus:"pending_upload" }]);
+    expect(await db.query("SELECT operation FROM sync_outbox WHERE entityType='attachment' AND entityId='shared'")).toEqual([{ operation:"upsert" }]);
+  });
+});
+
 describe("native receipt attachment upload evidence", () => {
   const phase = async (noteId: string) => (await readNativeNoteSyncReceipt(db, "profile", noteId)).phase;
   const setTransfer = (id: string, status: string, available = 1) =>

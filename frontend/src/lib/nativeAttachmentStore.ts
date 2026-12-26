@@ -29,6 +29,14 @@ export interface NativeAttachmentAdoptInput {
   expectedHash?: string;
 }
 
+export interface NativeAttachmentCopyInput {
+  attachmentId: string;
+  /** 相对 Directory.Data 的路径。 */
+  path: string;
+  size: number;
+  sha256: string;
+}
+
 export interface NativeAttachmentFileInfo {
   attachmentId: string;
   path: string;
@@ -46,6 +54,8 @@ export interface NativeAttachmentStore {
   temporaryPathFor(attachmentId: string): string;
   /** 把原生下载好的临时文件换到正式位置；大小和哈希由下载时边收边算。 */
   adopt(input: NativeAttachmentAdoptInput): Promise<NativeAttachmentFileInfo>;
+  /** 应用私有目录里已经有的文件（如系统分享进来的）原样复制成附件，不经过网页内存；原件不动。 */
+  copyIn(input: NativeAttachmentCopyInput): Promise<NativeAttachmentFileInfo>;
   read(attachmentId: string, mimeType?: string): Promise<Blob>;
   exists(attachmentId: string): Promise<boolean>;
   stat(attachmentId: string): Promise<NativeAttachmentFileInfo | null>;
@@ -568,6 +578,13 @@ async function verifyFile(
   return persisted;
 }
 
+/** 不把整个文件读进页面重算哈希，只确认落盘大小。 */
+async function verifySize(path: string, expected: { size: number; sha256: string }): Promise<StreamedFileInfo> {
+  const stat = await Filesystem.stat({ path, directory: Directory.Data });
+  if (stat.type !== "file" || stat.size !== expected.size) throw new Error("附件落盘大小与下载内容不一致");
+  return { stat, ...expected };
+}
+
 async function writeFileByChunks(
   path: string,
   data: NativeAttachmentData,
@@ -777,13 +794,20 @@ class NativeAttachmentStoreImpl implements NativeAttachmentStore {
           || (expectedSize != null && expectedSize !== input.size)
           || (expectedHash != null && expectedHash !== input.sha256)) throw new Error("附件下载内容与记录不一致");
         return { size: input.size, sha256: input.sha256 };
-      }, async (path) => {
-        // 不再把整个文件读进页面重算哈希，只确认落盘大小。
-        const stat = await Filesystem.stat({ path, directory: Directory.Data });
-        if (stat.type !== "file" || stat.size !== input.size) throw new Error("附件落盘大小与下载内容不一致");
-        return { stat, size: input.size, sha256: input.sha256 };
-      });
+      }, verifySize);
     });
+  }
+
+  copyIn({ attachmentId, path, size, sha256 }: NativeAttachmentCopyInput): Promise<NativeAttachmentFileInfo> {
+    return this.enqueue(() => {
+      const id = validateAttachmentId(attachmentId);
+      return this.install(id, this.temporaryPathFor(id), async (temporaryPath) => {
+        // 第一个附件之前目录还不存在；已经有了会报错，真正建不出来时下面的复制会失败。
+        await Filesystem.mkdir({ path: attachmentDirectory(this.accountHash), directory: Directory.Data, recursive: true }).catch(() => undefined);
+        await Filesystem.copy({ from: path, to: temporaryPath, directory: Directory.Data, toDirectory: Directory.Data });
+        return { size, sha256 };
+      }, verifySize);
+    }).catch((error) => { throw explainStorageError(error); });
   }
 
   read(attachmentId: string, mimeType = "application/octet-stream"): Promise<Blob> {

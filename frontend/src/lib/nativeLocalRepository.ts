@@ -2,6 +2,7 @@ import { retainedNativeDeletionAttachments } from "./nativeNoteDeletionRecovery"
 import type { Note, NoteListItem, Notebook, Tag, Task, Workspace, WorkspaceRole } from "@/types";
 import { taskRemovalIds, type TaskRemovalMode } from "./taskRecurrenceRemoval";
 import {
+  type AttachmentSource,
   type LocalAttachmentRecord,
   type LocalRepository,
   type NoteQuery,
@@ -1102,13 +1103,15 @@ export class NativeLocalRepository implements LocalRepository {
   }
 
   private async saveAttachment(input: {
-    id: string; noteId: string; filename: string; mimeType: string; blob: Blob; uploadSource?: string;
-  }): Promise<LocalAttachmentRecord> {
+    id: string; noteId: string; filename: string; mimeType: string; uploadSource?: string;
+  } & AttachmentSource): Promise<LocalAttachmentRecord> {
     const note = await this.getNote(input.noteId);
     if (!note) throw new Error("附件所属笔记不存在");
     const scope = this.scopeFromWorkspace(note.workspaceId);
     await this.assertWritable(scope.scopeKey);
-    const stored = await this.attachmentStore.save({ attachmentId: input.id, data: input.blob });
+    const stored = "blob" in input
+      ? await this.attachmentStore.save({ attachmentId: input.id, data: input.blob })
+      : await this.attachmentStore.copyIn({ attachmentId: input.id, ...input.file });
     const savedAt = now();
     const payload = { id:input.id,noteId:input.noteId,userId:this.userId,workspaceId:scope.workspaceId,
       filename:input.filename,mimeType:input.mimeType,size:stored.size,hash:stored.sha256,createdAt:savedAt,

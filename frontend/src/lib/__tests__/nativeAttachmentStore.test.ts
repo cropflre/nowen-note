@@ -45,6 +45,12 @@ const filesystem = vi.hoisted(() => {
     deleteFile: vi.fn(async ({ path }: { path: string }) => {
       if (!files.delete(path)) throw missing();
     }),
+    mkdir: vi.fn(async () => undefined),
+    copy: vi.fn(async ({ from, to }: { from: string; to: string }) => {
+      const bytes = files.get(from);
+      if (!bytes) throw missing();
+      files.set(to, bytes);
+    }),
     getUri: vi.fn(async ({ path }: { path: string }) => ({ uri: `file:///${path}` })),
   };
 });
@@ -160,4 +166,35 @@ describe("native attachment file input", () => {
       expect(filesystem.files.get(stablePath)).toEqual(Buffer.from([0, 128, 255]));
     },
   );
+});
+
+describe("files that are already on the device", () => {
+  const shared = Buffer.from("从别的应用分享进来的视频");
+  const source = "pending-share-imports/payload/item.mp4";
+  const input = { attachmentId: "selected-file", path: source, size: shared.length, sha256: sha256(shared) };
+
+  it("DCC-009: 分享进来的文件原样复制成附件，不读进网页内存，原件留给失败后重试", async () => {
+    filesystem.files.set(source, shared);
+    const store = createNativeAttachmentStoreForAccountHash(accountHash);
+    await expect(store.copyIn(input)).resolves.toMatchObject({ path: stablePath, size: shared.length, sha256: sha256(shared) });
+    expect(filesystem.files.get(stablePath)).toEqual(shared);
+    expect(filesystem.files.has(source)).toBe(true);
+    expect(filesystem.readFileInChunks).not.toHaveBeenCalled();
+    expect(filesystem.appendFile).not.toHaveBeenCalled();
+  });
+
+  it("DCC-009: 复制到一半的文件不会当成附件，也不留下半截", async () => {
+    filesystem.files.set(source, shared);
+    filesystem.copy.mockImplementationOnce(async ({ to }: { from: string; to: string }) => { filesystem.files.set(to, shared.subarray(0, 5)); });
+    const store = createNativeAttachmentStoreForAccountHash(accountHash);
+    await expect(store.copyIn(input)).rejects.toThrow();
+    expect([...filesystem.files.keys()]).toEqual([source]);
+  });
+
+  it("手机空间不够时给出看得懂的说明", async () => {
+    filesystem.files.set(source, shared);
+    filesystem.copy.mockRejectedValueOnce(new Error("write failed: ENOSPC (No space left on device)"));
+    const store = createNativeAttachmentStoreForAccountHash(accountHash);
+    await expect(store.copyIn(input)).rejects.toMatchObject({ code: "NO_SPACE", message: i18n.t("androidFiles.NO_SPACE") });
+  });
 });

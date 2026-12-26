@@ -89,6 +89,9 @@ export interface LocalAttachmentRecord {
   available: boolean;
 }
 
+/** 附件内容：网页里的 Blob，或应用私有目录里已经有的文件（相对路径）。 */
+export type AttachmentSource = { blob: Blob } | { file: { path: string; size: number; sha256: string } };
+
 export interface AttachmentRepository {
   listByNote(noteId: string): Promise<LocalAttachmentRecord[]>;
   /**
@@ -102,10 +105,9 @@ export interface AttachmentRepository {
     noteId: string;
     filename: string;
     mimeType: string;
-    blob: Blob;
     /** 用户在文件管理里手动上传时为 "file_manager"：没有笔记引用也不会被自动清理。 */
     uploadSource?: string;
-  }): Promise<LocalAttachmentRecord>;
+  } & AttachmentSource): Promise<LocalAttachmentRecord>;
   /** 取得可用于渲染的 URL（本地 blob 或签名地址）。 */
   resolveUrl(id: string): Promise<string | null>;
   remove(id: string): Promise<void>;
