@@ -287,7 +287,8 @@
         { "file": "frontend/src/components/__tests__/NoteDeepLinkBridge.test.tsx", "case": "DCC-002: browser Back/Forward leaving a note for a module route flushes pending edits first" },
         { "file": "frontend/src/lib/__tests__/moduleRoutes.test.ts", "case": "DCC-002: flushes active note before navigating to a module route and preserves pushState history" },
         { "file": "frontend/src/components/__tests__/MarkdownEditor.collaboration.test.tsx", "case": "DCC-002: 加密内容不进共享文档，逐字打出来的也走普通保存，还没写回来时接着写的字照样再存" },
-        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-002 / DCC-005: 断网时新建并反复修改，恢复后送到的是最后写的内容" }
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-002 / DCC-005: 断网时新建并反复修改，恢复后送到的是最后写的内容" },
+        { "file": "backend/tests/block-authority-incremental-write.test.ts", "case": "DCC-002 saving step by step leaves the same block records as writing the note at once" }
       ]
     },
     {
@@ -720,7 +721,8 @@
         { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004: 两边改了同一篇时两份都留下，用户选哪份就以哪份为准" },
         { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004: 一边改标题一边改正文，同样算两份，不会各取一半" },
         { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004 / DCC-007: 别处移进回收站、这边还在写，写的内容不会跟着消失，选保留就恢复成一篇正常的笔记" },
-        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004: 收藏两个方向都能送到，不改笔记版本" }
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004: 收藏两个方向都能送到，不改笔记版本" },
+        { "file": "backend/tests/note-version-content-format.test.ts", "case": "shared content update rejects stale version" }
       ]
     },
     {
@@ -1138,7 +1140,8 @@
         { "file": "frontend/src/lib/__tests__/syncLocalApi.desktopOnly.test.ts", "case": "DCC-006: 网页和 iOS 没有本机同步，不向服务器发请求" },
         { "file": "frontend/src/lib/__tests__/syncLocalApi.desktopOnly.test.ts", "case": "DCC-006: 桌面端直连的服务器说明不提供后不再反复询问，换到本机后照常可用" },
         { "file": "frontend/src/components/__tests__/SyncSettingsTab.runtime.test.tsx", "case": "DCC-006: iOS uses the server directly and never manages the server's own sync" },
-        { "file": "frontend/src/lib/__tests__/systemDiagnostics.test.ts", "case": "DCC-006: 服务器上有遗留的客户端同步配置时提醒管理员核对，报告里只有数量" }
+        { "file": "frontend/src/lib/__tests__/systemDiagnostics.test.ts", "case": "DCC-006: 服务器上有遗留的客户端同步配置时提醒管理员核对，报告里只有数量" },
+        { "file": "backend/tests/knowledge-tree-batch-access.test.ts", "case": "DCC-006 batch permission checks answer exactly like checking every item on its own" }
       ]
     },
     {
@@ -1369,7 +1372,8 @@
         { "file": "frontend/src/lib/__tests__/nowenPackageExportScope.test.ts", "case": "在数据管理里选了工作区，侧栏停在个人空间时导出的仍是所选工作区" },
         { "file": "frontend/src/lib/__tests__/nowenPackageUpload.test.ts", "case": "导入预览针对数据管理里选的空间，而不是侧栏当前打开的空间" },
         { "file": "frontend/src/lib/__tests__/exportNotesOnPhone.test.ts", "case": "整库导出等文件写进手机才报完成，中途有取回进度" },
-        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-008: restoring an old Markdown version is not doubled by a browser's saved copy" }
+        { "file": "backend/tests/collab-room-follows-writes.test.ts", "case": "DCC-008: restoring an old Markdown version is not doubled by a browser's saved copy" },
+        { "file": "backend/tests/block-authority-incremental-write.test.ts", "case": "DCC-008 an ordinary save and the recovery run both repair damaged block records" }
       ]
     },
     {

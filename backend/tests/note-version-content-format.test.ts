@@ -310,7 +310,7 @@ test("shared content update rejects stale version", async () => {
 
   const res = await requestJson("PUT", `/shared/${SHARE_TOKEN}/content`, {
     guestName: "Guest",
-    content: "changed",
+    content: JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "changed" }] }] }),
     contentText: "changed",
     version: 1,
   });

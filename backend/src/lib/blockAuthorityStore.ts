@@ -22,7 +22,9 @@ interface PreviousRecord {
   blockOrder: number;
   path: string;
   version: number;
+  payload: string;
   payloadHash: string;
+  plainText: string;
   contentHash: string;
 }
 
@@ -495,7 +497,7 @@ export function rebuildBlockAuthorityStore(
     SELECT blockVersion, structureVersion FROM note_block_documents WHERE noteId = ?
   `).get(noteId) as { blockVersion: number; structureVersion: number } | undefined;
   const previousList = db.prepare(`
-    SELECT blockId, parentBlockId, blockType, blockOrder, path, version, payloadHash, contentHash
+    SELECT blockId, parentBlockId, blockType, blockOrder, path, version, payload, payloadHash, plainText, contentHash
     FROM note_block_records WHERE noteId = ? ORDER BY blockOrder
   `).all(noteId) as PreviousRecord[];
   const previousRecords = new Map(previousList.map((row) => [row.blockId, row]));
@@ -547,7 +549,6 @@ export function rebuildBlockAuthorityStore(
 
   const write = db.transaction(() => {
     const deleteRecord = db.prepare("DELETE FROM note_block_records WHERE noteId = ? AND blockId = ?");
-    const deleteBlockRefs = db.prepare("DELETE FROM note_block_attachment_refs WHERE noteId = ? AND blockId = ?");
     const upsertRecord = db.prepare(`
       INSERT INTO note_block_records (
         noteId, blockId, parentBlockId, blockType, blockOrder, path, version,
@@ -570,31 +571,29 @@ export function rebuildBlockAuthorityStore(
       VALUES (?, ?, ?)
     `);
 
-    for (const blockId of removedIds) {
-      deleteBlockRefs.run(noteId, blockId);
-      deleteRecord.run(noteId, blockId);
-    }
+    db.prepare("DELETE FROM note_block_attachment_refs WHERE noteId = ?").run(noteId);
+    for (const blockId of removedIds) deleteRecord.run(noteId, blockId);
 
     for (const { row, payload, payloadHash } of materialized) {
       const previous = previousRecords.get(row.blockId);
-      const payloadChanged = !previous || previous.payloadHash !== payloadHash;
-      const metadataChanged = !previous
-        || previous.parentBlockId !== row.parentBlockId
-        || previous.blockType !== row.blockType
-        || previous.blockOrder !== row.blockOrder
-        || previous.path !== row.path
-        || previous.contentHash !== row.contentHash;
-      if (payloadChanged || metadataChanged) {
-        const version = previous ? previous.version + (payloadChanged ? 1 : 0) : 1;
+      // 逐列比较实际内容，不能只看哈希：库里的正文损坏而哈希列没变时，保存和修复都要能改回来。
+      const unchanged = previous
+        && previous.payload === payload
+        && previous.payloadHash === payloadHash
+        && previous.plainText === row.plainText
+        && previous.contentHash === row.contentHash
+        && previous.parentBlockId === row.parentBlockId
+        && previous.blockType === row.blockType
+        && previous.blockOrder === row.blockOrder
+        && previous.path === row.path;
+      if (!unchanged) {
+        const version = previous ? previous.version + (previous.payloadHash === payloadHash ? 0 : 1) : 1;
         upsertRecord.run(
           noteId, row.blockId, row.parentBlockId, row.blockType, row.blockOrder, row.path,
           version, payload, payloadHash, row.plainText, row.contentHash,
         );
       }
-      if (payloadChanged) {
-        if (previous) deleteBlockRefs.run(noteId, row.blockId);
-        for (const attachmentId of attachmentIdsFromPayload(payload)) insertRef.run(noteId, row.blockId, attachmentId);
-      }
+      for (const attachmentId of attachmentIdsFromPayload(payload)) insertRef.run(noteId, row.blockId, attachmentId);
     }
 
     db.prepare(`

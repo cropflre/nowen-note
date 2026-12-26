@@ -2,29 +2,29 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { Hono } from "hono";
 
-test("public /api/settings default response includes site_icp_beian", () => {
-  const source = readFileSync(path.resolve("src/index.ts"), "utf8");
-  const routeStart = source.indexOf('app.get("/api/settings"');
-  const routeEnd = source.indexOf('app.get("/api/fonts"', routeStart);
-
-  assert.ok(routeStart >= 0, "public settings route should exist");
-  assert.ok(routeEnd > routeStart, "public settings route should be bounded before fonts route");
-
-  const routeSource = source.slice(routeStart, routeEnd);
-  assert.match(routeSource, /site_icp_beian\s*:\s*""/);
+test.after(async () => {
+  (await import("../src/db/schema")).closeDb();
 });
 
-test("public /api/settings response disables cache", () => {
-  const source = readFileSync(path.resolve("src/index.ts"), "utf8");
-  const routeStart = source.indexOf('app.get("/api/settings"');
-  const routeEnd = source.indexOf('app.get("/api/fonts"', routeStart);
+async function publicSettings() {
+  const { handlePublicSettings } = await import("../src/routes/web-bootstrap");
+  const app = new Hono();
+  app.get("/api/settings", handlePublicSettings);
+  return app.request("/api/settings");
+}
 
-  assert.ok(routeStart >= 0, "public settings route should exist");
-  assert.ok(routeEnd > routeStart, "public settings route should be bounded before fonts route");
+test("public /api/settings default response includes site_icp_beian", async () => {
+  const { getDb } = await import("../src/db/schema");
+  getDb().prepare("DELETE FROM system_settings WHERE key = 'site_icp_beian'").run();
 
-  const routeSource = source.slice(routeStart, routeEnd);
-  assert.match(routeSource, /Cache-Control["']?\s*,\s*["']no-store["']/);
+  const settings = await (await publicSettings()).json() as Record<string, string>;
+  assert.equal(settings.site_icp_beian, "");
+});
+
+test("public /api/settings response disables cache", async () => {
+  assert.equal((await publicSettings()).headers.get("Cache-Control"), "no-store");
 });
 
 test("ICP filing is sourced from docker env during startup seed", () => {
