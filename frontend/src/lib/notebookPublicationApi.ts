@@ -80,6 +80,7 @@ export interface PublicKnowledgeResourceSummary {
   title: string;
   contentText: string;
   contentFormat: string | null;
+  noteType?: string | null;
   updatedAt: string;
   isPinned?: number;
   sortOrder: number;

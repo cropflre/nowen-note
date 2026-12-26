@@ -4,6 +4,7 @@ import { ensureKnowledgeTreeTables } from "../db/knowledgeTreeMigration.js";
 import { isEncryptedNoteFormat } from "../lib/encryptedNotes.js";
 import { collectFlowchartTexts, isFlowchartData } from "../lib/flowchartData.js";
 import { publicMindmapData } from "./mindmapAttachments.js";
+import { publicNoteText, publicNoteContent } from "./sharedNoteContent.js";
 
 export type PublicKnowledgeResourceType = "notebook" | "note" | "mindmap" | "sheet" | "excel";
 
@@ -16,6 +17,7 @@ export interface PublicKnowledgeResourceSummary {
   title: string;
   contentText: string;
   contentFormat: string | null;
+  noteType: string | null;
   updatedAt: string;
   isPinned: number;
   sortOrder: number;
@@ -317,7 +319,9 @@ export function listPublishedKnowledgeResources(
       ? mindMapText(row.mindmapData)
       : resourceType === "sheet"
         ? sheetText(row.sheetData)
-        : row.noteContentText || "";
+        : publicNoteText(db, {
+          id: row.resourceId, noteType: row.noteType, contentFormat: row.noteContentFormat, contentText: row.noteContentText,
+        });
 
     return {
       nodeId: row.nodeId,
@@ -334,6 +338,7 @@ export function listPublishedKnowledgeResources(
           : resourceType === "excel"
             ? "excel"
             : row.noteContentFormat,
+      noteType: row.noteType,
       updatedAt: updatedAtOf(row),
       isPinned: row.rawResourceType === "note" && row.notePinned === 1 ? 1 : 0,
       sortOrder: row.sortOrder,
@@ -369,5 +374,5 @@ export function getPublishedKnowledgeResource(
     FROM notes
     WHERE id = ? AND isTrashed = 0
   `).get(summary.resourceId) as { content: string; version: number } | undefined;
-  return row ? { ...summary, content: row.content, version: row.version } : null;
+  return row ? { ...summary, ...publicNoteContent({ ...summary, content: row.content }), version: row.version } : null;
 }

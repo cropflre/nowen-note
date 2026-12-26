@@ -269,6 +269,14 @@ function PublicNotebookReader({ token }: { token: string }) {
     activeNodeIdRef.current = activeNodeId;
   }, [activeNodeId]);
 
+  // 访问验证只管一小时，过期后就地重新输入，写到一半的评论还在。
+  const needSecret = info?.needSecret;
+  const asksForSecretAgain = useCallback((err: { status?: number; code?: string } | null) => {
+    if (err?.status !== 401 || err.code === "LOGIN_REQUIRED" || !needSecret) return false;
+    setNeedsSecret(true);
+    return true;
+  }, [needSecret]);
+
   const loadTree = useCallback(async (
     nextInfo: PublicNotebookInfo,
     nextAccessToken: string,
@@ -438,14 +446,14 @@ function PublicNotebookReader({ token }: { token: string }) {
         if (!cancelled && resourceSeq === activeResourceSeqRef.current) {
           setActiveResource(null);
           setComments([]);
-          toast.error(appI18n.t(publicErrorKey(err, "publicNotebook.resourceFailed")));
+          if (!asksForSecretAgain(err)) toast.error(appI18n.t(publicErrorKey(err, "publicNotebook.resourceFailed")));
         }
       })
       .finally(() => {
         if (!cancelled && resourceSeq === activeResourceSeqRef.current) setResourceLoading(false);
       });
     return () => { cancelled = true; };
-  }, [token, activeNodeId, accessToken, needsSecret, info]);
+  }, [token, activeNodeId, accessToken, needsSecret, info, asksForSecretAgain]);
 
   useEffect(() => {
     const host = contentRef.current;
@@ -598,7 +606,7 @@ function PublicNotebookReader({ token }: { token: string }) {
       setCommentText("");
       try { localStorage.setItem("nowen-public-nickname", nickname.trim()); } catch { /* ignore */ }
     } catch (err: any) {
-      toast.error(t(publicErrorKey(err, "publicNotebook.commentFailed")));
+      if (!asksForSecretAgain(err)) toast.error(t(publicErrorKey(err, "publicNotebook.commentFailed")));
     } finally {
       setCommenting(false);
     }
@@ -615,7 +623,7 @@ function PublicNotebookReader({ token }: { token: string }) {
       toast.success(t(info?.permission === "write" && info.allowEdit ? "publicNotebook.joinedEditable" : "publicNotebook.joinedShared"));
       navigateToAppPath("/");
     } catch (err: any) {
-      toast.error(t(publicErrorKey(err, "publicNotebook.joinFailed")));
+      if (!asksForSecretAgain(err)) toast.error(t(publicErrorKey(err, "publicNotebook.joinFailed")));
     } finally {
       setJoining(false);
     }

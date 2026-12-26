@@ -20,6 +20,7 @@ import {
   getPublishedKnowledgeResource,
   listPublishedKnowledgeResources,
 } from "../services/notebookPublicationResources.js";
+import { publicNoteContent, publicNoteText, type SharedNote } from "../services/sharedNoteContent.js";
 
 export type NotebookPublicationAccessMode = "public" | "link" | "code" | "password";
 export type NotebookPublicationPermission = "read" | "comment" | "write";
@@ -355,16 +356,20 @@ sharedRouter.get("/notebook-public/:token/tree", (c) => {
       SELECT child.id FROM notebooks child JOIN tree ON child.parentId = tree.id WHERE child.isDeleted = 0
         AND NOT EXISTS (SELECT 1 FROM notebook_passwords password WHERE password.notebookId = child.id)
     )
-    SELECT id, notebookId, title, contentText, contentFormat, isPinned, sortOrder, updatedAt
+    SELECT id, notebookId, title, contentText, contentFormat, note_type AS noteType, isPinned, sortOrder, updatedAt
     FROM notes
     WHERE notebookId IN (SELECT id FROM tree)
       AND isTrashed = 0
       AND contentFormat NOT LIKE 'encrypted-%'
     ORDER BY isPinned DESC, sortOrder ASC, updatedAt DESC, id ASC
-  `).all(p.notebookId);
+  `).all(p.notebookId) as Array<SharedNote & { id: string }>;
 
   const resources = listPublishedKnowledgeResources(getDb(), p.notebookId);
-  return c.json({ notebooks, notes, resources });
+  return c.json({
+    notebooks,
+    notes: notes.map((note) => ({ ...note, contentText: publicNoteText(getDb(), note) })),
+    resources,
+  });
 });
 
 sharedRouter.get("/notebook-public/:token/resources/:nodeId", (c) => {
@@ -416,13 +421,15 @@ sharedRouter.get("/notebook-public/:token/notes/:noteId", (c) => {
     return c.json({ error: "笔记不存在或未发布", code: "PUBLIC_NOTE_NOT_FOUND" }, 404);
   }
   const note = getDb().prepare(`
-    SELECT id, notebookId, title, content, contentText, contentFormat, updatedAt, version
+    SELECT id, notebookId, title, content, contentText, contentFormat, note_type AS noteType, updatedAt, version
     FROM notes WHERE id = ?
-  `).get(noteId) as any;
+  `).get(noteId) as SharedNote;
+  const shown = publicNoteContent(note);
   const attachmentUrls = attachmentUrlsForNote(c, p, noteId);
   return c.json({
     ...note,
-    content: rewriteAttachmentUrls(note.content || "", attachmentUrls),
+    ...shown,
+    content: rewriteAttachmentUrls(shown.content, attachmentUrls),
     attachmentUrls,
     permission: p.permission,
     allowDownload: !!p.allowDownload,

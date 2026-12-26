@@ -1,9 +1,11 @@
 import React, { useMemo } from "react";
 
+import DeckPreview from "@/components/DeckPreview";
 import { MarkdownPreview } from "@/components/MarkdownPreview";
 import TiptapEditor from "@/components/TiptapEditor";
 import ExcelWorkbookPreview from "@/components/ExcelWorkbookPreview";
 import SheetTablePreview from "@/components/SheetTablePreview";
+import { resolveNoteViewer } from "@/lib/noteViewer";
 import { renderSharedMindMapSnapshot } from "@/lib/sharedMindMapSnapshots";
 import type { PublicKnowledgeResourceContent } from "@/lib/notebookPublicationApi";
 import type { Note } from "@/types";
@@ -39,6 +41,11 @@ export default function PublicKnowledgeResourceRenderer({
   }, [resource]);
 
   if (resource.resourceType === "note") {
+    const viewer = resolveNoteViewer(resource);
+    if (viewer === "ppt") return <DeckPreview content={resource.content || ""} />;
+    if (viewer === "plaintext") {
+      return <pre className="whitespace-pre-wrap break-words" style={{ fontFamily: "inherit" }}>{resource.content}</pre>;
+    }
     return resource.contentFormat === "md" ? (
       <MarkdownPreview markdown={resource.content || ""} compact className="p-0" />
     ) : fakeNote ? (

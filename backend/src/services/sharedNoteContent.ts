@@ -1,3 +1,4 @@
+import type Database from "better-sqlite3";
 import crypto from "node:crypto";
 import { projectMarkdownForUser } from "../lib/markdownUserContent";
 import { extractSearchableText } from "../lib/searchIndex";
@@ -39,6 +40,13 @@ export function publicNoteContent(note: SharedNote): { content: string; contentT
   } catch {
     return { content: "", contentText: "" };
   }
+}
+
+/** 目录和搜索用的摘要。演示文稿存着的检索文字里混有演讲备注，要从正文重新取。 */
+export function publicNoteText(db: Database.Database, note: SharedNote & { id: string }): string {
+  if (!isDeck(note)) return note.contentText || "";
+  const content = db.prepare("SELECT content FROM notes WHERE id = ?").pluck().get(note.id) as string | undefined;
+  return publicNoteContent({ ...note, content }).contentText;
 }
 
 /**

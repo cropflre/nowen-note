@@ -8,6 +8,8 @@ import i18n from "@/i18n";
 const getPublicInfo = vi.fn();
 const getPublicTree = vi.fn();
 const getPublicResource = vi.fn();
+const verifyPublicSecret = vi.fn();
+const addComment = vi.fn();
 
 vi.mock("@/lib/notebookPublicationApi", () => ({
   notebookPublicationApi: {
@@ -15,6 +17,8 @@ vi.mock("@/lib/notebookPublicationApi", () => ({
     getPublicTree: (...args: unknown[]) => getPublicTree(...args),
     getPublicResource: (...args: unknown[]) => getPublicResource(...args),
     getComments: vi.fn().mockResolvedValue([]),
+    verifyPublicSecret: (...args: unknown[]) => verifyPublicSecret(...args),
+    addComment: (...args: unknown[]) => addComment(...args),
   },
 }));
 
@@ -639,5 +643,54 @@ describe("PublicNotebookView pinned and manual order", () => {
     } finally {
       nowSpy.mockRestore();
     }
+  });
+
+  it("访问验证过期后就地重新输入密码，写到一半的评论还在", async () => {
+    const info = await getPublicInfo();
+    getPublicInfo.mockResolvedValue({ ...info, accessMode: "password", permission: "comment", allowComment: true, needSecret: true });
+    const entry = (id: string, title: string, sortOrder: number) => ({
+      nodeId: `note:${id}`, parentNodeId: "notebook:nb-root", resourceType: "note", resourceId: id, notebookId: "nb-root", title,
+      contentText: "", contentFormat: "markdown", updatedAt: "2026-12-01 08:00:00", isPinned: 0, sortOrder, depth: 1,
+    });
+    getPublicTree.mockResolvedValue({
+      notebooks: [{ id: "nb-root", parentId: null, name: "根目录", icon: "📚", color: null, sortOrder: 0, depth: 0 }],
+      notes: [], resources: [entry("first", "第一篇", 0), entry("second", "第二篇", 1)],
+    });
+    const expired = () => Promise.reject(Object.assign(new Error("需要验证访问凭证"), { status: 401, code: "PUBLICATION_SECRET_REQUIRED" }));
+    verifyPublicSecret.mockResolvedValue({ accessToken: "renewed" });
+    const input = (selector: string) => host.querySelector<HTMLInputElement>(selector);
+    const type = (selector: string, value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(selector), value);
+      input(selector)!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const press = async (label: string) => {
+      await act(async () => {
+        [...host.querySelectorAll("button")].find((item) => item.textContent?.includes(label) || item.getAttribute("aria-label") === label)!.click();
+      });
+      await flush();
+    };
+    const enterPassword = async () => {
+      expect(input('input[type="password"]')).not.toBeNull();
+      await type('input[type="password"]', "1234");
+      await press(i18n.t("publicNotebook.verifyAndEnter"));
+    };
+    const shown = () => host.querySelector("[data-rendered-title]")?.getAttribute("data-rendered-title");
+    const commentInput = `input[placeholder="${i18n.t("publicNotebook.commentPlaceholder")}"]`;
+
+    await act(async () => { root.render(createElement(PublicNotebookView, { token: "pub-token" })); });
+    await flush();
+    await type(commentInput, "写到一半的评论");
+    getPublicResource.mockImplementationOnce(expired);
+    await press("第二篇");
+    await enterPassword();
+    expect(getPublicResource).toHaveBeenLastCalledWith("pub-token", "note:second", "renewed");
+    expect(shown()).toBe("note:second");
+    expect(input(commentInput)?.value).toBe("写到一半的评论");
+
+    await type(`input[placeholder="${i18n.t("publicNotebook.nicknamePlaceholder")}"]`, "访客");
+    addComment.mockImplementationOnce(expired);
+    await press(i18n.t("publicNotebook.sendComment"));
+    await enterPassword();
+    expect(input(commentInput)?.value).toBe("写到一半的评论");
   });
 });
