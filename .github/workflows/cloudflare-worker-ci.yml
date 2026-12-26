@@ -1,0 +1,52 @@
+name: Cloudflare Worker CI
+
+# Worker 版共用后端路由，但跑在自己的 SQLite 适配层上：任何后端改动都可能只在那里出错。
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "release/**"
+    paths:
+      - "backend/src/**"
+      - "backend/package.json"
+      - "backend/package-lock.json"
+      - "backend/tests/cloudflare-worker-runtime.test.ts"
+      - "deploy/cloudflare/**"
+      - ".github/workflows/cloudflare-worker-ci.yml"
+  pull_request:
+    paths:
+      - "backend/src/**"
+      - "backend/package.json"
+      - "backend/package-lock.json"
+      - "backend/tests/cloudflare-worker-runtime.test.ts"
+      - "deploy/cloudflare/**"
+      - ".github/workflows/cloudflare-worker-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-worker-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - name: Shared routes on the Worker SQLite adapter
+        working-directory: backend
+        run: node --import tsx --import ./tests/setup-db-isolation.ts --test tests/cloudflare-worker-runtime.test.ts
+      - name: Bundle the Worker
+        env:
+          NOWEN_SKIP_FRONTEND: "1"
+        run: node deploy/cloudflare/build.mjs

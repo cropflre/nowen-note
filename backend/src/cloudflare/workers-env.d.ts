@@ -11,7 +11,7 @@ interface DurableObjectState {
     kv: { get<T>(key: string): T | undefined; put(key: string, value: unknown): void };
     sql: {
       readonly databaseSize: number;
-      exec(query: string, ...bindings: unknown[]): { toArray(): Array<Record<string, unknown>> };
+      exec(query: string, ...bindings: unknown[]): { toArray(): Array<Record<string, unknown>>; raw(): Iterable<unknown[]> };
     };
     transactionSync<T>(fn: () => T): T;
   };
