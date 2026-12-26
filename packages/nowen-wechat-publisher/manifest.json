@@ -1,0 +1,11 @@
+{
+  "id": "nowenlab.wechat-publisher",
+  "name": "公众号排版助手",
+  "description": "将笔记排成公众号图文，支持三套配色、手机预览、文字微调和分项复制。由你在微信公众平台确认发布。",
+  "version": "1.0.0",
+  "apiVersion": 4,
+  "runtime": "unrestricted",
+  "publisher": "nowenlab",
+  "categories": ["editor"],
+  "entries": { "frontend": "frontend/index.js", "styles": ["frontend/style.css"] }
+}
