@@ -111,6 +111,7 @@ vi.mock("@/components/ui/confirm", () => ({
 }));
 vi.mock("@/lib/toast", () => ({
   toast: mocks.toast,
+  readableError: (text: string) => (text === "Failed to fetch" ? "auth.serverUnreachable" : text),
 }));
 
 import FavoritesPage from "../FavoritesPage";
@@ -353,6 +354,25 @@ describe("FavoritesPage", () => {
     await act(async () => { retryBtn.click(); });
     await flush();
 
+    expect(host.textContent).toContain("Tiptap 编辑器集成指南");
+  });
+
+  it("后台刷新时没连上服务器，已经列出的收藏留着；第一次就没加载出来才显示失败", async () => {
+    const refreshInBackground = () => act(async () => { window.dispatchEvent(new Event("nowen:workspace-refresh-applied")); });
+    mocks.api.getNotes.mockRejectedValue(new Error("Failed to fetch"));
+    await renderPage();
+    await flush();
+    await refreshInBackground();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("auth.serverUnreachable");
+    expect(host.textContent).not.toContain("Failed to fetch");
+
+    mocks.api.getNotes.mockResolvedValue(sampleNotes());
+    await refreshInBackground();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+
+    mocks.api.getNotes.mockRejectedValue(new Error("Failed to fetch"));
+    await refreshInBackground();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.textContent).toContain("Tiptap 编辑器集成指南");
   });
 

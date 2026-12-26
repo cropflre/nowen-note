@@ -9,6 +9,7 @@ import {
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { realtime } from "@/lib/realtime";
+import { readableError } from "@/lib/toast";
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { useApp, useAppActions } from "@/store/AppContext";
 import type { MindMapListItem, NoteListItem } from "@/types";
@@ -33,6 +34,7 @@ export function useFavorites(workspaceId: string, refreshToken: number) {
   const [featuresVersion, setFeaturesVersion] = useState(0);
 
   const requestSeqRef = useRef(0);
+  const loadedRef = useRef(false);
   const activeNoteRef = useRef(state.activeNote);
   activeNoteRef.current = state.activeNote;
   const tRef = useRef(t);
@@ -105,13 +107,15 @@ export function useFavorites(workspaceId: string, refreshToken: number) {
         new Map([...ownedNodes, ...sharedNodes].map((node) => [node.id, node])).values(),
       );
 
+      loadedRef.current = true;
       setNotes(Array.isArray(nextNotes) ? nextNotes : []);
       setMindMaps(Array.isArray(nextMindMaps) ? nextMindMaps : []);
       setTreeNodes(mergedNodes);
       setUnlockedFolderIds(loadUnlockedFolderIds());
     } catch (cause) {
-      if (isStale()) return;
-      setError(cause instanceof Error ? cause.message : tRef.current("favoritesCenter.loadFailed"));
+      // 后台刷新没成功时，已经列出的收藏照样能看能点。
+      if (isStale() || (options?.silent && loadedRef.current)) return;
+      setError(cause instanceof Error ? readableError(cause.message) : tRef.current("favoritesCenter.loadFailed"));
     } finally {
       if (!isStale()) setLoading(false);
     }

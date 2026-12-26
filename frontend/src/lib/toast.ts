@@ -30,6 +30,11 @@ const DUPLICATE_TOAST_WINDOW_MS = 900;
 /** 连不上服务器时浏览器、安卓和桌面端给的英文原话，安卓的还带着服务器地址。 */
 const UNREACHABLE = /^(?:failed to fetch$|load failed$|network request failed|networkerror when attempting|failed to connect to|unable to resolve host|(?:connect )?time(?:out|d out)$|software caused connection abort|connection reset|unexpected end of stream|(?:native|desktop) http request (?:timed out|failed))/i;
 
+/** 给用户看的错误原因：连不上服务器时换成当前语言的说法。 */
+export function readableError(text: string): string {
+  return UNREACHABLE.test(text) ? i18n.t("auth.serverUnreachable") || text : text;
+}
+
 let items: ToastItem[] = [];
 let seq = 1;
 const listeners = new Set<Listener>();
@@ -54,7 +59,7 @@ function remove(id: number) {
 }
 
 function push(type: ToastType, text: string, duration = 2800, action?: ToastAction): number {
-  const message = UNREACHABLE.test(text) ? i18n.t("auth.serverUnreachable") || text : text;
+  const message = readableError(text);
   const now = Date.now();
   const key = toastKey(type, message);
   const recent = recentByKey.get(key);
