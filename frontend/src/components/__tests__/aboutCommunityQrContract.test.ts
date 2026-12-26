@@ -31,7 +31,6 @@ describe("about Nowen 开源实验室公众号入口", () => {
       "href={feedbackMailto}",
       "t('about.features')",
       't("ecosystem.aboutPromoTitle")',
-      "<AboutContributorsCard />",
       "onClick={() => setShowAuthorStory(true)}",
       "t('about.sponsor')",
       "t('about.businessPartnerships')",
@@ -44,6 +43,12 @@ describe("about Nowen 开源实验室公众号入口", () => {
       expect(settings.split(marker)).toHaveLength(2);
       previous = position;
     }
+  });
+
+  it("关于页不再展示贡献者统计卡，保留原独立组件与署名记录", () => {
+    const settings = source("../../components/SettingsModal.tsx");
+    expect(settings).not.toContain("AboutContributorsCard");
+    expect(settings).toContain("t('about.authorStory')");
   });
 
   it("随前端构建携带公众号二维码", () => {

@@ -56,7 +56,6 @@ import { CustomFont } from "@/types";
 import { cn } from "@/lib/utils";
 import { detectShortcutSurface } from "@/lib/shortcutRegistry";
 import HotUpdateStatusCard from "./settings/HotUpdateStatusCard";
-import AboutContributorsCard from "./settings/AboutContributorsCard";
 import NowenEcosystemPanel from "./settings/NowenEcosystemPanel";
 import LogsSettingsPanel from "./settings/LogsSettingsPanel";
 import DiagnosticsPanel from "./settings/DiagnosticsPanel";
@@ -956,8 +955,7 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
         </button>
       )}
 
-      {/* 6. 开源贡献者与作者故事 */}
-      <AboutContributorsCard />
+      {/* 6. 作者故事 */}
 
       <button
         type="button"
