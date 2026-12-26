@@ -75,8 +75,9 @@ export function installKnowledgeTreeOutboxTriggers(db: Database.Database): void 
     END;
 
     DROP TRIGGER IF EXISTS sync_outbox_knowledge_tree_delete;
+    -- 删除前入队：账号守卫（v173）要按还在的行查归属。
     CREATE TRIGGER sync_outbox_knowledge_tree_delete
-    AFTER DELETE ON knowledge_tree_nodes WHEN ${enqueueGate}
+    BEFORE DELETE ON knowledge_tree_nodes WHEN ${enqueueGate}
       AND ${readyGate("OLD")}
       AND OLD.id NOT GLOB 'notebook:__nowen_root_documents__:*'
     BEGIN

@@ -7,8 +7,9 @@ import { diaryReferences } from "./diaryReferences";
 import { orderNotebooksParentsFirst } from "./notebookApply";
 import { isRootDocumentNotebookId } from "../services/knowledgeTreeRootDocuments";
 
-import { SYNC_PERSONAL_SCOPE_KEY } from "./constants";
-import type { SyncScopeDescriptor } from "./scope";
+import { SYNC_PERSONAL_SCOPE_KEY, SYNC_WORKSPACE_SCOPE_PREFIX } from "./constants";
+import { logSyncWarn } from "./log";
+import { isWorkspaceRole, type SyncScopeDescriptor } from "./scope";
 import type { SyncWorkspaceScopeRow } from "./types";
 
 function tableExists(db: Database.Database, table: string): boolean {
@@ -32,6 +33,31 @@ export function listWorkspaceScopeStates(
 }
 
 /**
+ * 这个工作区是不是同步建出来的副本（或本机还没有它）。
+ *
+ * 副本归占位账号 sync-remote-* 所有。其余工作区是本机真实存在的，
+ * 名称、所有者和成员权限只由本机决定，远端返回什么都不能改。
+ */
+function isWorkspaceReplica(db: Database.Database, workspaceId: string): boolean {
+  return !db.prepare("SELECT 1 FROM workspaces WHERE id = ? AND ownerId NOT GLOB 'sync-remote-*'").get(workspaceId);
+}
+
+/**
+ * 只采用能放心落到本机的条目：
+ * - 作用域键与工作区必须对得上，否则能借一个作用域写到另一个里；
+ * - 本机真实工作区不接受首次映射，重建快照会以远端为准清掉本机内容；旧版本已经在同步的继续同步。
+ */
+function acceptsDescriptor(db: Database.Database, profileId: string, descriptor: SyncScopeDescriptor): boolean {
+  const { scopeKey, workspaceId } = descriptor;
+  const accepted = workspaceId
+    ? scopeKey === `${SYNC_WORKSPACE_SCOPE_PREFIX}${workspaceId}` && (isWorkspaceReplica(db, workspaceId)
+      || Boolean(db.prepare("SELECT 1 FROM sync_workspace_scopes WHERE profileId = ? AND scopeKey = ?").get(profileId, scopeKey)))
+    : scopeKey === SYNC_PERSONAL_SCOPE_KEY;
+  if (!accepted) logSyncWarn("scope.descriptor-ignored", { profileId, scopeKey });
+  return accepted;
+}
+
+/**
  * 用服务端最新清单刷新本地 Scope 状态。
  * 指纹变化只复位对应 Scope；从清单消失的 Workspace 进入撤权终态，
  * 本地业务数据、Outbox、Conflict 均保留。
@@ -45,7 +71,8 @@ export function refreshWorkspaceScopeStates(
   const incoming = new Set(descriptors.map((item) => item.scopeKey));
   const transaction = db.transaction(() => {
     for (const descriptor of descriptors) {
-      if (descriptor.workspaceId && localUserId) {
+      if (!acceptsDescriptor(db, profileId, descriptor)) continue;
+      if (descriptor.workspaceId && localUserId && isWorkspaceReplica(db, descriptor.workspaceId)) {
         const remoteOwnerId = `sync-remote-${createHash("sha256")
           .update(`${profileId}:${descriptor.workspaceId}`).digest("hex").slice(0,24)}`;
         db.prepare(`INSERT OR IGNORE INTO users (id,username,passwordHash)
@@ -55,7 +82,7 @@ export function refreshWorkspaceScopeStates(
           .run(descriptor.workspaceId,descriptor.workspaceName || descriptor.workspaceId,remoteOwnerId);
         db.prepare(`INSERT INTO workspace_members (workspaceId,userId,role)
           VALUES (?,?,?) ON CONFLICT(workspaceId,userId) DO UPDATE SET role=excluded.role`)
-          .run(descriptor.workspaceId,localUserId,descriptor.role || "viewer");
+          .run(descriptor.workspaceId,localUserId,isWorkspaceRole(descriptor.role) ? descriptor.role : "viewer");
       }
       const previous = db.prepare(`
         SELECT accessFingerprint, accessStatus
@@ -168,7 +195,7 @@ export function markWorkspaceScopeRevoked(
   if (localUserId) {
     const scope = db.prepare(`SELECT workspaceId FROM sync_workspace_scopes
       WHERE profileId=? AND scopeKey=?`).get(profileId,scopeKey) as {workspaceId:string|null}|undefined;
-    if (scope?.workspaceId) {
+    if (scope?.workspaceId && isWorkspaceReplica(db, scope.workspaceId)) {
       db.prepare("DELETE FROM workspace_members WHERE workspaceId=? AND userId=?")
         .run(scope.workspaceId,localUserId);
     }

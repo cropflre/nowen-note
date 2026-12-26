@@ -195,3 +195,46 @@ test("DCC-001 / DCC-003: pending-sync attachment pulls on demand when read and r
   assert.equal(corruptState.status, "failed");
   assert.equal(corruptState.lastError, "CHECKSUM_MISMATCH");
 });
+
+test("DCC-006: 只有桌面内嵌后端才按需访问云端，且只取绑定账号自己的附件", async () => {
+  const { getDb } = await import("../src/db/schema.js");
+  const { createProfile, switchActiveProfile } = await import("../src/sync/profile.js");
+  const { saveRemoteCredential } = await import("../src/sync/credentials.js");
+  const { tryPullAttachmentBlobOnDemand } = await import("../src/sync/runtime.js");
+  const db = getDb();
+  const bytes = Buffer.from("附件内容");
+  const attachments: Record<string, string> = {};
+  for (const owner of ["pull-owner", "pull-other"]) {
+    db.prepare("INSERT INTO users (id, username, passwordHash) VALUES (?, ?, 'hash')").run(owner, owner);
+    db.prepare("INSERT INTO notebooks (id, userId, name) VALUES (?, ?, '目录')").run(`nb-${owner}`, owner);
+    db.prepare("INSERT INTO notes (id, userId, notebookId, title, content) VALUES (?, ?, ?, '附件', '{}')").run(`note-${owner}`, owner, `nb-${owner}`);
+    const id = attachments[owner] = crypto.randomUUID();
+    db.prepare(`
+      INSERT INTO attachments (id, noteId, userId, filename, mimeType, size, path, hash)
+      VALUES (?, ?, ?, 'a.txt', 'text/plain', ?, ?, ?)
+    `).run(id, `note-${owner}`, owner, bytes.length, `pending-sync:${id}`, sha256(bytes));
+  }
+  const profile = createProfile(db, { name: "NAS", serverUrl: "http://nas.test", remoteUserId: "nas-user", localUserId: "pull-owner" });
+  switchActiveProfile(db, profile.id);
+  saveRemoteCredential({ profileId: profile.id, serverUrl: profile.serverUrl, token: "token", remoteUserId: "nas-user" });
+
+  const requested: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    requested.push(new URL(String(input)).pathname.split("/").pop()!);
+    return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "text/plain", "X-Blob-Hash": sha256(bytes) } });
+  };
+  try {
+    assert.equal(await tryPullAttachmentBlobOnDemand(db, attachments["pull-owner"]), null);
+    assert.deepEqual(requested, [], "服务器部署不主动访问别的服务器");
+
+    process.env.ELECTRON_LOCAL_ACCOUNT_SECRET = "desktop-runtime-fixture-secret";
+    assert.equal(await tryPullAttachmentBlobOnDemand(db, attachments["pull-other"]), null);
+    assert.deepEqual(requested, [], "不能用这个账号的登录去取另一个本机账号的附件");
+    assert.ok(await tryPullAttachmentBlobOnDemand(db, attachments["pull-owner"]));
+    assert.deepEqual(requested, [attachments["pull-owner"]]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.ELECTRON_LOCAL_ACCOUNT_SECRET;
+  }
+});

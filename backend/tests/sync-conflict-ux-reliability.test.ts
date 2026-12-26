@@ -18,6 +18,7 @@ import { SYNC_PERSONAL_SCOPE_KEY } from "../src/sync/constants";
 import syncLocalRouter from "../src/routes/sync-local";
 import { requestLogMiddleware } from "../src/middleware/request-logging";
 import { initErrorLogTables } from "../src/services/error-logs";
+import { mountDesktopSync } from "./helpers/desktopRuntime";
 
 function setupDesktopSyncFixture() {
   const db = getDb();
@@ -37,7 +38,7 @@ function setupDesktopSyncFixture() {
 
   const serverUrl = "http://127.0.0.1:9999";
   const remoteUserId = "remote-u1";
-  const profile = findProfileByServer(db, serverUrl, remoteUserId) ?? createProfile(db, {
+  const profile = findProfileByServer(db, serverUrl, remoteUserId, userId) ?? createProfile(db, {
     name: "My NAS",
     serverUrl,
     remoteUserId,
@@ -67,8 +68,7 @@ test("DCC-004: keep-both fork atomically saves remote copy and resolves original
     remotePayload: { id: "note-c1", notebookId: "nb-1", title: "云端版本标题", content: '{"remote":1}', contentText: "云端正文" },
   });
 
-  const app = new Hono();
-  app.route("/api/sync/local", syncLocalRouter);
+  const app = mountDesktopSync(syncLocalRouter);
 
   const res = await app.request(`/api/sync/local/conflicts/${conflictId}/fork`, {
     method: "POST",
@@ -142,8 +142,7 @@ test("DCC-004: repeating keep-both on an already resolved conflict does not save
     localPayload: { id: "note-c1", notebookId: "nb-1", title: "本机版本标题", content: '{"local":2}', contentText: "本机正文" },
     remotePayload: { id: "note-c1", notebookId: "nb-1", title: "重复保留云端", content: '{"remote":2}', contentText: "云端正文二" },
   });
-  const app = new Hono();
-  app.route("/api/sync/local", syncLocalRouter);
+  const app = mountDesktopSync(syncLocalRouter);
   const keepBoth = () => app.request(`/api/sync/local/conflicts/${conflictId}/fork`, {
     method: "POST",
     headers: { "X-User-Id": userId, "Content-Type": "application/json" },

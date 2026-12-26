@@ -96,7 +96,7 @@ function canWriteWorkspaceScope(role: WorkspaceRole): boolean {
   return role === "owner" || role === "admin" || role === "editor";
 }
 
-function isWorkspaceRole(role: unknown): role is WorkspaceRole {
+export function isWorkspaceRole(role: unknown): role is WorkspaceRole {
   return role === "owner"
     || role === "admin"
     || role === "editor"

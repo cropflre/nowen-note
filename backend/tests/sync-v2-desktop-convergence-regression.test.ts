@@ -26,6 +26,7 @@ import { recordConflict } from "../src/sync/conflict";
 import { saveRemoteCredential, clearRemoteCredential } from "../src/sync/credentials";
 import { refreshWorkspaceScopeStates } from "../src/sync/workspaceScopes";
 import { SyncRemoteClient, type FetchLike } from "../src/sync/remote";
+import "./helpers/desktopRuntime";
 
 const NAS_USER = "nas-owner-0001";
 const WIN_USER = "win-local-9999";

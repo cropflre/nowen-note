@@ -32,6 +32,8 @@ export interface AdminServerDiagnostics {
     degraded: boolean;
     autoBackupRunning: boolean;
   };
+  /** 旧版在服务器上留下的客户端同步配置，已停用；没有或服务器版本较旧时为空。 */
+  legacyDesktopSync?: { profiles: number; pendingMutations: number; unresolvedConflicts: number; workspaces: number } | null;
 }
 
 export interface DatabaseCheckResponse {
@@ -268,7 +270,7 @@ export type DiagnosticAction = "syncNow" | "retryAttachments" | "relogin" | "ope
 
 export interface DiagnosticItem {
   id: "version" | "login" | "server" | "localDatabase" | "pending" | "attachments" | "conflicts" | "lastSync"
-    | "databaseCheck" | "dataDir" | "attachmentStorage" | "backup";
+    | "databaseCheck" | "dataDir" | "attachmentStorage" | "backup" | "legacyDesktopSync";
   status: DiagnosticStatus;
   /** diagnostics.messages.<message> */
   message: string;
@@ -386,6 +388,11 @@ export function buildAdminDiagnosticItems(admin: AdminServerDiagnostics | null, 
   if (backup.lastResult === "never") items.push({ id: "backup", status: "attention", message: "backupNever" });
   else if (backup.lastResult === "failed") items.push({ id: "backup", status: "error", message: "backupFailed", values: { time: backup.lastFailureAt } });
   else items.push({ id: "backup", status: backup.degraded ? "attention" : "ok", message: backup.degraded ? "backupStale" : "backupOk", values: { time: backup.lastSuccessAt } });
+  const legacy = admin.legacyDesktopSync;
+  if (legacy) items.push({
+    id: "legacyDesktopSync", status: "attention", message: "legacyDesktopSync",
+    values: { profiles: legacy.profiles, pending: legacy.pendingMutations, conflicts: legacy.unresolvedConflicts, workspaces: legacy.workspaces },
+  });
   return items;
 }
 
@@ -462,6 +469,14 @@ export function buildDiagnosticReport(
           lastFailureAt: safeTime(admin.backup.lastFailureAt),
           autoBackupRunning: admin.backup.autoBackupRunning === true,
         },
+        ...(admin.legacyDesktopSync ? {
+          legacyDesktopSync: {
+            profiles: safeCount(admin.legacyDesktopSync.profiles),
+            pendingMutations: safeCount(admin.legacyDesktopSync.pendingMutations),
+            unresolvedConflicts: safeCount(admin.legacyDesktopSync.unresolvedConflicts),
+            workspaces: safeCount(admin.legacyDesktopSync.workspaces),
+          },
+        } : {}),
       },
     } : {}),
     ...(check ? { databaseCheck: { result: check.result, durationMs: safeCount(check.durationMs), checkedAt: safeTime(check.checkedAt) } } : {}),

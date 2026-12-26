@@ -50,7 +50,7 @@ import { logSyncInfo, logSyncWarn } from "./log";
 import { getDb } from "../db/schema";
 import { recordConflict } from "./conflict";
 import { enqueueMutation } from './outbox';
-import { advanceSyncState, setProfileLocalUser } from "./profile";
+import { advanceSyncState, getSyncState, setProfileLocalUser } from "./profile";
 import { runWithOutboxSuppressed } from "./context";
 import { runChangeFeedSuppressed } from "./suppression";
 import { applyRemoteChanges, validateEncryptedRemoteNotes } from "./applyLocal";
@@ -545,6 +545,19 @@ export function reconcile(
   return plan;
 }
 
+/** 上次同步到 after 之后，服务端又改过的笔记。从没同步过或变更流已不完整时返回 null。 */
+async function remoteNoteEditsSince(client: SyncRemoteClient, after: number, limit: number): Promise<Set<string> | null> {
+  if (after <= 0) return null;
+  const edited = new Set<string>();
+  for (let cursor = after; ;) {
+    const changes = await client.changes(cursor, limit);
+    if (changes.resetRequired) return null;
+    for (const item of changes.items) if (item.entityType === "note") edited.add(item.entityId);
+    if (!changes.hasMore) return edited;
+    cursor = changes.nextSequence;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Bootstrap 主流程
 // ---------------------------------------------------------------------------
@@ -654,6 +667,15 @@ export async function runBootstrap(
 
     const toPushAll: RemoteEntityPayload[] = [];
 
+    // 停用同步期间只有本机改过的笔记不是冲突：服务器上的仍是上次同步到的那一份，本机版本号也只会更大。
+    const lastSequence = getSyncState(db, profileId)?.lastSequence ?? 0;
+    let remoteEdits: Promise<Set<string> | null> | undefined;
+    const editedOnlyHere = async (local: RemoteEntityPayload, remote: RemoteEntityPayload): Promise<boolean> => {
+      if (local.entityType !== "note" || !(Number(local.payload?.version) >= Number(remote.payload?.version))) return false;
+      const edited = await (remoteEdits ??= remoteNoteEditsSince(client, lastSequence, pageSize));
+      return edited !== null && !edited.has(local.entityId);
+    };
+
     for (const entityType of BOOTSTRAP_ENTITY_ORDER) {
       const localItems = readLocalState(db, userId, entityType);
       const remoteOfType = remoteItems.filter((r) => r.entityType === entityType);
@@ -673,6 +695,17 @@ export async function runBootstrap(
 
       // 冲突入台账：两个版本都保留，用户之后在冲突中心决定。
       for (const { local, remote } of plan.conflicts) {
+        // 停用前就排着队的修改要换成现在的内容，否则旧内容推送后撞上冲突，会把台账里较新的本机内容盖掉。
+        const queued = db.prepare(`
+          SELECT baseVersion FROM sync_outbox
+          WHERE profileId = ? AND scopeKey = ? AND entityType = ? AND entityId = ? AND operation = 'upsert'
+          ORDER BY rowid LIMIT 1
+        `).get(profileId, SYNC_PERSONAL_SCOPE_KEY, local.entityType, local.entityId) as { baseVersion: number | null } | undefined;
+        if (queued || await editedOnlyHere(local, remote)) {
+          enqueueMutation(db, { profileId, deviceId, entityType: local.entityType, entityId: local.entityId, operation: "upsert",
+            baseVersion: queued ? queued.baseVersion : Number(remote.payload?.version), payload: local.payload });
+          continue;
+        }
         const alreadyOpen = db.prepare(`
           SELECT 1 FROM sync_conflicts
           WHERE profileId = ? AND scopeKey = ? AND entityType = ? AND entityId = ? AND status = 'unresolved'

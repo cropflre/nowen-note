@@ -312,6 +312,8 @@ function requiredScope(pathname: string, method: string, restricted: boolean, sc
   if (pathname === "/api/ai-memory" || pathname.startsWith("/api/ai-memory/")) return write ? "notes:write" : "notes:read";
   if (pathname === "/api/migrations" || pathname.startsWith("/api/migrations/")) return "export:import";
   if (pathname.startsWith("/api/onboarding/")) return "__login_only__";
+  // 桌面本机能力：同步设置、引擎、冲突处理和剪藏配对。Token 可能在别的机器上，也可能交给了第三方。
+  if (pathname.startsWith("/api/sync/local") || pathname.startsWith("/api/local/")) return "__login_only__";
   if (pathname.startsWith("/api/tokens")) return "__login_only__";
   if (pathname.startsWith("/api/task-digest")) return "__login_only__";
   // 插件路由可通过 ctx.api.fetch 以该用户的完整权限调用任何接口，放行会绕过 Token 的 scope。

@@ -18,6 +18,7 @@ import { getDb } from "../db/schema";
 import { isSystemAdmin, requireAdmin } from "../middleware/acl";
 import { invalidateUserAuthCache, verifySudoFromRequest, extractClientIp } from "../lib/auth-security";
 import { disconnectUser } from "../services/realtime";
+import { reconcileSyncEngine } from "../sync/runtime";
 import { noteAclRepository, workspaceInvitesRepository, noteYupdatesRepository, workspaceMembersRepository, shareCommentsRepository, noteVersionsRepository } from "../repositories";
 import { logAudit } from "../services/audit";
 import { AIMemoryError, assertAIMemoryOwnershipTransferAllowed } from "../services/aiMemoryService";
@@ -835,6 +836,8 @@ users.delete("/:id", requireAdmin, async (c) => {
   // 清缓存 + 踢该用户所有活跃 WS 连接下线
   invalidateUserAuthCache(targetId);
   try { disconnectUser(targetId, "account_deleted"); } catch {}
+  // 桌面端：删除的若是正在同步的账号，引擎要一起停下，不能继续用它的登录收发数据。
+  try { reconcileSyncEngine(db); } catch {}
   // 接收方的 ACL / workspace 关系变更，缓存也要清，避免他读到陈旧权限判断
   if (receiver) {
     invalidateUserAuthCache(receiver.id);

@@ -5,6 +5,7 @@ import {
   SYNC_V2_ROUTES,
 } from "./constants";
 import { SyncError } from "./errors";
+import { redirectError } from "./serverRequest";
 import { isSyncEntityType, isSyncNegotiatedEntityType, isSyncOperation } from "./types";
 import type { SyncScopeDescriptor } from "./scope";
 import type {
@@ -159,6 +160,7 @@ export type FetchLike = (
     headers?: Record<string, string>;
     body?: string;
     signal?: AbortSignal;
+    redirect?: "manual";
   },
 ) => Promise<{
   ok: boolean;
@@ -282,6 +284,7 @@ export class SyncRemoteClient {
           },
           body: init.body === undefined ? undefined : JSON.stringify(init.body),
           signal: controller.signal,
+          redirect: "manual",
         },
       );
       try {
@@ -309,6 +312,8 @@ export class SyncRemoteClient {
     }
 
     if (!response.ok) {
+      const redirected = redirectError(response);
+      if (redirected) throw redirected;
       const remoteCode = typeof payload?.code === "string" ? payload.code : "";
       if (remoteCode === "ACCESS_REVOKED" || remoteCode === "SCOPE_FORBIDDEN") {
         throw new SyncError(remoteCode, payload?.error || remoteCode);

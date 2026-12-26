@@ -1,5 +1,6 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { getDb } from "../db/schema";
+import { isDesktopRuntime, isLocalDesktopRequest } from "../runtime/desktop-runtime";
 import { isLocalFirstSyncV2Enabled } from "../sync/flag";
 import {
   countPendingMutations,
@@ -20,17 +21,12 @@ import {
   toConflictDetail,
 } from "../sync/resolve";
 import {
-  createProfile,
+  belongsToOtherUser,
   disableAllProfiles,
-  findProfileByServer,
   getActiveProfile,
-  getProfile,
   getSyncState,
   identifyLoginServer,
   listProfiles,
-  setProfileLocalUser,
-  setProfileRemoteUser,
-  switchActiveProfile,
 } from "../sync/profile";
 import { ensureDevice, getInstallationDeviceId } from "../sync/device";
 import {
@@ -53,6 +49,7 @@ import {
   saveRemoteCredential,
 } from "../sync/credentials";
 import {
+  connectProfile,
   getActiveEngine,
   getActiveEngineInfo,
   notifyNetworkOnline,
@@ -62,6 +59,7 @@ import {
 } from "../sync/runtime";
 import { SyncError, isRetryableSyncError, isSyncErrorCode, classifyHttpStatus } from "../sync/errors";
 import { describeSyncFailure } from "../sync/diagnostics";
+import { parseServerUrl, redirectError } from "../sync/serverRequest";
 import { SYNC_PERSONAL_SCOPE_KEY } from "../sync/constants";
 import { exportRecoveryIntent, readRecoveryScopes, recoveryScopeDisposition, recoveryScopeIsFrozen } from "../sync/recoveryScopes";
 import { logSyncInfo } from "../sync/log";
@@ -147,14 +145,41 @@ async function loadTreeRepairSnapshotCached(
   return work;
 }
 
-function guard(c: any): Response | null {
+/**
+ * 统一前置守卫：这组接口能改写本机同步配置、启动引擎、保存云端凭据并连接用户填的地址，
+ * 只属于桌面内嵌后端，而且只接受这台电脑上的请求。
+ *
+ * 服务器部署一律拒绝，与账号角色无关。拒绝发生在任何数据库写入和网络请求之前。
+ */
+app.use("*", async (c, next) => {
+  if (!isDesktopRuntime()) {
+    return c.json({ error: "本机同步设置只在桌面客户端提供", code: "SYNC_LOCAL_DESKTOP_ONLY" }, 404);
+  }
   if (!isLocalFirstSyncV2Enabled()) {
     return c.json({ error: "Sync V2 未启用", code: "SYNC_V2_DISABLED" }, 404);
   }
   if (!c.req.header("X-User-Id")) {
     return c.json({ error: "缺少用户身份", code: "SYNC_V2_UNAUTHORIZED" }, 401);
   }
-  return null;
+  if (!isLocalDesktopRequest(c)) {
+    return c.json({ error: "请在安装了桌面客户端的这台电脑上操作", code: "SYNC_LOCAL_FORBIDDEN" }, 403);
+  }
+  await next();
+});
+
+/**
+ * 当前账号正在使用的 Profile。
+ *
+ * 同步配置、队列和引擎按安装存放。另一个本机账号在同步时，对当前账号来说就是没有开启同步。
+ */
+function ownActiveProfile(c: Context) {
+  const active = getActiveProfile(getDb());
+  return active && !belongsToOtherUser(active, c.req.header("X-User-Id") as string) ? active : null;
+}
+
+/** 正在为当前账号工作的引擎。 */
+function ownEngine(c: Context) {
+  return getActiveEngine(c.req.header("X-User-Id") as string);
 }
 
 function errorResponse(c: any, error: any) {
@@ -162,8 +187,9 @@ function errorResponse(c: any, error: any) {
     ? error.code
     : "SERVER_ERROR";
   // 结构性失败不是服务端故障：重试没有意义，用 422 让调用方（和访问日志）区分开。
-  const status = code === "INVALID_PAYLOAD" ? 400 : code === "DATA_STRUCTURE" ? 422
-    : code === "SCOPE_FORBIDDEN" ? 403 : 500;
+  const status = code === "INVALID_PAYLOAD" ? 400
+    : code === "SCOPE_FORBIDDEN" ? 403
+      : code === "DATA_STRUCTURE" ? 422 : 500;
   return c.json(
     {
       error: error?.message ? String(error.message).slice(0, 200) : code,
@@ -185,16 +211,14 @@ function errorResponse(c: any, error: any) {
  * 底层数据模式永远是 Local，这里返回的只是"是否启用了可选同步"。
  */
 app.get("/settings", (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   const db = getDb();
   const userId = c.req.header("X-User-Id") as string;
   const localNoteCount = Number((db.prepare(`
     SELECT COUNT(*) AS count FROM notes
     WHERE userId = ? AND workspaceId IS NULL AND COALESCE(isTrashed, 0) = 0
   `).get(userId) as { count: number } | undefined)?.count ?? 0);
-  const profiles = listProfiles(db).reverse().sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)).map((profile) => ({
+  const profiles = listProfiles(db).filter((profile) => !belongsToOtherUser(profile, userId))
+    .reverse().sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)).map((profile) => ({
     id: profile.id,
     name: profile.name,
     serverUrl: profile.serverUrl,
@@ -203,7 +227,7 @@ app.get("/settings", (c) => {
     createdAt: profile.createdAt,
   }));
   const active = profiles.find((profile) => profile.enabled) || null;
-  const engine = getActiveEngine();
+  const engine = ownEngine(c);
   const credentialPresent = active ? hasRemoteCredential(active.id, active.serverUrl) : false;
   const authorizationState = !credentialPresent
     ? "missing"
@@ -233,9 +257,6 @@ app.get("/settings", (c) => {
  * 设备关系完全无关，复用会导致大量变更被跳过或被误判为已同步。
  */
 app.post("/settings/server", async (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   const db = getDb();
   let body: {
     serverUrl?: unknown;
@@ -250,10 +271,6 @@ app.post("/settings/server", async (c) => {
     return c.json({ error: "请求体不是合法 JSON", code: "INVALID_PAYLOAD" }, 400);
   }
 
-  const serverUrl = typeof body.serverUrl === "string" ? body.serverUrl.trim() : "";
-  if (!/^https?:\/\//i.test(serverUrl)) {
-    return c.json({ error: "服务器地址必须以 http(s):// 开头", code: "INVALID_PAYLOAD" }, 400);
-  }
   const remoteUserId = typeof body.remoteUserId === "string" ? body.remoteUserId.trim() : null;
   const token = typeof body.token === "string" ? body.token.trim() : "";
   const refreshToken = typeof body.refreshToken === "string" && body.refreshToken.trim()
@@ -262,39 +279,18 @@ app.post("/settings/server", async (c) => {
   const userId = c.req.header("X-User-Id") as string;
 
   try {
-    const run = db.transaction(() => {
-      // 已有同服务器同账号的 Profile 就复用，保住它的游标，
-      // 避免用户重填一次地址就触发全量重拉。
-      const existing = findProfileByServer(db, serverUrl, remoteUserId);
-      if (existing?.localUserId && existing.localUserId !== userId) {
-        throw new SyncError("SCOPE_FORBIDDEN", "同步配置属于其他本机账号");
-      }
-      const profile = existing || createProfile(db, {
-        name: typeof body.name === "string" && body.name.trim()
-          ? body.name.trim()
-          : new URL(serverUrl).host,
-        serverUrl,
-        remoteUserId,
-        localUserId: userId,
-      });
-      setProfileLocalUser(db, profile.id, userId);
-
-      // 切换服务器：switchActiveProfile 在事务内先全部停用再启用目标，
-      // 保证"最多一个 active"这个不变量在任何时刻都成立。
-      // 只改同步开关，**绝不删除**任何 Profile 的数据。
-      switchActiveProfile(db, profile.id);
-      const device = ensureDevice(db, {
-        profileId: profile.id,
-        platform: process.platform,
-      });
-      return { profile: getProfile(db, profile.id), device };
+    const serverUrl = parseServerUrl(body.serverUrl);
+    // 已有同服务器同账号的 Profile 就复用，保住它的游标，避免用户重填一次地址就触发全量重拉。
+    const { profile, device } = connectProfile(db, {
+      serverUrl,
+      remoteUserId,
+      localUserId: userId,
+      name: typeof body.name === "string" && body.name.trim() ? body.name.trim() : undefined,
     });
-
-    const { profile, device } = run();
 
     // 凭据落在事务之外：它是设备本地文件，不参与数据库事务。
     // 只有显式传了 token 才写，避免"仅改名字"的请求把已有凭据清掉。
-    if (token && profile) {
+    if (token) {
       saveRemoteCredential({
         profileId: profile.id,
         serverUrl: profile.serverUrl,
@@ -308,7 +304,7 @@ app.post("/settings/server", async (c) => {
     }
 
     logSyncInfo("settings.server-connected", {
-      profileId: profile?.id,
+      profileId: profile.id,
       deviceId: device.id,
     });
 
@@ -318,14 +314,14 @@ app.post("/settings/server", async (c) => {
 
     return c.json({
       mode: "server",
-      profile: profile && {
+      profile: {
         id: profile.id,
         name: profile.name,
         serverUrl: profile.serverUrl,
         enabled: profile.enabled === 1,
       },
       deviceId: device.id,
-      authorized: profile ? hasRemoteCredential(profile.id, profile.serverUrl) : false,
+      authorized: hasRemoteCredential(profile.id, profile.serverUrl),
       engineRunning: engine !== null,
       // 未授权时明确告知 UI 该引导用户登录，而不是让它以为同步已就绪。
       message: engine
@@ -345,9 +341,6 @@ app.post("/settings/server", async (c) => {
  * 2FA 分两步完成：第一步返回短期 ticket，第二步用 code 换 Token。
  */
 app.post("/settings/server/login", async (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   let body: {
     serverUrl?: unknown;
     username?: unknown;
@@ -361,11 +354,11 @@ app.post("/settings/server/login", async (c) => {
     return c.json({ error: "请求体不是合法 JSON", code: "INVALID_PAYLOAD" }, 400);
   }
 
-  const serverUrl = typeof body.serverUrl === "string"
-    ? body.serverUrl.trim().replace(/\/+$/, "")
-    : "";
-  if (!/^https?:\/\//i.test(serverUrl)) {
-    return c.json({ error: "服务器地址必须以 http(s):// 开头", code: "INVALID_PAYLOAD" }, 400);
+  let serverUrl: string;
+  try {
+    serverUrl = parseServerUrl(body.serverUrl);
+  } catch (error) {
+    return errorResponse(c, error);
   }
 
   const ticket = typeof body.ticket === "string" ? body.ticket.trim() : "";
@@ -384,10 +377,10 @@ app.post("/settings/server/login", async (c) => {
     const endpoint = ticket ? "/api/auth/2fa/verify" : "/api/auth/login";
     response = await fetch(`${serverUrl}${endpoint}`, {
       method: "POST",
-      redirect: "error",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(ticket ? { ticket, code } : { username, password }),
       signal: controller.signal,
+      redirect: "manual",
     });
     payload = await response.json().catch(() => ({}));
   } catch (error) {
@@ -405,6 +398,8 @@ app.post("/settings/server/login", async (c) => {
     clearTimeout(timer);
   }
 
+  const redirected = redirectError(response);
+  if (redirected) return c.json({ error: redirected.message, code: redirected.code }, 502);
   if (!response.ok) {
     const message = typeof payload?.error === "string"
       ? payload.error.slice(0, 200)
@@ -437,51 +432,17 @@ app.post("/settings/server/login", async (c) => {
   const userId = c.req.header("X-User-Id") as string;
   try {
     const { instanceId, previous } = await identifyLoginServer(db, serverUrl, remoteUserId, userId);
-    const configured = db.transaction(() => {
-      let profile = findProfileByServer(db, serverUrl, remoteUserId);
-      if (profile?.localUserId && profile.localUserId !== userId) {
-        throw new SyncError("SCOPE_FORBIDDEN", "同步配置属于其他本机账号");
-      }
-      if (profile?.serverInstanceId && profile.serverInstanceId !== instanceId) {
-        throw new SyncError("VERSION_CONFLICT", "无法确认该地址仍属于原服务器，已保留原同步配置");
-      }
-      const pending = findProfileByServer(db, serverUrl, null);
-      if (!profile && previous && instanceId) {
-        // 探测过程中配置可能已变化，原地换址之前重新核对归属，绝不合并两份队列。
-        const current = getProfile(db, previous.id);
-        if (current?.localUserId !== userId || current.remoteUserId !== remoteUserId
-          || current.serverUrl !== previous.serverUrl || current.serverInstanceId !== previous.serverInstanceId
-          || (pending && countPendingMutations(db, pending.id) > 0)) {
-          throw new SyncError("VERSION_CONFLICT", "同步配置或待上传修改已变化，请核对后重新登录");
-        }
-        db.prepare("UPDATE sync_profiles SET serverUrl = ?, name = ? WHERE id = ?")
-          .run(serverUrl, current.name === new URL(current.serverUrl).host ? new URL(serverUrl).host : current.name, current.id);
-        profile = getProfile(db, current.id);
-      }
-      if (!profile) {
-        if (pending && (!pending.localUserId || pending.localUserId === userId)) {
-          setProfileRemoteUser(db, pending.id, remoteUserId);
-          profile = getProfile(db, pending.id);
-        }
-      }
-      if (!profile) {
-        profile = createProfile(db, {
-          name: new URL(serverUrl).host,
-          serverUrl,
-          remoteUserId,
-          localUserId: userId,
-        });
-      }
-      if (instanceId) {
-        db.prepare("UPDATE sync_profiles SET serverInstanceId = ? WHERE id = ?").run(instanceId, profile.id);
-      }
-      setProfileLocalUser(db, profile.id, userId);
-      switchActiveProfile(db, profile.id);
-      const device = ensureDevice(db, { profileId: profile.id, platform: process.platform });
+    const configured = connectProfile(db, {
+      serverUrl,
+      remoteUserId,
+      localUserId: userId,
+      serverInstanceId: instanceId,
+      previousProfile: previous,
       // 凭据文件写入失败时一并回滚地址变更。进程意外退出时客户端还会检查凭据地址。
-      saveRemoteCredential({ profileId: profile.id, serverUrl, token, refreshToken, remoteUserId });
-      return { profile, device };
-    })();
+      beforeCommit: (profile) => {
+        saveRemoteCredential({ profileId: profile.id, serverUrl, token, refreshToken, remoteUserId });
+      },
+    });
 
     // 重新登录必须让运行时丢弃旧 client，下一次启动才会使用新 Token。
     stopSyncEngine();
@@ -518,22 +479,19 @@ app.post("/settings/server/login", async (c) => {
  * 这是「已停止同步，此设备中的全部笔记仍完整保留」的落地点。
  */
 app.post("/settings/disable", (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   const db = getDb();
-  const pendingBefore = countPendingMutations(db);
+  const active = ownActiveProfile(c);
+  const pendingBefore = active ? countPendingMutations(db, active.id) : 0;
 
-  // 先停引擎，再改数据库状态：反过来的话引擎可能在这中间又启动一轮。
-  stopSyncEngine();
+  if (active) {
+    // 先停引擎，再改数据库状态：反过来的话引擎可能在这中间又启动一轮。
+    stopSyncEngine();
 
-  // 事务内停用全部 Profile，返回被停用的 ID 供清理凭据。
-  const disabledIds = disableAllProfiles(db);
-
-  // 清远端凭据：关闭同步后不该继续持有可用 token。
-  // 只清凭据 —— 本地笔记、附件、未同步 Outbox、冲突记录一个字都不动。
-  for (const id of disabledIds) {
-    try { clearRemoteCredential(id); } catch { /* 凭据文件缺失不影响关闭 */ }
+    // 清远端凭据：关闭同步后不该继续持有可用 token。
+    // 只清凭据 —— 本地笔记、附件、未同步 Outbox、冲突记录一个字都不动。
+    for (const id of disableAllProfiles(db)) {
+      try { clearRemoteCredential(id); } catch { /* 凭据文件缺失不影响关闭 */ }
+    }
   }
 
   return c.json({
@@ -557,11 +515,8 @@ app.post("/settings/disable", (c) => {
 const SYNC_NOW_WAIT_TIMEOUT_MS = 8_000;
 
 app.post("/sync-now", async (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   try {
-    const engine = getActiveEngine();
+    const engine = ownEngine(c);
     if (!engine) {
       return c.json({
         engineRunning: false,
@@ -610,10 +565,7 @@ app.post("/sync-now", async (c) => {
  * 不做任何统计查询。
  */
 app.get("/engine", (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
-  const engine = getActiveEngine();
+  const engine = ownEngine(c);
   const info = getActiveEngineInfo();
   if (!engine || !info) {
     return c.json({
@@ -645,11 +597,8 @@ app.get("/engine", (c) => {
  * 失败不影响任何本地业务数据 —— 最差情况只是同步没建立起来。
  */
 app.post("/bootstrap", async (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   const db = getDb();
-  const active = getActiveProfile(db);
+  const active = ownActiveProfile(c);
   if (!active) {
     return c.json(
       { error: "尚未选择同步服务器", code: "SYNC_V2_NO_PROFILE" },
@@ -699,11 +648,8 @@ app.post("/bootstrap", async (c) => {
 
 /** 对账进度，供设置页显示当前阶段与失败原因。 */
 app.get("/bootstrap", (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   const db = getDb();
-  const active = getActiveProfile(db);
+  const active = ownActiveProfile(c);
   if (!active) {
     return c.json({ status: "pending", mode: "device-only" });
   }
@@ -721,11 +667,8 @@ app.get("/bootstrap", (c) => {
  * 只清对账进度，**不动本地业务数据、不动 Outbox、不动冲突台账**。
  */
 app.post("/bootstrap/reset", (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   const db = getDb();
-  const active = getActiveProfile(db);
+  const active = ownActiveProfile(c);
   if (!active) {
     return c.json({ error: "尚未选择同步服务器", code: "SYNC_V2_NO_PROFILE" }, 400);
   }
@@ -752,9 +695,6 @@ app.post("/bootstrap/reset", (c) => {
  * Electron 会据此让用户继续用旧的 Lite 方式工作。
  */
 app.post("/lite-migration", async (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   const db = getDb();
   let body: { serverUrl?: unknown; token?: unknown; refreshToken?: unknown };
   try {
@@ -763,24 +703,25 @@ app.post("/lite-migration", async (c) => {
     return c.json({ error: "请求体不是合法 JSON", code: "INVALID_PAYLOAD" }, 400);
   }
 
-  const serverUrl = typeof body.serverUrl === "string" ? body.serverUrl.trim() : "";
+  let normalized: string;
+  try {
+    normalized = parseServerUrl(body.serverUrl);
+  } catch (error) {
+    return errorResponse(c, error);
+  }
   const token = typeof body.token === "string" ? body.token.trim() : "";
   const refreshToken = typeof body.refreshToken === "string" && body.refreshToken.trim()
     ? body.refreshToken.trim()
     : undefined;
-  if (!/^https?:\/\//i.test(serverUrl)) {
-    return c.json({ error: "服务器地址必须以 http(s):// 开头", code: "INVALID_PAYLOAD" }, 400);
-  }
   if (!token) {
     return c.json({ error: "缺少远端访问令牌", code: "AUTH_EXPIRED" }, 401);
   }
 
   const userId = c.req.header("X-User-Id") as string;
-  const normalized = serverUrl.replace(/\/+$/, "");
 
   if (migrationsInFlight.has(db)) {
     return c.json({
-      ...getLiteMigrationProgress(db),
+      ...getLiteMigrationProgress(db, userId),
       error: "正在下载到本机，请等待当前操作完成",
       code: "MIGRATION_BUSY",
       errorCode: "MIGRATION_BUSY",
@@ -788,15 +729,20 @@ app.post("/lite-migration", async (c) => {
   }
   migrationsInFlight.add(db);
   try {
-    const requestIdentity = (accessToken: string) => fetch(`${normalized}/api/me`, {
-      headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10_000),
-    });
+    const requestIdentity = async (accessToken: string) => {
+      const response = await fetch(`${normalized}/api/me`, {
+        headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10_000), redirect: "manual",
+      });
+      const redirected = redirectError(response);
+      if (redirected) throw redirected;
+      return response;
+    };
     const identityResponse = await requestIdentity(token);
     if (!identityResponse.ok) throw new SyncError(classifyHttpStatus(identityResponse.status),
       identityResponse.status === 401 ? '请先重新登录原服务器账号' : `服务器身份核验失败（HTTP ${identityResponse.status}），原数据已保留`);
     const identity = await identityResponse.json() as {id?: string};
     if (typeof identity.id !== 'string' || !identity.id) throw new SyncError('INVALID_PAYLOAD', '无法核验迁移账号');
-    const previousProgress = getLiteMigrationProgress(db);
+    const previousProgress = getLiteMigrationProgress(db, userId);
     const switchingCompletedSource = previousProgress.stage === "complete"
       && Boolean(previousProgress.remoteUrl && previousProgress.remoteUrl !== normalized);
     if (previousProgress.stage !== "complete" || switchingCompletedSource) {
@@ -862,7 +808,7 @@ app.post("/lite-migration", async (c) => {
     const failure = describeSyncFailure(error, "lite-migration");
     return c.json(
       {
-        ...getLiteMigrationProgress(db),
+        ...getLiteMigrationProgress(db, userId),
         error: failure.message,
         errorCode: failure.code,
         retryable: failure.retryable,
@@ -877,9 +823,7 @@ app.post("/lite-migration", async (c) => {
 
 /** 迁移进度，供 UI 显示当前阶段与失败原因。 */
 app.get("/lite-migration", (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-  return c.json(getLiteMigrationProgress(getDb()));
+  return c.json(getLiteMigrationProgress(getDb(), c.req.header("X-User-Id")));
 });
 
 /**
@@ -889,10 +833,8 @@ app.get("/lite-migration", (c) => {
  * 重跑时 upsert 会自然覆盖，重新下载一遍纯属浪费用户带宽。
  */
 app.post("/lite-migration/reset", (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
   return c.json({
-    ...resetLiteMigration(getDb()),
+    ...resetLiteMigration(getDb(), c.req.header("X-User-Id")),
     message: "已重置迁移状态，已下载的数据完整保留。",
   });
 });
@@ -908,11 +850,9 @@ app.post("/lite-migration/reset", (c) => {
  * 因此字段要足够但不含任何笔记正文或凭据。
  */
 app.get("/diagnostics", async (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   const db = getDb();
-  const active = listProfiles(db).find((profile) => profile.enabled === 1) || null;
+  const userId = c.req.header("X-User-Id") as string;
+  const active = ownActiveProfile(c);
   const state = active ? getSyncState(db, active.id, SYNC_PERSONAL_SCOPE_KEY) : null;
   const device = active
     ? db.prepare("SELECT deviceId AS id, deviceName, platform, lastSeenAt FROM sync_profile_devices WHERE profileId = ? LIMIT 1")
@@ -931,14 +871,14 @@ app.get("/diagnostics", async (c) => {
     createdAt: row.createdAt,
   }));
 
-  const lastProfile = db.prepare('SELECT id FROM sync_profiles ORDER BY updatedAt DESC,rowid DESC LIMIT 1').get() as {id:string} | undefined;
+  const lastProfile = db.prepare(`SELECT id FROM sync_profiles WHERE localUserId IS NULL OR localUserId = ?
+    ORDER BY updatedAt DESC, rowid DESC LIMIT 1`).get(userId) as {id:string} | undefined;
   const offline = await readOfflineReadiness(
     db,
     active?.id ?? lastProfile?.id ?? null,
-    c.req.header("X-User-Id") as string,
+    userId,
     { batchSize: 512 },
   );
-  const userId = c.req.header("X-User-Id") as string;
   const attachmentUploads = active
     ? personalUploadSummary(db, { profileId: active.id, userId })
     : undefined;
@@ -947,8 +887,8 @@ app.get("/diagnostics", async (c) => {
     userId,
   });
   const pendingUploads = (db.prepare(`SELECT COUNT(*) AS count FROM attachment_sync_state s JOIN attachments a ON a.id=s.attachmentId
-    WHERE s.profileId=? AND a.userId=? AND s.remoteOnly=0 AND s.status IN ('pending','failed','uploading')`).get(active?.id ?? null,c.req.header("X-User-Id")) as {count:number}).count;
-  const engineStatus = getActiveEngine()?.getStatus() ?? null;
+    WHERE s.profileId=? AND a.userId=? AND s.remoteOnly=0 AND s.status IN ('pending','failed','uploading')`).get(active?.id ?? null, userId) as {count:number}).count;
+  const engineStatus = ownEngine(c)?.getStatus() ?? null;
   let lastErrorDiagnostic: Record<string, unknown> | null = engineStatus?.lastErrorDiagnostic
     ? { ...engineStatus.lastErrorDiagnostic }
     : null;
@@ -987,7 +927,7 @@ app.get("/diagnostics", async (c) => {
       ? treeQueueIssues(db, active.id, userId) : undefined,
     // 引擎运行时状态：用户报"改了半天没同步"时，
     // 首先要能区分是引擎没跑、没授权，还是推送失败。
-    engineRunning: getActiveEngine() !== null,
+    engineRunning: engineStatus !== null,
     engineStatus,
     authorized: active ? hasRemoteCredential(active.id, active.serverUrl) : false,
     scopes: active
@@ -1004,10 +944,8 @@ app.get("/diagnostics", async (c) => {
 });
 
 app.get("/scopes", (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
   const db = getDb();
-  const active = getActiveProfile(db);
+  const active = ownActiveProfile(c);
   if (!active) return c.json({ items: [] });
   return c.json({
     items: listWorkspaceScopeStates(db, active.id).map((scope) => ({
@@ -1022,10 +960,8 @@ app.get("/scopes", (c) => {
 });
 
 app.get("/scopes/:scopeKey/export", (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
   const db = getDb();
-  const active = getActiveProfile(db);
+  const active = ownActiveProfile(c);
   const scopeKey = decodeURIComponent(c.req.param("scopeKey"));
   // Exports include private snapshots, never infer a legacy profile's owner from an arbitrary caller.
   if (!active?.localUserId || active.localUserId !== c.req.header("X-User-Id")) {
@@ -1042,10 +978,8 @@ app.get("/scopes/:scopeKey/export", (c) => {
 });
 
 app.post("/scopes/:scopeKey/copy-to-personal", (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
   const db = getDb();
-  const active = getActiveProfile(db);
+  const active = ownActiveProfile(c);
   const scopeKey = decodeURIComponent(c.req.param("scopeKey"));
   const scope = active
     ? listWorkspaceScopeStates(db, active.id).find((item) => item.scopeKey === scopeKey)
@@ -1074,13 +1008,11 @@ app.post("/scopes/:scopeKey/copy-to-personal", (c) => {
 // ---------------------------------------------------------------------------
 
 app.post("/knowledge-tree/repair/:action", async (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
   const action = c.req.param("action");
   if (action !== "preview" && action !== "apply") return c.notFound();
   const db = getDb();
   const userId = c.req.header("X-User-Id") as string;
-  const profile = getActiveProfile(db);
+  const profile = ownActiveProfile(c);
   const owner = db.prepare("SELECT id FROM users ORDER BY createdAt ASC LIMIT 1").get() as { id: string } | undefined;
   const expectedOwnerId = profile?.localUserId || owner?.id;
   if (expectedOwnerId !== userId) return c.json({ error: "仅本机账号可以修复个人知识树", code: "SCOPE_FORBIDDEN" }, 403);
@@ -1122,10 +1054,10 @@ app.post("/knowledge-tree/repair/:action", async (c) => {
     const backup = await getBackupManager().createBackup({
       type: "full", description: "知识树目录修复前的备份", preserveNoteHistory: true,
     });
-    if (await snapshot.checkPlan() !== snapshot.fingerprint || getActiveEngine()?.getStatus().state === "syncing") {
+    if (await snapshot.checkPlan() !== snapshot.fingerprint || ownEngine(c)?.getStatus().state === "syncing") {
       throw new SyncError("VERSION_CONFLICT", "同步正在进行或云端状态已变化，请重新预览");
     }
-    const currentProfile = getActiveProfile(db);
+    const currentProfile = ownActiveProfile(c);
     if (currentProfile?.id !== profile.id || currentProfile.remoteUserId !== profile.remoteUserId
       || currentProfile.serverUrl !== profile.serverUrl) {
       throw new SyncError("VERSION_CONFLICT", "同步账号已变化，请重新预览");
@@ -1145,11 +1077,8 @@ app.post("/knowledge-tree/repair/:action", async (c) => {
 });
 
 app.get("/conflicts", (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   const db = getDb();
-  const active = getActiveProfile(db);
+  const active = ownActiveProfile(c);
   const rows = active ? listUnresolvedConflicts(db,active.id) : [];
   const states = active ? listWorkspaceScopeStates(db, active.id) : [];
   return c.json({
@@ -1179,11 +1108,8 @@ app.get("/conflicts", (c) => {
 });
 
 app.get("/conflicts/history", (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   const db = getDb();
-  const active = getActiveProfile(db);
+  const active = ownActiveProfile(c);
   const requestedLimit = Number(c.req.query("limit") || 50);
   const requestedOffset = Number(c.req.query("offset") || 0);
   const requestedEntityType = c.req.query("entityType") || undefined;
@@ -1235,11 +1161,8 @@ app.get("/conflicts/history", (c) => {
 });
 
 app.get("/conflicts/:id", (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   const db = getDb();
-  const active = getActiveProfile(db);
+  const active = ownActiveProfile(c);
   const row = active ? getConflict(db,c.req.param("id"),active.id) : null;
   if (!row) return c.json({ error: "冲突不存在", code: "INVALID_PAYLOAD" }, 404);
   return c.json(toConflictDetail(row));
@@ -1253,12 +1176,9 @@ app.get("/conflicts/:id", (c) => {
  * 用户事后发现选错仍能回到详情页取回另一版本。
  */
 app.post("/conflicts/:id/resolve", async (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   const db = getDb();
   const userId = c.req.header("X-User-Id") as string;
-  const active = getActiveProfile(db);
+  const active = ownActiveProfile(c);
   const row = active ? getConflict(db, c.req.param("id"), active.id) : null;
   if (!active || !row) {
     return c.json({ error: "冲突不存在", code: "INVALID_PAYLOAD" }, 404);
@@ -1297,7 +1217,7 @@ app.post("/conflicts/:id/resolve", async (c) => {
       deviceId,
       userId,
     });
-    const syncTriggered = Boolean(getActiveEngine());
+    const syncTriggered = Boolean(ownEngine(c));
     if (syncTriggered) {
       // 冲突解决后立即唤醒引擎推送刚入队的版本，避免用户看到“已处理”却要干等下一轮周期。
       try { notifyNetworkOnline(); } catch { /* 引擎未就绪不影响本地已提交的解决结果 */ }
@@ -1313,11 +1233,8 @@ app.post("/conflicts/:id/resolve", async (c) => {
 });
 
 app.post("/conflicts/:id/reopen", (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   const db = getDb();
-  const active = getActiveProfile(db);
+  const active = ownActiveProfile(c);
   const row = active ? getConflict(db, c.req.param("id"), active.id) : null;
   if (!row) return c.json({ error: "冲突不存在", code: "INVALID_PAYLOAD" }, 404);
 
@@ -1346,12 +1263,9 @@ app.post("/conflicts/:id/reopen", (c) => {
  * 那会让知识树被大量重复条目淹没。
  */
 app.post("/conflicts/:id/fork", async (c) => {
-  const denied = guard(c);
-  if (denied) return denied;
-
   const db = getDb();
   const userId = c.req.header("X-User-Id") as string;
-  const active = getActiveProfile(db);
+  const active = ownActiveProfile(c);
   const row = active ? getConflict(db, c.req.param("id"), active.id) : null;
   if (!active || !row) {
     return c.json({ error: "冲突不存在", code: "INVALID_PAYLOAD" }, 404);
@@ -1385,7 +1299,7 @@ app.post("/conflicts/:id/fork", async (c) => {
       deviceId,
       resolveOriginal,
     });
-    const syncTriggered = Boolean(getActiveEngine());
+    const syncTriggered = Boolean(ownEngine(c));
     if (syncTriggered) {
       try { notifyNetworkOnline(); } catch { /* 忽略唤醒异常 */ }
     }

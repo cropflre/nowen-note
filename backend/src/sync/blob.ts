@@ -143,6 +143,7 @@ export class SyncBlobClient {
       response = await this.fetchImpl(this.url(attachmentId, scopeKey, basePath), {
         ...init,
         signal: controller.signal,
+        redirect: "manual",
       });
     } catch (error) {
       // 断网与超时都归为可重试的网络错误：本地数据不受影响，

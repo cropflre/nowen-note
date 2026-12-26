@@ -1522,7 +1522,8 @@
       "databaseCheck": "数据库检查",
       "dataDir": "数据目录剩余空间",
       "attachmentStorage": "附件存储",
-      "backup": "最近一次备份"
+      "backup": "最近一次备份",
+      "legacyDesktopSync": "遗留的客户端同步配置"
     },
     "actions": {
       "syncNow": "立即同步",
@@ -1585,7 +1586,8 @@
       "backupOk": "上次备份成功：{{time}}",
       "backupStale": "上次成功是 {{time}}，已经超过预定的备份时间",
       "backupNever": "还没有备份过，建议在「数据管理」里开启自动备份",
-      "backupFailed": "最近一次备份失败：{{time}}"
+      "backupFailed": "最近一次备份失败：{{time}}",
+      "legacyDesktopSync": "旧版留下 {{profiles}} 份连接其他服务器的同步配置，现已停用，数据没有删除（待上传 {{pending}} 条，冲突 {{conflicts}} 条，涉及工作区 {{workspaces}} 个）。如果不是你配置的，请核对账号和工作区成员"
     },
     "reasons": {
       "NETWORK_UNAVAILABLE": "网络不通",

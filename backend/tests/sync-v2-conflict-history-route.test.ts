@@ -3,7 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { mountDesktopSync } from "./helpers/desktopRuntime";
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-sync-v2-conflict-history-"));
 process.env.DB_PATH = path.join(tmpDir, "test.db");
@@ -31,8 +32,7 @@ test.before(async () => {
   switchActiveProfile = profiles.switchActiveProfile;
   recordConflict = conflicts.recordConflict;
   resolveConflict = conflicts.resolveConflict;
-  app = new Hono();
-  app.route("/api/sync/local", routes.default);
+  app = mountDesktopSync(routes.default);
 });
 
 test.after(() => {

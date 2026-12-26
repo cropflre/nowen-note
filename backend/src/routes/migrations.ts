@@ -12,20 +12,12 @@ import { migrationDirectoryBytes, sniffMigrationAsset } from "../services/migrat
 import { MIGRATION_SOURCE_ADAPTERS, MIGRATION_SOURCE_ADAPTER_API_VERSION } from "../services/migrationSourceAdapters.js";
 import {
   MigrationError, approveMigration, beginMigrationUpload, controlMigration, createMigration, decideMigrationItem,
-  failMigrationUpload, finishMigrationUpload, getMigration, isDesktopLocalImportEnabled, listMigrations,
+  failMigrationUpload, finishMigrationUpload, getMigration, listMigrations,
   migrationJobDirectory, migrationReport, previewMigration, registerMigrationAsset, stageMigrationItems,
   startLocalDirectoryMigration, undoMigration,
   type MigrationActor,
 } from "../services/migrationService.js";
-
-function verifyDesktopLocalSecret(c: any): boolean {
-  const expected = process.env.ELECTRON_LOCAL_ACCOUNT_SECRET;
-  if (!expected || expected.length < 16) return false;
-  const got = c.req.header("X-Nowen-Desktop-Secret") || "";
-  const expectedBuf = Buffer.from(expected, "utf8");
-  const gotBuf = Buffer.from(got, "utf8");
-  return expectedBuf.length === gotBuf.length && crypto.timingSafeEqual(expectedBuf, gotBuf);
-}
+import { isDesktopRuntime, verifyDesktopLocalSecret } from "../runtime/desktop-runtime.js";
 
 const app = new Hono();
 const actor = (c: any): MigrationActor => ({ userId: c.req.header("X-User-Id") || "", tokenId: c.req.header("X-Auth-Mode") === "api-token" ? c.req.header("X-Api-Token-Id") || "" : null });
@@ -47,7 +39,7 @@ app.get("/capabilities", (c) => c.json({
   sourceAdapters: ["notion-markdown-html-csv", "siyuan-native-zip"], resumableUploads: true, uploadChunkBytes: 4 * 1024 * 1024,
   adapterApiVersion: MIGRATION_SOURCE_ADAPTER_API_VERSION, adapters: MIGRATION_SOURCE_ADAPTERS,
   limits: getRuntimeMigrationLimits(), strategies: ["new-root", "skip-existing"],
-  localDirectoryImport: isDesktopLocalImportEnabled(),
+  localDirectoryImport: isDesktopRuntime(),
   humanApprovalRequired: true, remoteFetch: false, overwrite: false,
   requiredScopes: ["export:import", "notes:read", "notes:write", "notebooks:read", "notebooks:write"],
   optionalScopes: { attachments: "attachments:write", tags: "tags:write" },

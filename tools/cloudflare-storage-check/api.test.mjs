@@ -79,6 +79,12 @@ test("真实路由在 workerd DO 中：登录、建笔记、搜索、重启后�
       assert.equal(disabled.status, 503, path);
       assert.equal(disabled.body.code, code);
     }
+    // 共用的路由文件里有桌面专属入口，Worker 没有桌面外壳，任何身份都用不了。
+    const desktop = { ...auth, "X-Nowen-Desktop-Secret": "synthetic-desktop-secret" };
+    for (const path of ["/api/sync/local/settings", "/api/sync/local/diagnostics", "/api/local/clipper/credentials"]) {
+      assert.equal((await call(s, path, { headers: desktop })).status, 404, path);
+    }
+    assert.equal((await call(s, "/api/auth/desktop/bootstrap-local", json(desktop, {}))).status, 403);
     assert.equal((await call(s, "/api/tags?workspaceId=other-workspace", { headers: auth })).status, 403);
     for (const path of ["/api/mindmaps", "/api/tasks", "/api/habits", "/api/diary/timeline"]) {
       assert.equal((await call(s, path + "?workspaceId=other-workspace", { headers: auth })).status, 403, path);

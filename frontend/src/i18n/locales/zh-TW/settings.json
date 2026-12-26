@@ -1522,7 +1522,8 @@
       "databaseCheck": "資料庫檢查",
       "dataDir": "資料目錄剩餘空間",
       "attachmentStorage": "附件儲存",
-      "backup": "最近一次備份"
+      "backup": "最近一次備份",
+      "legacyDesktopSync": "遺留的用戶端同步設定"
     },
     "actions": {
       "syncNow": "立即同步",
@@ -1585,7 +1586,8 @@
       "backupOk": "上次備份成功：{{time}}",
       "backupStale": "上次成功是 {{time}}，已經超過預定的備份時間",
       "backupNever": "還沒有備份過，建議在「資料管理」裡開啟自動備份",
-      "backupFailed": "最近一次備份失敗：{{time}}"
+      "backupFailed": "最近一次備份失敗：{{time}}",
+      "legacyDesktopSync": "舊版留下 {{profiles}} 份連線到其他伺服器的同步設定，現已停用，資料沒有刪除（待上傳 {{pending}} 筆，衝突 {{conflicts}} 筆，涉及工作區 {{workspaces}} 個）。如果不是你設定的，請核對帳號和工作區成員"
     },
     "reasons": {
       "NETWORK_UNAVAILABLE": "網路不通",

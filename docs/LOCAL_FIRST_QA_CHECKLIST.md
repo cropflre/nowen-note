@@ -209,4 +209,6 @@ GET  /api/sync/local/lite-migration # Lite 迁移进度
 GET  /api/sync/local/conflicts      # 冲突列表
 ```
 
+这些接口只在桌面客户端所在的电脑上可用。服务器部署返回 404 `SYNC_LOCAL_DESKTOP_ONLY`，旧版留在服务器上的同步配置看管理员的「诊断」。
+
 日志前缀 `[sync-v2]`，字段为白名单（不含正文与凭据）。

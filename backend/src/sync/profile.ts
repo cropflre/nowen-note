@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { SYNC_PERSONAL_SCOPE_KEY, SYNC_TABLES } from "./constants";
-import type { SyncFailureDiagnostic } from "./errors";
+import { SyncError, type SyncFailureDiagnostic } from "./errors";
 import type { SyncProfileRow, SyncStateRow } from "./types";
 
 /**
@@ -53,7 +53,7 @@ export async function identifyLoginServer(
   db: Database.Database, serverUrl: string, remoteUserId: string, userId: string,
 ) {
   const instanceId = await readServerInstanceId(serverUrl);
-  if (!instanceId || findProfileByServer(db, serverUrl, remoteUserId)) return { instanceId };
+  if (!instanceId || findProfileByServer(db, serverUrl, remoteUserId, userId)) return { instanceId };
   const candidates = listProfiles(db).filter(p => p.localUserId === userId && p.remoteUserId === remoteUserId
     && (!p.serverInstanceId || p.serverInstanceId === instanceId));
   // 旧版配置没有记录实例号，只探测唯一候选。禁止把已有 HTTPS 关系降级到明文连接。
@@ -105,28 +105,107 @@ export function listProfiles(db: Database.Database): SyncProfileRow[] {
 }
 
 /**
- * 查找同一服务器 + 同一远端账号的既有 Profile。
+ * 配置是否绑定了别的本机账号。
+ *
+ * 同一台电脑可以有多个本机账号，而配置、队列和凭据按安装存放，必须靠绑定的账号区分。
+ * 旧版本留下的配置没有绑定账号，由下一个登录的账号接手。
+ */
+export function belongsToOtherUser(
+  profile: Pick<SyncProfileRow, "localUserId">,
+  localUserId: string,
+): boolean {
+  return Boolean(profile.localUserId) && profile.localUserId !== localUserId;
+}
+
+/**
+ * 查找这个本机账号到同一服务器 + 同一远端账号的既有 Profile。
  *
  * 用户重新填写同一台服务器时应复用原有 Profile 及其游标，
- * 而不是新建一份从零全量拉取。
+ * 而不是新建一份从零全量拉取。其他本机账号的 Profile 不参与匹配。
  */
 export function findProfileByServer(
   db: Database.Database,
   serverUrl: string,
   remoteUserId: string | null,
+  localUserId: string,
 ): SyncProfileRow | null {
   ensureProfileIdentityColumns(db);
   const normalized = normalizeServerUrl(serverUrl);
-  const row = remoteUserId
+  const rows = db.prepare(`
+    SELECT * FROM ${SYNC_TABLES.profiles} WHERE serverUrl = ?
+  `).all(normalized) as SyncProfileRow[];
+  const matches = rows.filter((profile) => (profile.remoteUserId || null) === (remoteUserId || null)
+    && !belongsToOtherUser(profile, localUserId));
+  return matches.find((profile) => profile.localUserId === localUserId) ?? matches[0] ?? null;
+}
+
+/**
+ * 同一个远端账号在本机只能有一份副本。
+ *
+ * 另一个本机账号连过它时，下载下来的笔记和目录（哪怕只下了一部分）都归那个账号，
+ * 再连只会卡在 ID 冲突或唯一索引上，因此直接说明原因。
+ */
+export function assertRemoteAccountAvailable(
+  db: Database.Database,
+  input: { serverUrl: string; remoteUserId: string | null; localUserId: string },
+): void {
+  ensureProfileIdentityColumns(db);
+  if (!input.remoteUserId) return;
+  const hasUsers = Boolean(db.prepare("SELECT 1 FROM users LIMIT 1").get());
+  const conflict = hasUsers
     ? db.prepare(`
-        SELECT * FROM ${SYNC_TABLES.profiles}
-        WHERE serverUrl = ? AND remoteUserId = ?
-      `).get(normalized, remoteUserId)
+      SELECT 1 FROM ${SYNC_TABLES.profiles} p JOIN users u ON u.id = p.localUserId
+      WHERE p.serverUrl = ? AND p.remoteUserId = ? AND p.localUserId <> ?
+    `).get(normalizeServerUrl(input.serverUrl), input.remoteUserId, input.localUserId)
     : db.prepare(`
-        SELECT * FROM ${SYNC_TABLES.profiles}
-        WHERE serverUrl = ? AND remoteUserId IS NULL
-      `).get(normalized);
-  return (row as SyncProfileRow | undefined) || null;
+      SELECT 1 FROM ${SYNC_TABLES.profiles} p
+      WHERE p.serverUrl = ? AND p.remoteUserId = ? AND p.localUserId IS NOT NULL AND p.localUserId <> ?
+    `).get(normalizeServerUrl(input.serverUrl), input.remoteUserId, input.localUserId);
+  if (conflict) {
+    throw new SyncError("SCOPE_FORBIDDEN", "这个云端账号已由本机的另一个账号同步，请切换到那个本机账号后使用；本机数据没有改动");
+  }
+}
+
+/**
+ * 绑定的本机账号已删除的配置不会再有人使用，却仍占着"服务器 + 远端账号"的唯一位置。
+ *
+ * 只让出这个位置：没传完的修改、冲突和凭据都留在它名下，不会混进新配置，也不会上传。
+ */
+export function releaseOrphanedProfile(db: Database.Database, serverUrl: string, remoteUserId: string | null): void {
+  if (!remoteUserId) return;
+  if (!db.prepare("SELECT 1 FROM users LIMIT 1").get()) return;
+  db.prepare(`
+    UPDATE ${SYNC_TABLES.profiles}
+    SET remoteUserId = NULL, updatedAt = datetime('now')
+    WHERE serverUrl = ? AND remoteUserId = ?
+      AND localUserId IS NOT NULL AND localUserId NOT IN (SELECT id FROM users)
+  `).run(normalizeServerUrl(serverUrl), remoteUserId);
+}
+
+/**
+ * 取得这个本机账号到某台服务器的 Profile，没有就新建；只绑定归属，不启用。
+ * 返回绑定之前读到的记录。
+ */
+export function claimProfile(
+  db: Database.Database,
+  input: { serverUrl: string; remoteUserId: string | null; localUserId: string; name?: string },
+): SyncProfileRow {
+  const { serverUrl, remoteUserId, localUserId } = input;
+  return db.transaction(() => {
+    assertRemoteAccountAvailable(db, input);
+    releaseOrphanedProfile(db, serverUrl, remoteUserId);
+    let profile = findProfileByServer(db, serverUrl, remoteUserId, localUserId);
+    if (!profile && remoteUserId) {
+      // 先填了地址、还没登录过的配置：首次登录成功时补上远端身份。
+      profile = findProfileByServer(db, serverUrl, null, localUserId);
+      if (profile) setProfileRemoteUser(db, profile.id, remoteUserId);
+    }
+    profile ??= createProfile(db, {
+      name: input.name || new URL(serverUrl).host, serverUrl, remoteUserId, localUserId,
+    });
+    if (!profile.localUserId) setProfileLocalUser(db, profile.id, localUserId);
+    return profile;
+  })();
 }
 
 /**

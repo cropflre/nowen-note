@@ -224,7 +224,8 @@
       "switching": "切换到本地运行时",
       "complete": "迁移完成",
       "failed": "迁移失败"
-    }
+    },
+    "directServerHint": "此应用直接操作服务器上的数据，无需另外开启同步。"
   },
   "desktopSyncPanel": {
     "stages": {

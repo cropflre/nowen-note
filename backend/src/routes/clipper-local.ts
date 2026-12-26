@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { getDb } from "../db/schema";
+import { isLocalDesktopRequest } from "../runtime/desktop-runtime";
 import {
   ensureClipperCredentialTable,
   hasScope,
@@ -17,15 +18,7 @@ import { importNotes } from "./export";
 type PairMessage = { type: "clipper:pair"; requestId: string; code: string; origin: string; expiresAt: number };
 
 function desktopUser(c: Context): string | undefined {
-  const socket = c.env?.incoming?.socket;
-  if (
-    !process.env.ELECTRON_LOCAL_ACCOUNT_SECRET ||
-    !socket ||
-    !["127.0.0.1", "::ffff:127.0.0.1"].includes(socket.remoteAddress) ||
-    c.req.header("host") !== "127.0.0.1:" + socket.localPort ||
-    ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip"].some((h) => c.req.header(h))
-  )
-    return;
+  if (!isLocalDesktopRequest(c)) return;
   const row = getDb().prepare("SELECT id FROM users WHERE username = 'desktop' AND isDisabled = 0").get() as
     { id: string } | undefined;
   return row?.id;

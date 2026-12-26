@@ -5,8 +5,9 @@
  * 不返回路径、存储地址、失败原文等可能带敏感信息的文本。
  */
 import { Hono } from "hono";
-import { getDbPath } from "../db/schema.js";
+import { getDb, getDbPath } from "../db/schema.js";
 import { requireAdmin } from "../middleware/acl.js";
+import { isDesktopRuntime } from "../runtime/desktop-runtime.js";
 import { probeAttachmentStorage } from "../services/attachment-storage.js";
 import { getBackupManager } from "../services/backup.js";
 import { checkDatabase } from "../services/database-check.js";
@@ -29,6 +30,26 @@ function dataDirSpace(): { freeBytes: number | null; totalBytes: number | null }
   }
 }
 
+/**
+ * 服务器上遗留的桌面同步数据：启动时已停用（见 suspendServerLocalSync），原样保留等管理员处理。
+ *
+ * workspaces 是它同步过的、本机真实存在的工作区数量。旧版会按对方返回的角色改写成员权限，
+ * 数量不为 0 时管理员应核对这些工作区的成员。
+ */
+function legacyDesktopSync() {
+  if (isDesktopRuntime()) return null;
+  const count = (sql: string) => (getDb().prepare(sql).get() as { count: number }).count;
+  const profiles = count("SELECT COUNT(*) AS count FROM sync_profiles");
+  if (profiles === 0) return null;
+  return {
+    profiles,
+    pendingMutations: count("SELECT COUNT(*) AS count FROM sync_outbox"),
+    unresolvedConflicts: count("SELECT COUNT(*) AS count FROM sync_conflicts WHERE status = 'unresolved'"),
+    workspaces: count(`SELECT COUNT(DISTINCT s.workspaceId) AS count FROM sync_workspace_scopes s
+      JOIN workspaces w ON w.id = s.workspaceId WHERE w.ownerId NOT GLOB 'sync-remote-*'`),
+  };
+}
+
 app.get("/server", async (c) => {
   const storage = await probeAttachmentStorage();
   const backup = getBackupManager().getHealth();
@@ -45,6 +66,7 @@ app.get("/server", async (c) => {
       degraded: backup.degraded,
       autoBackupRunning: backup.autoBackupRunning,
     },
+    legacyDesktopSync: legacyDesktopSync(),
   });
 });
 

@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { Hono } from "hono";
+import { mountDesktopSync } from "./helpers/desktopRuntime";
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-tree-repair-"));
 process.env.DB_PATH = path.join(tempDir, "repair.db");
@@ -159,7 +159,7 @@ test("tree repair previews and atomically converges 18 structural conflicts with
     const { getBackupManager } = await import("../src/services/backup.js");
     const { default: routes } = await import("../src/routes/sync-local.js");
     saveRemoteCredential({ profileId: profile.id, serverUrl, token: "test-token" });
-    const app = new Hono().route("/api/sync/local", routes);
+    const app = mountDesktopSync(routes);
     const request = (action: string, userId: string, token?: string) =>
       app.request(`/api/sync/local/knowledge-tree/repair/${action}`, {
         method: "POST", headers: { "Content-Type": "application/json", "X-User-Id": userId },

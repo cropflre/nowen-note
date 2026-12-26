@@ -20,6 +20,7 @@ import path from "node:path";
 import { SyncRemoteClient } from "./remote";
 import { SyncBlobClient } from "./blob";
 import { SyncError } from "./errors";
+import { redirectError } from "./serverRequest";
 import type { RemoteCredentials } from "./remote";
 
 const DATA_DIR = process.env.ELECTRON_USER_DATA || path.join(process.cwd(), "data");
@@ -104,8 +105,8 @@ export async function exchangeRemoteRefreshToken(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken }),
-      redirect: "error",
       signal,
+      redirect: "manual",
     });
     if (response.ok) {
       payload = await response.json().catch(() => null);
@@ -115,7 +116,7 @@ export async function exchangeRemoteRefreshToken(
     throw new SyncError("NETWORK_UNAVAILABLE", "刷新同步凭据时网络不可用");
   }
   if (response.status === 401 || response.status === 403) return null;
-  if (!response.ok) throw new SyncError("SERVER_ERROR", `刷新同步凭据失败（HTTP ${response.status}）`);
+  if (!response.ok) throw redirectError(response) ?? new SyncError("SERVER_ERROR", `刷新同步凭据失败（HTTP ${response.status}）`);
   const token = typeof payload?.token === "string" ? payload.token.trim() : "";
   if (!token) throw new SyncError("SERVER_ERROR", "刷新同步凭据响应缺少有效 Token");
   const nextRefresh = typeof payload?.refreshToken === "string" ? payload.refreshToken.trim() : "";

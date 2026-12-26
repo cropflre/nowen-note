@@ -258,8 +258,9 @@ export function installSyncPersonalEntitiesTriggers(
       END;
 
       DROP TRIGGER IF EXISTS sync_outbox_${table}_delete;
+      -- 删除前入队：账号守卫（v173）要按还在的行查归属。
       CREATE TRIGGER sync_outbox_${table}_delete
-      AFTER DELETE ON ${table}
+      BEFORE DELETE ON ${table}
       WHEN ${deleteScopeCondition}
         AND (SELECT enabled FROM sync_v2_should_enqueue) = 1
       BEGIN

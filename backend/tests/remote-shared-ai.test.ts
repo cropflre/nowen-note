@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
+import "./helpers/desktopRuntime";
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-remote-shared-"));
 process.env.DB_PATH = path.join(directory, "test.db");
@@ -68,6 +69,24 @@ test("DCC-006: Full uses the bound remote account and stores only public shared 
   assert.equal(resolved.ai_custom_headers, "{}");
   assert.equal((await remote.listRemoteSharedProfiles("other-local")).profiles.length, 0);
   assert.equal(requests.length, 2);
+});
+
+test("DCC-006: 共享模型只跟随同步配置绑定的本机账号，服务器部署不使用遗留的同步登录", async () => {
+  const requests: string[] = [];
+  globalThis.fetch = async (url) => { requests.push(String(url)); return directoryReply(); };
+  const visibleTo = async (userId: string) => (await remote.listRemoteSharedProfiles(userId)).profiles.length;
+
+  profiles.setProfileLocalUser(db, active.id, "other-local");
+  assert.deepEqual([await visibleTo("local-user"), await visibleTo("other-local")], [0, 1]);
+  assert.equal(requests.length, 1);
+
+  profiles.setProfileLocalUser(db, active.id, "local-user");
+  const secret = process.env.ELECTRON_LOCAL_ACCOUNT_SECRET;
+  delete process.env.ELECTRON_LOCAL_ACCOUNT_SECRET;
+  try {
+    assert.equal(await visibleTo("local-user"), 0);
+    assert.equal(requests.length, 1, "服务器不能带着遗留的登录去访问别的服务器");
+  } finally { process.env.ELECTRON_LOCAL_ACCOUNT_SECRET = secret; }
 });
 
 test("availability skips the remote directory until a remote shared profile is selected", async () => {

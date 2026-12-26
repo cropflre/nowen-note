@@ -6,12 +6,14 @@ on:
     branches: [main, "release/**"]
     paths:
       - "backend/src/routes/auth.ts"
+      - "backend/src/runtime/desktop-runtime.ts"
       - "backend/tests/desktop-local-account-bootstrap.test.ts"
       - "electron/main.js"
       - "electron/dataDir.js"
       - "electron/__tests__/dataDir.test.js"
       - "electron/localAccountBootstrap.js"
       - "electron/__tests__/localAccountBootstrap.test.js"
+      - "electron/__tests__/offlineRuntime.test.js"
       - "frontend/src/components/SecuritySettings.tsx"
       - "frontend/src/components/DataManager.tsx"
       - "frontend/src/components/LoginPage.tsx"
@@ -35,12 +37,14 @@ on:
   pull_request:
     paths:
       - "backend/src/routes/auth.ts"
+      - "backend/src/runtime/desktop-runtime.ts"
       - "backend/tests/desktop-local-account-bootstrap.test.ts"
       - "electron/main.js"
       - "electron/dataDir.js"
       - "electron/__tests__/dataDir.test.js"
       - "electron/localAccountBootstrap.js"
       - "electron/__tests__/localAccountBootstrap.test.js"
+      - "electron/__tests__/offlineRuntime.test.js"
       - "frontend/src/components/SecuritySettings.tsx"
       - "frontend/src/components/DataManager.tsx"
       - "frontend/src/components/LoginPage.tsx"
@@ -85,7 +89,7 @@ jobs:
       - name: Backend typecheck
         run: npm run build:tsc
       - name: Electron startup contract
-        run: node --test ../electron/__tests__/localAccountBootstrap.test.js ../electron/__tests__/dataDir.test.js ../electron/__tests__/clipperLaunch.test.js ../electron/__tests__/backendShutdown.test.js ../electron/__tests__/htmlFullscreen.test.js
+        run: node --test ../electron/__tests__/localAccountBootstrap.test.js ../electron/__tests__/offlineRuntime.test.js ../electron/__tests__/dataDir.test.js ../electron/__tests__/clipperLaunch.test.js ../electron/__tests__/backendShutdown.test.js ../electron/__tests__/htmlFullscreen.test.js
 
   frontend:
     runs-on: ubuntu-latest

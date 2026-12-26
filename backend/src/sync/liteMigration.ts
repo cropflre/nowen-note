@@ -29,13 +29,19 @@ import { describeSyncFailure, diagnosticLogFields } from "./diagnostics";
 import type { SyncRemoteClient } from "./remote";
 import type { SyncBlobClient } from "./blob";
 import type { RemoteSnapshotOutline } from './remote';
-import { hasUntouchedPendingDownloads } from "./attachments";
+import { listPersonalTransfers } from "./attachments";
 import { pullAttachmentBlobs } from "./blob";
 import { runWithOutboxSuppressed } from "./context";
 import { runChangeFeedSuppressed } from "./suppression";
 import { applyRemoteChanges, type RemoteEntityPayload } from "./applyLocal";
 import { resolveMissingNoteNotebooks } from "./missingNotebooks";
-import { createProfile, findProfileByServer, getProfile, setProfileLocalUser, switchActiveProfile } from "./profile";
+import {
+  assertRemoteAccountAvailable,
+  belongsToOtherUser,
+  claimProfile,
+  getProfile,
+  switchActiveProfile,
+} from "./profile";
 import { ensureDevice } from "./device";
 import {
   SYNC_CHANGES_PAGE_SIZE,
@@ -170,6 +176,20 @@ interface StateRow {
   verification: string | null;
 }
 
+const EMPTY_STATE: StateRow = {
+  stage: "pending",
+  remoteUrl: null,
+  profileId: null,
+  snapshotSequence: 0,
+  cursor: null,
+  downloaded: 0,
+  applied: 0,
+  lastError: null,
+  lastErrorCode: null,
+  lastErrorDiagnostic: null,
+  verification: null,
+};
+
 function readState(db: Database.Database): StateRow {
   ensureStateTable(db);
   const row = db.prepare(`
@@ -178,19 +198,7 @@ function readState(db: Database.Database): StateRow {
       FROM ${MIGRATION_TABLE} WHERE singletonKey = 1
   `).get() as StateRow | undefined;
 
-  return row || {
-    stage: "pending",
-    remoteUrl: null,
-    profileId: null,
-    snapshotSequence: 0,
-    cursor: null,
-    downloaded: 0,
-    applied: 0,
-    lastError: null,
-    lastErrorCode: null,
-    lastErrorDiagnostic: null,
-    verification: null,
-  };
+  return row || EMPTY_STATE;
 }
 
 function writeState(db: Database.Database, patch: Partial<StateRow>): void {
@@ -242,18 +250,24 @@ function parseDiagnostic(raw: string | null): SyncFailureDiagnostic | null {
   }
 }
 
-/** 当前迁移进度。 */
-export function getLiteMigrationProgress(db: Database.Database): LiteMigrationProgress {
-  const state = readState(db);
-  const pending = countPendingAttachmentDownloads(db);
+/** 整机只有一份进度。它属于别的本机账号时，对当前账号来说就是还没开始。 */
+function startedByOtherUser(db: Database.Database, state: StateRow, userId: string): boolean {
+  const profile = state.profileId ? getProfile(db, state.profileId) : null;
+  return Boolean(profile && belongsToOtherUser(profile, userId));
+}
+
+/** 当前迁移进度。传入 userId 时不返回别的本机账号的进度。 */
+export function getLiteMigrationProgress(db: Database.Database, userId?: string): LiteMigrationProgress {
+  const current = readState(db);
+  const state = userId && startedByOtherUser(db, current, userId) ? EMPTY_STATE : current;
   const code = state.lastErrorCode;
   return {
     stage: state.stage,
     remoteUrl: state.remoteUrl,
     downloaded: state.downloaded,
     applied: state.applied,
-    attachmentsDone: countAvailableAttachments(db),
-    attachmentsPending: pending,
+    attachmentsDone: countAttachments(db, { remoteOnly: 0, userId }),
+    attachmentsPending: countAttachments(db, { remoteOnly: 1, userId }),
     snapshotSequence: state.snapshotSequence,
     error: state.lastError,
     errorCode: code,
@@ -266,22 +280,14 @@ export function getLiteMigrationProgress(db: Database.Database): LiteMigrationPr
   };
 }
 
-function countPendingAttachmentDownloads(db: Database.Database): number {
+/** 待下载（remoteOnly=1）或本机已有（remoteOnly=0）的附件数。传入 userId 时不计入别的本机账号的。 */
+function countAttachments(db: Database.Database, filter: { remoteOnly: 0 | 1; userId?: string }): number {
   try {
     const row = db.prepare(`
-      SELECT COUNT(*) AS c FROM attachment_sync_state WHERE remoteOnly = 1
-    `).get() as { c: number };
-    return row.c;
-  } catch {
-    return 0;
-  }
-}
-
-function countAvailableAttachments(db: Database.Database): number {
-  try {
-    const row = db.prepare(`
-      SELECT COUNT(*) AS c FROM attachment_sync_state WHERE remoteOnly = 0
-    `).get() as { c: number };
+      SELECT COUNT(*) AS c FROM attachment_sync_state
+      WHERE remoteOnly = @remoteOnly
+        AND (@userId IS NULL OR attachmentId IN (SELECT id FROM attachments WHERE userId = @userId))
+    `).get({ remoteOnly: filter.remoteOnly, userId: filter.userId ?? null }) as { c: number };
     return row.c;
   } catch {
     return 0;
@@ -348,13 +354,19 @@ export async function runLiteMigration(
   const pageSize = options.pageSize ?? SYNC_SNAPSHOT_REBUILD_PAGE_SIZE;
 
   ensureStateTable(db);
+  const account = { serverUrl: remoteUrl, remoteUserId: options.remoteUserId ?? null, localUserId: userId };
+  assertRemoteAccountAvailable(db, account);
   let state = readState(db);
   const previousProfile = state.profileId ? getProfile(db, state.profileId) : null;
+  const otherUser = startedByOtherUser(db, state, userId);
+  if (otherUser && state.stage !== "complete") {
+    throw new SyncError("SCOPE_FORBIDDEN", "本机的另一个账号正在把云端数据下载到本机，请先在那个账号里完成");
+  }
   const switchingServerAfterComplete = state.stage === "complete"
     && Boolean(state.remoteUrl)
-    && state.remoteUrl !== remoteUrl;
+    && (otherUser || state.remoteUrl !== remoteUrl);
   if (switchingServerAfterComplete) {
-    // 上一次迁移早已完成，现在用户显式连接了新的服务器并请求下载到本机：
+    // 上一次迁移早已完成，现在用户显式连接了新的服务器（或换了本机账号）并请求下载到本机：
     // 重置迁移进度并解绑历史 remoteUrl / profileId（旧 Profile 与本地数据均完整保留），
     // 不拿历史完成状态卡死新服务器；同服务器切换其他远端账号仍严格拦截，防止跨账号混库（DCC-006）。
     resetLiteMigration(db);
@@ -392,10 +404,7 @@ export async function runLiteMigration(
 
     // after=0：Lite 用户本地无任何同步游标，从最开始算。
     const plan = await client.plan(0);
-    const profile = activePreviousProfile || findProfileByServer(db, remoteUrl, options.remoteUserId ?? null) || createProfile(db, {
-      name: new URL(remoteUrl).host, serverUrl: remoteUrl, remoteUserId: options.remoteUserId, localUserId: userId,
-    });
-    setProfileLocalUser(db, profile.id, userId);
+    const profile = claimProfile(db, account);
     writeState(db, { profileId: profile.id });
     // sequence 必须落库：重试时若重新取 plan 会拿到更大的 sequence，
     // 从而漏掉两次之间产生的远端变更。
@@ -528,13 +537,15 @@ export async function runLiteMigration(
     let attachmentRounds = 0;
     const maxRounds = options.maxAttachmentRounds ?? 50;
     if (blobClient) {
+      // 只取当前账号的附件：别的本机账号也可能有待下载的，那要用他自己的登录去取。
+      const personal = { profileId: profile.id, userId };
       for (;;) {
-        if (countPendingAttachmentDownloads(db) === 0) break;
+        if (listPersonalTransfers(db, personal, "download", 1).length === 0) break;
         if (attachmentRounds++ >= maxRounds) {
           // 达到上限不算失败：元数据已就位，图片会由后台同步继续补。
           // 让迁移卡在这里反而更糟 —— 用户看不到自己的笔记。
           logSyncWarn("lite-migration.attachments-deferred", {
-            pendingCount: countPendingAttachmentDownloads(db),
+            pendingCount: countAttachments(db, { remoteOnly: 1, userId }),
           });
           break;
         }
@@ -542,9 +553,10 @@ export async function runLiteMigration(
           batchSize: 8,
           concurrency: 2,
           profileId: profile.id,
+          personal,
         });
-        // 一轮什么都没下载且已没有未尝试过的待下载条目，说明剩下的都拿不到，停止空转。
-        if (result.downloaded === 0 && !hasUntouchedPendingDownloads(db)) break;
+        // 一轮什么都没下载且已没有未尝试过的待下载条目（按重试次数排在最前），说明剩下的都拿不到，停止空转。
+        if (result.downloaded === 0 && listPersonalTransfers(db, personal, "download", 1)[0]?.retryCount !== 0) break;
       }
     }
 
@@ -722,13 +734,13 @@ async function listChangedSince(client: SyncRemoteClient, sequence: number): Pro
 }
 
 /**
- * 重置迁移状态以便重试。
+ * 重置迁移状态以便重试。传入 userId 时不动别的本机账号的进度。
  *
  * 只清进度，**不动任何已下载的业务数据** —— 那些数据是正确的，
  * 重跑时 upsert 会自然覆盖，重新下载一遍纯属浪费。
  */
-export function resetLiteMigration(db: Database.Database): LiteMigrationProgress {
-  ensureStateTable(db);
+export function resetLiteMigration(db: Database.Database, userId?: string): LiteMigrationProgress {
+  if (userId && startedByOtherUser(db, readState(db), userId)) return getLiteMigrationProgress(db, userId);
   writeState(db, {
     stage: "pending",
     cursor: null,

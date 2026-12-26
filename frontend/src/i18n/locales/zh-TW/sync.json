@@ -224,7 +224,8 @@
       "switching": "切換至本機執行環境",
       "complete": "遷移完成",
       "failed": "遷移失敗"
-    }
+    },
+    "directServerHint": "此應用程式直接操作伺服器上的資料，無需另外開啟同步。"
   },
   "desktopSyncPanel": {
     "stages": {

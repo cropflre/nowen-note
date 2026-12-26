@@ -3,7 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { mountDesktopSync } from "./helpers/desktopRuntime";
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-sync-v2-login-"));
 process.env.DB_PATH = path.join(tmpDir, "test.db");
@@ -25,8 +26,10 @@ test.before(async () => {
   closeDb = schema.closeDb;
   getDb = schema.getDb;
   getRemoteCredential = credentials.getRemoteCredential;
-  app = new Hono();
-  app.route("/api/sync/local", routes.default);
+  for (const id of ["local-user", "another-local-user"]) {
+    getDb().prepare("INSERT OR IGNORE INTO users (id, username, passwordHash, role) VALUES (?, ?, 'x', 'user')").run(id, id);
+  }
+  app = mountDesktopSync(routes.default);
 });
 
 test.after(() => {
@@ -363,11 +366,11 @@ test("DCC-006: 旧版同步配置首次按地址查找时先补齐实例身份�
   try {
     legacy.exec(`CREATE TABLE sync_profiles (id TEXT PRIMARY KEY, serverUrl TEXT, remoteUserId TEXT, localUserId TEXT);
       INSERT INTO sync_profiles VALUES ('old', 'https://legacy.test', 'remote', 'owner');`);
-    const profile = findProfileByServer(legacy, "https://legacy.test/", "remote");
+    const profile = findProfileByServer(legacy, "https://legacy.test/", "remote", "owner");
     assert.equal(profile?.id, "old");
     assert.equal(profile?.serverInstanceId, null);
     legacy.prepare("UPDATE sync_profiles SET serverInstanceId = ? WHERE id = ?").run("instance", "old");
-    assert.equal(findProfileByServer(legacy, "https://legacy.test", "remote")?.serverInstanceId, "instance");
+    assert.equal(findProfileByServer(legacy, "https://legacy.test", "remote", "owner")?.serverInstanceId, "instance");
   } finally {
     legacy.close();
   }

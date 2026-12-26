@@ -176,9 +176,10 @@ function backendHarness(dir, health) {
     getFreePort: async () => 4321, getBackendEntry: () => path.join(dir, 'backend-entry.js'), getUserDataPath: () => dir,
     findNodeExecutable: () => ({ cmd: 'node', useElectron: false }), getLocalAccountSecret: () => 'secret-secret-secret',
     ensureJwtSecret: () => 'jwt', getFrontendDist: () => '', registerClipperNativeHost: () => {},
-    spawn: () => {
+    spawn: (_command, _args, options) => {
       const child = Object.assign(new EventEmitter(), {
         pid: 100 + children.length, exitCode: null, signalCode: null, stdout: new EventEmitter(), stderr: new PassThrough(),
+        env: options.env,
       });
       // 和真实进程一样，退出时 stderr 随之关闭。
       child.once('exit', () => child.stderr.end());
@@ -222,6 +223,24 @@ test('DCC-006: a backend that died while starting is started again and every att
     assert.match(second.error, /^backend-start-failed: 后端进程已退出/);
     assert.equal((await download()).ok, true);
     assert.equal(children.length, 3);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('DCC-006: the embedded backend is started with the local secret that marks it as the desktop runtime', async () => {
+  // backend/src/runtime/desktop-runtime.ts 只认这个变量。漏传或太短时后端会按服务器处理，桌面端就没有本机同步了。
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nowen-backend-marker-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'backend-entry.js'), '');
+    const { children, download } = backendHarness(dir, async (_child, _attempt, ctx) => { ctx.reachable = true; });
+    assert.equal((await download()).ok, true);
+    assert.equal(children[0].env.ELECTRON_LOCAL_ACCOUNT_SECRET, 'secret-secret-secret');
+    const { getLocalAccountSecret } = vm.runInNewContext(
+      `(() => { ${source.slice(source.indexOf('function getLocalAccountSecret()'), source.indexOf('function getLocalLoginServerUrl()'))}; return { getLocalAccountSecret }; })()`,
+      { fs, path, crypto: require('node:crypto'), console, getUserDataPath: () => dir },
+    );
+    const secret = getLocalAccountSecret();
+    assert.ok(secret.length >= 16);
+    assert.equal(getLocalAccountSecret(), secret, 'the secret stays the same across restarts');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

@@ -1,5 +1,6 @@
 import { getBaseUrl } from "@/lib/api";
 import { fetchWithAuthRefresh, getAccessToken } from "@/lib/authSession";
+import { isDesktop } from "@/lib/desktopBridge";
 import { createHttpRequestError } from "./httpError";
 
 /**
@@ -236,7 +237,7 @@ export interface ResolvedConflictPage {
 export type ConflictResolution = "keep-local" | "keep-remote" | "manual";
 
 /**
- * Sync V2 未启用时后端返回 404。
+ * 当前环境没有本机同步：桌面后端未启用 Sync V2，或正在直接使用服务器上的数据。
  *
  * 这不是错误——它是默认状态。调用方应据此隐藏同步 UI，
  * 而不是弹错误提示打扰用户。
@@ -259,9 +260,14 @@ export function hasNativeSyncLocalAdminAdapter(): boolean {
   return nativeAdminAdapter !== null;
 }
 
+/** 答复过不提供本机同步的服务器。记住它们，状态灯不用每 15 秒再问一次。 */
+const serversWithoutLocalSync = new Set<string>();
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if(nativeAdminAdapter)return nativeAdminAdapter<T>(path,init);
   const baseUrl = getBaseUrl();
+  // 本机同步只存在于桌面客户端；网页和 iOS 直接读写服务器，没有可管理的内容。
+  if (!isDesktop() || serversWithoutLocalSync.has(baseUrl)) throw new SyncV2DisabledError();
   const token = getAccessToken();
   const response = await fetchWithAuthRefresh(`${baseUrl}/sync/local${path}`, {
     ...init,
@@ -276,7 +282,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (response.status === 404) {
     let code = "";
     try { code = ((await response.clone().json()) as { code?: string })?.code || ""; } catch { /* ignore */ }
-    if (code === "SYNC_V2_DISABLED") throw new SyncV2DisabledError();
+    if (code === "SYNC_LOCAL_DESKTOP_ONLY") serversWithoutLocalSync.add(baseUrl);
+    if (code === "SYNC_LOCAL_DESKTOP_ONLY" || code === "SYNC_V2_DISABLED") throw new SyncV2DisabledError();
   }
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => ({}));
@@ -286,9 +293,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function fetchSyncSettings(): Promise<SyncSettingsResponse> {
-  if (import.meta.env.VITE_NOWEN_CLOUDFLARE === "1") {
-    return Promise.reject(new SyncV2DisabledError());
-  }
   return request<SyncSettingsResponse>("/settings");
 }
 

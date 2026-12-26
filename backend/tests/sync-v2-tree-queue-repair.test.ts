@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { Hono } from "hono";
+import { mountDesktopSync } from "./helpers/desktopRuntime";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-tree-queue-"));
 process.env.DB_PATH = path.join(dir, "test.db");
@@ -60,9 +60,9 @@ test("DCC-004/008: 无冲突记录时先备份再修复指定目录队列，拒�
     });
     throw new Error("不应发送其他请求");
   };
-  const app = new Hono().route("/local", routes);
+  const app = mountDesktopSync(routes);
   const request = (token?: string, user = "owner", queueEntityId = "notebook:a") =>
-    app.request("/local/knowledge-tree/repair/" + (token ? "apply" : "preview"), {
+    app.request("/api/sync/local/knowledge-tree/repair/" + (token ? "apply" : "preview"), {
       method: "POST", headers: { "Content-Type": "application/json", "X-User-Id": user },
       body: JSON.stringify({ strategy: "keep-remote", conflictIds: [], queueEntityId, token }),
     });
@@ -75,10 +75,10 @@ test("DCC-004/008: 无冲突记录时先备份再修复指定目录队列，拒�
   };
   assert.equal((await request(undefined, "other")).status, 403);
   assert.equal((await request(undefined, "owner", "unrelated")).status, 409);
-  const diagnostics = await (await app.request("/local/diagnostics", { headers: { "X-User-Id": "owner" } })).json() as any;
+  const diagnostics = await (await app.request("/api/sync/local/diagnostics", { headers: { "X-User-Id": "owner" } })).json() as any;
   assert.equal(diagnostics.treeQueueIssues[0].title, "新手教程");
   db.exec("INSERT INTO notebook_passwords (notebookId, passwordHash) VALUES ('a', 'hash')");
-  const locked = await (await app.request("/local/diagnostics", { headers: { "X-User-Id": "owner" } })).text();
+  const locked = await (await app.request("/api/sync/local/diagnostics", { headers: { "X-User-Id": "owner" } })).text();
   assert.ok(!locked.includes("新手教程"));
   assert.equal((await request()).status, 409);
   db.exec("DELETE FROM notebook_passwords WHERE notebookId = 'a'");

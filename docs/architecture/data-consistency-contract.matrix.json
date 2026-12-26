@@ -60,7 +60,9 @@
         { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-001: 换一篇笔记会换一个编辑区，上一篇的同步状态不留在新打开的这篇上" },
         { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-001: 标题存好了，协同的正文还没送到，就不说已经保存" },
         { "file": "backend/tests/share-guest-edit.test.ts", "case": "上一次保存的回应丢了，重发同样的内容算保存成功，不会报冲突也不多存一份" },
-        { "file": "frontend/src/components/__tests__/SharedNoteViewGuestEditing.test.tsx", "case": "导图没存上时不显示已保存，改动还在，重试后才算存上" }
+        { "file": "frontend/src/components/__tests__/SharedNoteViewGuestEditing.test.tsx", "case": "导图没存上时不显示已保存，改动还在，重试后才算存上" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-server.test.ts", "case": "DCC-001 / DCC-006: 服务器仍为手机和桌面客户端提供 Sync V2，且账号之间互不可见" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-001 / DCC-003 / DCC-004 / DCC-005: 桌面连接 NAS 后双向同步，断网修改恢复后补传，冲突保留两边" }
       ]
     },
     {
@@ -444,7 +446,11 @@
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-003: 连不上服务器或文件夹还锁着时，未送出的协同修改原样留着" },
         { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-003: 副栏没保存成功，内容留在待发队列里再送，草稿也还在" },
         { "file": "frontend/src/components/__tests__/SharedNoteViewGuestEditing.test.tsx", "case": "服务器忙时自己隔一会儿重试，间隔逐次加长，存上后提示消失" },
-        { "file": "frontend/src/components/__tests__/SharedNoteViewGuestEditing.test.tsx", "case": "登录失效时不离开页面，在别的标签页登录后自动存上" }
+        { "file": "frontend/src/components/__tests__/SharedNoteViewGuestEditing.test.tsx", "case": "登录失效时不离开页面，在别的标签页登录后自动存上" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-001 / DCC-003 / DCC-004 / DCC-005: 桌面连接 NAS 后双向同步，断网修改恢复后补传，冲突保留两边" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-003 / DCC-004: 关闭同步期间的修改在重新连接后补传，只有两边都改过的才算冲突" },
+        { "file": "backend/tests/sync-v2-bootstrap.test.ts", "case": "DCC-003 / DCC-004: 停用期间的修改重新对账时按原版本排队，只有服务器也改过的才记冲突" },
+        { "file": "backend/tests/sync-v2-outbound-guard.test.ts", "case": "DCC-003 / DCC-006: 同步、附件和续期请求都不跟随跳转，待上传内容留在本机等待重试" }
       ]
     },
     {
@@ -696,7 +702,10 @@
         { "file": "frontend/src/components/__tests__/WordDocumentEditor.test.tsx", "case": "DCC-004: Word 正文冲突处理后显示服务器上的内容，接着写不会盖掉它" },
         { "file": "frontend/src/components/__tests__/WordDocumentEditor.test.tsx", "case": "DCC-004: 其他设备改了 Word 正文时载入新内容，光标留在原来的位置" },
         { "file": "frontend/src/components/__tests__/WordDocumentEditor.test.tsx", "case": "DCC-004: 置顶等请求带回早先的 Word 正文时，后写的内容还在" },
-        { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-004: 只是点在一个词上（安卓键盘算作正在输入），别的设备的修改也照样显示，不会被旧正文盖掉" }
+        { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-004: 只是点在一个词上（安卓键盘算作正在输入），别的设备的修改也照样显示，不会被旧正文盖掉" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-001 / DCC-003 / DCC-004 / DCC-005: 桌面连接 NAS 后双向同步，断网修改恢复后补传，冲突保留两边" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-003 / DCC-004: 关闭同步期间的修改在重新连接后补传，只有两边都改过的才算冲突" },
+        { "file": "backend/tests/sync-v2-bootstrap.test.ts", "case": "DCC-003 / DCC-004: 停用期间的修改重新对账时按原版本排队，只有服务器也改过的才记冲突" }
       ]
     },
     {
@@ -784,7 +793,9 @@
         { "file": "backend/tests/unchanged-reads.test.ts", "case": "事务没有提交时不给凭据，回滚后的凭据与事务前不同也不会误判" },
         { "file": "frontend/src/lib/__tests__/knowledgeTreeUnchanged.test.ts", "case": "只有部分变化时，没变的节点仍是原来的对象，顺序和完整目录树一致" },
         { "file": "frontend/src/lib/__tests__/nativeBatchWrites.test.ts", "case": "首次同步一整页只发少量原生调用，结果与服务器一致" },
-        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-005: 和整篇保存排同一个队，接在它推进到的版本后面" }
+        { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-005: 和整篇保存排同一个队，接在它推进到的版本后面" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-001 / DCC-003 / DCC-004 / DCC-005: 桌面连接 NAS 后双向同步，断网修改恢复后补传，冲突保留两边" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-server.test.ts", "case": "DCC-006 / DCC-005: 遗留的本机同步配置不会自动生效，数据全部保留并给出诊断状态" }
       ]
     },
     {
@@ -1085,7 +1096,33 @@
         { "file": "frontend/src/lib/__tests__/offlineQueue.test.ts", "case": "DCC-006: 留给另一个账号的修改存进它自己的队列，现在的账号看不到，也不会替它送出去" },
         { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-006: 存好之前换了账号，确认的正文只算原来账号的离线内容" },
         { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-006: 换了账号才关副栏，刚写的字留给原来的账号，不用新账号送出去" },
-        { "file": "frontend/src/components/__tests__/EditorSplitView.types.test.tsx", "case": "DCC-006: 加密笔记在副栏里不当正文打开，可以换到主编辑区解锁" }
+        { "file": "frontend/src/components/__tests__/EditorSplitView.types.test.tsx", "case": "DCC-006: 加密笔记在副栏里不当正文打开，可以换到主编辑区解锁" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-server.test.ts", "case": "DCC-006: 服务器上的任何身份都不能使用本机同步管理接口，拒绝发生在写库、存凭据和出站之前" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-server.test.ts", "case": "DCC-006: 请求头、来源地址和路径写法都不能让服务器变成桌面后端" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-server.test.ts", "case": "DCC-006: 服务器没有本机剪藏和桌面账号入口" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-server.test.ts", "case": "DCC-006 / DCC-005: 遗留的本机同步配置不会自动生效，数据全部保留并给出诊断状态" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-server.test.ts", "case": "DCC-001 / DCC-006: 服务器仍为手机和桌面客户端提供 Sync V2，且账号之间互不可见" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-006: 同一台电脑上的两个本机账号互相看不到同步配置，数据也不会混进对方的远端账号" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-006: 桌面后端只接受本机直连的登录会话" },
+        { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-006: 不合规的服务器地址和重定向在带出凭据之前被拒绝" },
+        { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-006: 另一个本机账号的新建、修改和删除都不进入当前账号的待上传队列" },
+        { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-006: 工作区内容按工作区入队，工作区里的收藏只算收藏人自己的" },
+        { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-006: 删除同步中的本机账号后引擎随之停止，不改用别的账号继续同步" },
+        { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-006: 云端账号已被本机另一个账号占用时说明原因，对方还没下载完也一样" },
+        { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-006 / DCC-007: 原来的本机账号删除后，别的本机账号能重新连接同一个云端账号，旧队列原样留存且不上传" },
+        { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-006: 首次下载只向服务器请求当前账号的附件，进度里也不计入别人的" },
+        { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-006: 旧版本混进队列的其他账号修改移出队列并完整留存，不再上传" },
+        { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-006: 远端返回的角色只写进同步副本，不改本机真实工作区的名称、所有者和成员" },
+        { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-006: 远端返回的无效角色按只读处理，作用域和工作区对不上的条目不采用" },
+        { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-006: 远端数据与另一个本机账号的记录编号相同时，既不改写也不删除对方的数据" },
+        { "file": "backend/tests/sync-v2-outbound-guard.test.ts", "case": "DCC-006: 服务器地址只接受完整的 http(s) 地址，局域网和本机地址照常可用" },
+        { "file": "backend/tests/sync-v2-outbound-guard.test.ts", "case": "DCC-003 / DCC-006: 同步、附件和续期请求都不跟随跳转，待上传内容留在本机等待重试" },
+        { "file": "backend/tests/sync-v2-attachment-ondemand-pull.test.ts", "case": "DCC-006: 只有桌面内嵌后端才按需访问云端，且只取绑定账号自己的附件" },
+        { "file": "backend/tests/remote-shared-ai.test.ts", "case": "DCC-006: 共享模型只跟随同步配置绑定的本机账号，服务器部署不使用遗留的同步登录" },
+        { "file": "frontend/src/lib/__tests__/syncLocalApi.desktopOnly.test.ts", "case": "DCC-006: 网页和 iOS 没有本机同步，不向服务器发请求" },
+        { "file": "frontend/src/lib/__tests__/syncLocalApi.desktopOnly.test.ts", "case": "DCC-006: 桌面端直连的服务器说明不提供后不再反复询问，换到本机后照常可用" },
+        { "file": "frontend/src/components/__tests__/SyncSettingsTab.runtime.test.tsx", "case": "DCC-006: iOS uses the server directly and never manages the server's own sync" },
+        { "file": "frontend/src/lib/__tests__/systemDiagnostics.test.ts", "case": "DCC-006: 服务器上有遗留的客户端同步配置时提醒管理员核对，报告里只有数量" }
       ]
     },
     {
@@ -1250,7 +1287,9 @@
         { "file": "frontend/src/lib/__tests__/syncEngine.unsentEdits.test.ts", "case": "DCC-007: 放弃之后不再提交，也不会另外多出笔记" },
         { "file": "frontend/src/lib/__tests__/noteSyncSafety.integration.test.ts", "case": "DCC-007: 加密笔记存好之后，排队的旧密文整条去掉，不会再把它原来的目录和置顶送一遍" },
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-007: 移入回收站的笔记不再补送，也不当成没送到的修改；恢复后打开，写过的字接着送出" },
-        { "file": "backend/tests/share-guest-edit.test.ts", "case": "笔记移到回收站后分享链接打不开也存不进去，恢复后照常" }
+        { "file": "backend/tests/share-guest-edit.test.ts", "case": "笔记移到回收站后分享链接打不开也存不进去，恢复后照常" },
+        { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-007: 删除本机账号不会让服务器也删除数据" },
+        { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-007: 删除账号并转移数据时，转给同步账号的会上传，从同步账号转走的不会删掉服务器上的" }
       ]
     },
     {

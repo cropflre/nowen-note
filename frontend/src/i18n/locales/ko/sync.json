@@ -224,7 +224,8 @@
       "switching": "로컬 실행 환경으로 전환 중",
       "complete": "마이그레이션 완료",
       "failed": "마이그레이션 실패"
-    }
+    },
+    "directServerHint": "이 앱은 서버의 데이터를 직접 사용하므로 동기화를 따로 켤 필요가 없습니다."
   },
   "desktopSyncPanel": {
     "stages": {

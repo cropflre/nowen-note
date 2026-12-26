@@ -24,6 +24,7 @@ import { yFlush, yDestroyDoc } from "./yjs.js";
 import { LOCAL_DIRECTORY_MIGRATION_LIMITS, MIGRATION_LIMITS, migrationSourceSchema, nmfNoteSchema, type NmfNote } from "./migrationFormat.js";
 import { getRuntimeMigrationLimits } from "../lib/migration-limits.js";
 import { migrationDirectoryBytes, sniffMigrationAsset, MigrationSourceError } from "./migrationSourceAdapter.js";
+import { isDesktopRuntime } from "../runtime/desktop-runtime.js";
 
 export type MigrationActor = { userId: string; tokenId?: string | null };
 export type MigrationStatus = "CREATED" | "UPLOADING" | "SCANNING" | "NORMALIZING" | "PREVIEW_READY" | "APPROVED" | "IMPORTING" | "VERIFYING" | "COMPLETED" | "PARTIAL" | "FAILED" | "CANCELLED" | "PAUSED" | "UNDONE";
@@ -64,13 +65,8 @@ function parse<T>(value: string): T { return JSON.parse(value) as T; }
 const prepare = (sql: string) => prepareCached(getDb(), sql);
 const LOCAL_SOURCE_MANIFEST = ".desktop-local-source.json";
 
-export function isDesktopLocalImportEnabled(): boolean {
-  const secret = process.env.ELECTRON_LOCAL_ACCOUNT_SECRET;
-  return typeof secret === "string" && secret.length >= 16;
-}
-
 function readTrustedLocalSourceRoot(jobId: string): string | null {
-  if (!isDesktopLocalImportEnabled()) return null;
+  if (!isDesktopRuntime()) return null;
   const manifestPath = path.join(migrationJobDirectory(jobId), LOCAL_SOURCE_MANIFEST);
   if (!fs.existsSync(manifestPath)) return null;
   try {
@@ -757,7 +753,7 @@ export function startLocalDirectoryMigration(actor: MigrationActor, input: {
   targetNotebookId?: string | null;
   name?: string;
 }) {
-  if (!isDesktopLocalImportEnabled()) {
+  if (!isDesktopRuntime()) {
     throw new MigrationError("MIGRATION_LOCAL_DIR_FORBIDDEN", "仅桌面端本地模式支持直接导入本地文件夹", 403);
   }
   if (actor.tokenId) {

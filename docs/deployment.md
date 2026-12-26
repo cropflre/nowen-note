@@ -129,6 +129,8 @@ npm run electron:dev
 npm run electron:build
 ```
 
+开发运行连接的是 `npm run dev:backend` 启动的后端，它默认按服务器处理，没有桌面端的本机同步设置。要调试本机同步，启动后端时加上环境变量 `ELECTRON_LOCAL_ACCOUNT_SECRET`（任意 16 位以上的字符）。这个变量只由桌面客户端使用，不要在服务器部署里设置。
+
 打包产物输出到 `release/` 目录。桌面端自动 fork 后端进程，数据库存储在用户目录 `nowen-data/` 下。
 
 ---

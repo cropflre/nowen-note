@@ -28,6 +28,7 @@ import { v4 as uuid } from "uuid";
 import { CURRENT_SCHEMA_VERSION } from "../db/migrations";
 import { assertSchemaCompatibility } from "../db/schema-compatibility";
 import { assertSafeTestDatabasePath } from "../db/test-db-guard";
+import { isDesktopRuntime } from "../runtime/desktop-runtime";
 
 export const MIN_ADMIN_PASSWORD_LENGTH = 8;
 
@@ -317,7 +318,7 @@ export async function resetAdminPasswordInDatabase(
       target = admins[0];
     }
 
-    if (env.ELECTRON_LOCAL_ACCOUNT_SECRET && target.username === "desktop") {
+    if (isDesktopRuntime(env) && target.username === "desktop") {
       throw new Error("桌面本地托管账号（desktop）不能通过此工具重置密码");
     }
 

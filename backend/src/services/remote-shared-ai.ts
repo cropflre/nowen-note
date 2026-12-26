@@ -1,5 +1,6 @@
 import { getDb } from "../db/schema";
 import { AppError } from "../lib/app-error";
+import { isDesktopRuntime } from "../runtime/desktop-runtime";
 import { getActiveProfile } from "../sync/profile";
 import { getRemoteCredential } from "../sync/credentials";
 import { isLocalFirstSyncV2Enabled } from "../sync/flag";
@@ -34,11 +35,13 @@ function unavailable(): never {
 
 /** The desktop sync relationship is installation-scoped, so only its local account may use it. */
 function bindingForUser(userId: string): RemoteBinding | null {
-  if (!process.env.ELECTRON_USER_DATA || !isLocalFirstSyncV2Enabled()) return null;
-  const local = getDb().prepare("SELECT id FROM users ORDER BY createdAt ASC, rowid ASC LIMIT 1").get() as { id: string } | undefined;
-  if (local?.id !== userId) return null;
+  if (!isDesktopRuntime() || !isLocalFirstSyncV2Enabled()) return null;
   const profile = getActiveProfile(getDb());
   if (!profile?.remoteUserId) return null;
+  // Profiles created before accounts were recorded belong to the first local account.
+  const localUserId = profile.localUserId
+    ?? (getDb().prepare("SELECT id FROM users ORDER BY createdAt ASC, rowid ASC LIMIT 1").get() as { id: string } | undefined)?.id;
+  if (localUserId !== userId) return null;
   const credential = getRemoteCredential(profile.id);
   if (!credential || credential.remoteUserId !== profile.remoteUserId
     || credential.serverUrl.replace(/\/+$/, "") !== profile.serverUrl.replace(/\/+$/, "")) return null;

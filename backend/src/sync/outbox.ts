@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
+import { foreignMutationSql } from "../db/syncOutboxAccountGuardMigration";
 import { SYNC_PERSONAL_SCOPE_KEY, SYNC_TABLES } from "./constants";
 import { isOutboxSuppressed } from "./context";
 import type {
@@ -222,9 +223,27 @@ export function countPendingMutations(
   return Number(row?.count || 0);
 }
 
-/** 推送成功后移除条目。这是**唯一**允许删除 Outbox 条目的路径。 */
+/** 推送成功后移除条目。除了把别的账号的修改移走（setAsideForeignMutations），这是**唯一**允许删除 Outbox 条目的路径。 */
 export function markMutationSynced(db: Database.Database, mutationId: string): void {
   db.prepare(`DELETE FROM ${SYNC_TABLES.outbox} WHERE mutationId = ?`).run(mutationId);
+}
+
+/**
+ * 把混进某个 Profile、却属于别的本机账号的修改移到 sync_outbox_legacy_unbound，返回条数。
+ *
+ * 旧版本写队列时不分账号，升级前积压的修改可能含有别人的内容，不能替他上传。
+ * 移走的只是上传意图，业务数据仍在对方的本地空间里；他连接自己的服务器时会重新对账上传。
+ */
+export function setAsideForeignMutations(db: Database.Database, profileId: string): number {
+  return db.transaction(() => {
+    const columns = "id, mutationId, deviceId, entityType, entityId, operation, baseVersion, payload, status, retryCount, lastAttemptAt, lastError, createdAt";
+    const foreign = `profileId = ? AND ${foreignMutationSql(SYNC_TABLES.outbox)}`;
+    db.prepare(`
+      INSERT INTO sync_outbox_legacy_unbound (${columns})
+      SELECT ${columns} FROM ${SYNC_TABLES.outbox} WHERE ${foreign} ORDER BY rowid
+    `).run(profileId);
+    return db.prepare(`DELETE FROM ${SYNC_TABLES.outbox} WHERE ${foreign}`).run(profileId).changes;
+  })();
 }
 
 /**

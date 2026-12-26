@@ -293,8 +293,11 @@ export function installSyncOutboxCaptureTriggers(db: Parameters<Migration["up"]>
           id, mutationId, profileId${scopeColumn}, deviceId, entityType, entityId,
           operation, baseVersion, payload, status, retryCount, createdAt
         )
+        -- 从别的本机账号转来的个人笔记，这个账号的云端还没有：按新建上传，不带基线版本。
         SELECT ${mutationId}, ${mutationId}, ${profileId}${scopeValue("NEW.workspaceId")}, ${deviceId},
-          'note', NEW.id, 'upsert', OLD.version, ${notePayload("NEW")},
+          'note', NEW.id, 'upsert',
+          CASE WHEN NEW.workspaceId IS NULL AND OLD.userId IS NOT NEW.userId THEN NULL ELSE OLD.version END,
+          ${notePayload("NEW")},
           'pending', 0, datetime('now')
         WHERE ${directScopeCondition("NEW")};
       END;

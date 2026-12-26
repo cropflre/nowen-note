@@ -224,7 +224,8 @@
       "switching": "Switching to local runtime",
       "complete": "Migration complete",
       "failed": "Migration failed"
-    }
+    },
+    "directServerHint": "This app works directly with the data on the server, so there is no sync to turn on."
   },
   "desktopSyncPanel": {
     "stages": {

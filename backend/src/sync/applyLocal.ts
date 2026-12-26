@@ -602,6 +602,32 @@ function applyMindmapLocal(db: Database.Database, item: RemoteEntityPayload, opt
   );
 }
 
+/**
+ * 远端条目会不会落到另一个本机账号的个人数据上：同编号的记录是他的，或要挂到他的笔记、标签、任务下面。
+ *
+ * 旧版本会把一个账号的数据传到另一个账号的云端，那边的后续修改和删除都不能再写回他的本机数据。
+ * 目录不在这里判断：applyNotebookUpserts 撞上别人的目录时会停下并说明原因。
+ */
+function touchesOtherAccount(db: Database.Database, item: RemoteEntityPayload, userId: string): boolean {
+  const { entityType, entityId, payload } = item;
+  const separator = entityId.lastIndexOf(":");
+  const reminderTask = () => payload?.taskId
+    ?? (prepareCached(db, "SELECT taskId FROM task_reminders WHERE id = ?").get(entityId) as { taskId: string } | undefined)?.taskId;
+  const rows: Array<[table: string, id: unknown]> =
+    entityType === "note" ? [["notes", entityId]]
+      : entityType === "tag" ? [["tags", entityId]]
+        : entityType === "note_tag" ? [["notes", entityId.slice(0, separator)], ["tags", entityId.slice(separator + 1)]]
+          : entityType === "favorite" ? [["notes", entityId.slice(separator + 1)]]
+            : entityType === "attachment" ? [["attachments", entityId], ["notes", payload?.noteId]]
+              : entityType === "task" ? [["tasks", entityId]]
+                : entityType === "task_reminder" ? [["tasks", reminderTask()]]
+                  : entityType === "diary" ? [["diaries", entityId]]
+                    : entityType === "mindmap" ? [["mindmaps", entityId]]
+                      : [];
+  return rows.some(([table, id]) => typeof id === "string"
+    && Boolean(prepareCached(db, `SELECT 1 FROM ${table} WHERE id = ? AND workspaceId IS NULL AND userId <> ?`).get(id, userId)));
+}
+
 const LOCAL_APPLIERS: Record<
   SyncEntityType,
   (db: Database.Database, item: RemoteEntityPayload, options: ApplyLocalOptions) => void
@@ -641,8 +667,13 @@ export function applyRemoteChanges(
   // 失败现场：随处理进度更新，出错时据此生成诊断（只含阶段、脱敏 ID，不含任何内容）。
   const failure: SyncFailureDiagnostic = { step: "apply" };
 
-  /** 本地有未推送的修改 → 不覆盖，交冲突流程。返回 true 表示可以应用。 */
+  /** 会写到别的本机账号上 → 跳过；本地有未推送的修改 → 不覆盖，交冲突流程。返回 true 表示可以应用。 */
   const mayApply = (item: RemoteEntityPayload): boolean => {
+    if (touchesOtherAccount(db, item, applyOptions.userId)) {
+      logSyncWarn("apply.other-account-skipped", { profileId: applyOptions.profileId, entityType: item.entityType, entityId: redactEntityId(item.entityId) });
+      result.skipped += 1;
+      return false;
+    }
     const pending = getPendingLocalChange(db,item.entityType,item.entityId,scopeKey,applyOptions.profileId);
     if (!pending) return true;
     // The remote note still equals the base of the unsent edits (including

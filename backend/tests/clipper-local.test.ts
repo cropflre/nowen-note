@@ -49,7 +49,7 @@ test("DCC-002 / DCC-006: desktop approval, personal import, isolation and revoca
       env,
     );
   assert.equal((await connect()).status, 403);
-  process.env.ELECTRON_LOCAL_ACCOUNT_SECRET = "test-only";
+  process.env.ELECTRON_LOCAL_ACCOUNT_SECRET = "clipper-local-fixture-secret";
   t.after(() => {
     delete process.env.ELECTRON_LOCAL_ACCOUNT_SECRET;
   });

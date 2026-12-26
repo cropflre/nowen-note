@@ -121,14 +121,17 @@ test("v81 的六张状态表上不挂触发器，本地状态只由代码显式�
   // 这里要确认的是：v81 建的状态表自身没有隐式触发器，
   // 否则 Outbox 的写入时机将不可控。
   const triggers = db.prepare(`
-    SELECT name, tbl_name FROM sqlite_master
+    SELECT name, sql FROM sqlite_master
     WHERE type = 'trigger'
       AND tbl_name IN (
         'sync_profiles', 'sync_devices', 'sync_state',
         'sync_outbox', 'sync_applied_mutations', 'sync_conflicts'
       )
-  `).all();
-  assert.deepEqual(triggers, []);
+  `).all() as Array<{ name: string; sql: string }>;
+  // 唯一的例外是 v173 的账号守卫：它只拒绝别的本机账号的修改，自己不写任何内容。
+  assert.deepEqual(triggers.map((trigger) => trigger.name), ["sync_outbox_account_guard"]);
+  assert.match(triggers[0].sql, /^CREATE TRIGGER sync_outbox_account_guard\s+BEFORE INSERT/);
+  assert.match(triggers[0].sql, /BEGIN\s+SELECT RAISE\(IGNORE\);\s+END$/);
 });
 
 // ---------------------------------------------------------------------------
@@ -489,7 +492,7 @@ test("serverUrl 归一化去尾部斜杠，避免同一服务器产生两份 Pro
   const db = freshDb();
   const profile = createProfile(db, { name: "srv", serverUrl: "http://192.168.1.10:3000/" });
   assert.equal(profile.serverUrl, "http://192.168.1.10:3000");
-  assert.equal(findProfileByServer(db, "http://192.168.1.10:3000", null)?.id, profile.id);
+  assert.equal(findProfileByServer(db, "http://192.168.1.10:3000", null, "local-user")?.id, profile.id);
 });
 
 test("新建 Profile 默认未启用，需显式开启同步", () => {

@@ -416,7 +416,7 @@ test("service import removes newly written files when database insert fails", as
 
   await assert.rejects(
     () => importSiyuanPackageFromZipFile(zipPath, { userId: USER_ID, workspaceId: WORKSPACE_ID }),
-    /no such table: notes/i,
+    /no such table: (?:main\.)?notes/i, // 经触发器查表时，报错带库名前缀
   );
 
   assert.deepEqual(listStoredFiles(), beforeFiles);

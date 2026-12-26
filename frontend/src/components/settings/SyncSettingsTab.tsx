@@ -46,7 +46,7 @@ function SyncSettingsContent({ mobile }: { mobile: boolean }) {
   const { t } = useTranslation();
   const [deviceId, setDeviceId] = useState<string | null>(null);
   const [disabled, setDisabled] = useState(false);
-  const [browserServer, setBrowserServer] = useState(false);
+  const [directServer, setDirectServer] = useState(false);
   const [checkingRuntime, setCheckingRuntime] = useState(!mobile);
   const [queueBlocked, setQueueBlocked] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -60,8 +60,9 @@ function SyncSettingsContent({ mobile }: { mobile: boolean }) {
     (async () => {
       try {
         const appInfo = await getAppInfo();
-        if (!mobile && !appInfo && !Capacitor.isNativePlatform()) {
-          if (!cancelled) setBrowserServer(true);
+        // 网页和 iOS 直接读写服务器，没有本机同步可管理。
+        if (!mobile && !appInfo) {
+          if (!cancelled) setDirectServer(true);
           return;
         }
         const completedThisSession = sessionStorage.getItem("nowen-lite-migration-complete-this-session") === "1";
@@ -98,7 +99,11 @@ function SyncSettingsContent({ mobile }: { mobile: boolean }) {
   }, [reloadKey, mobile]);
 
   if (checkingRuntime) return <p className="text-sm text-muted-foreground">{t("syncSettingsTab.loading")}</p>;
-  if (browserServer) return <p className="text-sm text-muted-foreground">
+  if (directServer && Capacitor.isNativePlatform()) return <div className="space-y-8">
+    <ServerConnectionSettings />
+    <p className="text-sm text-muted-foreground">{t("syncSettingsTab.directServerHint")}</p>
+  </div>;
+  if (directServer) return <p className="text-sm text-muted-foreground">
     {t("syncSettingsTab.browserServerHint")}
   </p>;
 

@@ -97,9 +97,13 @@ describe("sync settings across browser and clients", () => {
     expect(host.textContent).toContain('下载到本机，支持离线使用');
     expect(mocks.diagnostics).not.toHaveBeenCalled();
   });
-  it("does not identify other native apps as a server browser", async () => {
+  it("DCC-006: iOS uses the server directly and never manages the server's own sync", async () => {
     mocks.native = true;
-    await mount(); expect(host.textContent).toContain("客户端同步开关");
+    await mount();
+    expect(host.textContent).toContain("服务器连接");
+    expect(host.textContent).toContain("此应用直接操作服务器上的数据");
+    expect(host.textContent).not.toContain("同步开关");
+    expect(mocks.diagnostics).not.toHaveBeenCalled();
   });
   it('DCC-006: online users can confirm local login recovery and retry from sync settings', async () => {
     mocks.serverUrl = 'https://nas.example.com';

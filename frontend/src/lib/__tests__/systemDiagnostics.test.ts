@@ -158,6 +158,23 @@ describe("管理员检查", () => {
       backup: { ...admin.backup, lastResult: "failed" },
     })).toMatchObject({ dataDir: "error", attachmentStorage: "error", backup: "error" });
   });
+
+  it("DCC-006: 服务器上有遗留的客户端同步配置时提醒管理员核对，报告里只有数量", async () => {
+    const legacyDesktopSync = { profiles: 1, pendingMutations: 3, unresolvedConflicts: 2, workspaces: 1 };
+    const item = (value: AdminServerDiagnostics) => buildAdminDiagnosticItems(value, null).find((entry) => entry.id === "legacyDesktopSync");
+    expect(item(admin)).toBeUndefined();
+    expect(item({ ...admin, legacyDesktopSync: null })).toBeUndefined();
+    expect(item({ ...admin, legacyDesktopSync })).toEqual({
+      id: "legacyDesktopSync", status: "attention", message: "legacyDesktopSync",
+      values: { profiles: 1, pending: 3, conflicts: 2, workspaces: 1 },
+    });
+
+    const { snapshot, items } = await inspect();
+    const dirty = { ...admin, legacyDesktopSync: { ...legacyDesktopSync, profiles: MARK, serverUrl: MARK } } as unknown as AdminServerDiagnostics;
+    const report = buildDiagnosticReport(snapshot, items, dirty, null);
+    expect(report.admin?.legacyDesktopSync).toEqual({ ...legacyDesktopSync, profiles: null });
+    expect(JSON.stringify(report)).not.toContain(MARK);
+  });
 });
 
 describe("诊断报告", () => {

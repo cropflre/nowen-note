@@ -112,7 +112,7 @@ import { startSyncChangeNoticeFlusher, syncChangeNoticeMiddleware } from "./sync
 import { resetChangeFeedSuppression } from "./sync/suppression";
 import { recoverInflightMutations } from "./sync/outbox";
 import { recoverStuckUploads } from "./sync/attachments";
-import { reconcileSyncEngine, stopSyncEngine } from "./sync/runtime";
+import { reconcileSyncEngine, stopSyncEngine, suspendServerLocalSync } from "./sync/runtime";
 import { getYjsStats } from "./services/yjs";
 import { initWebhookTables } from "./services/webhook";
 import { initAuditTables } from "./services/audit";
@@ -1000,6 +1000,10 @@ const server = serve({ fetch: app.fetch, port });
 // serve() 签名在不同版本返回不同对象；实际运行时是 http.Server
 attachRealtimeServer(server as unknown as import("http").Server);
 
+// 服务器上遗留的桌面同步配置先停用，与 Sync V2 开关无关：开关之后再打开时，它们也不能自动生效。
+try { suspendServerLocalSync(getDb()); }
+catch (error) { console.warn("[sync-v2] legacy desktop sync suspension failed:", (error as Error)?.message || error); }
+
 // ---- Sync V2 运行时接线（Phase 6 + Phase 9）----
 //
 // 只在 Flag 开启时接线，关闭状态下这段完全不产生副作用。
@@ -1029,7 +1033,7 @@ if (isLocalFirstSyncV2Enabled()) {
     // 按数据库里的 SyncProfile 状态决定是否启动引擎。
     // 必须放在崩溃恢复之后：否则引擎可能先取到仍标记为 inflight 的条目。
     //
-    // 返回 null 是正常情况（用户选择"仅此设备"、尚未授权），不是错误。
+    // 返回 null 是正常情况（服务器部署、用户选择"仅此设备"、尚未授权），不是错误。
     // 用户之后在设置页连接服务器时路由会再次 reconcile，无需重启应用。
     reconcileSyncEngine(db);
   } catch (error) {

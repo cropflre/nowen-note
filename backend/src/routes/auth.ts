@@ -1,5 +1,4 @@
 import { Hono, type Context } from "hono";
-import { timingSafeEqual } from "node:crypto";
 import { getDb } from "../db/schema";
 import { markOnboardingHandled, recordOnboardingLogin } from "../lib/onboarding";
 import { userSessionsRepository } from "../repositories";
@@ -34,17 +33,9 @@ import { logAudit } from "../services/audit";
 import jwt from "jsonwebtoken";
 import { disconnectUser } from "../services/realtime";
 import { getAttachmentStorageInfo } from "../services/attachment-storage";
+import { isDesktopRuntime, verifyDesktopLocalSecret } from "../runtime/desktop-runtime";
 
 const auth = new Hono();
-
-function verifyDesktopLocalSecret(c: Context): boolean {
-  const expected = process.env.ELECTRON_LOCAL_ACCOUNT_SECRET;
-  if (!expected || expected.length < 16) return false;
-  const got = c.req.header("X-Nowen-Desktop-Secret") || "";
-  const expectedBuffer = Buffer.from(expected, "utf8");
-  const gotBuffer = Buffer.from(got, "utf8");
-  return expectedBuffer.length === gotBuffer.length && timingSafeEqual(expectedBuffer, gotBuffer);
-}
 
 // ========== 会话管理辅助 ==========
 //
@@ -573,7 +564,7 @@ auth.post("/login", async (c) => {
   // 登录成功：清理失败计数，刷新 lastLoginAt
   resetLoginFailure(db, user.id);
   db.transaction(() => {
-    if (process.env.ELECTRON_LOCAL_ACCOUNT_SECRET && user.username === "desktop") {
+    if (isDesktopRuntime() && user.username === "desktop") {
       markOnboardingHandled(db, user.id);
     }
     recordOnboardingLogin(db, user.id);
@@ -692,7 +683,7 @@ auth.post("/change-password", async (c) => {
   if (!user) return c.json({ error: "用户不存在" }, 404);
 
   if (
-    process.env.ELECTRON_LOCAL_ACCOUNT_SECRET
+    isDesktopRuntime()
     && user.username === "desktop"
     && (newPassword || (newUsername && newUsername !== "desktop"))
   ) {

@@ -13,6 +13,7 @@ import {
   runBootstrap,
 } from "../src/sync/bootstrap";
 import { createProfile, getSyncState, switchActiveProfile } from "../src/sync/profile";
+import { coalesceMutations } from "../src/sync/push";
 import { ensureDevice } from "../src/sync/device";
 import { countPendingMutations, listPendingMutations } from "../src/sync/outbox";
 import { countUnresolvedConflicts, listUnresolvedConflicts } from "../src/sync/conflict";
@@ -787,4 +788,48 @@ test("重置后触发器停止写 Outbox（基线不再可信）", async () => {
     0,
     "基线重置后必须重新对账，期间不该产生 mutation",
   );
+});
+
+test("DCC-003 / DCC-004: 停用期间的修改重新对账时按原版本排队，只有服务器也改过的才记冲突", async () => {
+  const edit = (id: string, content: string) => db().prepare("UPDATE notes SET content = ?, version = version + 1 WHERE id = ?").run(content, id);
+  const contentOf = (payload: unknown) => (payload as { content: string }).content;
+  for (const feedIsComplete of [true, false]) {
+    resetAll();
+    const ids = seedProfile();
+    const first = new FakeRemote();
+    first.planSequence = 10;
+    await run(first, ids);
+    const nb = makeNotebook();
+    const [queued, onlyHere, both] = ["停用前已排队", "只在本机改过", "两边都改过"].map((title) => makeNote(nb, title));
+    const seen = Object.fromEntries(readLocalState(db(), USER_ID, "note").map((note) => [note.entityId, note.payload!]));
+    const notebook = readLocalState(db(), USER_ID, "notebook")[0];
+    db().exec("DELETE FROM sync_outbox"); // 以上都已同步到服务器
+    edit(queued, "停用前的内容");
+
+    resetBootstrap(db(), ids.profileId);
+    for (const id of [queued, onlyHere, both]) edit(id, `停用期间的内容 ${id}`);
+    const remote = new FakeRemote();
+    remote.planSequence = 12;
+    remote.snapshotPages = [{
+      snapshotSequence: 12, hasMore: false, nextCursor: null,
+      items: [{ entityType: "notebook", entityId: nb, payload: notebook.payload! }, ...[queued, onlyHere, both].map((id) => ({
+        entityType: "note" as const, entityId: id, payload: id === both ? { ...seen[id], content: "服务器上的修改", version: 2 } : seen[id],
+      }))],
+    }];
+    remote.changesQueue = [{
+      serverSequence: 12, nextSequence: 12, hasMore: false, resetRequired: !feedIsComplete,
+      items: feedIsComplete ? [{ sequence: 11, entityType: "note", entityId: both, operation: "upsert" }] : [],
+    }];
+    assert.equal((await run(remote, ids)).status, "ready");
+
+    const pending = coalesceMutations(listPendingMutations(db(), 20, ids.profileId));
+    const conflicts = listUnresolvedConflicts(db(), ids.profileId);
+    // 变更流不完整时无法确认服务器有没有改过，保守地按冲突留下两边。
+    assert.deepEqual(pending.map((item) => [item.entityId, item.baseVersion]), feedIsComplete ? [[queued, 1], [onlyHere, 1]] : [[queued, 1]]);
+    assert.deepEqual(conflicts.map((item) => item.entityId).sort(), (feedIsComplete ? [both] : [onlyHere, both]).sort());
+    for (const item of [...pending.map(({ entityId, payload }) => ({ entityId, payload })),
+      ...conflicts.map(({ entityId, localPayload }) => ({ entityId, payload: JSON.parse(localPayload!) }))]) {
+      assert.equal(contentOf(item.payload), `停用期间的内容 ${item.entityId}`, "保留下来的必须是最新的本机内容");
+    }
+  }
 });

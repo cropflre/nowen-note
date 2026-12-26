@@ -10,6 +10,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import * as Y from "yjs";
+import { mountDesktopSync } from "./helpers/desktopRuntime";
 
 process.env.NOWEN_LOCAL_FIRST_SYNC_V2 = "1";
 
@@ -277,9 +278,8 @@ test("legacy revoked recovery separates 2076/29 across scopes, exports only owne
       for (let i=0; i<conflicts; i++) conflictIds.push(sync.recordConflict(db,{profileId,scopeKey,entityType:"knowledge_tree_node",entityId:`conflict-${scopeKey}-${i}`,localPayload:{ marker:"local" },remotePayload:{ marker:"remote" }}));
     }
   })();
-  const api = new Hono();
-  api.route("/sync", (await import("../src/routes/sync-local")).default);
-  const req = (path: string, method = "GET", body?: unknown, userId = USER) => api.request("/sync"+path,{method,headers:{"X-User-Id":userId,"Content-Type":"application/json"},...(body ? {body:JSON.stringify(body)} : {})});
+  const api = mountDesktopSync((await import("../src/routes/sync-local")).default);
+  const req = (path: string, method = "GET", body?: unknown, userId = USER) => api.request("/api/sync/local"+path,{method,headers:{"X-User-Id":userId,"Content-Type":"application/json"},...(body ? {body:JSON.stringify(body)} : {})});
   const outboxBefore = rows("SELECT * FROM sync_outbox WHERE profileId=? ORDER BY rowid", profileId);
   const conflictsBefore = rows("SELECT * FROM sync_conflicts WHERE profileId=? ORDER BY rowid", profileId);
   const conflictsResponse = await req("/conflicts");

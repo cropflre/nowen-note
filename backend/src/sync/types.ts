@@ -109,6 +109,7 @@ export interface SyncProfileRow {
   localUserId?: string | null;
   /** SQLite 布尔列 */
   enabled: 0 | 1;
+  bootstrapStatus?: string;
   createdAt: string;
   updatedAt: string;
 }
