@@ -5,9 +5,8 @@
  * 在非 Electron 环境（浏览器 / Capacitor）里完全 no-op。
  *
  * 设计取舍：
- *   - "新建笔记" 与现有 Alt+N 共享同一条逻辑（在 App.tsx 里已有实现），
- *     这里优先通过调用 App.tsx 暴露的方法；若不方便注入，就派发自定义 DOM event
- *     "nowen:new-note"，让 App 层监听。
+ *   - "新建笔记" 派发自定义 DOM event "nowen:new-note"，与快捷键、空白页的按钮共用
+ *     hooks/useQuickCreateNote.ts 里的同一条逻辑。
  *   - "搜索 / 设置" 等还没有全局 open state，暂用自定义事件 "nowen:open-search" /
  *     "nowen:open-settings"，后续由对应组件订阅。
  *   - "键盘快捷键" 由全局 ShortcutHelpCenter 订阅 "nowen:open-shortcut-help"。

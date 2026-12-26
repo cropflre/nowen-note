@@ -53,6 +53,17 @@ describe("shortcutOverrides", () => {
     expect(getShortcutOverride("italic", "windows")).toBeUndefined();
   });
 
+  it("在 Mac 上录制带 Option 的组合键，记下的是按的键而不是变出来的字符", () => {
+    const record = (key: string, code: string, keyCode: number, altKey = true) => shortcutChordFromKeyboardEvent(
+      { key, code, keyCode, altKey, metaKey: !altKey, ctrlKey: false, shiftKey: false, isComposing: false },
+      "macos",
+    );
+    expect(record("Dead", "KeyN", 229)).toEqual(["Alt", "N"]);
+    expect(record("¡", "Digit1", 49)).toEqual(["Alt", "1"]);
+    expect(record("ArrowLeft", "ArrowLeft", 37)).toEqual(["Alt", "ArrowLeft"]);
+    expect(record("b", "KeyB", 66, false)).toEqual(["Mod", "B"]);
+  });
+
   it("falls back safely when persisted data is corrupt", () => {
     localStorage.setItem(SHORTCUT_OVERRIDES_STORAGE_KEY, "{not-json");
     expect(getShortcutOverride("bold", "windows")).toBeUndefined();

@@ -7,6 +7,7 @@ import { useApp, useAppActions, type OpenNoteTab } from "@/store/AppContext";
 import { api } from "@/lib/api";
 import { markNewNoteForImmediateEdit } from "@/lib/newNoteImmediateEdit";
 import { requestNewNoteTitleFocus } from "@/lib/noteTitleFocus";
+import { createNoteWithoutNotebook } from "@/lib/rootDocumentCreate";
 import { cn } from "@/lib/utils";
 import { MOTION_SPRING } from "@/lib/motion";
 import { toast } from "@/lib/toast";
@@ -328,19 +329,19 @@ export default function NoteTabsBar() {
     actions.splitEditor({ noteId: tab.id, direction });
   }, [actions]);
 
-  const createNote = useCallback(async (contentFormat: CreateNoteFormat, notebookId: string) => {
+  const createNote = useCallback(async (contentFormat: CreateNoteFormat, notebookId: string | null) => {
     if (creating) return;
 
     setCreating(true);
     setCreateMenu(null);
     setCreateNotebookMenu(null);
     try {
-      const note = await api.createNote({
-        notebookId,
+      const input = {
         title: t("common.untitledNote"),
         contentFormat,
         ...(contentFormat === "markdown" || contentFormat === "plaintext" ? { content: "", contentText: "" } : {}),
-      });
+      };
+      const note = notebookId ? await api.createNote({ notebookId, ...input }) : await createNoteWithoutNotebook(input);
       requestNewNoteTitleFocus();
       markNewNoteForImmediateEdit(note.id);
       actions.setActiveNote(note);
@@ -398,7 +399,7 @@ export default function NoteTabsBar() {
       return;
     }
     if (state.notebooks.length === 0) {
-      toast.warning(t("common.needNotebookFirst"));
+      void createNote(contentFormat, null);
       return;
     }
     setCreateMenu(null);

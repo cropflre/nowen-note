@@ -58,7 +58,7 @@ Web 端覆盖主要功能：
 |---|---|
 | `Ctrl/Cmd + Shift + /` | 打开快捷键帮助中心 |
 | `Ctrl/Cmd + K` | 打开命令面板；编辑器正文内用于插入链接 |
-| `Alt + N` | Web 端快速新建笔记；Electron 桌面端使用 `Ctrl/Cmd + N` |
+| `Alt + N`（Mac 为 `Option + N`） | Web 端快速新建笔记；Electron 桌面端使用 `Ctrl/Cmd + N` |
 | `Ctrl/Cmd + Shift + B` | 显示或隐藏笔记列表 |
 | `Ctrl/Cmd + B` | 加粗 |
 | `Ctrl/Cmd + I` | 斜体 |

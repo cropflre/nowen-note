@@ -1,4 +1,4 @@
-import { getShortcutOverride } from "./shortcutOverrides";
+import { getShortcutOverride, macOptionKey } from "./shortcutOverrides";
 import { MOD, SHORTCUT_CATEGORY_LABELS, SHORTCUT_COMMANDS } from "./shortcuts/commands";
 import type {
   ShortcutChord,
@@ -143,6 +143,8 @@ export function formatPortableShortcutForCommand(
   return first ? formatPortableShortcutChord(first) : "";
 }
 
+type ShortcutEvent = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey"> & Partial<Pick<KeyboardEvent, "code" | "keyCode">>;
+
 function eventKeyToken(event: Pick<KeyboardEvent, "key">): string {
   if (event.key === "?") return "/";
   if (event.key === " ") return "Space";
@@ -151,7 +153,7 @@ function eventKeyToken(event: Pick<KeyboardEvent, "key">): string {
 
 export function shortcutChordMatchesEvent(
   chord: ShortcutChord,
-  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
+  event: ShortcutEvent,
   platform: ShortcutPlatform = detectShortcutPlatform(),
 ): boolean {
   const expectedKey = chord.find((token) => !MODIFIER_TOKENS.includes(token));
@@ -160,12 +162,12 @@ export function shortcutChordMatchesEvent(
     && event.altKey === chord.includes("Alt")
     && event.shiftKey === chord.includes("Shift")
     && !!expectedKey
-    && eventKeyToken(event).toLowerCase() === expectedKey.toLowerCase();
+    && [eventKeyToken(event), macOptionKey(event, platform)].some((key) => key?.toLowerCase() === expectedKey.toLowerCase());
 }
 
 export function shortcutMatchesEvent(
   commandId: string,
-  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
+  event: ShortcutEvent,
   platform: ShortcutPlatform = detectShortcutPlatform(),
   surface: ShortcutSurface = detectShortcutSurface(),
 ): boolean {

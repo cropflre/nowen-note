@@ -13,13 +13,13 @@ describe("new note lock-on-open contract", () => {
   });
 
   it("marks quick create, note list create, and tab create before opening", () => {
-    for (const name of ["../App.tsx", "noteList/useListNoteCreation.ts", "NoteTabsBar.tsx"]) {
+    for (const name of ["../hooks/useQuickCreateNote.ts", "noteList/useListNoteCreation.ts", "NoteTabsBar.tsx"]) {
       expect(component(name)).toMatch(/markNewNoteForImmediateEdit\(note\.id\);\s+actions\.setActiveNote\(note\)/);
     }
   });
 
   it("moves the keyboard to the title after quick create and tab create, so typing never lands in the control used before", () => {
-    for (const name of ["../App.tsx", "NoteTabsBar.tsx"]) {
+    for (const name of ["../hooks/useQuickCreateNote.ts", "NoteTabsBar.tsx"]) {
       expect(component(name)).toMatch(/requestNewNoteTitleFocus\(\);\s+markNewNoteForImmediateEdit\(note\.id\);\s+actions\.setActiveNote\(note\)/);
     }
   });

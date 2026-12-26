@@ -1,9 +1,7 @@
 import { api } from "@/lib/api";
+import { createRootDocument } from "@/lib/rootDocumentCreate";
 import {
-  buildRootDocumentFollowupPatch,
   isRootDocumentNotebookId,
-  resolveRootDocumentNodeType,
-  resolveRootDocumentTitle,
   rootDocumentCreateRequestKey,
   type RootDocumentCreateInput,
 } from "@/lib/rootDocumentCreatePolicy";
@@ -47,25 +45,7 @@ export function installRootDocumentCreateBridge(): void {
     const existing = inFlightCreates.get(requestKey);
     if (existing) return existing;
 
-    const createPromise = (async (): Promise<CreateNoteResult> => {
-      const { knowledgeTreeApi } = await import("@/lib/knowledgeTreeApi");
-      const createdNode = await knowledgeTreeApi.create({
-        parentId: null,
-        nodeType: resolveRootDocumentNodeType(input),
-        title: resolveRootDocumentTitle(input),
-      });
-
-      let note = await api.getNote(createdNode.resourceId) as CreateNoteResult;
-      const followupPatch = buildRootDocumentFollowupPatch(note, input);
-      if (followupPatch) {
-        note = await api.updateNote(createdNode.resourceId, {
-          ...followupPatch,
-          version: (note as { version?: number }).version || 1,
-        } as any) as CreateNoteResult;
-      }
-      return note;
-    })();
-
+    const createPromise = createRootDocument(input);
     inFlightCreates.set(requestKey, createPromise);
     try {
       return await createPromise;

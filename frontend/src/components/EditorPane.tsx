@@ -137,6 +137,7 @@ import type { CjkTypographyAction } from "@/lib/cjkTypography";
 import NoteColorMarkPicker from "@/components/NoteColorMarkPicker";
 import { pushMindMapAppPath } from "@/lib/mindMapDeepLink";
 import { shouldApplyDefaultViewLock } from "@/lib/newNoteImmediateEdit";
+import NewNoteHint from "./editorPane/NewNoteHint";
 import { usePaneNavigation } from "./editorPane/usePaneNavigation";
 import { useChildNoteActions } from "./editorPane/useChildNoteActions";
 import { useAgentRequests } from "./editorPane/useAgentRequests";
@@ -1913,10 +1914,7 @@ const moveToTrash = useCallback(async () => {
             </div>
             <p className="text-tx-secondary text-sm font-medium mb-1">{t('editor.selectNote')}</p>
             <p className="text-tx-tertiary text-xs max-w-[220px] leading-relaxed">{t('editor.orCreateNew')}</p>
-            <div className="flex items-center gap-3 mt-5">
-              <kbd className="px-2 py-1 rounded-md bg-app-hover border border-app-border text-[10px] text-tx-tertiary font-mono">Alt+N</kbd>
-<span className="text-[10px] text-tx-tertiary">{t("editor.newNoteShortcut") || "新建笔记"}</span>
-            </div>
+            <NewNoteHint />
           </div>
           {/* �ƶ��˼򻯿�̬�������� header ����ṩ�����ɵ㽻���� */}
           <div className="text-center md:hidden flex flex-col items-center">

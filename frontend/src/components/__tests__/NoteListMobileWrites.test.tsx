@@ -6,8 +6,10 @@ import { consumeNewNoteTitleFocus } from "@/lib/noteTitleFocus";
 import { useListNoteCreation } from "../noteList/useListNoteCreation";
 import { useNoteContextActions } from "../noteList/useNoteContextActions";
 
-const api = vi.hoisted(() => ({ createNotebook: vi.fn(), createNote: vi.fn(), updateNote: vi.fn() }));
+const api = vi.hoisted(() => ({ createNotebook: vi.fn(), createNote: vi.fn(), updateNote: vi.fn(), getNote: vi.fn(), getNotebooks: vi.fn() }));
+const createNode = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", () => ({ api, getCurrentWorkspace: () => "personal" }));
+vi.mock("@/lib/knowledgeTreeApi", () => ({ knowledgeTreeApi: { create: createNode } }));
 vi.mock("@/hooks/useCapacitor", () => ({ haptic: { light: vi.fn() } }));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), info: vi.fn(), warning: vi.fn(), success: vi.fn() } }));
 vi.mock("@/lib/exportService", () => ({}));
@@ -56,8 +58,22 @@ it("DCC-002: 本机首次新建时连点只创建一个目录和一篇笔记，�
   expect(consumeNewNoteTitleFocus()).toBe(true);
 });
 
+it("已登录、账号里还没有笔记本时，列表的新建按钮把笔记建在根目录", async () => {
+  localStorage.setItem("nowen-token", "test-session");
+  api.getNotebooks.mockResolvedValue([]);
+  createNode.mockResolvedValue({ resourceId: "at-root" });
+  api.getNote.mockResolvedValue({ id: "at-root", notebookId: "__nowen_root_documents__:personal:u1", title: "common.untitledNote", contentFormat: "tiptap-json", version: 1 });
+  api.updateNote.mockImplementation(async (id: string, patch: object) => ({ id, notebookId: "__nowen_root_documents__:personal:u1", ...patch }));
+  await act(async () => { await creation.handleCreateNote("plaintext"); });
+  expect(createNode).toHaveBeenCalledWith({ parentId: null, nodeType: "note", title: "common.untitledNote" });
+  expect(api.updateNote).toHaveBeenCalledWith("at-root", { contentFormat: "plaintext", content: "", contentText: "", version: 1 });
+  expect(actions.setActiveNote).toHaveBeenCalledWith(expect.objectContaining({ id: "at-root", contentFormat: "plaintext" }));
+  expect(api.createNotebook).not.toHaveBeenCalled();
+});
+
 it("已登录且未读到目录时不自动创建本机目录，也不抢占下次标题焦点", async () => {
   localStorage.setItem("nowen-token", "test-session");
+  api.getNotebooks.mockRejectedValue(new Error("offline"));
   await act(async () => { await creation.handleCreateNote(); });
   expect(api.createNotebook).not.toHaveBeenCalled();
   expect(api.createNote).not.toHaveBeenCalled();

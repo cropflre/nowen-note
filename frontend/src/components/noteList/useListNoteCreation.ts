@@ -8,6 +8,7 @@ import { toast } from "@/lib/toast";
 import { revealCreatedKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
+import { createNoteWithoutNotebook } from "@/lib/rootDocumentCreate";
 import type { TFunction } from "i18next";
 import type { ListState, ListActions } from "./types";
 
@@ -64,7 +65,8 @@ export function useListNoteCreation({ state, actions, t, selectedKnowledgeTreePa
         }
         return;
       }
-      toast.warning(t('common.needNotebookFirst'));
+      if (noteType === "word") toast.warning(t('common.needNotebookFirst'));
+      else await createNoteInNotebook(null, noteType);
       return;
     }
 
@@ -123,12 +125,14 @@ export function useListNoteCreation({ state, actions, t, selectedKnowledgeTreePa
   // 实际执行创建笔记的逻辑，抽出供选择器回调复用
   // noteType="word" 时：弹文件选择器，走 importDocxAsNote（解析 .docx 为富文本笔记）。
   const createNoteInNotebook = async (
-    notebookId: string,
+    notebookId: string | null,
     noteType: NoteKind,
   ) => {
+    const createNote = (input: { title: string; contentFormat?: "plaintext" | "markdown"; content?: string; contentText?: string }) =>
+      notebookId ? api.createNote({ notebookId, ...input }) : createNoteWithoutNotebook(input);
     try {
       let note: any;
-      if (noteType === "word") {
+      if (noteType === "word" && notebookId) {
         const { pickDocxFile, importDocxAsNote } = await import("@/lib/wordNoteService");
         const file = await pickDocxFile();
         if (!file) return; // 用户取消
@@ -137,18 +141,17 @@ export function useListNoteCreation({ state, actions, t, selectedKnowledgeTreePa
         note = result.note;
         toast.success(t("dataManager.importSuccess"));
       } else if (noteType === "plaintext") {
-        note = await api.createNote({ notebookId, title: t("common.untitledNote"), contentFormat: "plaintext", content: "", contentText: "" });
+        note = await createNote({ title: t("common.untitledNote"), contentFormat: "plaintext", content: "", contentText: "" });
       } else if (noteType === "markdown") {
         // 新建原生 Markdown 笔记
-        note = await api.createNote({
-          notebookId,
+        note = await createNote({
           title: "无标题 Markdown",
           contentFormat: "markdown",
           content: "# 无标题 Markdown\n\n",
           contentText: "无标题 Markdown",
-        } as any);
+        });
       } else {
-        note = await api.createNote({ notebookId, title: t('common.untitledNote') });
+        note = await createNote({ title: t('common.untitledNote') });
       }
 
       // BUG-FAVORITE-CREATE-01: 收藏视图中新建笔记默认设为收藏

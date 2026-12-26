@@ -197,12 +197,26 @@ function normalizeEventKey(key: string): string | null {
   return null;
 }
 
+/**
+ * macOS 按住 Option 时，event.key 是另一个字符（⌥N 是死键，⌥1 是 ¡），要看按下的是哪个键。
+ * 其他情况返回 null。
+ */
+export function macOptionKey(
+  event: Pick<KeyboardEvent, "altKey"> & Partial<Pick<KeyboardEvent, "code" | "keyCode">>,
+  platform: ShortcutPlatform,
+): string | null {
+  if (platform !== "macos" || !event.altKey) return null;
+  // keyCode 按当前键盘布局取字母；死键只给 229，再看物理键位。
+  const char = String.fromCharCode(event.keyCode ?? 0);
+  return /^[A-Z0-9]$/.test(char) ? char : /^(?:Key|Digit)([A-Z0-9])$/.exec(event.code ?? "")?.[1] ?? null;
+}
+
 export function shortcutChordFromKeyboardEvent(
-  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "isComposing">,
+  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "isComposing"> & Partial<Pick<KeyboardEvent, "code" | "keyCode">>,
   platform: ShortcutPlatform,
 ): ShortcutChord | null {
   if (event.isComposing) return null;
-  const key = normalizeEventKey(event.key);
+  const key = macOptionKey(event, platform) ?? normalizeEventKey(event.key);
   if (!key || ["Meta", "Control", "Alt", "Shift"].includes(event.key)) return null;
   const tokens: string[] = [];
   const usesMod = platform === "macos" ? event.metaKey : event.ctrlKey;

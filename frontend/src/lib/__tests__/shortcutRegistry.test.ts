@@ -53,6 +53,23 @@ describe("shortcutRegistry", () => {
     expect(findShortcutConflicts(SHORTCUT_COMMANDS)).toEqual([]);
   });
 
+  it("在 Mac 上按住 Option 时按键位匹配，不受变出来的字符影响", () => {
+    const press = (key: string, code: string, keyCode: number, platform: "macos" | "windows" = "macos", meta = false) => shortcutMatchesEvent(
+      meta ? "heading-1" : "new-note",
+      { key, code, keyCode, altKey: true, metaKey: meta, ctrlKey: false, shiftKey: false },
+      platform,
+      "web",
+    );
+    // ⌥N 是死键：在输入框里 keyCode 也变成 229，只剩键位可看。
+    expect(press("Dead", "KeyN", 78)).toBe(true);
+    expect(press("Dead", "KeyN", 229)).toBe(true);
+    expect(press("¡", "Digit1", 49, "macos", true)).toBe(true);
+    // 键盘布局不同时以布局上的字母为准：这个键位在另一种布局里不是 N。
+    expect(press("˜", "KeyN", 66)).toBe(false);
+    expect(press("π", "KeyP", 80)).toBe(false);
+    expect(press("Dead", "KeyN", 78, "windows")).toBe(false);
+  });
+
   it("matches keyboard events using Mod and surface semantics", () => {
     expect(shortcutMatchesEvent("shortcut-help", {
       key: "?",

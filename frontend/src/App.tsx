@@ -73,8 +73,6 @@ import { api, getBaseUrl, getCurrentWorkspace, getServerUrl, setCurrentWorkspace
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { listenForMobileTaskWidgetOpen } from "@/lib/mobileTaskWidget";
 import { getDesktopQuickNoteBridge, getDesktopTaskWidgetBridge } from "@/lib/desktopBridge";
-import { markNewNoteForImmediateEdit } from "@/lib/newNoteImmediateEdit";
-import { requestNewNoteTitleFocus } from "@/lib/noteTitleFocus";
 import {
   KNOWLEDGE_TREE_REVEAL_NOTE_EVENT,
   type KnowledgeTreeRevealNoteDetail,
@@ -93,12 +91,9 @@ import { installLockedNoteListRefresh } from "@/lib/lockedNoteListRefresh";
 import { deleteNotes as deleteLocalNotes } from "@/lib/localStore";
 import { useBackButton, hideSplashScreen, useStatusBarSync, useKeyboardLayout, isNativePlatform } from "@/hooks/useCapacitor";
 import { useDesktopMenuBridge } from "@/hooks/useDesktopMenuBridge";
-import {
-  detectShortcutPlatform,
-  detectShortcutSurface,
-  isShortcutAllowedInTarget,
-  shortcutMatchesEvent,
-} from "@/lib/shortcutRegistry";
+import { useQuickCreateNote } from "@/hooks/useQuickCreateNote";
+import { createNoteWithoutNotebook } from "@/lib/rootDocumentCreate";
+import { isRootDocumentNotebookId } from "@/lib/rootDocumentCreatePolicy";
 import CommandPalette from "@/components/common/CommandPalette";
 import ShortcutHelpCenter from "@/components/ShortcutHelpCenter";
 import ShortcutRuntimeBridge from "@/components/ShortcutRuntimeBridge";
@@ -920,53 +915,8 @@ function AppLayout() {
     disabled: mobileLiteActive,
   });
 
-  // Alt+N 全局快捷键 / 桌面端菜单"新建笔记"共用同一入口
-  const quickCreateNote = useCallback(async () => {
-    const { toast } = await import("@/lib/toast");
-    const { notebooks, selectedNotebookId } = stateRef.current;
-    // 无笔记本时给出提示
-    if (notebooks.length === 0) {
-      toast.warning(t('common.needNotebookFirst'));
-      return;
-    }
-    // 优先使用当前选中的笔记本，否则取第一个笔记本
-    const notebookId = selectedNotebookId || notebooks[0]?.id;
-    if (!notebookId) {
-      toast.warning(t('common.needNotebookFirst'));
-      return;
-    }
-    try {
-      const { api } = await import("@/lib/api");
-      const note = await api.createNote({ notebookId, title: t('common.untitledNote') });
-      requestNewNoteTitleFocus();
-      markNewNoteForImmediateEdit(note.id);
-      actions.setActiveNote(note);
-      actions.setSelectedNotebook(notebookId);
-      actions.setViewMode("notebook");
-      actions.setMobileView("editor");
-      actions.refreshNotebooks();
-    } catch (err: any) {
-      console.error("Quick create note failed:", err);
-      toast.error(err?.message || t('noteList.createFailed'));
-    }
-  }, [stateRef, actions, t]);
-
-  // 快速新建笔记：键位由统一注册表按 Web / Electron 运行端解析。
-  useEffect(() => {
-    const platform = detectShortcutPlatform();
-    const surface = detectShortcutSurface();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        shortcutMatchesEvent("new-note", event, platform, surface)
-        && isShortcutAllowedInTarget("new-note", event.target)
-      ) {
-        event.preventDefault();
-        void quickCreateNote();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [quickCreateNote]);
+  // 快捷键 / 空白页按钮 / 桌面端菜单"新建笔记"共用同一入口
+  const quickCreateNote = useQuickCreateNote();
 
   // ── 工作区切换：清空当前会话态，回到空态页 ──────────────────────────
   //
@@ -1062,31 +1012,15 @@ function AppLayout() {
         const title = file.name.replace(/\.(md|markdown|txt)$/i, "") || file.name;
 
         const { notebooks, selectedNotebookId } = stateRef.current;
-        // 无笔记本时给出提示
-        if (notebooks.length === 0) {
-          toast.warning(t('common.needNotebookFirst'));
-          return;
-        }
-
         // 优先使用当前选中的笔记本，否则取第一个笔记本
-        const notebookId = selectedNotebookId || notebooks[0]?.id;
-        if (!notebookId) {
-          toast.warning(t('common.needNotebookFirst'));
-          return;
-        }
-
-        const { api } = await import("@/lib/api");
-        const note = await api.createNote({
-          notebookId,
-          title,
-          content: file.content,
-          contentText: file.content,
-          contentFormat: "markdown",
-        });
+        const target = selectedNotebookId || notebooks[0]?.id;
+        const input = { title, content: file.content, contentText: file.content, contentFormat: "markdown" as const };
+        const note = target ? await api.createNote({ notebookId: target, ...input }) : await createNoteWithoutNotebook(input);
+        const notebookId = isRootDocumentNotebookId(note.notebookId) ? null : note.notebookId;
 
         actions.setActiveNote(note);
         actions.setSelectedNotebook(notebookId);
-        actions.setViewMode("notebook");
+        actions.setViewMode(notebookId ? "notebook" : "all");
         actions.setMobileView("editor");
         actions.refreshNotes();
         actions.refreshNotebooks();

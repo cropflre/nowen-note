@@ -8,6 +8,7 @@ import NoteTabsBar from "../NoteTabsBar";
 
 const mocks = vi.hoisted(() => ({
   reveal: vi.fn(),
+  createWithoutNotebook: vi.fn(),
   state: {
     openNoteTabs: [
       {
@@ -72,6 +73,7 @@ vi.mock("@/store/AppContext", () => ({
 }));
 
 vi.mock("@/lib/api", () => ({ api: mocks.api }));
+vi.mock("@/lib/rootDocumentCreate", () => ({ createNoteWithoutNotebook: mocks.createWithoutNotebook }));
 vi.mock("@/lib/knowledgeTreeCreateVisibility", () => ({ revealKnowledgeTreeNote: mocks.reveal }));
 
 vi.mock("@/lib/noteDeepLink", () => ({
@@ -139,6 +141,16 @@ describe("NoteTabsBar 全部标签列表", () => {
     });
     return button!;
   }
+
+  it("还没有笔记本时，标签栏的新建按钮照样能新建", async () => {
+    mocks.createWithoutNotebook.mockResolvedValue({ id: "at-root", title: "common.untitledNote", notebookId: "root", contentFormat: "markdown" });
+    await act(async () => { host.querySelector<HTMLButtonElement>('button[aria-label="editorTabs.newDocument"]')!.click(); });
+    const markdown = [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].find((item) => item.textContent?.includes("editorTabs.newMarkdownNote"))!;
+    await act(async () => { markdown.click(); });
+    expect(mocks.createWithoutNotebook).toHaveBeenCalledWith({ title: "common.untitledNote", contentFormat: "markdown", content: "", contentText: "" });
+    expect(mocks.actions.setActiveNote).toHaveBeenCalledWith(expect.objectContaining({ id: "at-root" }));
+    expect(mocks.api.createNote).not.toHaveBeenCalled();
+  });
 
   it("双击页签定位文档，关闭按钮保持原有行为", async () => {
     const tab = Array.from(host.querySelectorAll<HTMLButtonElement>('button[draggable="true"]'))
