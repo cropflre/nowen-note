@@ -66,7 +66,9 @@
         { "file": "frontend/src/components/__tests__/queuedStatus.test.tsx", "case": "DCC-001: 换到另一篇还没送出的笔记，照样显示等待发送，不因为清掉上一篇的状态就说已经同步" },
         { "file": "frontend/src/components/__tests__/queuedStatus.test.tsx", "case": "DCC-001: 后面一次保存成功了，前面的字还在队列里，就仍显示等待发送；全部送到以后才说已经同步" },
         { "file": "frontend/src/components/__tests__/useYDocSyncStatus.test.tsx", "case": "DCC-001: 标题存好、手动同步等把状态改成已保存以后，正文还没送到就继续照实显示" },
-        { "file": "frontend/src/components/__tests__/useYDocSyncStatus.test.tsx", "case": "DCC-001: 断线时还有没送到的字，又被别处改成已同步，再次断线仍显示等待发送" }
+        { "file": "frontend/src/components/__tests__/useYDocSyncStatus.test.tsx", "case": "DCC-001: 断线时还有没送到的字，又被别处改成已同步，再次断线仍显示等待发送" },
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-001 / DCC-004: 本机没动过的笔记直接换成别处的新内容，不打扰用户" },
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-001: 每种笔记传到设备上还是那一种，改了标题传回来，类型、格式和正文都不变" }
       ]
     },
     {
@@ -284,7 +286,8 @@
         { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-002: 安卓键盘停在单词末尾时没有结束事件，停笔几秒后写的字也会保存" },
         { "file": "frontend/src/components/__tests__/NoteDeepLinkBridge.test.tsx", "case": "DCC-002: browser Back/Forward leaving a note for a module route flushes pending edits first" },
         { "file": "frontend/src/lib/__tests__/moduleRoutes.test.ts", "case": "DCC-002: flushes active note before navigating to a module route and preserves pushState history" },
-        { "file": "frontend/src/components/__tests__/MarkdownEditor.collaboration.test.tsx", "case": "DCC-002: 加密内容不进共享文档，逐字打出来的也走普通保存，还没写回来时接着写的字照样再存" }
+        { "file": "frontend/src/components/__tests__/MarkdownEditor.collaboration.test.tsx", "case": "DCC-002: 加密内容不进共享文档，逐字打出来的也走普通保存，还没写回来时接着写的字照样再存" },
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-002 / DCC-005: 断网时新建并反复修改，恢复后送到的是最后写的内容" }
       ]
     },
     {
@@ -455,7 +458,9 @@
         { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-001 / DCC-003 / DCC-004 / DCC-005: 桌面连接 NAS 后双向同步，断网修改恢复后补传，冲突保留两边" },
         { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-003 / DCC-004: 关闭同步期间的修改在重新连接后补传，只有两边都改过的才算冲突" },
         { "file": "backend/tests/sync-v2-bootstrap.test.ts", "case": "DCC-003 / DCC-004: 停用期间的修改重新对账时按原版本排队，只有服务器也改过的才记冲突" },
-        { "file": "backend/tests/sync-v2-outbound-guard.test.ts", "case": "DCC-003 / DCC-006: 同步、附件和续期请求都不跟随跳转，待上传内容留在本机等待重试" }
+        { "file": "backend/tests/sync-v2-outbound-guard.test.ts", "case": "DCC-003 / DCC-006: 同步、附件和续期请求都不跟随跳转，待上传内容留在本机等待重试" },
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-003: 服务器收下了但回执全丢，重发不会多出一份，也不算冲突" },
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-003: 登录失效、没权限、太大、太频繁、服务器出错时修改都留在队列里，恢复后送到" }
       ]
     },
     {
@@ -710,7 +715,12 @@
         { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-004: 只是点在一个词上（安卓键盘算作正在输入），别的设备的修改也照样显示，不会被旧正文盖掉" },
         { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-001 / DCC-003 / DCC-004 / DCC-005: 桌面连接 NAS 后双向同步，断网修改恢复后补传，冲突保留两边" },
         { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-003 / DCC-004: 关闭同步期间的修改在重新连接后补传，只有两边都改过的才算冲突" },
-        { "file": "backend/tests/sync-v2-bootstrap.test.ts", "case": "DCC-003 / DCC-004: 停用期间的修改重新对账时按原版本排队，只有服务器也改过的才记冲突" }
+        { "file": "backend/tests/sync-v2-bootstrap.test.ts", "case": "DCC-003 / DCC-004: 停用期间的修改重新对账时按原版本排队，只有服务器也改过的才记冲突" },
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-001 / DCC-004: 本机没动过的笔记直接换成别处的新内容，不打扰用户" },
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004: 两边改了同一篇时两份都留下，用户选哪份就以哪份为准" },
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004: 一边改标题一边改正文，同样算两份，不会各取一半" },
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004 / DCC-007: 别处移进回收站、这边还在写，写的内容不会跟着消失，选保留就恢复成一篇正常的笔记" },
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004: 收藏两个方向都能送到，不改笔记版本" }
       ]
     },
     {
@@ -800,7 +810,8 @@
         { "file": "frontend/src/lib/__tests__/nativeBatchWrites.test.ts", "case": "首次同步一整页只发少量原生调用，结果与服务器一致" },
         { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-005: 和整篇保存排同一个队，接在它推进到的版本后面" },
         { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-001 / DCC-003 / DCC-004 / DCC-005: 桌面连接 NAS 后双向同步，断网修改恢复后补传，冲突保留两边" },
-        { "file": "backend/tests/sync-v2-desktop-boundary-server.test.ts", "case": "DCC-006 / DCC-005: 遗留的本机同步配置不会自动生效，数据全部保留并给出诊断状态" }
+        { "file": "backend/tests/sync-v2-desktop-boundary-server.test.ts", "case": "DCC-006 / DCC-005: 遗留的本机同步配置不会自动生效，数据全部保留并给出诊断状态" },
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-002 / DCC-005: 断网时新建并反复修改，恢复后送到的是最后写的内容" }
       ]
     },
     {
@@ -1294,7 +1305,8 @@
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-007: 移入回收站的笔记不再补送，也不当成没送到的修改；恢复后打开，写过的字接着送出" },
         { "file": "backend/tests/share-guest-edit.test.ts", "case": "笔记移到回收站后分享链接打不开也存不进去，恢复后照常" },
         { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-007: 删除本机账号不会让服务器也删除数据" },
-        { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-007: 删除账号并转移数据时，转给同步账号的会上传，从同步账号转走的不会删掉服务器上的" }
+        { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-007: 删除账号并转移数据时，转给同步账号的会上传，从同步账号转走的不会删掉服务器上的" },
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004 / DCC-007: 别处移进回收站、这边还在写，写的内容不会跟着消失，选保留就恢复成一篇正常的笔记" }
       ]
     },
     {

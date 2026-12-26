@@ -72,8 +72,9 @@ export interface Client {
 }
 let syncDiagnostics = 0;
 
+/** 测试里自建的服务端直接拿用户编号当令牌；连真实服务端时传登录得到的令牌。 */
 export async function openSyncClient(
-  tmpDir: string, serverUrl: string, userId: string, name: string, attachmentStore?: NativeAttachmentStore,
+  tmpDir: string, serverUrl: string, userId: string, name: string, attachmentStore?: NativeAttachmentStore, token = userId,
 ): Promise<Client> {
   const file = path.join(tmpDir, `${name}.db`);
   const db = openClientDb(file);
@@ -83,16 +84,16 @@ export async function openSyncClient(
   await db.run("INSERT OR IGNORE INTO sync_devices (profileId,deviceId,platform,createdAt) VALUES (?,?,'android','now')", [profileId, name]);
   const repository = new NativeLocalRepository({ db, attachments: attachmentStore || {} as never, accountId: name, userId, getScopeKey: () => "personal" });
   const removedFiles: string[] = [];
-  const engine = new MobileSyncEngine({ db, attachments: attachmentStore || { remove: async (id: string) => { removedFiles.push(id); } } as never, profileId, deviceId: name, serverUrl, token: userId, userId });
+  const engine = new MobileSyncEngine({ db, attachments: attachmentStore || { remove: async (id: string) => { removedFiles.push(id); } } as never, profileId, deviceId: name, serverUrl, token, userId });
   const requests = engine as unknown as Record<"request" | "fetchResponse", (...args: unknown[]) => Promise<unknown>>;
   for (const name of ["request", "fetchResponse"] as const) {
     const send = requests[name].bind(engine);
-    requests[name] = (...args) => signedIn.run(userId, () => send(...args));
+    requests[name] = (...args) => signedIn.run(token, () => send(...args));
   }
   const result = { db, file, repository, engine, profileId, removedFiles, async sync() {
     engine.start();
     try {
-      await signedIn.run(userId, async () => {
+      await signedIn.run(token, async () => {
         await engine.syncOnce();
         // 附件由独立队列传输，不占用同步周期；这里等它做完，才能核对文件。
         await (engine as unknown as { transfers: { idle(): Promise<void> } | null }).transfers?.idle();
