@@ -571,7 +571,6 @@
   },
   "coreUiI18n": {
     "sidebarResize": "Drag to resize sidebar / double-click to reset",
-    "loadExcel": "Loading Excel spreadsheet…",
     "r2Download": "Official R2 download",
     "openingExcel": "Opening Excel spreadsheet…",
     "openingSheet": "Opening spreadsheet…",
@@ -2119,7 +2118,8 @@
       "switching": "Switching to local runtime",
       "complete": "Migration complete",
       "failed": "Migration failed"
-    }
+    },
+    "directServerHint": "This app works directly with the data on the server, so there is no sync to turn on."
   },
   "desktopSyncPanel": {
     "stages": {
@@ -11623,7 +11623,8 @@
       "databaseCheck": "Database check",
       "dataDir": "Free space in data folder",
       "attachmentStorage": "Attachment storage",
-      "backup": "Latest backup"
+      "backup": "Latest backup",
+      "legacyDesktopSync": "Leftover client sync settings"
     },
     "actions": {
       "syncNow": "Sync now",
@@ -11686,7 +11687,8 @@
       "backupOk": "Last successful backup: {{time}}",
       "backupStale": "Last success was {{time}}, which is past the scheduled backup time",
       "backupNever": "No backup yet. Turn on automatic backups in Data Management",
-      "backupFailed": "The latest backup failed: {{time}}"
+      "backupFailed": "The latest backup failed: {{time}}",
+      "legacyDesktopSync": "An earlier version left {{profiles}} sync setting(s) for another server. They are now turned off and no data was deleted (waiting to upload: {{pending}}, conflicts: {{conflicts}}, workspaces involved: {{workspaces}}). If you did not set this up, review your accounts and workspace members"
     },
     "reasons": {
       "NETWORK_UNAVAILABLE": "no network",

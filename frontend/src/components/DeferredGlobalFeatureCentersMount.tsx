@@ -1,4 +1,5 @@
-import React, { Suspense, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
+import { SilentLazyMount } from "./SilentChunkBoundary";
 import {
   isMobileLocalMode,
   MOBILE_LOCAL_MODE_CHANGED_EVENT,
@@ -100,8 +101,9 @@ export default function DeferredGlobalFeatureCentersMount() {
 
   if (!mounted) return null;
   return (
-    <Suspense fallback={null}>
-      <LazyDeferredGlobalFeatureCenters />
-    </Suspense>
+    <SilentLazyMount
+      module="deferred-global-feature-centers"
+      Component={LazyDeferredGlobalFeatureCenters}
+    />
   );
 }

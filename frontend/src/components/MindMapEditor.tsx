@@ -1152,14 +1152,13 @@ function FloatingToolbar({
 
 /* ===== Outline panel ===== */
 function OutlinePanel({
-  mapData, tones, selectedNodeId, onSelectNode, onAddChild, onEdit, onToggleCollapse,
+  mapData, tones, selectedNodeId, onSelectNode, onEdit, onToggleCollapse,
   editNodeId, editValue, onEditChange, onEditSubmit, t,
 }: {
   mapData: MindMapData;
   tones: ReadonlyMap<string, number>;
   selectedNodeId: string | null;
   onSelectNode: (id: string) => void;
-  onAddChild: (parentId: string) => void;
   onEdit: (nodeId: string, text: string) => void;
   onToggleCollapse: (nodeId: string) => void;
   editNodeId: string | null;
@@ -4123,7 +4122,6 @@ export default function MindMapCenter({
                     tones={tones}
                     selectedNodeId={selectedNodeId}
                     onSelectNode={(id) => { setSelectedNodeId(id); setSelectedNodeIds([id]); setEditingNodeId(null); }}
-                    onAddChild={handleAddChild}
                     onEdit={(id, text) => { setEditingNodeId(id); setEditValue(text); }}
                     onToggleCollapse={handleToggleCollapse}
                     editNodeId={editingNodeId}

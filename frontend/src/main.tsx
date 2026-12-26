@@ -35,12 +35,9 @@ import "./note-appearance.css";
 import "./table-cell-colors.css";
 import { resolveCurrentAppPathname } from "./lib/appPathNavigation";
 import { observeBootSplashReadiness, reportBootStage, whenBootSplashDismissed } from "./lib/bootSplash";
-import {
-  buildReactBoundaryErrorDetails,
-  installGlobalClientErrorCapture,
-  recordClientError,
-} from "./lib/clientErrorLog";
+import { installGlobalClientErrorCapture } from "./lib/clientErrorLog";
 import { installAttachmentLoadDiagnostics } from "./lib/attachmentLoadDiagnostics";
+import { ApplicationBootErrorBoundary } from "./components/ApplicationBootErrorBoundary";
 
 reportBootStage("runtime");
 installGlobalClientErrorCapture();
@@ -77,32 +74,6 @@ function installOptionalRuntime(source: string, install: () => unknown): void {
   } catch (error) {
     console.error(`[boot] optional runtime failed: ${source}`, error);
     reportBootError(source, error, false);
-  }
-}
-
-class ApplicationBootErrorBoundary extends React.Component<
-  { children: React.ReactNode },
-  { failed: boolean }
-> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  componentDidCatch(error: unknown, info?: React.ErrorInfo) {
-    reportBootError("react-render", error, true);
-    recordClientError({
-      level: "error",
-      source: "react_boundary",
-      module: "app-root",
-      message: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
-      details: buildReactBoundaryErrorDetails(error, info?.componentStack),
-    });
-  }
-
-  render() {
-    return this.state.failed ? null : this.props.children;
   }
 }
 

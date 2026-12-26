@@ -1,4 +1,5 @@
-import React, { Suspense, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
+import { lazyDialog } from "@/lib/lazyDialog";
 import {
   detectShortcutPlatform,
   detectShortcutSurface,
@@ -6,7 +7,7 @@ import {
   shortcutMatchesEvent,
 } from "@/lib/shortcutRegistry";
 
-const LazyCommandPalette = React.lazy(() => import("./CommandPalette"));
+const LazyCommandPalette = lazyDialog(() => import("./CommandPalette"));
 
 interface LazyCommandPaletteRuntimeProps {
   open: boolean;
@@ -44,9 +45,5 @@ export default function LazyCommandPaletteRuntime(props: LazyCommandPaletteRunti
   }, [open]);
 
   if (!props.open) return null;
-  return (
-    <Suspense fallback={null}>
-      <LazyCommandPalette {...props} />
-    </Suspense>
-  );
+  return <LazyCommandPalette {...props} />;
 }

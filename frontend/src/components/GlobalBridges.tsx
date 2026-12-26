@@ -1,4 +1,5 @@
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
+import { SilentLazyMount } from "./SilentChunkBoundary";
 import NoteIconBridge from "./NoteIconBridge";
 import EmbedPasswordBridge from "./EmbedPasswordBridge";
 import MediaExperienceBridge from "./MediaExperienceBridge";
@@ -7,26 +8,28 @@ import VoiceRecorderSheet from "./VoiceRecorderSheet";
 import EditorImageTransformBridge from "./EditorImageTransformBridge";
 import ImageClipboardBridge from "./ImageClipboardBridge";
 import MarkdownMobileViewControlsBridge from "./MarkdownMobileViewControlsBridge";
-import DesktopUpdateCenter from "./DesktopUpdateCenter";
 import DockerUpdateCenter from "./DockerUpdateCenter";
-import AndroidHotUpdateCenter from "./AndroidHotUpdateCenter";
 import TwoFactorLoginChallengeCenter from "./TwoFactorLoginChallengeCenter";
-import AndroidShareImportCenter from "./AndroidShareImportCenter";
 import DeferredGlobalFeatureCentersMount from "./DeferredGlobalFeatureCentersMount";
 import SiyuanRichTextCalloutBridge from "./SiyuanRichTextCalloutBridge";
 import InlineCommentBridge from "./InlineCommentBridge";
-import { isMobileLocalMode } from "@/lib/mobileLocalMode";
+import { isDesktop } from "@/lib/desktopBridge";
+import { isAndroidNativeRuntime, isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { isHarmonyNative } from "@/lib/nativeImageSave";
 
+const DesktopUpdateCenter = lazy(() => import("./DesktopUpdateCenter"));
+const AndroidHotUpdateCenter = lazy(() => import("./AndroidHotUpdateCenter"));
+const AndroidShareImportCenter = lazy(() => import("./AndroidShareImportCenter"));
 const HarmonyImageExportCenter = lazy(() => import("./NoteImageExportCenter"));
 
 /**
  * Global event and media bridges are loaded as a separate startup chunk.
  * They stay mounted for the app lifetime, but no longer inflate the login entry bundle.
- * The image-transform bootstrap is a dependency of EditorImageTransformBridge; main.tsx
- * also awaits it before evaluating App or public note schemas.
+ * Platform-only centers (Desktop/Android/Harmony) stay lazy so web startups never fetch them.
  */
 export default function GlobalBridges() {
+  const desktop = isDesktop();
+  const androidNative = isAndroidNativeRuntime();
   return (
     <>
       <NoteIconBridge />
@@ -37,17 +40,13 @@ export default function GlobalBridges() {
       <EditorImageTransformBridge />
       <ImageClipboardBridge />
       <MarkdownMobileViewControlsBridge />
-      <DesktopUpdateCenter />
+      {desktop && <SilentLazyMount module="desktop-update-center" Component={DesktopUpdateCenter} />}
       <DockerUpdateCenter />
-      <AndroidHotUpdateCenter />
+      {androidNative && <SilentLazyMount module="android-hot-update" Component={AndroidHotUpdateCenter} />}
       <TwoFactorLoginChallengeCenter />
-      <AndroidShareImportCenter />
+      {androidNative && <SilentLazyMount module="android-share-import" Component={AndroidShareImportCenter} />}
       <DeferredGlobalFeatureCentersMount />
-      {isHarmonyNative() && (
-        <Suspense fallback={null}>
-          <HarmonyImageExportCenter />
-        </Suspense>
-      )}
+      {isHarmonyNative() && <SilentLazyMount module="harmony-image-export" Component={HarmonyImageExportCenter} />}
       <SiyuanRichTextCalloutBridge />
       {!isMobileLocalMode() && <InlineCommentBridge />}
     </>

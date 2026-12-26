@@ -1,13 +1,14 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, Loader2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { LoadOnDemand } from "@/components/BuiltinModuleView";
 import { api, resolveAttachmentUrl } from "@/lib/api";
 import { downloadAttachment } from "@/lib/downloadFile";
 import type { DiagramAttachment, FileDetail } from "@/types";
 import { useDismissLayer, useLayerFocus } from "./useDiagramLayer";
 
 // PDF、Office 解析器按需加载，打开附件时才需要。
-const AttachmentPreview = lazy(() => import("@/components/attachmentPreview/AttachmentPreview"));
+const loadAttachmentPreview = () => import("@/components/attachmentPreview/AttachmentPreview");
 
 /** 查看和下载节点附件。图里只存文件编号，每次打开都重新取带签名的地址，权限由服务端当场判断。 */
 export default function AttachmentViewer({ attachment, onClose }: { attachment: DiagramAttachment; onClose: () => void }) {
@@ -85,16 +86,24 @@ export default function AttachmentViewer({ attachment, onClose }: { attachment: 
           style={{ paddingBottom: "var(--safe-area-bottom, 0px)" }}
         >
           {detail ? (
-            <Suspense fallback={loading}>
-              <AttachmentPreview
-                url={url}
-                filename={name}
-                mimeType={detail.mimeType}
-                size={detail.size}
-                heightClass="min-h-[60vh]"
-                imgMaxHeightClass="max-h-[78vh]"
-              />
-            </Suspense>
+            <LoadOnDemand<{
+              url: string;
+              filename: string;
+              mimeType: string;
+              size: number;
+              heightClass?: string;
+              imgMaxHeightClass?: string;
+            }>
+              id={`diagram-preview-${attachment.id}`}
+              name={name}
+              load={loadAttachmentPreview}
+              url={url}
+              filename={name}
+              mimeType={detail.mimeType}
+              size={detail.size}
+              heightClass="min-h-[60vh]"
+              imgMaxHeightClass="max-h-[78vh]"
+            />
           ) : !problem && loading}
         </div>
       </div>

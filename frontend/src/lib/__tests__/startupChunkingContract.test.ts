@@ -60,8 +60,18 @@ describe("startup chunking contract", () => {
   it("loads command search only when the palette is open", () => {
     const runtime = source("../../components/common/LazyCommandPaletteRuntime.tsx");
 
-    expect(runtime).toContain('React.lazy(() => import("./CommandPalette"))');
+    expect(runtime).toContain('lazyDialog(() => import("./CommandPalette"))');
     expect(runtime).toContain("if (!props.open) return null");
+  });
+
+  it("loads sheet and Excel editors only on demand with retry protection", () => {
+    const app = source("../../App.tsx");
+
+    expect(app).not.toMatch(/^import (?!type )[^;]*"@\/components\/(?:Sheet|Excel)Editor"/m);
+    expect(app).toContain('import("@/components/SheetEditor")');
+    expect(app).toContain('import("@/components/ExcelEditor")');
+    expect(app).toContain("<LoadOnDemand<SheetEditorProps>");
+    expect(app).toContain("<LoadOnDemand<ExcelEditorProps>");
   });
 
   it("downloads the flowchart canvas only when a flowchart is opened", () => {

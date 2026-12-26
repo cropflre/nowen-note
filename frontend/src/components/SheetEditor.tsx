@@ -47,7 +47,7 @@ import { localizeSheetMessage } from "@/lib/sheetEditorLocalization";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-interface SheetEditorProps {
+export interface SheetEditorProps {
   noteId: string;
   onRequestClose?: () => void;
   isFullscreen?: boolean;

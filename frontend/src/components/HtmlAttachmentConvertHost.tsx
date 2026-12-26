@@ -1,11 +1,12 @@
-import React, { Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { lazyDialog } from "@/lib/lazyDialog";
 
 import {
   HTML_ATTACHMENT_CONVERT_EVENT,
   type HtmlAttachmentConvertRequestDetail,
 } from "@/lib/htmlAttachmentConvertEvents";
 
-const LazyHtmlAttachmentConvertDialog = React.lazy(() => import("./HtmlAttachmentConvertDialog"));
+const LazyHtmlAttachmentConvertDialog = lazyDialog(() => import("./HtmlAttachmentConvertDialog"));
 
 /**
  * 常驻的 HTML 附件转笔记入口：附件抽屉、编辑器菜单与知识树菜单都只派发事件，
@@ -26,14 +27,12 @@ export default function HtmlAttachmentConvertHost() {
 
   if (!request) return null;
   return (
-    <Suspense fallback={null}>
-      <LazyHtmlAttachmentConvertDialog
-        key={request.key}
-        noteId={request.noteId}
-        initialAttachmentId={request.attachmentId}
-        initialFilename={request.filename}
-        onClose={() => setRequest(null)}
-      />
-    </Suspense>
+    <LazyHtmlAttachmentConvertDialog
+      key={request.key}
+      noteId={request.noteId}
+      initialAttachmentId={request.attachmentId}
+      initialFilename={request.filename}
+      onClose={() => setRequest(null)}
+    />
   );
 }

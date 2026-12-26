@@ -49,14 +49,16 @@ import { UnrestrictedPluginRuntime } from "@/components/PluginSlotRenderer";
 import EditorSplitView from "@/components/EditorSplitView";
 import BuiltinModuleView, { LoadOnDemand } from "@/components/BuiltinModuleView";
 import type { MindMapCenterProps } from "@/components/MindMapEditor";
-import SheetEditor from "@/components/SheetEditor";
+import type { SheetEditorProps } from "@/components/SheetEditor";
+import type { ExcelEditorProps } from "@/components/ExcelEditor";
 // 设置包含备份、同步、AI 等全部管理页面，是启动包里最大的一块，打开时才加载。
 const loadSettings = async () => {
   await Promise.all([ensureTranslationModule("settings-details"), ensureTranslationModule("mcp")]);
   return import("@/components/SettingsModal");
 };
-// Excel 表格（Univer）体积大，页面级懒加载。来源：cropflre/nowen-note PR #802。
-const ExcelEditor = React.lazy(() => import("@/components/ExcelEditor"));
+// 表格编辑器带着压缩库和 Univer，打开表格时才加载。来源：cropflre/nowen-note PR #802。
+const loadSheetEditor = () => import("@/components/SheetEditor");
+const loadExcelEditor = () => import("@/components/ExcelEditor");
 import SharedNoteView from "@/components/SharedNoteView";
 import NotebookShareJoinView from "@/components/NotebookShareJoinView";
 const McpOAuthConsent = React.lazy(async () => { await ensureTranslationModule("mcp"); return import("@/components/McpOAuthConsent"); });
@@ -1347,7 +1349,10 @@ function AppLayout() {
             ) : isSheetView ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 <MobileTopBar />
-                <SheetEditor
+                <LoadOnDemand<SheetEditorProps>
+                  id="sheet"
+                  name={t("note.format.sheet")}
+                  load={loadSheetEditor}
                   noteId={sheetRoute.sheetId!}
                   isFullscreen={state.editorFullscreen}
                   onToggleFullscreen={actions.toggleEditorFullscreen}
@@ -1357,15 +1362,16 @@ function AppLayout() {
             ) : isExcelView ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 <MobileTopBar />
-                <React.Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-tx-tertiary">{t("coreUiI18n.loadExcel")}</div>}>
-                  <ExcelEditor
-                    key={excelRoute.excelId!}
-                    noteId={excelRoute.excelId!}
-                    isFullscreen={state.editorFullscreen}
-                    onToggleFullscreen={actions.toggleEditorFullscreen}
-                    onRequestClose={closeRoutedDocument}
-                  />
-                </React.Suspense>
+                <LoadOnDemand<ExcelEditorProps>
+                  key={excelRoute.excelId!}
+                  id="excel"
+                  name={t("note.format.excel")}
+                  load={loadExcelEditor}
+                  noteId={excelRoute.excelId!}
+                  isFullscreen={state.editorFullscreen}
+                  onToggleFullscreen={actions.toggleEditorFullscreen}
+                  onRequestClose={closeRoutedDocument}
+                />
               </div>
             ) : (
               <PhaseAPerfProfiler id="EditorPane">

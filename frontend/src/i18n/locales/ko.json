@@ -571,7 +571,6 @@
   },
   "coreUiI18n": {
     "sidebarResize": "끌어서 사이드바 너비 조정 / 두 번 클릭하여 초기화",
-    "loadExcel": "Excel 스프레드시트 불러오는 중…",
     "r2Download": "공식 R2 다운로드",
     "openingExcel": "Excel 스프레드시트 여는 중…",
     "openingSheet": "스프레드시트 여는 중…",
@@ -2119,7 +2118,8 @@
       "switching": "로컬 실행 환경으로 전환 중",
       "complete": "마이그레이션 완료",
       "failed": "마이그레이션 실패"
-    }
+    },
+    "directServerHint": "이 앱은 서버의 데이터를 직접 사용하므로 동기화를 따로 켤 필요가 없습니다."
   },
   "desktopSyncPanel": {
     "stages": {
@@ -11623,7 +11623,8 @@
       "databaseCheck": "데이터베이스 검사",
       "dataDir": "데이터 폴더 남은 공간",
       "attachmentStorage": "첨부 파일 저장소",
-      "backup": "최근 백업"
+      "backup": "최근 백업",
+      "legacyDesktopSync": "남아 있는 클라이언트 동기화 설정"
     },
     "actions": {
       "syncNow": "지금 동기화",
@@ -11686,7 +11687,8 @@
       "backupOk": "마지막 백업 성공: {{time}}",
       "backupStale": "마지막 성공은 {{time}}이며 예정된 백업 시간이 지났습니다",
       "backupNever": "아직 백업이 없습니다. 데이터 관리에서 자동 백업을 켜 주세요",
-      "backupFailed": "최근 백업 실패: {{time}}"
+      "backupFailed": "최근 백업 실패: {{time}}",
+      "legacyDesktopSync": "이전 버전이 남긴 다른 서버 동기화 설정이 {{profiles}}개 있습니다. 지금은 꺼져 있으며 데이터는 삭제하지 않았습니다(업로드 대기 {{pending}}개, 충돌 {{conflicts}}개, 관련 워크스페이스 {{workspaces}}개). 직접 설정하지 않았다면 계정과 워크스페이스 구성원을 확인해 주세요"
     },
     "reasons": {
       "NETWORK_UNAVAILABLE": "네트워크 연결 안 됨",

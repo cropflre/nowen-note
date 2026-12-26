@@ -1,6 +1,8 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { LoadOnDemand } from "@/components/BuiltinModuleView";
+import type { MindMapCenterProps } from "@/components/MindMapEditor";
 import {
   AlertTriangle,
   Edit3,
@@ -33,7 +35,7 @@ import {
 } from "@/lib/documentMindMapRuntime";
 import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
-const EmbeddedMindMapEditor = lazy(() => import("./MindMapEditor"));
+const loadEmbeddedMindMapEditor = () => import("./MindMapEditor");
 
 /** A document holds only an ID; the original mind map remains the single source of truth. */
 const MINDMAP_HREF = /^mindmap:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
@@ -365,26 +367,23 @@ export default function MindMapEmbedCard({ href }: { href: string }) {
         >
           <MobileBackClose onBack={() => setEditing(false)} />
           <div className="h-full w-full overflow-hidden bg-app-bg shadow-2xl sm:h-[min(88vh,900px)] sm:max-w-[1500px] sm:rounded-2xl sm:border sm:border-app-border">
-            <Suspense
-              fallback={
-                <div className="flex h-full items-center justify-center text-sm text-tx-tertiary">
-                  {t("mindMapCardI18n.loadingEditor")}
-                </div>
-              }
-            >
-              <EmbeddedMindMapEditor
-                embeddedMode
-                embeddedMindMapId={mapId}
-                onRequestClose={() => {
-                  setEditing(false);
-                  setRevision((value) => value + 1);
-                }}
-                onSaved={(updated) => {
-                  setMap(updated);
-                  setCacheState({ source: "network" });
-                }}
-              />
-            </Suspense>
+            <LoadOnDemand<MindMapCenterProps>
+              id={`embedded-mindmap-${mapId}`}
+              name={map?.title || t("mindMapCardI18n.map")}
+              loadingLabel={t("mindMapCardI18n.loadingEditor")}
+              onDismiss={() => setEditing(false)}
+              load={loadEmbeddedMindMapEditor}
+              embeddedMode
+              embeddedMindMapId={mapId}
+              onRequestClose={() => {
+                setEditing(false);
+                setRevision((value) => value + 1);
+              }}
+              onSaved={(updated) => {
+                setMap(updated);
+                setCacheState({ source: "network" });
+              }}
+            />
           </div>
         </div>,
         document.body,

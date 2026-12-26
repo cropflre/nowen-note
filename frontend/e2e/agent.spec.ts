@@ -382,9 +382,8 @@ test("existing Q&A history and streaming survive Agent tab switches and process 
   await expect(page.locator("p").filter({ hasText: /^Compatibility stream started and completed\.$/ })).toBeVisible();
   await product.restart();
   await page.reload();
-  // First-login onboarding must finish before this scenario navigates to chat.
-  await expect(page.getByRole("textbox", { name: "Note Title", exact: true })).toHaveValue("欢迎使用 Nowen Note");
-  await page.getByRole("button", { name: "AI Chat", exact: true }).click();
+  // AI Chat has its own address, so a reload stays on it.
+  await expect(page).toHaveURL(/\/ai-chat$/);
   await expect(page.locator("p").filter({ hasText: /^Historical answer$/ })).toBeVisible();
   await expect(page.locator("p").filter({ hasText: /^Compatibility stream started and completed\.$/ })).toBeVisible();
   expect(await history()).toHaveLength(4);
@@ -523,8 +522,7 @@ test("P2 template UI and signed webhook generate an approval-bound workflow", as
   expect((await noteList()).length).toBe(original);
   expect(await (await page.request.get(`${product.server}/api/tasks`, { headers })).json()).toHaveLength(0);
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "Note Title", exact: true })).toHaveValue(/欢迎|Welcome/);
-  await page.getByRole("button", { name: "AI Chat", exact: true }).click();
+  await expect(page).toHaveURL(/\/ai-chat$/);
   await page.getByRole("button", { name: "Agent", exact: true }).click();
   await expect(panel.getByRole("button", { name: "Approve and create the displayed drafts", exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Approve and create the displayed drafts", exact: true }).click();

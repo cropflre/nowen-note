@@ -39,6 +39,18 @@ function elkAsStandaloneScript(): Plugin {
 }
 
 /**
+ * 把首屏必需依赖与低频导出/Markdown 依赖分开。此前 vendor-lib 同时包含
+ * framer-motion 和 JSZip/Turndown，登录页只要使用动画就会把低频工具一起下载。
+ */
+const VENDOR_CHUNKS: Record<string, string[]> = {
+  'vendor-react': ['react', 'react-dom'],
+  'vendor-ui': ['framer-motion', 'lucide-react'],
+  'vendor-i18n': ['i18next', 'react-i18next'],
+  'vendor-archive': ['jszip'],
+  'vendor-date': ['date-fns'],
+}
+
+/**
  * The aggregate locale JSON files are compatibility/test fixtures only.
  * Detect accidental imports before rendering chunks as tree shaking happens
  * too late to avoid their parse/AST memory costs.
@@ -193,22 +205,14 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       output: {
         // 按需加载拆得越细，首屏零碎文件越多，外网访问 NAS 时每个文件都要多等一次往返。
-        // 小于 2.5KB 的块并进相邻的块；再调大会把首屏用不到的代码也并进来，总下载量反而增加。
-        experimentalMinChunkSize: 2500,
-        // 把首屏必需依赖与低频导出/Markdown 依赖分开。此前 vendor-lib 同时包含
-        // framer-motion 和 JSZip/Turndown，登录页只要使用动画就会把低频工具一起下载。
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom'],
-          'vendor-ui': [
-            'framer-motion',
-            'lucide-react',
-          ],
-          'vendor-i18n': [
-            'i18next',
-            'react-i18next',
-          ],
-          'vendor-archive': ['jszip'],
-          'vendor-date': ['date-fns'],
+        // 小于 3KB 的块并进相邻的块；再调大会把首屏用不到的代码也并进来，总下载量反而增加。
+        experimentalMinChunkSize: 3000,
+        manualChunks(id, { getModuleInfo }) {
+          // 冷门语言的高亮和断词表各自只有几 KB。不单独留着的话，上面的合并会把首屏的小模块塞进去，它们就跟着一起下载。
+          const leaf = /\/node_modules\/@(?:codemirror\/legacy-modes\/mode|univerjs\/engine-render\/lib\/es)\/([\w-]+)\.js$/.exec(id)
+          if (leaf && !getModuleInfo(id)?.importedIds.length) return leaf[1]
+          const pkg = /^\/node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(id.slice(Math.max(0, id.lastIndexOf("/node_modules/"))))?.[1]
+          return Object.keys(VENDOR_CHUNKS).find((name) => VENDOR_CHUNKS[name].includes(pkg ?? ""))
         },
       },
     },

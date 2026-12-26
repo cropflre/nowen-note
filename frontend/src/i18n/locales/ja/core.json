@@ -1,7 +1,6 @@
 {
   "coreUiI18n": {
     "sidebarResize": "ドラッグしてサイドバー幅を調整／ダブルクリックでリセット",
-    "loadExcel": "Excel スプレッドシートを読み込み中…",
     "r2Download": "公式 R2 ダウンロード",
     "openingExcel": "Excel スプレッドシートを開いています…",
     "openingSheet": "スプレッドシートを開いています…",

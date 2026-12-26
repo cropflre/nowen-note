@@ -1,14 +1,16 @@
 import { useTranslation } from "react-i18next";
-import React, { Suspense } from "react";
-import LazyWorkspaceFallback from "./LazyWorkspaceFallback";
+import { LoadOnDemand } from "./BuiltinModuleView";
 
-const LazyEditorSplitView = React.lazy(() => import("./EditorSplitView"));
+const loadEditorSplitView = () => import("./EditorSplitView");
 
 export default function LazyEditorSplitViewRuntime() {
   const { t } = useTranslation();
   return (
-    <Suspense fallback={<LazyWorkspaceFallback label={t("coreUiI18n.loadSplit")} />}>
-      <LazyEditorSplitView />
-    </Suspense>
+    <LoadOnDemand
+      id="editor-split"
+      name={t("markdown.view.split")}
+      loadingLabel={t("coreUiI18n.loadSplit")}
+      load={loadEditorSplitView}
+    />
   );
 }

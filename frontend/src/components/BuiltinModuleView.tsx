@@ -45,10 +45,14 @@ function DialogFrame({ label, onClose, children }: { label: string; onClose?: ()
 interface LoadOptions {
   /** "background" loads a dialog nobody has opened yet, so it stays silent. */
   dialog?: boolean | "background";
+  /** 可选自定义加载文案，未传时使用 builtinModules.loading。 */
+  loadingLabel?: string;
+  /** 仅用于失败卡片的“关闭”出口，不会透传给目标模块。 */
+  onDismiss?: () => void;
 }
 
 /** Downloads a page or dialog on first use, and keeps a failure inside its own place with a retry. */
-export function LoadOnDemand<Props extends object = object>({ id, name, load, dialog = false, ...props }: {
+export function LoadOnDemand<Props extends object = object>({ id, name, load, dialog = false, loadingLabel, onDismiss, ...props }: {
   id: string;
   name: string;
   load: Load;
@@ -58,8 +62,8 @@ export function LoadOnDemand<Props extends object = object>({ id, name, load, di
   const Module = lazyComponent(load);
   // React keeps a failed lazy component failed, so a retry has to start from a new one.
   const retry = () => { loaded.delete(load); setAttempt((value) => value + 1); };
-  const onClose = (props as { onClose?: () => void }).onClose;
-  const framed = (content: ReactNode) => dialog === "background" ? null : dialog ? <DialogFrame label={name} onClose={onClose}>{content}</DialogFrame> : content;
+  const closeHandler = onDismiss ?? (props as { onClose?: () => void }).onClose;
+  const framed = (content: ReactNode) => dialog === "background" ? null : dialog ? <DialogFrame label={name} onClose={closeHandler}>{content}</DialogFrame> : content;
   return (
     <ModuleErrorBoundary key={`${id}:${attempt}`} id={id} fallback={framed(
       <div role="alert" className="flex h-full min-h-[160px] w-full flex-1 flex-col items-center justify-center gap-3 bg-app-bg p-6 text-center">
@@ -73,11 +77,11 @@ export function LoadOnDemand<Props extends object = object>({ id, name, load, di
           {attempt > 0 && <button type="button" onClick={() => { void reloadApp(); }} className="rounded-lg border border-app-border bg-app-surface px-3 py-1.5 text-sm text-tx-primary hover:bg-app-hover">
             {t("builtinModules.reload")}
           </button>}
-          {onClose && <button type="button" onClick={onClose} className="rounded-lg px-3 py-1.5 text-sm text-tx-secondary hover:bg-app-hover">{t("common.close")}</button>}
+          {closeHandler && <button type="button" onClick={closeHandler} className="rounded-lg px-3 py-1.5 text-sm text-tx-secondary hover:bg-app-hover">{t("common.close")}</button>}
         </div>
       </div>,
     )}>
-      <Suspense fallback={framed(<LazyWorkspaceFallback label={t("builtinModules.loading", { name })} />)}>
+      <Suspense fallback={framed(<LazyWorkspaceFallback label={loadingLabel ?? t("builtinModules.loading", { name })} />)}>
         <Module {...props} />
       </Suspense>
     </ModuleErrorBoundary>

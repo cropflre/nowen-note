@@ -1,7 +1,7 @@
 /**
  * Excel 表格编辑器（Univer）。功能来源：cropflre/nowen-note PR #802。
  *
- * 本组件由 App 以 React.lazy 按需加载；Univer 与 XLSX/CSV 转换模块也只在打开表格 / 导入导出时加载。
+ * 本组件由 App 在打开表格时才加载；Univer 与 XLSX/CSV 转换模块也只在打开表格 / 导入导出时加载。
  * 保存可靠性由 ExcelSaveController 负责：只有服务端返回新 revision 才显示“已保存”。
  */
 import { useTranslation } from "react-i18next";
@@ -31,7 +31,7 @@ import { localizeSheetMessage } from "@/lib/sheetEditorLocalization";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-interface ExcelEditorProps {
+export interface ExcelEditorProps {
   noteId: string;
   onRequestClose?: () => void;
   isFullscreen?: boolean;

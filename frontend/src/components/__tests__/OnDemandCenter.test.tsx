@@ -65,7 +65,11 @@ describe("低频窗口按需下载", () => {
       .mockResolvedValue({ default: Window });
     await act(async () => root.render(<OnDemandCenter openEvent={EVENT} load={load} />));
     await request("a");
-    expect(toastError).toHaveBeenCalledWith("无法连接服务器，请检查网络后重试。");
+    expect(toastError).toHaveBeenCalledWith(
+      "无法连接服务器，请检查网络后重试。",
+      6000,
+      expect.objectContaining({ label: "刷新页面", onClick: expect.any(Function) }),
+    );
     expect(text()).toBeUndefined();
     await request("b");
     expect(load).toHaveBeenCalledTimes(2);

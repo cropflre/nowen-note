@@ -571,7 +571,6 @@
   },
   "coreUiI18n": {
     "sidebarResize": "拖曳調整側邊欄寬度 / 雙擊恢復預設",
-    "loadExcel": "載入 Excel 試算表…",
     "r2Download": "R2 官方下載",
     "openingExcel": "正在開啟 Excel 試算表…",
     "openingSheet": "正在開啟試算表…",
@@ -2119,7 +2118,8 @@
       "switching": "切換至本機執行環境",
       "complete": "遷移完成",
       "failed": "遷移失敗"
-    }
+    },
+    "directServerHint": "此應用程式直接操作伺服器上的資料，無需另外開啟同步。"
   },
   "desktopSyncPanel": {
     "stages": {
@@ -11623,7 +11623,8 @@
       "databaseCheck": "資料庫檢查",
       "dataDir": "資料目錄剩餘空間",
       "attachmentStorage": "附件儲存",
-      "backup": "最近一次備份"
+      "backup": "最近一次備份",
+      "legacyDesktopSync": "遺留的用戶端同步設定"
     },
     "actions": {
       "syncNow": "立即同步",
@@ -11686,7 +11687,8 @@
       "backupOk": "上次備份成功：{{time}}",
       "backupStale": "上次成功是 {{time}}，已經超過預定的備份時間",
       "backupNever": "還沒有備份過，建議在「資料管理」裡開啟自動備份",
-      "backupFailed": "最近一次備份失敗：{{time}}"
+      "backupFailed": "最近一次備份失敗：{{time}}",
+      "legacyDesktopSync": "舊版留下 {{profiles}} 份連線到其他伺服器的同步設定，現已停用，資料沒有刪除（待上傳 {{pending}} 筆，衝突 {{conflicts}} 筆，涉及工作區 {{workspaces}} 個）。如果不是你設定的，請核對帳號和工作區成員"
     },
     "reasons": {
       "NETWORK_UNAVAILABLE": "網路不通",

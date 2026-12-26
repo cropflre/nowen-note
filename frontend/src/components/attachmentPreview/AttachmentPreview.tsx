@@ -9,10 +9,9 @@
 //   - 不做"全屏 / 工具栏"——交给详情抽屉或子组件
 //
 // 如果将来要加 PDF / xlsx 等新格式，只需新增一个分支 + 懒加载子组件，FileManager 不动。
-import React, { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2, FileText } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { FileText } from "lucide-react";
+import { LoadOnDemand } from "@/components/BuiltinModuleView";
 import AttachmentTextPreview from "./AttachmentTextPreview";
 import AttachmentMediaPreview from "./AttachmentMediaPreview";
 import AttachmentPdfPreview from "./AttachmentPdfPreview";
@@ -23,8 +22,8 @@ export { AttachmentPhotoPreview } from "./AttachmentPhotoPreview";
 
 // docx 解析器有 ~80KB 的运行时（fflate + 自研 OOXML 解析），与图片/视频路径无关
 // → 懒加载，避免首屏体积。
-const AttachmentXlsxPreview = lazy(() => import("./AttachmentXlsxPreview"));
-const DocxAttachmentPreview = lazy(() => import("@/office/word/DocxAttachmentPreview"));
+const loadAttachmentXlsxPreview = () => import("./AttachmentXlsxPreview");
+const loadDocxAttachmentPreview = () => import("@/office/word/DocxAttachmentPreview");
 
 interface Props {
   url: string;
@@ -72,24 +71,31 @@ export default function AttachmentPreview({
 
   if (kind === "docx") {
     return (
-      <Suspense
-        fallback={
-          <div className={cn("flex items-center justify-center text-tx-tertiary py-10", heightClass)}>
-            <Loader2 size={14} className="animate-spin mr-2" />
-            {t("attachmentUi.docxLoading")}
-          </div>
-        }
-      >
-        <DocxAttachmentPreview url={url} filename={filename} heightClass={heightClass} />
-      </Suspense>
+      <LoadOnDemand<{ url: string; filename: string; heightClass?: string }>
+        id="docx-preview"
+        name={t("note.format.word")}
+        loadingLabel={t("attachmentUi.docxLoading")}
+        load={loadDocxAttachmentPreview}
+        url={url}
+        filename={filename}
+        heightClass={heightClass}
+      />
     );
   }
 
   if (kind === "xlsx") {
     return (
-      <Suspense fallback={<div className={cn("flex items-center justify-center py-10 text-tx-tertiary", heightClass)}><Loader2 size={14} className="mr-2 animate-spin" />{t("xlsxPreview.loading")}</div>}>
-        <AttachmentXlsxPreview key={url} url={url} filename={filename} size={size} heightClass={heightClass} />
-      </Suspense>
+      <LoadOnDemand<{ url: string; filename: string; size: number; heightClass?: string }>
+        key={url}
+        id="xlsx-preview"
+        name={t("note.format.excel")}
+        loadingLabel={t("xlsxPreview.loading")}
+        load={loadAttachmentXlsxPreview}
+        url={url}
+        filename={filename}
+        size={size}
+        heightClass={heightClass}
+      />
     );
   }
 

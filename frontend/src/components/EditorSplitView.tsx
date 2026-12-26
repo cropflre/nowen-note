@@ -1,7 +1,8 @@
 import EncryptedConversionEditorGuard from "./EncryptedConversionEditorGuard";
-import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Eye, Loader2, PanelLeftClose, Pencil, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { LoadOnDemand } from "@/components/BuiltinModuleView";
 import FormatAwareEditorPane from "@/components/FormatAwareEditorPane";
 import NoteTabsBar from "@/components/NoteTabsBar";
 import { EditorToolbarHost, EditorToolbarExpandSlot } from "@/components/CollapsibleEditorToolbar";
@@ -11,7 +12,7 @@ import PlainTextEditor from "@/components/PlainTextEditor";
 import MarkdownEditor from "@/components/MarkdownEditor";
 import HtmlPreviewPane from "@/components/HtmlPreviewPane";
 import FolderSyncAttachmentPreviewPane, { isFolderSyncAttachmentNote } from "@/components/FolderSyncAttachmentPreviewPane";
-import type { NoteEditorHandle, NoteEditorUpdatePayload } from "@/components/editors/types";
+import type { NoteEditorHandle, NoteEditorProps, NoteEditorUpdatePayload } from "@/components/editors/types";
 import { useApp, useAppActions, type NoteLoadingState, type SyncStatus } from "@/store/AppContext";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -43,9 +44,9 @@ import {
   UPDATE_EDITOR_SPLIT_MIRROR_EVENT,
 } from "@/lib/editorSplitMirror";
 
-const PptDocumentEditor = React.lazy(() => import("@/components/PptDocumentEditor"));
-const WordDocumentEditor = React.lazy(() => import("@/components/WordDocumentEditor"));
-const SplitTablePreview = React.lazy(() => import("@/components/SplitTablePreview"));
+const loadPptDocumentEditor = () => import("@/components/PptDocumentEditor");
+const loadWordDocumentEditor = () => import("@/components/WordDocumentEditor");
+const loadSplitTablePreview = () => import("@/components/SplitTablePreview");
 
 /** 设为主编辑文档时，等手里的保存有结果最多等这么久。 */
 const PROMOTE_WAIT_MS = 3_000;
@@ -538,13 +539,6 @@ function SplitEditorPaneRuntime({
   const viewOnly = viewer === "attachment" || viewer === "encrypted" || viewer === "html" || viewer === "table";
   const editable = !!note && canWriteNote(note) && note.id === noteId && !readOnly && !viewOnly && state.activeNote?.id !== noteId && !closed && !loadingState.pendingNoteId;
 
-  const loadingEditor = (
-    <div role="status" className="flex h-full items-center justify-center gap-2 text-sm text-tx-tertiary">
-      <Loader2 size={16} className="animate-spin" />
-      {t("editor.noteLoading")}
-    </div>
-  );
-
   return (
     <EditorToolbarHost>
     <section className="flex h-full min-h-0 min-w-0 flex-col bg-app-bg">
@@ -647,19 +641,42 @@ function SplitEditorPaneRuntime({
               onOpenAttachmentDirectory={() => void promote()}
             />
           ) : viewer === "table" ? (
-            <Suspense fallback={loadingEditor}><SplitTablePreview key={`split-table-${note.id}`} note={note} /></Suspense>
+            <LoadOnDemand<{ note: Note }>
+              key={`split-table-${note.id}`}
+              id="split-table"
+              name={note.noteType === "excel" ? t("note.format.excel") : t("note.format.sheet")}
+              loadingLabel={t("editor.noteLoading")}
+              load={loadSplitTablePreview}
+              note={note}
+            />
           ) : viewer === "html" ? (
             <HtmlPreviewPane key={`split-html-${note.id}`} ref={editorHandleRef} note={note} onUpdate={save} editable={false} />
           ) : viewer === "ppt" ? (
-            <Suspense fallback={loadingEditor}>
-              <div className="flex h-full min-h-0 flex-col">
-                <PptDocumentEditor key={`split-ppt-${note.id}`} ref={editorHandleRef} note={note} onUpdate={save} editable={editable} />
-              </div>
-            </Suspense>
+            <div className="flex h-full min-h-0 flex-col">
+              <LoadOnDemand<NoteEditorProps & { ref?: React.Ref<NoteEditorHandle> }>
+                key={`split-ppt-${note.id}`}
+                id="split-ppt"
+                name={t("note.format.ppt")}
+                loadingLabel={t("editor.noteLoading")}
+                load={loadPptDocumentEditor}
+                ref={editorHandleRef}
+                note={note}
+                onUpdate={save}
+                editable={editable}
+              />
+            </div>
           ) : viewer === "word" ? (
-            <Suspense fallback={loadingEditor}>
-              <WordDocumentEditor key={`split-word-${note.id}`} ref={editorHandleRef} note={note} onUpdate={save} editable={editable} />
-            </Suspense>
+            <LoadOnDemand<NoteEditorProps & { ref?: React.Ref<NoteEditorHandle> }>
+              key={`split-word-${note.id}`}
+              id="split-word"
+              name={t("note.format.word")}
+              loadingLabel={t("editor.noteLoading")}
+              load={loadWordDocumentEditor}
+              ref={editorHandleRef}
+              note={note}
+              onUpdate={save}
+              editable={editable}
+            />
           ) : viewer === "plaintext" ? (
             <PlainTextEditor key={`split-txt-${note.id}`} ref={editorHandleRef} note={note} onUpdate={save} editable={editable} />
           ) : viewer === "markdown" || isLargeRichTextSafeNote(note) ? (

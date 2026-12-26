@@ -61,7 +61,8 @@ import type { NoteEditorUpdatePayload } from "@/components/editors/types";
 import PlainTextEditor from "@/components/PlainTextEditor";
 import MarkdownEditor from "@/components/MarkdownEditor";
 import HtmlPreviewPane, { opensInHtmlPreview } from "@/components/HtmlPreviewPane";
-import type { NoteEditorHandle } from "@/components/editors/types";
+import type { NoteEditorHandle, NoteEditorProps } from "@/components/editors/types";
+import { LoadOnDemand } from "@/components/BuiltinModuleView";
 import { useApp, useAppActions } from "@/store/AppContext";
 import { api, getCurrentWorkspace } from "@/lib/api";
 import { revealKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
@@ -160,8 +161,8 @@ import { getNotebookIcon } from "./editorPane/notebookTree";
 import { MoveTreeItem } from "./editorPane/MoveTreeItem";
 import { SyncIndicator } from "./editorPane/SyncIndicator";
 
-const WordDocumentEditor = React.lazy(() => import("@/components/WordDocumentEditor"));
-const PptDocumentEditor = React.lazy(() => import("@/components/PptDocumentEditor"));
+const loadWordDocumentEditor = () => import("@/components/WordDocumentEditor");
+const loadPptDocumentEditor = () => import("@/components/PptDocumentEditor");
 
 // ---------------------------------------------------------------------------
 // 编辑器模式切换（MD vs Tiptap）
@@ -3251,54 +3252,36 @@ const moveToTrash = useCallback(async () => {
               <span>{activeNote.noteType === "excel" ? t("coreUiI18n.openingExcel") : t("coreUiI18n.openingSheet")}</span>
             </div>
           ) : resolveNoteVisualKind(activeNote) === "ppt" ? (
-            <React.Suspense
-              fallback={
-                <div
-                  className="flex flex-1 items-center justify-center gap-2 text-sm text-tx-tertiary"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <Loader2 size={16} className="animate-spin" />
-                  <span>{t("editor.loadingPpt")}</span>
-                </div>
-              }
-            >
-              <PptDocumentEditor
-                key={`ppt-${activeNote.id}`}
-                ref={editorHandleRef}
-                note={activeNote}
-                onUpdate={handleEditorUpdate}
-                onLocalUpdate={handleLocalMirrorUpdate}
-                onHeadingsChange={setHeadings}
-                onEditorReady={handleEditorReady}
-                editable={canEditActiveNote && !effectiveLocked && !modeSwitching}
-              />
-            </React.Suspense>
+            <LoadOnDemand<NoteEditorProps & { ref?: React.Ref<NoteEditorHandle> }>
+              key={`ppt-${activeNote.id}`}
+              id="ppt-editor"
+              name={t("note.format.ppt")}
+              loadingLabel={t("editor.loadingPpt")}
+              load={loadPptDocumentEditor}
+              ref={editorHandleRef}
+              note={activeNote}
+              onUpdate={handleEditorUpdate}
+              onLocalUpdate={handleLocalMirrorUpdate}
+              onHeadingsChange={setHeadings}
+              onEditorReady={handleEditorReady}
+              editable={canEditActiveNote && !effectiveLocked && !modeSwitching}
+            />
           ) : activeNote.noteType === "word" ? (
-            <React.Suspense
-              fallback={
-                <div
-                  className="flex flex-1 items-center justify-center gap-2 text-sm text-tx-tertiary"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <Loader2 size={16} className="animate-spin" />
-                  <span>{t("editor.loadingWord")}</span>
-                </div>
-              }
-            >
-              <WordDocumentEditor
-                key={`word-${activeNote.id}`}
-                ref={editorHandleRef}
-                note={activeNote}
-                onUpdate={handleEditorUpdate}
-                onLocalUpdate={handleLocalMirrorUpdate}
-                onHeadingsChange={setHeadings}
-                onEditorReady={handleEditorReady}
-                editable={editorEditable}
-                searchQuery={state.searchQuery}
-              />
-            </React.Suspense>
+            <LoadOnDemand<NoteEditorProps & { ref?: React.Ref<NoteEditorHandle> }>
+              key={`word-${activeNote.id}`}
+              id="word-editor"
+              name={t("note.format.word")}
+              loadingLabel={t("editor.loadingWord")}
+              load={loadWordDocumentEditor}
+              ref={editorHandleRef}
+              note={activeNote}
+              onUpdate={handleEditorUpdate}
+              onLocalUpdate={handleLocalMirrorUpdate}
+              onHeadingsChange={setHeadings}
+              onEditorReady={handleEditorReady}
+              editable={editorEditable}
+              searchQuery={state.searchQuery}
+            />
           ) : editorMode === "md" ? (
             <MarkdownEditor
               key={`md-${activeNote.id}`}

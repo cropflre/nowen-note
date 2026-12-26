@@ -1,5 +1,6 @@
-import React, { Suspense, lazy, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { LoadOnDemand } from "@/components/BuiltinModuleView";
 import {
   Download,
   ExternalLink,
@@ -24,7 +25,7 @@ import { AttachmentOpenWith } from "@/components/AttachmentOpenWith";
 import { detectAttachmentPreviewKind } from "@/lib/attachmentOpenStrategy";
 
 // 预览分发器会按需加载 PDF / Office / 表格解析器，说说页首屏不需要它。
-const AttachmentPreview = lazy(() => import("@/components/attachmentPreview/AttachmentPreview"));
+const loadAttachmentPreview = () => import("@/components/attachmentPreview/AttachmentPreview");
 
 /** 说说附件区的一行：已发布的附件，或发布框 / 编辑器里待发布的上传。 */
 export interface DiaryAttachmentViewItem {
@@ -182,22 +183,24 @@ export default function DiaryAttachmentList({
             </div>
             {expanded && (
               <div className="border-t border-app-border p-2">
-                <Suspense
-                  fallback={(
-                    <div className="flex min-h-[120px] items-center justify-center text-tx-tertiary">
-                      <Loader2 size={16} className="animate-spin" />
-                    </div>
-                  )}
-                >
-                  <AttachmentPreview
-                    url={url}
-                    filename={item.filename}
-                    mimeType={item.mimeType}
-                    size={item.size}
-                    heightClass="min-h-[200px]"
-                    imgMaxHeightClass="max-h-[360px]"
-                  />
-                </Suspense>
+                <LoadOnDemand<{
+                  url: string;
+                  filename: string;
+                  mimeType: string;
+                  size: number;
+                  heightClass?: string;
+                  imgMaxHeightClass?: string;
+                }>
+                  id={`diary-preview-${item.key}`}
+                  name={t("diary.attachment.preview")}
+                  load={loadAttachmentPreview}
+                  url={url}
+                  filename={item.filename}
+                  mimeType={item.mimeType}
+                  size={item.size}
+                  heightClass="min-h-[200px]"
+                  imgMaxHeightClass="max-h-[360px]"
+                />
               </div>
             )}
           </li>

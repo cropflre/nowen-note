@@ -1,7 +1,6 @@
 {
   "coreUiI18n": {
     "sidebarResize": "끌어서 사이드바 너비 조정 / 두 번 클릭하여 초기화",
-    "loadExcel": "Excel 스프레드시트 불러오는 중…",
     "r2Download": "공식 R2 다운로드",
     "openingExcel": "Excel 스프레드시트 여는 중…",
     "openingSheet": "스프레드시트 여는 중…",
