@@ -215,6 +215,7 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   useEffect(() => {
     if (!open) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    abortRef.current?.abort();
 
     if (!normalizedQuery || commandOnly) {
       setResults([]);
@@ -226,7 +227,6 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     debounceRef.current = setTimeout(async () => {
       debounceRef.current = null;
       const request = new AbortController();
-      abortRef.current?.abort();
       abortRef.current = request;
       try {
         const rows = await api.search(normalizedQuery);
@@ -373,12 +373,12 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
       if (showingRecent) {
         const recent = recentNotes[activeIdx];
         if (recent) void openRecentNote(recent);
-      } else {
+      } else if (!loading) { // 搜索词刚改过时，列表里还是上一次的结果
         const result = results[activeIdx];
         if (result) void jumpTo(result);
       }
     }
-  }, [activeIdx, commandOnly, jumpTo, normalizedQuery, openRecentNote, recentNotes, results, runCommand, visibleCommands]);
+  }, [activeIdx, commandOnly, jumpTo, loading, normalizedQuery, openRecentNote, recentNotes, results, runCommand, visibleCommands]);
 
   useEffect(() => {
     const element = listRef.current?.querySelector<HTMLElement>(`[data-idx="${activeIdx}"]`);

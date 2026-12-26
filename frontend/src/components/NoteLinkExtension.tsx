@@ -210,6 +210,7 @@ export function NoteLinkMenu({
       if (event.key === "Enter") {
         event.preventDefault();
         if (view === "search") {
+          if (loading) return; // 列表里还是上一次的结果：会链接到别的笔记，或给已有的笔记再建一篇同名的
           if (results[selectedIndex]) void loadBlocks(results[selectedIndex]);
           else if (canCreate && selectedIndex === results.length) void createTarget();
         } else if (selectedNote) {
@@ -220,7 +221,7 @@ export function NoteLinkMenu({
     };
     document.addEventListener("keydown", handler, true);
     return () => document.removeEventListener("keydown", handler, true);
-  }, [alias, blockSearch, canCreate, createTarget, filteredBlocks, loadBlocks, onClose, onSelect, results, selectedIndex, selectedNote, selectionOptions, view]);
+  }, [alias, blockSearch, canCreate, createTarget, filteredBlocks, loadBlocks, loading, onClose, onSelect, results, selectedIndex, selectedNote, selectionOptions, view]);
 
   useMobileBackClose(true, () => { if (view === "blocks") setView("search"); else onClose(); });
 
