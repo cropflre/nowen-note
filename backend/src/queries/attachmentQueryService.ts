@@ -168,7 +168,7 @@ export const attachmentQueryService = {
         ? `SELECT n.id, n.title, n.notebookId, n.isTrashed, n.updatedAt,
                   nb.name AS notebookName, nb.icon AS notebookIcon
            FROM attachment_references ar
-           INNER JOIN notes n ON n.id = ar.noteId
+           CROSS JOIN notes n ON n.id = ar.noteId
            LEFT JOIN notebooks nb ON nb.id = n.notebookId
           WHERE ar.attachmentId = ?
             AND n.workspaceId = ?
@@ -176,7 +176,7 @@ export const attachmentQueryService = {
         : `SELECT n.id, n.title, n.notebookId, n.isTrashed, n.updatedAt,
                   nb.name AS notebookName, nb.icon AS notebookIcon
            FROM attachment_references ar
-           INNER JOIN notes n ON n.id = ar.noteId
+           CROSS JOIN notes n ON n.id = ar.noteId
            LEFT JOIN notebooks nb ON nb.id = n.notebookId
           WHERE ar.attachmentId = ?
             AND n.userId = ? AND n.workspaceId IS NULL

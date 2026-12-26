@@ -813,7 +813,9 @@
         { "file": "frontend/src/components/__tests__/BlockPatchSaves.test.tsx", "case": "DCC-005: 和整篇保存排同一个队，接在它推进到的版本后面" },
         { "file": "backend/tests/sync-v2-desktop-boundary-desktop.test.ts", "case": "DCC-001 / DCC-003 / DCC-004 / DCC-005: 桌面连接 NAS 后双向同步，断网修改恢复后补传，冲突保留两边" },
         { "file": "backend/tests/sync-v2-desktop-boundary-server.test.ts", "case": "DCC-006 / DCC-005: 遗留的本机同步配置不会自动生效，数据全部保留并给出诊断状态" },
-        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-002 / DCC-005: 断网时新建并反复修改，恢复后送到的是最后写的内容" }
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-002 / DCC-005: 断网时新建并反复修改，恢复后送到的是最后写的内容" },
+        { "file": "backend/tests/query-plan-without-statistics.test.ts", "case": "DCC-005: 标签关联逐页取回时每一对恰好一次，客户端自拼的游标和旧格式游标都能接着取" },
+        { "file": "backend/tests/query-plan-without-statistics.test.ts", "case": "DCC-005: 首次同步按编号翻笔记和标签关联时，不为每一页重排整个笔记库" }
       ]
     },
     {

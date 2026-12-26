@@ -120,7 +120,8 @@ db.transaction(() => {
   for (const key of ["plainA", "plainB", "plainC"]) { const body = paragraphs(5, 100); special(key, `普通笔记 ${key}`, "tiptap-json", richText(body), body.join("\n")); }
 })();
 db.prepare("INSERT OR IGNORE INTO attachment_references(attachmentId,noteId) SELECT id, ? FROM attachments WHERE userId = ?").run(chosen.complexRich, userId);
-db.exec("ANALYZE"); db.pragma("wal_checkpoint(TRUNCATE)");
+// 不跑 ANALYZE：用户的数据库从来没有统计信息，带着统计信息测会把慢查询藏起来。
+db.pragma("wal_checkpoint(TRUNCATE)");
 const count = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 const totals = Object.fromEntries(["notes", "notebooks", "knowledge_tree_nodes", "tags", "note_tags", "favorites", "note_versions", "attachments"].map((table) => [table, count(table)]));
 const summary = {

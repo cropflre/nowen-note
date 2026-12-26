@@ -69,6 +69,7 @@ function listNotes(userId: string, workspaceId: string | null, unlockHeader?: st
   );
 }
 
+// 递归里的加号让规划器只按上级目录的索引往下找，否则每个目录都要把全部目录翻一遍。
 function listNotebooks(userId: string, workspaceId: string | null): any[] {
   const db = getDb();
   if (!workspaceId) {
@@ -80,7 +81,7 @@ function listNotebooks(userId: string, workspaceId: string | null): any[] {
         SELECT t.ancestorId, n.id
         FROM nb_tree t
         INNER JOIN notebooks n ON n.parentId = t.descendantId
-        WHERE n.userId = ? AND n.workspaceId IS NULL AND n.isDeleted = 0
+        WHERE +n.userId = ? AND +n.workspaceId IS NULL AND n.isDeleted = 0
       )
       SELECT nb.*, COALESCE(nc.noteCount, 0) AS noteCount
       FROM notebooks nb
@@ -103,7 +104,7 @@ function listNotebooks(userId: string, workspaceId: string | null): any[] {
       SELECT t.ancestorId, n.id
       FROM nb_tree t
       INNER JOIN notebooks n ON n.parentId = t.descendantId
-      WHERE n.workspaceId = ? AND n.isDeleted = 0
+      WHERE +n.workspaceId = ? AND n.isDeleted = 0
     )
     SELECT nb.*, COALESCE(nc.noteCount, 0) AS noteCount
     FROM notebooks nb

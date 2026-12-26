@@ -494,9 +494,9 @@ function snapshotPage(
   if (heavyTable) {
     return (db.prepare(`
       SELECT id FROM ${heavyTable}
-      WHERE workspaceId IS ? AND (? IS NOT NULL OR userId = ?) AND id > ?
+      WHERE COALESCE(workspaceId, 'personal') = ? AND (? IS NOT NULL OR userId = ?) AND id > ?
       ORDER BY id ASC LIMIT ?
-    `).all(workspaceId, workspaceId, userId, afterId, limit) as Array<{ id: string }>)
+    `).all(workspaceId ?? "personal", workspaceId, userId, afterId, limit) as Array<{ id: string }>)
       .map(({ id }) => ({ id, payload: {} }));
   }
   const map = (rows: Array<Record<string, unknown>>) =>
@@ -520,7 +520,9 @@ function snapshotPage(
         tree(id, depth) AS (
           SELECT id, 0 FROM scope WHERE parentId IS NULL OR parentId NOT IN (SELECT id FROM scope)
           UNION ALL
-          SELECT child.id, tree.depth + 1 FROM scope child JOIN tree ON child.parentId = tree.id
+          -- 加号让这一步只按上级目录的索引找；否则规划器会为每个目录把整个空间的目录翻一遍。
+          SELECT child.id, tree.depth + 1 FROM tree CROSS JOIN notebooks child ON child.parentId = tree.id
+          WHERE +child.workspaceId IS ? AND (? IS NOT NULL OR child.userId = ?)
         )
         SELECT n.id, n.userId, n.parentId, n.name, n.description, n.icon, n.color,
                n.sortOrder, n.isExpanded, n.isDeleted, n.deletedAt, n.createdAt, n.updatedAt, n.workspaceId,
@@ -532,7 +534,8 @@ function snapshotPage(
            OR (COALESCE(tree.depth, ${NOTEBOOK_UNREACHABLE_DEPTH}) = ? AND n.id > ?)
         ORDER BY COALESCE(tree.depth, ${NOTEBOOK_UNREACHABLE_DEPTH}) ASC, n.id ASC
         LIMIT ?
-      `).all(workspaceId, workspaceId, userId, after.depth, after.depth, after.id, limit) as Array<Record<string, unknown>>;
+      `).all(workspaceId, workspaceId, userId, workspaceId, workspaceId, userId,
+        after.depth, after.depth, after.id, limit) as Array<Record<string, unknown>>;
       return rows.map(({ depth, ...payload }) => ({
         id: String(payload.id),
         payload,
@@ -552,19 +555,24 @@ function snapshotPage(
         SELECT id, userId, notebookId, title, content, contentText, contentFormat, note_type,
                isPinned, isFavorite, isLocked, isArchived, isTrashed, trashedAt,
                themeId, version, sortOrder, createdAt, updatedAt, workspaceId
-        FROM notes WHERE workspaceId IS ? AND (? IS NOT NULL OR userId = ?) AND id > ?
+        FROM notes WHERE COALESCE(workspaceId, 'personal') = ? AND (? IS NOT NULL OR userId = ?) AND id > ?
         ORDER BY id ASC LIMIT ?
-      `).all(workspaceId, workspaceId, userId, afterId, limit) as Array<Record<string, unknown>>);
+      `).all(workspaceId ?? "personal", workspaceId, userId, afterId, limit) as Array<Record<string, unknown>>);
 
-    case "note_tag":
+    case "note_tag": {
+      // 游标是 noteId:tagId，拆法与上行一致。按主键的两列接着往后取；拿拼起来的字符串排序，每一页都要重排整张表。
+      const separator = afterId.lastIndexOf(":");
+      const noteId = separator < 0 ? afterId : afterId.slice(0, separator);
+      const tagId = separator < 0 ? "" : afterId.slice(separator + 1);
       return (db.prepare(`
-        SELECT nt.noteId, nt.tagId FROM note_tags nt
-        INNER JOIN notes n ON n.id = nt.noteId
-        WHERE n.workspaceId IS ? AND (? IS NOT NULL OR n.userId = ?)
-          AND (nt.noteId || ':' || nt.tagId) > ?
-        ORDER BY (nt.noteId || ':' || nt.tagId) ASC LIMIT ?
-      `).all(workspaceId, workspaceId, userId, afterId, limit) as Array<{ noteId: string; tagId: string }>)
+        SELECT nt.noteId, nt.tagId FROM notes n
+        CROSS JOIN note_tags nt ON nt.noteId = n.id
+        WHERE COALESCE(n.workspaceId, 'personal') = ? AND (? IS NOT NULL OR n.userId = ?)
+          AND n.id >= ? AND (nt.noteId, nt.tagId) > (?, ?)
+        ORDER BY n.id ASC, nt.tagId ASC LIMIT ?
+      `).all(workspaceId ?? "personal", workspaceId, userId, noteId, noteId, tagId, limit) as Array<{ noteId: string; tagId: string }>)
         .map((row) => ({ id: `${row.noteId}:${row.tagId}`, payload: { ...row, workspaceId } }));
+    }
 
     case "favorite":
       return (db.prepare(`

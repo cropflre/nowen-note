@@ -143,7 +143,8 @@ export function getCurrentReferenceNotes(
            nb.name AS notebookName,
            nb.icon AS notebookIcon
       FROM attachment_references ar
-      INNER JOIN notes n ON n.id = ar.noteId
+      -- CROSS JOIN 固定从这几个附件查起。用户的库没有统计信息，规划器会改成先翻个人空间的全部笔记。
+      CROSS JOIN notes n ON n.id = ar.noteId
       LEFT JOIN notebooks nb ON nb.id = n.notebookId
      WHERE ${where.join(" AND ")}
      ORDER BY n.isTrashed ASC, n.updatedAt DESC, n.id ASC

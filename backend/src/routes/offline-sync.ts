@@ -148,7 +148,8 @@ function personalNotebookAccess(db: Database.Database, userId: string): {
       SELECT child.id
       FROM notebooks child
       INNER JOIN accessible parent ON child.parentId = parent.id
-      WHERE child.workspaceId IS NULL
+      -- 加号让这一步只按上级目录的索引找。
+      WHERE +child.workspaceId IS NULL
     )
     SELECT n.id, n.userId, n.workspaceId, n.parentId, n.name, n.description,
            n.icon, n.color, n.sortOrder, n.isExpanded, n.isDeleted,

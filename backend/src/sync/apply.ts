@@ -431,9 +431,13 @@ function announceKeptAttachment(db: Database.Database, id: string): void {
   db.prepare("UPDATE asset_sync_metadata SET version=version+1,payload=json_set(payload,'$.version',version+1) WHERE id=?").run(`file:${id}`);
 }
 
+/** 附件所属笔记在这个空间里。按编号查那一篇，不把空间里的全部笔记列一遍。 */
+const ATTACHMENT_NOTE_IN_SCOPE = `EXISTS (
+    SELECT 1 FROM notes n WHERE n.id = attachments.noteId AND n.workspaceId IS ? AND (? IS NOT NULL OR n.userId = ?))`;
+
 function deleteAttachment(db: Database.Database, input: ApplyMutationInput): void {
   const scope = [input.entityId, workspaceIdOf(input), workspaceIdOf(input), input.userId] as const;
-  const inScope = `id = ? AND noteId IN (SELECT id FROM notes WHERE workspaceId IS ? AND (? IS NOT NULL OR userId = ?))`;
+  const inScope = `id = ? AND ${ATTACHMENT_NOTE_IN_SCOPE}`;
   // 没有明确的彻底删除标记（旧版桌面端、级联清理）时，回收站里的文件继续保留、可恢复。
   if (input.payload?.purge !== true) {
     db.prepare(`DELETE FROM attachments WHERE ${inScope} AND trashedAt IS NULL`).run(...scope);
@@ -465,8 +469,7 @@ function applyAttachment(db: Database.Database, input: ApplyMutationInput): numb
     throw new SyncError("MISSING_DEPENDENCY", "附件所属笔记不存在或无权访问");
   }
   // 只校验目标笔记不够：同 ID 附件挂在别处时改 noteId，就等于接管它（随后能读到内容）。
-  assertNotForeignRow(db, input, `SELECT 1 FROM attachments WHERE id = ? AND noteId NOT IN (
-    SELECT id FROM notes WHERE workspaceId IS ? AND (? IS NOT NULL OR userId = ?))`);
+  assertNotForeignRow(db, input, `SELECT 1 FROM attachments WHERE id = ? AND NOT ${ATTACHMENT_NOTE_IN_SCOPE}`);
   db.prepare(`
     INSERT INTO attachments (
       id, noteId, userId, filename, mimeType, size, path, createdAt, workspaceId, hash, uploadSource

@@ -605,7 +605,7 @@ function initSchema(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebookId);
     CREATE INDEX IF NOT EXISTS idx_notes_user ON notes(userId);
     CREATE INDEX IF NOT EXISTS idx_notes_updated ON notes(updatedAt DESC);
-    CREATE INDEX IF NOT EXISTS idx_notes_trashed ON notes(isTrashed);
+    -- isTrashed 不单独建索引，回收站用 v174 迁移建的部分索引。
     -- idx_notes_color_mark 由 v115 迁移在补齐 colorMark 列后创建，避免旧库启动失败。
     CREATE INDEX IF NOT EXISTS idx_notebooks_parent ON notebooks(parentId);
     CREATE INDEX IF NOT EXISTS idx_notebooks_user ON notebooks(userId);

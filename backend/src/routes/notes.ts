@@ -200,7 +200,7 @@ app.get("/", (c) => {
       ORDER BY tree.updatedAt DESC
       LIMIT 1) AS treeParentId,
     users.username AS creatorName
-    FROM ${useFavoriteJoin ? "favorites fav_filter JOIN notes ON notes.id = fav_filter.noteId AND fav_filter.userId = ?" : "notes"}
+    FROM ${useFavoriteJoin ? "favorites fav_filter CROSS JOIN notes ON notes.id = fav_filter.noteId AND fav_filter.userId = ?" : "notes"}
     LEFT JOIN users ON users.id = notes.userId`;
   let query = " WHERE 1=1";
   const params: unknown[] = [];

@@ -48,8 +48,8 @@ import {
   listDiagramReferencesForAttachment,
   mindmapAttachmentBlock,
   mindmapAttachmentIdsJson,
-  mindmapsByAttachment,
 } from "../services/mindmapAttachments";
+import { FILES_REBUILT_BY_GUARD, unreferencedAttachmentIds } from "../services/unreferencedAttachments";
 import { resolveUnlockedFolderNodeIds } from "../lib/knowledgeTreePasswordAccess";
 import { fileExplorerFilters } from "../services/file-explorer-filters";
 import {
@@ -316,78 +316,6 @@ function resolveFilesScope(
   return { scope: "workspace", workspaceId };
 }
 
-/**
- * 计算"无引用"（unreferenced / 孤儿）附件 id 集合。
- *
- * 定义：attachments 行存在、noteId 对应的 note 也存在，但 `/api/attachments/<id>`
- * 这个 URL 在 scope 内**所有 notes.content** 里都扫不到。
- *
- * 与 `/api/data-file/cleanup-orphans` 的"内容孤儿"定义保持一致（包含 24h 宽限期），
- * 这样用户在"文件管理 → 孤儿"tab 里看到的集合 ≈ "清理孤儿"按钮会回收的那批。
- *
- * 性能：一次性把 scope 内的 notes.content 拼成单个 haystack 字符串，再对每个
- * 附件 id 做 `indexOf`。attachments id 是 uuid 不会误匹配。O(M + N*L) 但 L 是
- * 常数级（uuid 长度），大库仍可接受；比每个 id 单独跑一次 LIKE '%..%' 快数百倍。
- */
-function buildUnreferencedSet(
-  db: ReturnType<typeof getDb>,
-  scope: { scope: "personal" | "workspace"; workspaceId: string | null },
-  userId: string,
-): Set<string> {
-  // 宽限期：createdAt 距今不足 24h 的附件不算孤儿（刚上传还没 save content 也会先进 holder note）
-  const GRACE_MS = 24 * 3600 * 1000;
-  const cutoffMs = Date.now() - GRACE_MS;
-
-  // 1) 拉 scope 内的 haystack（仅 content 非空的 note，减少 join 字符串开销）
-  const contentRows = (scope.scope === "workspace"
-    ? db
-        .prepare(
-          `SELECT content FROM notes
-            WHERE workspaceId = ? AND content IS NOT NULL AND content <> ''`,
-        )
-        .all(scope.workspaceId!)
-    : db
-        .prepare(
-          `SELECT content FROM notes
-            WHERE userId = ? AND workspaceId IS NULL
-              AND content IS NOT NULL AND content <> ''`,
-        )
-        .all(userId)) as { content: string }[];
-  const haystack = contentRows.map((r) => r.content).join("\n");
-  const usedByMaps = mindmapsByAttachment(db, { workspaceId: scope.workspaceId, userId });
-
-  // 2) 拉 scope 内的候选附件（只要 noteId 对应 note 还在）
-  const candidates = (scope.scope === "workspace"
-    ? db
-        .prepare(
-          `SELECT a.id, a.createdAt FROM attachments a
-            INNER JOIN notes n ON n.id = a.noteId
-            WHERE a.workspaceId = ?`,
-        )
-        .all(scope.workspaceId!)
-    : db
-        .prepare(
-          `SELECT a.id, a.createdAt FROM attachments a
-            INNER JOIN notes n ON n.id = a.noteId
-            WHERE a.userId = ? AND a.workspaceId IS NULL`,
-        )
-        .all(userId)) as { id: string; createdAt: string }[];
-
-  // 3) 扫描
-  const orphanIds = new Set<string>();
-  for (const r of candidates) {
-    const created = new Date(
-      r.createdAt && r.createdAt.includes("T")
-        ? r.createdAt
-        : (r.createdAt || "").replace(" ", "T") + "Z",
-    ).getTime();
-    if (Number.isFinite(created) && created > cutoffMs) continue;
-    if (haystack.includes(r.id) || usedByMaps.has(r.id)) continue;
-    orphanIds.add(r.id);
-  }
-  return orphanIds;
-}
-
 // ---------------------------------------------------------------------------
 // "我的上传" 识别口径（v12 起）
 // ---------------------------------------------------------------------------
@@ -426,13 +354,12 @@ function buildUnreferencedSet(
 // filter=unreferenced 语义：
 //   返回 scope 内所有"没有任何 notes.content 引用"的附件（含 24h 宽限期）。
 //   与 category 正交——可以同时 filter=unreferenced + category=image 得到"孤儿图片"。
-//   实现：一次性构建 scope 内 haystack，计算 orphan id 集合，再用 `a.id IN (...)`
-//   注入 WHERE。大库场景请配合 page/pageSize 分页，避免 IN 列表过长。
+//   名单由 unreferencedAttachmentIds 给出，再用 `a.id IN (...)` 注入 WHERE。
 //
 // 响应：
 //   { items: FileOut[], total: number, page, pageSize }
 // ---------------------------------------------------------------------------
-app.get("/", requireWorkspaceFeature("files"), (c) => {
+app.get("/", requireWorkspaceFeature("files"), async (c) => {
   const userId = c.req.header("X-User-Id") || "";
   if (!userId) return c.json({ error: "未授权" }, 401);
   const db = getDb();
@@ -524,7 +451,7 @@ app.get("/", requireWorkspaceFeature("files"), (c) => {
   // filter=unreferenced：把 orphan id 集合注入 WHERE
   // 空集也要落成 `1=0` 而不是省略条件，避免返回全部附件
   if (filter === "unreferenced") {
-    const orphanIds = Array.from(buildUnreferencedSet(db, scope, userId));
+    const orphanIds = c.get(FILES_REBUILT_BY_GUARD as never) ? [] : await unreferencedAttachmentIds(db, scope.workspaceId, userId);
     if (orphanIds.length === 0) {
       whereParts.push("1 = 0");
     } else {
@@ -638,7 +565,7 @@ app.get("/", requireWorkspaceFeature("files"), (c) => {
 //     storage: { mode, driver, source, bucket?, endpoint?, prefix? },
 //     byMime: [{ mime, count, bytes }] }
 // ---------------------------------------------------------------------------
-app.get("/stats", requireWorkspaceFeature("files"), (c) => {
+app.get("/stats", requireWorkspaceFeature("files"), async (c) => {
   const userId = c.req.header("X-User-Id") || "";
   if (!userId) return c.json({ error: "未授权" }, 401);
   const db = getDb();
@@ -691,12 +618,10 @@ app.get("/stats", requireWorkspaceFeature("files"), (c) => {
   }
 
   // 无引用（孤儿）视图徽标：与 filter=unreferenced 用同一份判定
-  // 大库上这会额外扫一遍 notes.content；如果性能成为瓶颈可按需做短 TTL 缓存。
-  const orphanIds = buildUnreferencedSet(db, scope, userId);
+  const ids = c.get(FILES_REBUILT_BY_GUARD as never) ? [] : await unreferencedAttachmentIds(db, scope.workspaceId, userId);
   let unreferencedCount = 0;
   let unreferencedBytes = 0;
-  if (orphanIds.size > 0) {
-    const ids = Array.from(orphanIds);
+  if (ids.length > 0) {
     const placeholders = ids.map(() => "?").join(",");
     const sumRow = db
       .prepare(

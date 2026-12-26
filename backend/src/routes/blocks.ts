@@ -424,8 +424,8 @@ app.get("/graph", (c) => {
            s.title AS sourceTitle, s.notebookId AS sourceNotebookId,
            t.title AS targetTitle, t.notebookId AS targetNotebookId
     FROM note_links nl
-    JOIN notes s ON s.id = nl.sourceNoteId AND s.isTrashed = 0
-    JOIN notes t ON t.id = nl.targetNoteId AND t.isTrashed = 0
+    CROSS JOIN notes s ON s.id = nl.sourceNoteId AND s.isTrashed = 0
+    CROSS JOIN notes t ON t.id = nl.targetNoteId AND t.isTrashed = 0
     WHERE (? IS NULL OR nl.sourceNoteId = ? OR nl.targetNoteId = ?)
     ORDER BY nl.updatedAt DESC
     LIMIT 1000
@@ -465,7 +465,7 @@ app.get("/:noteId/:blockId/backlinks", (c) => {
            nl.linkType, nl.linkText, nl.excerpt, n.title, n.notebookId, n.updatedAt,
            b.blockType AS sourceBlockType, b.plainText AS sourceBlockText
     FROM note_links nl
-    JOIN notes n ON n.id = nl.sourceNoteId AND n.isTrashed = 0
+    CROSS JOIN notes n ON n.id = nl.sourceNoteId AND n.isTrashed = 0
     LEFT JOIN note_blocks_index b ON b.noteId = nl.sourceNoteId AND b.blockId = nl.sourceBlockId
     WHERE nl.targetNoteId = ? AND nl.targetBlockId = ?
     ORDER BY n.updatedAt DESC

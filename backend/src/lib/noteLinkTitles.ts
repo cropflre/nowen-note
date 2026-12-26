@@ -43,7 +43,8 @@ export function syncAutomaticNoteLinkTitles(
   const rows = db.prepare(`
     SELECT DISTINCT n.id, n.userId, n.content, n.contentFormat
     FROM note_links nl
-    JOIN notes n ON n.id = nl.sourceNoteId AND n.isTrashed = 0
+    -- CROSS JOIN 固定从链接表查起：没有统计信息时，规划器会为一次改标题先翻全部笔记的正文。
+    CROSS JOIN notes n ON n.id = nl.sourceNoteId AND n.isTrashed = 0
     WHERE nl.targetNoteId = ? AND n.contentFormat = 'tiptap-json'
   `).all(targetNoteId) as SourceNoteRow[];
 

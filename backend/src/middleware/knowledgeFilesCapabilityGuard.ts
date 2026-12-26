@@ -6,7 +6,8 @@ import { fileExplorerFilters } from "../services/file-explorer-filters.js";
 import { createUserAttachmentAccessUrls } from "../lib/attachment-signed-url.js";
 import { attachmentExternalAccessStates } from "../services/attachment-link-policy.js";
 import { activeStableFileShareAttachmentIds } from "../services/file-shares.js";
-import { ATTACHMENT_REFERENCED_SQL, mindmapAttachmentIdsJson, mindmapsByAttachment } from "../services/mindmapAttachments.js";
+import { ATTACHMENT_REFERENCED_SQL, mindmapAttachmentIdsJson } from "../services/mindmapAttachments.js";
+import { FILES_REBUILT_BY_GUARD, unreferencedAttachmentIds } from "../services/unreferencedAttachments.js";
 import {
   hasKnowledgeCapability,
   resolveResourceKnowledgeAccess,
@@ -242,53 +243,6 @@ function fileScope(c: Context): FileScope {
     : { scope: "personal", workspaceId: null };
 }
 
-function buildUnreferencedSet(scope: FileScope, userId: string): Set<string> {
-  const db = getDb();
-  const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
-  const contentRows = (scope.scope === "workspace"
-    ? db.prepare(`
-        SELECT content
-        FROM notes
-        WHERE workspaceId = ? AND content IS NOT NULL AND content <> ''
-      `).all(scope.workspaceId!)
-    : db.prepare(`
-        SELECT content
-        FROM notes
-        WHERE userId = ? AND workspaceId IS NULL
-          AND content IS NOT NULL AND content <> ''
-      `).all(userId)) as Array<{ content: string }>;
-  const haystack = contentRows.map((row) => row.content).join("\n");
-  const usedByMaps = mindmapsByAttachment(db, { workspaceId: scope.workspaceId, userId });
-
-  const candidates = (scope.scope === "workspace"
-    ? db.prepare(`
-        SELECT a.id, a.createdAt
-        FROM attachments a
-        INNER JOIN notes n ON n.id = a.noteId
-        WHERE a.trashedAt IS NULL AND a.workspaceId = ?
-      `).all(scope.workspaceId!)
-    : db.prepare(`
-        SELECT a.id, a.createdAt
-        FROM attachments a
-        INNER JOIN notes n ON n.id = a.noteId
-        WHERE a.trashedAt IS NULL AND a.userId = ? AND a.workspaceId IS NULL
-      `).all(userId)) as Array<{ id: string; createdAt: string }>;
-
-  const ids = new Set<string>();
-  for (const row of candidates) {
-    const timestamp = new Date(
-      row.createdAt && row.createdAt.includes("T")
-        ? row.createdAt
-        : `${(row.createdAt || "").replace(" ", "T")}Z`,
-    ).getTime();
-    if (Number.isFinite(timestamp) && timestamp > cutoffMs) continue;
-    // 只找附件编号：旧版手机写进正文的是本机路径，不含 `/api/attachments/`。
-    if (haystack.includes(row.id) || usedByMaps.has(row.id)) continue;
-    ids.add(row.id);
-  }
-  return ids;
-}
-
 function toFileOut(row: FileListDbRow): Record<string, unknown> {
   const mime = (row.mimeType || "").toLowerCase();
   const image = mime.startsWith("image/");
@@ -325,7 +279,7 @@ function toFileOut(row: FileListDbRow): Record<string, unknown> {
  * LIMIT/OFFSET before the knowledge-tree guard runs, so filtering only payload.items can
  * produce empty pages and a false total. Access must be resolved before pagination.
  */
-function visibleFileList(c: Context, userId: string) {
+async function visibleFileList(c: Context, userId: string) {
   const db = getDb();
   const scope = fileScope(c);
   const category = (c.req.query("category") || "all").toLowerCase();
@@ -378,7 +332,7 @@ function visibleFileList(c: Context, userId: string) {
     params.push(folderId);
   }
   if (filter === "unreferenced") {
-    const ids = [...buildUnreferencedSet(scope, userId)];
+    const ids = await unreferencedAttachmentIds(db, scope.workspaceId, userId);
     if (ids.length === 0) {
       whereParts.push("1 = 0");
     } else {
@@ -459,6 +413,7 @@ export async function enforceKnowledgeFilesVisibility(c: Context, next: Next): P
     return;
   }
 
+  c.set(FILES_REBUILT_BY_GUARD as never, true as never);
   await next();
   const payload = await readJsonResponse(c);
   if (!payload || typeof payload !== "object") return;
@@ -466,7 +421,7 @@ export async function enforceKnowledgeFilesVisibility(c: Context, next: Next): P
   const path = c.req.path.replace(/\/+$/, "");
 
   if (path === "/api/files") {
-    replaceJsonResponse(c, visibleFileList(c, userId));
+    replaceJsonResponse(c, await visibleFileList(c, userId));
     return;
   }
 

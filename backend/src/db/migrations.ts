@@ -15,6 +15,7 @@ import { syncedNoteTypeRepairMigration } from "./syncedNoteTypeRepairMigration.j
 import { collabSavedTextMigration } from "./collabSavedTextMigration.js";
 import { misfiledRichTextRepairMigration } from "./misfiledRichTextRepairMigration.js";
 import { syncOutboxAccountGuardMigration } from "./syncOutboxAccountGuardMigration.js";
+import { queryIndexMigration } from "./queryIndexMigration.js";
 import { diaryAttachmentSyncMigration } from "./diaryAttachmentSyncMigration.js";
 import { migrationHubMigration, migrationHubRecoveryLedgerMigration } from "./migrationHubMigration.js";
 import { migrationDecisionsMigration } from "./migrationDecisionsMigration.js";
@@ -516,6 +517,7 @@ export const MIGRATIONS: Migration[] = [
   collabSavedTextMigration,
   misfiledRichTextRepairMigration,
   syncOutboxAccountGuardMigration,
+  queryIndexMigration,
 ].sort((a, b) => a.version - b.version);
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(
