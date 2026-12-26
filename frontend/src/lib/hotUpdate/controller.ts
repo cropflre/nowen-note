@@ -248,7 +248,7 @@ export function createHotUpdateController(env: HotUpdateEnvironment) {
 
     /**
      * 每次启动都要调用：界面渲染完成、本地库正常打开之后确认这个包可用。
-     * 不调用的话，插件会在 10 秒后退回安装包自带的版本并屏蔽这个包。
+     * 不调用的话，插件会在 45 秒（capacitor.config.ts 的 readyTimeout）后退回安装包自带的版本并屏蔽这个包。
      */
     async confirmReady(): Promise<void> {
       if (!env.isSupported() || readyConfirmed) return;

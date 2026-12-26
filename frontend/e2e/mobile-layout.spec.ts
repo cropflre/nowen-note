@@ -99,7 +99,13 @@ test("横屏打开键盘时标题栏和工具栏让位，输入的字看得见�
   await page.setViewportSize({ width: 815, height: 161 });
   await expect(toolbar).toHaveCount(0);
   await page.keyboard.type("横屏写的字");
-  await withinViewport(page, editor.locator("p", { hasText: "横屏写的字" }));
+  // 量字本身：段落的行高会多出几像素，滚动时只保证光标可见。
+  await expect.poll(() => page.evaluate(() => {
+    const range = document.createRange();
+    range.selectNodeContents(document.getSelection()!.anchorNode!);
+    const { top, bottom } = range.getBoundingClientRect();
+    return top >= 0 && bottom <= window.innerHeight;
+  })).toBe(true);
   await page.evaluate(() => { delete document.documentElement.dataset.keyboard; });
   await page.setViewportSize({ width: 815, height: 384 });
   await expect(toolbar).toHaveCount(1);
