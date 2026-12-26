@@ -53,11 +53,12 @@ describe("note list create menu", () => {
   });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); anchor.remove(); vi.restoreAllMocks(); });
   let renderCount = 0;
+  const onPick = vi.fn();
   async function renderMenu(parentId: string | null | undefined = "folder", notebookScope = false) {
     function MenuHost() {
       const [open, setOpen] = React.useState(true);
       const anchorRef = React.useRef(anchor);
-      return <CreateNoteMenu open={open} parentId={notebookScope ? undefined : parentId} anchorRef={anchorRef} onPick={vi.fn()} onClose={() => setOpen(false)} />;
+      return <CreateNoteMenu open={open} parentId={notebookScope ? undefined : parentId} anchorRef={anchorRef} onPick={onPick} onClose={() => setOpen(false)} />;
     }
     await act(async () => root.render(<MenuHost key={++renderCount} />));
   }
@@ -106,6 +107,12 @@ describe("note list create menu", () => {
   it("resolves a selected notebook when no explicit tree parent is available", async () => {
     await renderMenu(undefined, true); await pick("Markdown 文档");
     expect(mock.create).toHaveBeenCalledWith(expect.objectContaining({ parentId: "folder" }));
+  });
+  it.each([["Word 文档", "word"], ["PPT 演示文稿", "ppt"]])("在「仅此设备」空间新建 %s 时，由列表决定放进哪个文件夹", async (label, kind) => {
+    vi.stubGlobal("Capacitor", { platform: "android" });
+    try { await renderMenu(null); await pick(label); } finally { vi.unstubAllGlobals(); }
+    expect(onPick).toHaveBeenCalledWith(kind);
+    expect(mock.create).not.toHaveBeenCalled();
   });
   it("keeps an explicit root selection at the root", async () => {
     await renderMenu(null); await pick("富文本文档");

@@ -58,6 +58,17 @@ it("DCC-002: 本机首次新建时连点只创建一个目录和一篇笔记，�
   expect(consumeNewNoteTitleFocus()).toBe(true);
 });
 
+it.each([["word", "未命名 Word 文档"], ["ppt", "未命名 PPT 演示文稿"]] as const)("本机空间还没有文件夹时，新建 %s 和普通笔记一样先建好默认目录", async (kind, title) => {
+  api.createNotebook.mockResolvedValue({ id: "first" });
+  createNode.mockResolvedValue({ resourceId: "doc" });
+  api.getNote.mockResolvedValue({ id: "doc", notebookId: "first", title, noteType: kind });
+  await act(async () => { await creation.handleCreateNote(kind); });
+  expect(createNode).toHaveBeenCalledWith({ parentId: "notebook:first", nodeType: kind, title });
+  expect(actions.setActiveNote).toHaveBeenCalledWith(expect.objectContaining({ id: "doc", noteType: kind }));
+  expect(actions.addNoteToList).toHaveBeenCalledWith(expect.objectContaining({ id: "doc", noteType: kind }));
+  expect(actions.setMobileView).toHaveBeenCalledWith("editor");
+});
+
 it("已登录、账号里还没有笔记本时，列表的新建按钮把笔记建在根目录", async () => {
   localStorage.setItem("nowen-token", "test-session");
   api.getNotebooks.mockResolvedValue([]);

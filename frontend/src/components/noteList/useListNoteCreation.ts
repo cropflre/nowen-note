@@ -9,10 +9,12 @@ import { revealCreatedKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibil
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { createNoteWithoutNotebook } from "@/lib/rootDocumentCreate";
+import { knowledgeTreeApi } from "@/lib/knowledgeTreeApi";
+import { defaultInlineCreateTitle } from "@/lib/knowledgeTreeInlineCreate";
 import type { TFunction } from "i18next";
 import type { ListState, ListActions } from "./types";
 
-type NoteKind = "normal" | "markdown" | "plaintext" | "word";
+type NoteKind = "normal" | "markdown" | "plaintext" | "word" | "ppt";
 
 interface ListNoteCreationOptions {
   state: ListState;
@@ -65,8 +67,7 @@ export function useListNoteCreation({ state, actions, t, selectedKnowledgeTreePa
         }
         return;
       }
-      if (noteType === "word") toast.warning(t('common.needNotebookFirst'));
-      else await createNoteInNotebook(null, noteType);
+      await createNoteInNotebook(null, noteType);
       return;
     }
 
@@ -123,7 +124,6 @@ export function useListNoteCreation({ state, actions, t, selectedKnowledgeTreePa
   };
 
   // 实际执行创建笔记的逻辑，抽出供选择器回调复用
-  // noteType="word" 时：弹文件选择器，走 importDocxAsNote（解析 .docx 为富文本笔记）。
   const createNoteInNotebook = async (
     notebookId: string | null,
     noteType: NoteKind,
@@ -132,14 +132,12 @@ export function useListNoteCreation({ state, actions, t, selectedKnowledgeTreePa
       notebookId ? api.createNote({ notebookId, ...input }) : createNoteWithoutNotebook(input);
     try {
       let note: any;
-      if (noteType === "word" && notebookId) {
-        const { pickDocxFile, importDocxAsNote } = await import("@/lib/wordNoteService");
-        const file = await pickDocxFile();
-        if (!file) return; // 用户取消
-        toast.info("正在导入 Word 文档…");
-        const result = await importDocxAsNote({ notebookId, file });
-        note = result.note;
-        toast.success(t("dataManager.importSuccess"));
+      if (noteType === "word" || noteType === "ppt") {
+        // 普通建笔记接口不认这两种类型，要走目录树接口。
+        const node = await knowledgeTreeApi.create({
+          parentId: notebookId && `notebook:${notebookId}`, nodeType: noteType, title: defaultInlineCreateTitle(noteType),
+        });
+        note = await api.getNote(node.resourceId);
       } else if (noteType === "plaintext") {
         note = await createNote({ title: t("common.untitledNote"), contentFormat: "plaintext", content: "", contentText: "" });
       } else if (noteType === "markdown") {
@@ -166,7 +164,7 @@ export function useListNoteCreation({ state, actions, t, selectedKnowledgeTreePa
         }
       }
 
-      if (isMobileLocalMode() && noteType !== "word") requestNewNoteTitleFocus();
+      if (isMobileLocalMode()) requestNewNoteTitleFocus();
       markNewNoteForImmediateEdit(note.id);
       actions.setActiveNote(note);
       actions.addNoteToList({
@@ -186,6 +184,7 @@ export function useListNoteCreation({ state, actions, t, selectedKnowledgeTreePa
         updatedAt: note.updatedAt,
         createdAt: note.createdAt,
         contentFormat: note.contentFormat,
+        noteType: note.noteType,
         colorMark: note.colorMark ?? null,
       } as NoteListItem);
       actions.setMobileView("editor");

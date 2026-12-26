@@ -37,7 +37,7 @@ export type NoteType = "normal" | "markdown" | "plaintext" | "word" | "ppt";
 export interface CreateNoteMenuProps {
   open: boolean;
   parentId?: string | null;
-  onPick: (type: "normal" | "markdown" | "plaintext") => void | Promise<void>;
+  onPick: (type: NoteType) => void | Promise<void>;
   onClose: () => void;
   anchorRef: React.RefObject<HTMLElement | null>;
 }
@@ -92,8 +92,8 @@ export default function CreateNoteMenu({ open, parentId, onPick, onClose, anchor
 
   async function create(kind: KnowledgeTreeInlineCreateKind) {
     onClose();
-    // 本机模式需要先选目录。实际创建成功后再请求标题焦点，取消时不会遗留请求。
-    if (isMobileLocalMode() && (kind === "note" || kind === "markdown" || kind === "plaintext")) {
+    // 本机模式的文档必须放在文件夹里，由列表选目录或先建默认目录；实际创建成功后再请求标题焦点，取消时不会遗留请求。
+    if (isMobileLocalMode() && (kind === "note" || kind === "markdown" || kind === "plaintext" || kind === "word" || kind === "ppt")) {
       await onPick(kind === "note" ? "normal" : kind);
       return;
     }
