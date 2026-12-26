@@ -261,7 +261,7 @@ describe("按需模块下载失败保护与重试", () => {
   });
 
   it("LoadOnDemand 正确透传 ref 给 forwardRef 编辑器组件", async () => {
-    const { LoadOnDemand } = await import("../BuiltinModuleView");
+    const { LoadOnDemand } = await import("../LoadOnDemand");
     const handleRef = React.createRef<{ flush: () => string }>();
     const FakeEditor = forwardRef<{ flush: () => string }, { label: string }>(function FakeEditor(
       { label },

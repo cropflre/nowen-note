@@ -2,7 +2,7 @@ import EncryptedConversionEditorGuard from "./EncryptedConversionEditorGuard";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Eye, Loader2, PanelLeftClose, Pencil, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { LoadOnDemand } from "@/components/BuiltinModuleView";
+import { LoadOnDemand } from "@/components/LoadOnDemand";
 import FormatAwareEditorPane from "@/components/FormatAwareEditorPane";
 import NoteTabsBar from "@/components/NoteTabsBar";
 import { EditorToolbarHost, EditorToolbarExpandSlot } from "@/components/CollapsibleEditorToolbar";

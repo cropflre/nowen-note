@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { LoadOnDemand } from "./BuiltinModuleView";
+import { LoadOnDemand } from "./LoadOnDemand";
 
 const loadEditorSplitView = () => import("./EditorSplitView");
 

@@ -62,7 +62,7 @@ import PlainTextEditor from "@/components/PlainTextEditor";
 import MarkdownEditor from "@/components/MarkdownEditor";
 import HtmlPreviewPane, { opensInHtmlPreview } from "@/components/HtmlPreviewPane";
 import type { NoteEditorHandle, NoteEditorProps } from "@/components/editors/types";
-import { LoadOnDemand } from "@/components/BuiltinModuleView";
+import { LoadOnDemand } from "@/components/LoadOnDemand";
 import { useApp, useAppActions, useAppStateRef } from "@/store/AppContext";
 import { api, getCurrentWorkspace } from "@/lib/api";
 import { revealKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";

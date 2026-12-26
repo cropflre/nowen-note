@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { LoadOnDemand } from "@/components/BuiltinModuleView";
+import { LoadOnDemand } from "@/components/LoadOnDemand";
 import type { MindMapCenterProps } from "@/components/MindMapEditor";
 import {
   AlertTriangle,

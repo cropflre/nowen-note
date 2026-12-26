@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   warning: vi.fn(),
   dismiss: vi.fn(),
   remoteImagePasteMode: "localize" as "localize" | "ask" | "keep-remote",
+  viewMode: "source",
   t: (key: string) => key,
   i18n: { language: "zh-CN", on: () => {}, off: () => {} },
 }));
@@ -53,7 +54,7 @@ vi.mock("@/lib/toast", () => ({
 vi.mock("@/hooks/useUserPreferences", () => ({
   useUserPreferences: () => ({
     prefs: {
-      markdownDefaultViewMode: "source",
+      markdownDefaultViewMode: mocks.viewMode,
       remoteImagePasteMode: mocks.remoteImagePasteMode,
     },
   }),
@@ -156,6 +157,7 @@ describe("MarkdownEditor 网页图文粘贴", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mocks.remoteImagePasteMode = "localize";
+    mocks.viewMode = "source";
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
     Object.defineProperties(Range.prototype, {
@@ -189,10 +191,20 @@ describe("MarkdownEditor 网页图文粘贴", () => {
   it("粘贴后立即退出编辑器会取消待执行的预览更新", async () => {
     const scheduled = vi.spyOn(globalThis, "setTimeout");
     const cancelled = vi.spyOn(globalThis, "clearTimeout");
-    await dispatchPaste({ text: "测试正文", html: "<p>测试正文</p>" });
-    const previews = scheduled.mock.calls.flatMap(([, delay], index) =>
-      delay === 200 ? [scheduled.mock.results[index].value] : [],
-    );
+    const pastePreviews = async () => {
+      scheduled.mockClear();
+      await dispatchPaste({ text: "测试正文", html: "<p>测试正文</p>" });
+      return scheduled.mock.calls.flatMap(([, delay], index) =>
+        delay === 200 ? [scheduled.mock.results[index].value] : [],
+      );
+    };
+    // 只看源码时没有预览，不用准备更新。
+    expect(await pastePreviews()).toEqual([]);
+
+    await act(async () => root.render(null));
+    mocks.viewMode = "split";
+    await render();
+    const previews = await pastePreviews();
     expect(previews.length).toBeGreaterThan(0);
     await act(async () => root.render(null));
     expect(cancelled).toHaveBeenCalledWith(previews.at(-1));

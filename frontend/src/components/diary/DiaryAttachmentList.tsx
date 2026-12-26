@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LoadOnDemand } from "@/components/BuiltinModuleView";
+import { LoadOnDemand } from "@/components/LoadOnDemand";
 import {
   Download,
   ExternalLink,

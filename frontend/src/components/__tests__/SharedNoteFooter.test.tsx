@@ -124,18 +124,20 @@ describe("分享页底部标识", () => {
   it.each(["", "   "])("空文字 %j 显示默认标识", async (text) => {
     mocks.footerText = text;
     await act(async () => root.render(<SharedNoteView shareToken="test-token" />));
-    expect(host.querySelector("footer")?.textContent).toBe("通过 Nowen Note 分享");
+    expect(host.querySelector("footer p")?.textContent).toBe("通过 Nowen Note 分享");
   });
 
   it("自定义文字按纯文本显示，清空后恢复默认", async () => {
     mocks.footerText = "  <img src=x onerror=alert(1)> 团队知识库  ";
     await act(async () => root.render(<SharedNoteView shareToken="test-token" />));
     const footer = host.querySelector("footer")!;
-    expect(footer.textContent).toBe("<img src=x onerror=alert(1)> 团队知识库");
+    expect(footer.querySelector("p")?.textContent).toBe("<img src=x onerror=alert(1)> 团队知识库");
     expect(footer.querySelector("img")).toBeNull();
+    // 换成自己的标识也不能去掉许可证要求的源码入口。
+    expect(footer.querySelector("a")?.textContent).toBe("项目源码");
     mocks.footerText = "";
     await act(async () => root.render(<SharedNoteView shareToken="test-token" />));
-    expect(footer.textContent).toBe("通过 Nowen Note 分享");
+    expect(footer.querySelector("p")?.textContent).toBe("通过 Nowen Note 分享");
   });
 
   it("横幅默认不显示，开启后位于正文前，关闭或删除立即隐藏", async () => {

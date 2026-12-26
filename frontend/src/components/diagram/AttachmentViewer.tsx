@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Loader2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { LoadOnDemand } from "@/components/BuiltinModuleView";
+import { LoadOnDemand } from "@/components/LoadOnDemand";
 import { api, resolveAttachmentUrl } from "@/lib/api";
 import { downloadAttachment } from "@/lib/downloadFile";
 import type { DiagramAttachment, FileDetail } from "@/types";

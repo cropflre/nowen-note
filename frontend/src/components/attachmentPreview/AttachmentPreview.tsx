@@ -11,7 +11,7 @@
 // 如果将来要加 PDF / xlsx 等新格式，只需新增一个分支 + 懒加载子组件，FileManager 不动。
 import { useTranslation } from "react-i18next";
 import { FileText } from "lucide-react";
-import { LoadOnDemand } from "@/components/BuiltinModuleView";
+import { LoadOnDemand } from "@/components/LoadOnDemand";
 import AttachmentTextPreview from "./AttachmentTextPreview";
 import AttachmentMediaPreview from "./AttachmentMediaPreview";
 import AttachmentPdfPreview from "./AttachmentPdfPreview";

@@ -22,9 +22,11 @@ describe("shared note read-only permissions", () => {
   it("gates every main editor mode with the active note permission", () => {
     expect(editorPaneSource).toContain('import { canWriteNote } from "@/lib/notePermissions";');
     expect(editorPaneSource).toContain("const canEditActiveNote = canWriteNote(activeNote);");
-    const editors = Array.from(editorPaneSource.matchAll(
-      /<(PlainTextEditor|MarkdownEditor|PptDocumentEditor|WordDocumentEditor|TiptapEditor)\b[\s\S]*?\/>/g,
-    ));
+    // PPT 和 Word 编辑器用到时才下载，名字在 load 里。
+    const editors = Array.from(
+      editorPaneSource.matchAll(/<(PlainTextEditor|MarkdownEditor|TiptapEditor|LoadOnDemand<NoteEditorProps)\b[\s\S]*?\/>/g),
+      ([props, tag]) => [props, /load=\{load(\w+)\}/.exec(props)?.[1] ?? tag],
+    );
     expect(editors.map(([, name]) => name)).toEqual([
       "PlainTextEditor",
       "MarkdownEditor",
