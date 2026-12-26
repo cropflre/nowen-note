@@ -324,6 +324,7 @@ function SplitEditorPaneRuntime({
     t,
     reconcileActiveNoteFromStore: async () => {},
     collabYDocRef: useRef(null),
+    cleanBaselineRef: useRef(null),
   });
   useSettledNote({ noteRef, editorHandleRef, show: setNote, enabled: !duplicateDocument });
   useEffect(() => {

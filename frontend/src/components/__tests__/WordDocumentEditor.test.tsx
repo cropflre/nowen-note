@@ -63,12 +63,13 @@ async function mountWord(note: Note) {
   const ref = React.createRef<NoteEditorHandle>();
   const onUpdate = vi.fn();
   const onLocalUpdate = vi.fn();
-  await act(async () => {
-    root.render(<WordDocumentEditor ref={ref} note={note} onUpdate={onUpdate} onLocalUpdate={onLocalUpdate} />);
+  const show = (next: Note) => act(async () => {
+    root.render(<WordDocumentEditor ref={ref} note={next} onUpdate={onUpdate} onLocalUpdate={onLocalUpdate} />);
   });
+  await show(note);
   const body = container.querySelector<HTMLElement & { editor: Editor }>(".nowen-word-prosemirror")!;
   return {
-    body, editor: body.editor, onUpdate, onLocalUpdate,
+    body, editor: body.editor, onUpdate, onLocalUpdate, show, handle: () => ref.current!,
     flush: () => ref.current!.flushSave(),
     unmount: async () => {
       await act(async () => { root.unmount(); });
@@ -172,6 +173,126 @@ describe("WordDocumentEditor 正文保存", () => {
       ]);
     } finally {
       await word.unmount();
+    }
+  });
+});
+
+describe("WordDocumentEditor 与保存结果、其他设备的配合", () => {
+  const word = (...paragraphs: string[]) => JSON.stringify({
+    type: "doc",
+    content: [JSON.parse(makeWordNote().content).content[0], ...paragraphs.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] }))],
+  });
+  const text = (editor: Editor) => editor.getText({ blockSeparator: "|" }).replace(/^\|/, "");
+  /** 在第一段的第 offset 个字后面打字，像真实输入那样逐字进行。 */
+  const type = (editor: Editor, offset: number, letters: string) => act(async () => {
+    editor.commands.setTextSelection(2 + offset);
+    for (const letter of letters) editor.view.dispatch(editor.state.tr.insertText(letter));
+  });
+  /** 之后整篇被重新载入的次数。 */
+  const countReloads = (editor: Editor) => {
+    const reload = vi.fn();
+    editor.on("transaction", ({ transaction }) => { if (transaction.getMeta("preventUpdate")) reload(); });
+    return reload;
+  };
+  const saved = (onUpdate: ReturnType<typeof vi.fn>) => onUpdate.mock.calls.at(-1)![0] as { content: string; title: string; _saveGeneration: number };
+
+  it("DCC-004: 手机保存后原样写回的正文不重新载入，光标留在原处", async () => {
+    const note = makeWordNote({ content: word("甲乙丙丁", "第二段") });
+    const { editor, onUpdate, show, handle, flush, unmount } = await mountWord(note);
+    try {
+      await type(editor, 2, "ab");
+      const caret = editor.state.selection.from;
+      const reload = countReloads(editor);
+      await act(async () => flush());
+      const { content, _saveGeneration } = saved(onUpdate);
+      await act(async () => handle().acknowledgeSave!({ noteId: note.id, version: 2, content, saveGeneration: _saveGeneration, preserveLocalEditor: true }));
+      await show({ ...note, content, version: 2 });
+      expect(reload).not.toHaveBeenCalled();
+      expect(editor.state.selection.from).toBe(caret);
+      expect(text(editor)).toBe("甲乙ab丙丁|第二段");
+    } finally {
+      await unmount();
+    }
+  });
+
+  it("DCC-004: Word 正文冲突处理后显示服务器上的内容，接着写不会盖掉它", async () => {
+    const note = makeWordNote({ content: word("甲乙丙丁") });
+    const { editor, onUpdate, show, handle, flush, unmount } = await mountWord(note);
+    try {
+      await type(editor, 4, "本机写的");
+      await act(async () => flush());
+      // 保存遇到冲突：本机内容另存为副本，编辑器改为显示服务器的版本。
+      await act(async () => handle().discardPending!());
+      await show({ ...note, content: word("甲乙丙丁", "另一台设备写的"), version: 5 });
+      expect(text(editor)).toBe("甲乙丙丁|另一台设备写的");
+
+      await type(editor, 4, "再写");
+      await act(async () => flush());
+      expect(saved(onUpdate).content).toContain("另一台设备写的");
+    } finally {
+      await unmount();
+    }
+  });
+
+  it("DCC-004: 其他设备改了 Word 正文时载入新内容，光标留在原来的位置", async () => {
+    const note = makeWordNote({ content: word("甲乙丙丁", "第二段") });
+    const { editor, show, unmount } = await mountWord(note);
+    try {
+      await act(async () => { editor.commands.setTextSelection(4); });
+      await show({ ...note, content: word("甲乙丙丁", "第二段", "另一台设备写的"), version: 2 });
+      expect(text(editor)).toBe("甲乙丙丁|第二段|另一台设备写的");
+      expect(editor.state.selection.from).toBe(4);
+      // 桌面端推送确认会改小版本号，内容仍以收到的为准。
+      await show({ ...note, content: word("甲乙丙丁", "第二段改过"), version: 1 });
+      expect(text(editor)).toBe("甲乙丙丁|第二段改过");
+      expect(editor.state.selection.from).toBe(4);
+    } finally {
+      await unmount();
+    }
+  });
+
+  it("DCC-004: 置顶等请求带回早先的 Word 正文时，后写的内容还在", async () => {
+    const note = makeWordNote({ content: word("甲乙") });
+    const { editor, onUpdate, show, handle, flush, unmount } = await mountWord(note);
+    try {
+      await type(editor, 2, "一");
+      await act(async () => flush());
+      const first = saved(onUpdate);
+      await act(async () => handle().acknowledgeSave!({ noteId: note.id, version: 2, content: first.content, saveGeneration: first._saveGeneration, preserveLocalEditor: false }));
+      await show({ ...note, content: first.content, version: 2 });
+      await type(editor, 3, "二");
+      await act(async () => flush());
+      const second = saved(onUpdate);
+      await show({ ...note, content: second.content, version: 2 });
+      await show({ ...note, content: first.content, version: 3, isPinned: 1 });
+      expect(text(editor)).toBe("甲乙一二");
+    } finally {
+      await unmount();
+    }
+  });
+
+  it("服务器补上隐藏块编号后的 Word 正文不重新载入；恢复历史版本照常显示", async () => {
+    const note = makeWordNote({ content: word("甲乙") });
+    const { editor, onUpdate, show, handle, flush, unmount } = await mountWord(note);
+    const numbered = (content: string) => content.replace(/"type":"paragraph"/g, '"type":"paragraph","attrs":{"blockId":"blk_1"}');
+    try {
+      await type(editor, 2, "一");
+      await act(async () => flush());
+      const first = saved(onUpdate), stored = numbered(word("甲乙一"));
+      const reload = countReloads(editor);
+      await act(async () => handle().acknowledgeSave!({ noteId: note.id, version: 2, content: stored, saveGeneration: first._saveGeneration, preserveLocalEditor: false }));
+      await show({ ...note, content: stored, version: 2 });
+      expect(reload).not.toHaveBeenCalled();
+
+      await type(editor, 3, "二");
+      await act(async () => flush());
+      const second = saved(onUpdate), storedSecond = numbered(word("甲乙一二"));
+      await act(async () => handle().acknowledgeSave!({ noteId: note.id, version: 3, content: storedSecond, saveGeneration: second._saveGeneration, preserveLocalEditor: false }));
+      await show({ ...note, content: storedSecond, version: 3 });
+      await show({ ...note, content: stored, version: 4 });
+      expect(text(editor)).toBe("甲乙一");
+    } finally {
+      await unmount();
     }
   });
 });

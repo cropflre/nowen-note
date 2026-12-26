@@ -11,6 +11,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import { useTranslation } from "react-i18next";
 import type { JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { TextSelection } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { EmptyEditorPlaceholder } from "./extensions/EmptyEditorPlaceholder";
 import Underline from "@tiptap/extension-underline";
@@ -58,8 +59,8 @@ import type {
 } from "@/components/editors/types";
 import { useFlushOnUnmount } from "@/components/editors/useFlushOnUnmount";
 import { useNarrowEditor } from "@/components/editors/useNarrowEditor";
-import { TableRowWithHeight } from "@/components/extensions/TableRowResizable";
 import { SoftKeyboardExtension } from "@/components/extensions/SoftKeyboardExtension";
+import { TableRowWithHeight } from "@/components/extensions/TableRowResizable";
 import {
   DEFAULT_WORD_PAGE_SETUP,
   WordImage,
@@ -80,6 +81,7 @@ import { api } from "@/lib/api";
 import { consumeSearchLocate, subscribeSearchLocate } from "@/lib/searchLocate";
 import { IndentExtension } from "@/lib/codeBlockIndent";
 import { detectFormat, markdownToTiptapJSON } from "@/lib/contentFormat";
+import { EditorOwnContent } from "@/lib/editorOwnContent";
 import { stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
 import { getRichTextExtensions } from "@/lib/richTextExtensions";
 import { isShortcutForOthers } from "@/lib/shortcutOwner";
@@ -263,10 +265,8 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
   const lastEmittedTitleRef = useRef(note.title || "");
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasPendingSaveRef = useRef(false);
-  const saveGenerationRef = useRef(0);
-  const ackedGenerationRef = useRef(0);
-  const lastLoadedVersionRef = useRef<number>(note.version ?? 0);
-  const lastLoadedContentRef = useRef<string>(note.content || "");
+  const ownContentRef = useRef(new EditorOwnContent());
+  const seenContentRef = useRef<string | null>(null);
   const isApplyingExternalRef = useRef(false);
   const isTitleComposingRef = useRef(false);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -395,16 +395,14 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
     hasPendingSaveRef.current = false;
     const snap = buildSnapshot();
     if (!snap) return;
-    saveGenerationRef.current += 1;
-    const gen = saveGenerationRef.current;
     onUpdate({
       content: snap.content,
       contentText: snap.contentText,
       title: snap.title,
       _noteId: noteIdRef.current,
-      _saveGeneration: gen,
+      _saveGeneration: ownContentRef.current.emit(noteIdRef.current, editor, snap.content),
     });
-  }, [buildSnapshot, onUpdate]);
+  }, [buildSnapshot, editor, onUpdate]);
 
   const scheduleSave = useCallback(() => {
     if (!editable) return;
@@ -450,69 +448,64 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
     emitHeadings(editor.state.doc);
   }, [editor, emitHeadings]);
 
-  // 切换笔记或接收远端更新
+  // 版本号单独变化时跟上新版本号；须排在下面的正文同步之前。
+  useEffect(() => {
+    ownContentRef.current.observe(note.id, note.content, note.version);
+  }, [note.id, note.content, note.version]);
+
+  // 切换笔记或接收外部修改
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    const isNoteSwitch = noteIdRef.current !== note.id;
-    if (isNoteSwitch) {
+    const noteChanged = noteIdRef.current !== note.id;
+    const opening = seenContentRef.current === null;
+    const contentChanged = seenContentRef.current !== note.content;
+    seenContentRef.current = note.content;
+    if (noteChanged) {
       flushSaveNow();
       noteIdRef.current = note.id;
-      titleRef.current = note.title || "";
-      setTitle(note.title || "");
-      hasPendingSaveRef.current = false;
-      saveGenerationRef.current = 0;
-      ackedGenerationRef.current = 0;
-      lastLoadedVersionRef.current = note.version ?? 0;
-      lastLoadedContentRef.current = note.content || "";
-      const nextDoc = parseInitialWordContent(note.content);
-      isApplyingExternalRef.current = true;
-      try {
-        editor.commands.setContent(nextDoc, { emitUpdate: false });
-        setPageSetup(extractPageSetupFromDoc(nextDoc as { content?: Array<{ type?: string; attrs?: Record<string, unknown> }> }));
-        setStats(countStats(editor.getText({ blockSeparator: "\n" }), nextDoc as { content?: Array<{ type?: string }> }));
-        emitHeadings(editor.state.doc);
-      } finally {
-        isApplyingExternalRef.current = false;
-      }
-      return;
     }
-
     if (
-      !hasPendingSaveRef.current &&
-      shouldSyncTitleValue({
-        inputValue: titleRef.current,
-        noteTitle: note.title || "",
-        isComposing: isTitleComposingRef.current,
-      })
+      noteChanged ||
+      (!hasPendingSaveRef.current &&
+        shouldSyncTitleValue({
+          inputValue: titleRef.current,
+          noteTitle: note.title || "",
+          isComposing: isTitleComposingRef.current,
+        }))
     ) {
       titleRef.current = note.title || "";
       lastEmittedTitleRef.current = note.title || "";
       setTitle(note.title || "");
     }
 
-    const incomingContent = note.content || "";
-    const incomingVersion = note.version ?? 0;
-    const hasUnconfirmedLocal =
-      hasPendingSaveRef.current || saveGenerationRef.current > ackedGenerationRef.current;
-    if (
-      !hasUnconfirmedLocal &&
-      incomingContent !== lastLoadedContentRef.current &&
-      incomingVersion >= lastLoadedVersionRef.current
-    ) {
-      lastLoadedVersionRef.current = incomingVersion;
-      lastLoadedContentRef.current = incomingContent;
-      const nextDoc = parseInitialWordContent(incomingContent);
-      isApplyingExternalRef.current = true;
-      try {
-        editor.commands.setContent(nextDoc, { emitUpdate: false });
-        setPageSetup(extractPageSetupFromDoc(nextDoc as { content?: Array<{ type?: string; attrs?: Record<string, unknown> }> }));
-        setStats(countStats(editor.getText({ blockSeparator: "\n" }), nextDoc as { content?: Array<{ type?: string }> }));
-        emitHeadings(editor.state.doc);
-      } finally {
-        isApplyingExternalRef.current = false;
-      }
+    if (!noteChanged && !contentChanged) return;
+    // 写回的是本编辑器早先发出的旧正文时保留现状，否则会丢掉之后的输入。
+    if (!noteChanged && ownContentRef.current.isStaleEcho(note, editor, hasPendingSaveRef.current || editor.view.composing)) return;
+    ownContentRef.current.adopt(note, editor);
+    if (!noteChanged && (opening || note.content === buildSnapshot()?.content)) return;
+
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
     }
-  }, [editor, emitHeadings, flushSaveNow, note.content, note.id, note.title, note.version]);
+    hasPendingSaveRef.current = false;
+    const nextDoc = parseInitialWordContent(note.content);
+    const { from, to } = editor.state.selection;
+    isApplyingExternalRef.current = true;
+    try {
+      editor.commands.setContent(nextDoc, { emitUpdate: false });
+      if (!noteChanged) {
+        const { doc, tr } = editor.state;
+        const place = (pos: number) => doc.resolve(Math.min(pos, doc.content.size));
+        editor.view.dispatch(tr.setSelection(TextSelection.between(place(from), place(to))));
+      }
+      setPageSetup(extractPageSetupFromDoc(nextDoc as { content?: Array<{ type?: string; attrs?: Record<string, unknown> }> }));
+      setStats(countStats(editor.getText({ blockSeparator: "\n" }), nextDoc as { content?: Array<{ type?: string }> }));
+      emitHeadings(editor.state.doc);
+    } finally {
+      isApplyingExternalRef.current = false;
+    }
+  }, [buildSnapshot, editor, emitHeadings, flushSaveNow, note]);
 
   useFlushOnUnmount(flushSaveNow);
 
@@ -535,15 +528,15 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
           saveTimerRef.current = null;
         }
         hasPendingSaveRef.current = false;
+        // 调用方已取走当前内容：之后外部写回的早先正文要能载入。
+        ownContentRef.current.handOver(buildSnapshot()?.content ?? null);
       },
       getSnapshot: buildSnapshot,
       acknowledgeSave: (ack) => {
         if (ack.noteId !== noteIdRef.current) return;
-        ackedGenerationRef.current = Math.max(ackedGenerationRef.current, ack.saveGeneration);
-        lastLoadedVersionRef.current = Math.max(lastLoadedVersionRef.current, ack.version);
-        if (!ack.preserveLocalEditor) {
-          lastLoadedContentRef.current = ack.content;
-        }
+        ownContentRef.current.acknowledge(ack);
+        // 服务端存下的就是编辑器里这份（可能补了隐藏块编号），写回来时不必重新载入。
+        seenContentRef.current = ack.content;
       },
       isReady: () => Boolean(editor && !editor.isDestroyed),
       getAgentSelection: () => editor && !editor.isDestroyed

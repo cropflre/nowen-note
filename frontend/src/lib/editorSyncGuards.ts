@@ -75,6 +75,22 @@ export function captureEditorCleanBaseline(
   };
 }
 
+/**
+ * 一次保存有了结果：服务器存下的正文在编辑器里就是送出的那一份。Word 不认服务器补的块编号，
+ * 两边一直不会逐字相同。只存标题时，正文的对应关系不变。
+ */
+export function baselineAfterSave(
+  previous: EditorCleanBaseline | null,
+  stored: PersistedNoteBody,
+  sentContent: string | undefined,
+  editorMode: string,
+): EditorCleanBaseline | null {
+  const shown = sentContent
+    ?? (previous?.noteId === stored.id && previous.noteContent === stored.content ? previous.editorContent : undefined);
+  if (shown === undefined) return previous;
+  return captureEditorCleanBaseline(stored, { content: shown, contentText: "", title: stored.title }, editorMode);
+}
+
 /** Unsaved edits exist only when the editor differs from the clean rendering of the persisted body. */
 export function hasUnsavedEditorChanges({
   note,

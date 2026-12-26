@@ -1386,9 +1386,6 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
 
       const parsed = parseContent(note.content);
       if (!isEquivalentTiptapDocument(editor, parsed)) {
-        if (!noteChanged && editor.view.composing) {
-          return;
-        }
         const previousSelection = editor.state.selection;
         // 标记正在设置内容，阻止 onUpdate 触发保存
         isSettingContent.current = true;

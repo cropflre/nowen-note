@@ -30,7 +30,12 @@ import { isCurrentlyOffline } from "@/lib/offlineRead";
 import { getServerNote } from "@/lib/serverNote";
 import { describeUnsentEdit } from "@/lib/unsentEdits";
 import { reportTransientNoteImageSource, stabilizeNoteContentForPersistence } from "@/lib/noteContentPersistence";
-import { resolveConfirmedTiptapContent, shouldSkipUnchangedTitleOnlyUpdate } from "@/lib/editorSyncGuards";
+import {
+  baselineAfterSave,
+  resolveConfirmedTiptapContent,
+  shouldSkipUnchangedTitleOnlyUpdate,
+  type EditorCleanBaseline,
+} from "@/lib/editorSyncGuards";
 import type { TFunction } from "i18next";
 import type * as Y from "yjs";
 import { getCurrentEditorSnapshot } from "./editorSnapshot";
@@ -94,6 +99,8 @@ interface EditorSaveOptions {
   reconcileActiveNoteFromStore: (reason: string, resolved?: MobileSyncAppliedDetail["resolvedNote"]) => Promise<void>;
   /** 编辑器绑定的协同文档；为空时正文走 REST 保存。 */
   collabYDocRef: React.MutableRefObject<Y.Doc | null>;
+  /** 存下的正文在编辑器里的样子，见 hasUnsavedEditorChanges。 */
+  cleanBaselineRef: React.MutableRefObject<EditorCleanBaseline | null>;
 }
 
 export function useEditorSave({
@@ -111,6 +118,7 @@ export function useEditorSave({
   t,
   reconcileActiveNoteFromStore,
   collabYDocRef,
+  cleanBaselineRef,
 }: EditorSaveOptions) {
   // 编辑器拆下来时还会交出最后几个字，那时笔记可能已经关掉。
   const openedNoteRef = useRef(activeNoteRef.current);
@@ -357,6 +365,9 @@ export function useEditorSave({
               preserveLocalEditor,
             });
           }
+          cleanBaselineRef.current = baselineAfterSave(
+            cleanBaselineRef.current, { id: updated.id, title: data.title, content: nextContent }, lastSentData.content, editorModeRef.current,
+          );
           actions.updateActiveNote({
             id: updated.id,
             version: updated.version,
@@ -418,6 +429,7 @@ export function useEditorSave({
     savedTimerRef,
     viewLockedIdsRef,
     collabYDocRef,
+    cleanBaselineRef,
     isOpen,
     retryLocalSave,
     scope,
@@ -564,7 +576,10 @@ export function useEditorSave({
         saveGeneration: 0,
         preserveLocalEditor: false,
       });
-      if (isOpen(updated.id)) activeNoteRef.current = updated;
+      if (isOpen(updated.id)) {
+        activeNoteRef.current = updated;
+        cleanBaselineRef.current = baselineAfterSave(cleanBaselineRef.current, updated, content, editorModeRef.current);
+      }
       actions.updateActiveNote(updated);
       actions.updateNoteInList({
         id: updated.id,
@@ -592,7 +607,7 @@ export function useEditorSave({
       if (!hasPendingNoteSyncConflict(currentNote.id)) keepForRetry(currentNote, baseVersion, { title, content, contentText }, { scope });
       if (isOpen(currentNote.id)) actions.setSyncStatus("error");
     }
-  }, [syncStatus, actions, t, activeNoteRef, editorHandleRef, saveInflightRef, savedTimerRef, collabYDocRef, isOpen, scope]);
+  }, [syncStatus, actions, t, activeNoteRef, editorHandleRef, saveInflightRef, savedTimerRef, collabYDocRef, cleanBaselineRef, isOpen, scope]);
 
   return { handleManualSync, handleUpdate };
 }

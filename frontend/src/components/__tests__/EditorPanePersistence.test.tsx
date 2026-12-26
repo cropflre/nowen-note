@@ -15,6 +15,7 @@ import { useRenamedNoteRefresh } from "../editorPane/useRenamedNoteRefresh";
 import { toast } from "@/lib/toast";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { isLargeRichTextSafeNote, prepareLargeRichTextNoteForDisplay } from "@/lib/largeRichTextSafeMode";
+import { captureEditorCleanBaseline, hasUnsavedEditorChanges, type EditorCleanBaseline } from "@/lib/editorSyncGuards";
 
 const api = vi.hoisted(() => ({
   updateNote: vi.fn(), updateNoteConfirmed: vi.fn(), getNote: vi.fn(), aiChat: vi.fn(),
@@ -86,6 +87,7 @@ function mountPane(
     saveInflightRef: { current: null },
     collabYDocRef: { current: liveDocument },
     viewLockedIdsRef: { current: new Set<string>() },
+    cleanBaselineRef: { current: null as EditorCleanBaseline | null },
     t: ((key: string) => key) as TFunction,
   };
   let restore!: () => Promise<void>;
@@ -128,6 +130,7 @@ function mountPane(
   return {
     activeNoteRef, actions, editor, save: handleUpdateRef.current!, restore, convert,
     manualSync, aiTitle, setEditorMode, editorModeRef: options.editorModeRef, reconcile, show, leave,
+    cleanBaselineRef: options.cleanBaselineRef,
   };
 }
 
@@ -454,6 +457,34 @@ describe("EditorPane persistence", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("DCC-004: 服务器在正文里补了编号、编辑器照旧显示时，存好以后不再当成有修改没保存", async () => {
+    const pane = mountPane();
+    /** 页面上的笔记和编辑器比：还有没有没交出去的修改。 */
+    const unsaved = (stored: Partial<Note>, shown: typeof edit) => hasUnsavedEditorChanges({
+      note: { ...initial, ...stored }, snapshot: shown, baseline: pane.cleanBaselineRef.current, editorMode: "md",
+    });
+    const stored = { ...initial, ...edit, content: "edited ^blk_1", version: 8 };
+    api.updateNote.mockResolvedValueOnce(stored);
+    await pane.save({ ...edit, _saveGeneration: 1 });
+    expect([unsaved(stored, edit), unsaved(stored, { ...edit, content: "edited more" })]).toEqual([false, true]);
+
+    // 接着只改了标题：正文和编辑器里的对应关系没变。
+    pane.activeNoteRef.current = stored;
+    const renamed = { ...stored, title: "Renamed", version: 9 };
+    api.updateNote.mockResolvedValueOnce(renamed);
+    await pane.save({ title: "Renamed", _noteId: initial.id });
+    expect(unsaved(renamed, { ...edit, title: "Renamed" })).toBe(false);
+
+    // 点一下同步也一样。
+    const synced = { ...stored, content: "edited ^blk_2", version: 10 };
+    safety.isServerBodyUntouched.mockReturnValue(true);
+    api.getNote.mockResolvedValue(stored);
+    api.updateNoteConfirmed.mockResolvedValue(synced);
+    pane.cleanBaselineRef.current = captureEditorCleanBaseline(stored, { content: "older", contentText: "older" }, "md");
+    await pane.manualSync();
+    expect(unsaved(synced, edit)).toBe(false);
   });
 
   it("DCC-004: manual save hands a conflict to conflict handling instead of overwriting the other device", async () => {

@@ -1,4 +1,4 @@
-import React, { useMemo, type Ref } from "react";
+import React, { useCallback, useMemo, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import type { NoteEditorHandle, NoteEditorProps } from "@/components/editors/types";
 import { resolveNoteViewer } from "@/lib/noteViewer";
@@ -33,7 +33,14 @@ export default function GuestNoteEditor({ shareToken, content, editorRef, editab
   const { t } = useTranslation();
   const viewer = resolveNoteViewer(content);
   const structured = viewer === "richtext" || viewer === "word";
-  const { noteId, title, content: body, contentText, contentFormat, noteType, version, updatedAt, isLocked } = content;
+  const { noteId, content: body, contentText, contentFormat, noteType, version, updatedAt, isLocked } = content;
+  // 前一次保存的回应带回来的标题，可能比访客刚写下的旧。
+  const [writtenTitle, setWrittenTitle] = useState<string | null>(null);
+  const title = writtenTitle ?? content.title;
+  const handleUpdate = useCallback<NoteEditorProps["onUpdate"]>((edit) => {
+    setWrittenTitle(edit.title);
+    return onUpdate(edit);
+  }, [onUpdate]);
   const note = useMemo<Note>(() => ({
     id: noteId || shareToken,
     userId: "",
@@ -64,7 +71,7 @@ export default function GuestNoteEditor({ shareToken, content, editorRef, editab
     // 编辑区自己滚动：工具栏不随正文滚走，纯文本编辑器也不会缩成两三行。
     <div className="shared-note-editor flex h-[calc(100dvh-12rem)] min-h-[420px] flex-col">
       <React.Suspense fallback={<div role="status">{t("sharedReader.editorLoading")}</div>}>
-        <Editor ref={editorRef} note={note} onUpdate={onUpdate} editable={editable} isGuest />
+        <Editor ref={editorRef} note={note} onUpdate={handleUpdate} editable={editable} isGuest />
       </React.Suspense>
     </div>
   );

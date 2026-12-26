@@ -49,7 +49,7 @@ it("mirrors typing immediately, protects an exact draft and saves the latest tex
   expect(loadDraft(note.id)?.content).toBe(literal + "new  ");
   act(() => vi.advanceTimersByTime(500));
   expect(onUpdate).toHaveBeenCalledTimes(1);
-  expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ content: literal + "new  ", contentText: literal + "new  ", _saveGeneration: 2 }));
+  expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ content: literal + "new  ", contentText: literal + "new  ", _saveGeneration: 1 }));
 });
 it("flushes pending typing on unmount and returns an exact snapshot", () => {
   render(); typeText("trailing  \n\n");
@@ -63,6 +63,48 @@ it("late acknowledgements and old props cannot replace newer local text", () => 
   render({ note: { ...note, content: "first", version: 2 } });
   expect(host.querySelector("textarea")!.value).toBe("second");
   expect(loadDraft(note.id)?.content).toBe("second");
+});
+const area = () => host.querySelector("textarea")!;
+/** 主编辑区的一次保存：先把送出的内容写进当前笔记，服务器存好后再给回执，最后换上新版本号。 */
+function saveInMainPane(content: string, saveGeneration: number, version: number) {
+  act(() => vi.advanceTimersByTime(500));
+  const saved = { ...note, content, contentText: content };
+  render({ note: { ...saved, version: version - 1 } });
+  // 纯文本原样存下，和编辑器里的一样，这时主编辑区带的是 preserveLocalEditor。
+  act(() => handle.current!.acknowledgeSave!({ noteId: note.id, version, content, saveGeneration, preserveLocalEditor: true }));
+  render({ note: { ...saved, version } });
+  return saved;
+}
+it("DCC-004: 自己存过以后，别的设备又改了同一篇就换上新内容，光标留在原来的文字旁", () => {
+  render(); typeText("第一段本机写的");
+  const saved = saveInMainPane("第一段本机写的", 1, 2);
+  act(() => { area().focus(); area().setSelectionRange(3, 5); });
+  const remote = "另一台设备加在前面\n第一段本机写的\n另一台设备加在后面";
+  render({ note: { ...saved, version: 3, content: remote, contentText: remote, title: "那边改的标题" } });
+  expect(area().value).toBe(remote);
+  expect(remote.slice(area().selectionStart, area().selectionEnd)).toBe("本机");
+  expect(host.querySelector("input")!.value).toBe("那边改的标题");
+  act(() => vi.advanceTimersByTime(1000));
+  expect(onUpdate).toHaveBeenCalledTimes(1);
+});
+it("DCC-004: 恢复历史版本或处理完冲突后换上选定的正文，不再停在刚才打的字上", () => {
+  render(); typeText("刚打的字");
+  act(() => handle.current!.discardPending!());
+  render({ note: { ...note, version: 5, content: "历史版本", contentText: "历史版本", title: "历史标题" } });
+  expect([area().value, host.querySelector("input")!.value]).toEqual(["历史版本", "历史标题"]);
+  act(() => vi.advanceTimersByTime(1000));
+  expect(onUpdate).not.toHaveBeenCalled();
+});
+it("DCC-004: 置顶之类的结果带回早先存的正文时，不盖掉之后打的字，也不取消它的保存", () => {
+  render(); typeText("一");
+  const saved = saveInMainPane("一", 1, 2);
+  typeText("一二");
+  render({ note: { ...saved, version: 3, isPinned: 1 } });
+  act(() => vi.advanceTimersByTime(500));
+  render({ note: { ...saved, version: 3, isPinned: 1, content: "一二", contentText: "一二" } });
+  render({ note: { ...saved, version: 3, isPinned: 1 } });
+  expect(area().value).toBe("一二");
+  expect(onUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ content: "一二" }));
 });
 it("supports empty text, readonly access and guest drafts stay out of local storage", () => {
   render(); typeText(""); act(() => handle.current!.flushSave());

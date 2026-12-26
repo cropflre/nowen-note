@@ -683,7 +683,17 @@
         { "file": "backend/tests/share-guest-edit.test.ts", "case": "访客改标题时主人也改了标题，保留主人的并提示冲突；只改标题不动正文" },
         { "file": "frontend/src/components/__tests__/SharedNoteViewGuestEditing.test.tsx", "case": "点开始编辑先载入最新内容，不从早先打开的旧内容改起" },
         { "file": "frontend/src/components/__tests__/SharedNoteViewGuestEditing.test.tsx", "case": "别人改过正文时留着访客写的，能复制，确认后才换成最新内容" },
-        { "file": "backend/tests/share-guest-edit.test.ts", "case": "访客改导图不会弄丢节点上的附件和任务，也不能把别的文件挂进来" }
+        { "file": "backend/tests/share-guest-edit.test.ts", "case": "访客改导图不会弄丢节点上的附件和任务，也不能把别的文件挂进来" },
+        { "file": "frontend/src/components/__tests__/EditorPanePersistence.test.tsx", "case": "DCC-004: 服务器在正文里补了编号、编辑器照旧显示时，存好以后不再当成有修改没保存" },
+        { "file": "frontend/src/components/__tests__/PlainTextEditor.test.tsx", "case": "DCC-004: 自己存过以后，别的设备又改了同一篇就换上新内容，光标留在原来的文字旁" },
+        { "file": "frontend/src/components/__tests__/PlainTextEditor.test.tsx", "case": "DCC-004: 恢复历史版本或处理完冲突后换上选定的正文，不再停在刚才打的字上" },
+        { "file": "frontend/src/components/__tests__/PlainTextEditor.test.tsx", "case": "DCC-004: 置顶之类的结果带回早先存的正文时，不盖掉之后打的字，也不取消它的保存" },
+        { "file": "frontend/src/components/__tests__/SharedNoteViewGuestEditing.test.tsx", "case": "DCC-004: 前一次保存的回应回来时，访客刚改的标题不变回旧的" },
+        { "file": "frontend/src/components/__tests__/WordDocumentEditor.test.tsx", "case": "DCC-004: 手机保存后原样写回的正文不重新载入，光标留在原处" },
+        { "file": "frontend/src/components/__tests__/WordDocumentEditor.test.tsx", "case": "DCC-004: Word 正文冲突处理后显示服务器上的内容，接着写不会盖掉它" },
+        { "file": "frontend/src/components/__tests__/WordDocumentEditor.test.tsx", "case": "DCC-004: 其他设备改了 Word 正文时载入新内容，光标留在原来的位置" },
+        { "file": "frontend/src/components/__tests__/WordDocumentEditor.test.tsx", "case": "DCC-004: 置顶等请求带回早先的 Word 正文时，后写的内容还在" },
+        { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-004: 只是点在一个词上（安卓键盘算作正在输入），别的设备的修改也照样显示，不会被旧正文盖掉" }
       ]
     },
     {

@@ -8,12 +8,18 @@ import { consumeSearchLocate, subscribeSearchLocate } from "@/lib/searchLocate";
 import { toast } from "@/lib/toast";
 import { notifyEditorContentChanged } from "@/lib/editorContentEvents";
 import { applyLineEditsToText, splitSourceLines } from "@/lib/editorLineModel";
+import { EditorOwnContent } from "@/lib/editorOwnContent";
 import { parsePlainTextLines } from "@/lib/novelEngine";
+import { textChanges } from "@/lib/textChanges";
 
 /** Approximates the line position by its share of the textarea's scroll height. */
 function scrollToLine(el: HTMLTextAreaElement, lineIndex: number, totalLines: number) {
   el.scrollTop = Math.max(0, (lineIndex / Math.max(1, totalLines)) * el.scrollHeight - el.clientHeight / 2);
 }
+
+/** 正文从 before 变成 after 以后，原来的位置落到哪里。 */
+const movedPosition = (before: string, after: string, at: number) => textChanges(before, after)
+  .reduce((next, { from, to, insert }) => (from < at ? next + insert.length - (Math.min(to, at) - from) : next), at);
 
 /** TXT never passes through Markdown, HTML or JSON parsing. */
 const PlainTextEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function PlainTextEditor(
@@ -27,27 +33,29 @@ const PlainTextEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function P
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const latest = useRef({ onUpdate, editable });
   latest.current = { onUpdate, editable };
-  const generation = useRef(0);
-  const dirty = useRef(false);
-  const pending = useRef<NoteEditorUpdatePayload | null>(null);
+  const ownContent = useRef(new EditorOwnContent());
+  const seenContent = useRef(note.content);
+  const caret = useRef<[number, number] | null>(null);
+  const pending = useRef<(NoteEditorUpdatePayload & { content: string }) | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  function discardPending() {
-    clearTimeout(timer.current);
-    pending.current = null;
-  }
   const flushSave = useCallback(() => {
     clearTimeout(timer.current);
     const payload = pending.current;
     pending.current = null;
-    if (payload) latest.current.onUpdate(payload);
+    if (!payload) return;
+    latest.current.onUpdate({ ...payload, _saveGeneration: ownContent.current.emit(payload._noteId!, snapshot, payload.content) });
   }, []);
 
   useImperativeHandle(ref, () => ({
-    flushSave, discardPending, getSnapshot: () => snapshot.current, isReady: () => true,
-    acknowledgeSave: (ack) => {
-      if (ack.noteId === note.id && ack.saveGeneration === generation.current && !ack.preserveLocalEditor) dirty.current = false;
+    flushSave, getSnapshot: () => snapshot.current, isReady: () => true,
+    discardPending: () => {
+      clearTimeout(timer.current);
+      pending.current = null;
+      // 调用方已取走当前内容：之后外部写回的早先正文要能载入。
+      ownContent.current.handOver(snapshot.current.content);
     },
+    acknowledgeSave: (ack) => ownContent.current.acknowledge(ack),
     getAgentSelection: () => {
       const el = textareaRef.current;
       if (!el) return "";
@@ -171,23 +179,45 @@ const PlainTextEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function P
   // 用布局阶段的清理：再晚一步，外层的编辑区已经拆掉，最后几个字就没人接收了。
   useLayoutEffect(() => () => flushSave(), [note.id, flushSave]);
 
+  // 版本号单独变化时跟上新版本号；须排在下面的正文同步之前。
   useEffect(() => {
-    // Split/share hosts return saved props rather than an imperative ACK.
-    if (!onLocalUpdate && note.content === snapshot.current.content && note.title === snapshot.current.title) dirty.current = false;
-    if (dirty.current && (note.content !== snapshot.current.content || note.title !== snapshot.current.title)) return;
-    snapshot.current = { content: note.content, contentText: note.content, title: note.title };
-    setContent(note.content);
-    setTitle(note.title);
-  }, [note.content, note.title, onLocalUpdate]);
+    ownContent.current.observe(note.id, note.content, note.version);
+  }, [note.id, note.content, note.version]);
 
-  function update(nextContent: string, nextTitle: string) {
-    if (!editable) return;
-    generation.current += 1;
-    dirty.current = true;
+  useEffect(() => {
+    const shown = snapshot.current;
+    // 写回的是自己早先发出的旧正文时保留现状，否则会丢掉之后的输入。
+    const outside = note.content !== seenContent.current && !ownContent.current.isStaleEcho(note, snapshot, pending.current !== null);
+    seenContent.current = note.content;
+    if (outside) ownContent.current.adopt(note, snapshot);
+    const nextContent = outside ? note.content : shown.content;
+    if (nextContent !== shown.content) {
+      clearTimeout(timer.current);
+      pending.current = null;
+      const el = textareaRef.current;
+      if (el && document.activeElement === el) {
+        caret.current = [movedPosition(shown.content, nextContent, el.selectionStart), movedPosition(shown.content, nextContent, el.selectionEnd)];
+      }
+    }
+    const nextTitle = pending.current ? shown.title : note.title;
+    if (nextContent === shown.content && nextTitle === shown.title) return;
     snapshot.current = { content: nextContent, contentText: nextContent, title: nextTitle };
     setContent(nextContent);
     setTitle(nextTitle);
-    const payload = { ...snapshot.current, _noteId: note.id, _saveGeneration: generation.current };
+  }, [note]);
+
+  // 光标原来在哪段文字旁边，换上别处改过的正文后还在那里。
+  useLayoutEffect(() => {
+    if (caret.current) textareaRef.current?.setSelectionRange(...caret.current);
+    caret.current = null;
+  }, [content]);
+
+  function update(nextContent: string, nextTitle: string) {
+    if (!editable) return;
+    snapshot.current = { content: nextContent, contentText: nextContent, title: nextTitle };
+    setContent(nextContent);
+    setTitle(nextTitle);
+    const payload = { ...snapshot.current, _noteId: note.id };
     pending.current = payload;
     // Protect typing before debounce fires, including close/refresh and failed saves.
     if (!isGuest) saveDraft({ noteId: note.id, editorMode: "tiptap", contentFormat: "plaintext", ...snapshot.current, baseVersion: note.version, savedAt: Date.now() });

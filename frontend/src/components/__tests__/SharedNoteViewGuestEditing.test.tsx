@@ -200,6 +200,26 @@ describe("分享页访客编辑", () => {
     expect(host.textContent).toContain("已保存");
   });
 
+  it("DCC-004: 前一次保存的回应回来时，访客刚改的标题不变回旧的", async () => {
+    await startEditing();
+    const hold = () => { let answer!: (response: Response) => void; answers.push(new Promise((resolve) => { answer = resolve; })); return answer; };
+    const [answerFirst, answerSecond] = [hold(), hold()];
+    await write("正文", "访客的标题");
+    await write("正文", "访客的标题二");
+    await act(async () => answerFirst(accept(saves[0].body)));
+    await settle();
+    // 第二次保存还没有结果，编辑器拿到的不能是第一次存下的标题。
+    expect(saves[1].body).toMatchObject({ title: "访客的标题二", baseTitle: "访客的标题" });
+    expect(editor.props.note.title).toBe("访客的标题二");
+
+    // 换成服务器上的最新内容后，以服务器的标题为准。
+    content = { ...content, title: "主人改的标题", version: 9 };
+    await act(async () => answerSecond(refuse(409, "VERSION_CONFLICT")));
+    await settle();
+    await press("载入最新内容");
+    expect(editor.props.note.title).toBe("主人改的标题");
+  });
+
   it("只改标题时不把正文带回去，正文不会被清空", async () => {
     await startEditing();
     await act(async () => { void editor.props.onUpdate({ title: "只改标题" }); });

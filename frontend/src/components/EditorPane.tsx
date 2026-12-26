@@ -1055,8 +1055,7 @@ function OrdinaryEditorPane({
 
   /**
    * Record the editor's clean rendering after a persisted body was loaded into it
-   * (note open, editor switch or remote apply). Local saves need no baseline: the
-   * persisted body is then the editor's own serialization.
+   * (note open, editor switch or remote apply). Local saves record it in useEditorSave.
    */
   function scheduleCleanBaselineCapture(noteId: string, noteContent: string): () => void {
     let cancelled = false;
@@ -1737,6 +1736,7 @@ function OrdinaryEditorPane({
     reconcileActiveNoteFromStore,
     collabYDocRef,
   });
+    cleanBaselineRef: editorCleanBaselineRef,
 
   const {
     beginEncryption,

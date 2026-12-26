@@ -438,6 +438,18 @@ describe("TiptapEditor 自动保存的回声不覆盖新输入", () => {
       await expectReplacedBy("另一台设备");
     });
 
+    it("DCC-004: 只是点在一个词上（安卓键盘算作正在输入），别的设备的修改也照样显示，不会被旧正文盖掉", async () => {
+      await mount(makeNote("remote-composing", bodyOf("hello")));
+      const { view } = editor();
+      const compose = (type: string) => act(async () => { view.dom.dispatchEvent(new CompositionEvent(type, { bubbles: true })); });
+      await compose("compositionstart");
+      expect(view.composing).toBe(true);
+      await act(async () => { setNote((note) => ({ ...note, version: 2, content: bodyOf("另一台设备") })); });
+      expect(text()).toBe("另一台设备");
+      await compose("compositionend");
+      await expectReplacedBy("另一台设备");
+    });
+
     it("别的设备改回了本机早先保存过的正文", async () => {
       await typeThroughAutosave("remote-revert");
       await act(async () => { confirmSave(emitted[0], 2); });

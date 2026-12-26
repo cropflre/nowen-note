@@ -127,7 +127,7 @@ describe("EditorPane save safety", () => {
     const fetchNoteSyncReceipt = vi.fn(async () => ({ phase: "conflict" }));
     const run = runInNewContext(ts.transpile(source + "\nhandleManualSync", { target: ts.ScriptTarget.ES2022 }), {
       useCallback: (fn: unknown) => fn, editorModeRef: { current: "tiptap" }, editorHandleRef: { current: editor }, activeNoteRef: { current: old },
-      syncStatus: "idle", saveInflightRef, savedTimerRef: { current: null }, collabYDocRef: { current: null }, isOpen: () => true, scope: "account",
+      syncStatus: "idle", saveInflightRef, savedTimerRef: { current: null }, collabYDocRef: { current: null }, cleanBaselineRef: { current: null }, isOpen: () => true, scope: "account",
       actions: { setActiveNote: vi.fn(), updateNoteTab: vi.fn(), updateNoteInList: vi.fn(), setSyncStatus: vi.fn(), setLastSynced: vi.fn() },
       api, triggerSyncNow, isMobileSyncEnabled, fetchNoteSyncReceipt, hasNativeSyncLocalAdminAdapter: () => true,
       reconcileActiveNoteFromStore: vi.fn(), toast, t: (key: string) => key,
