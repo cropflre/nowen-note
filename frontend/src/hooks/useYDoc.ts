@@ -104,7 +104,6 @@ export function useYDoc({ noteId, user, enabled, trackDurabilityState = true }: 
       durability: initialDurability,
     });
 
-    let lastReportedSyncStatus: "saving" | "queued" | "saved" | "error" | null = null;
     const applyDurability = (durability: ProviderDurabilityState) => {
       if (trackDurabilityStateRef.current) {
         setState((prev) =>
@@ -115,33 +114,21 @@ export function useYDoc({ noteId, user, enabled, trackDurabilityState = true }: 
       const currentActions = actionsRef.current;
       switch (durability.status) {
         case "saving":
-          if (lastReportedSyncStatus !== "saving") {
-            lastReportedSyncStatus = "saving";
-            currentActions.setSyncStatus("saving");
-          }
+          currentActions.setSyncStatus("saving");
           break;
         case "local":
-          if (lastReportedSyncStatus !== "queued") {
-            lastReportedSyncStatus = "queued";
-            currentActions.setSyncStatus("queued");
-          }
+          currentActions.setSyncStatus("queued");
           break;
         case "saved":
           // 接上共享文档以前写的字走普通保存，那边还没送到就不能说已经保存。
           if (isNoteSaving(noteId) || hasUnsentText(noteId)) break;
-          if (lastReportedSyncStatus !== "saved") {
-            lastReportedSyncStatus = "saved";
-            currentActions.setSyncStatus("saved");
-          }
+          currentActions.setSyncStatus("saved");
           if (durability.lastPersistedAt) {
             currentActions.setLastSynced(durability.lastPersistedAt);
           }
           break;
         case "error":
-          if (lastReportedSyncStatus !== "error") {
-            lastReportedSyncStatus = "error";
-            currentActions.setSyncStatus("error");
-          }
+          currentActions.setSyncStatus("error");
           break;
         case "idle":
           break;
@@ -155,7 +142,6 @@ export function useYDoc({ noteId, user, enabled, trackDurabilityState = true }: 
         );
       }
       if (status === "disconnected" && provider.getDurabilityState().dirty) {
-        lastReportedSyncStatus = "queued";
         actionsRef.current.setSyncStatus("queued");
       }
     });

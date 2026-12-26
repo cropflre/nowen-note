@@ -8,6 +8,7 @@ import type { SyncStatus } from "@/store/AppContext";
 import type { NoteDraft } from "@/lib/draftStorage";
 import type { NoteEditorHandle, NoteEditorUpdatePayload } from "../editors/types";
 import { useEditorSave } from "../editorPane/useEditorSave";
+import { useQueuedStatus } from "../editorPane/queuedStatus";
 import { useDraftRecovery } from "../editorPane/useDraftRecovery";
 import { useNoteAI } from "../editorPane/useNoteAI";
 import { useNoteFormatConversion } from "../editorPane/useNoteFormatConversion";
@@ -100,6 +101,7 @@ function mountPane(
     manualSync = useEditorSave({
       ...options, activeNoteId: view.noteId, flagEditing: vi.fn(), syncStatus: view.status, reconcileActiveNoteFromStore: vi.fn(),
     }).handleManualSync;
+    useQueuedStatus({ noteId: view.noteId, syncStatus: view.status, actions: options.actions });
     restore = useDraftRecovery({
       ...options, activeNote: note, pendingDraft, setPendingDraft: vi.fn(), persistCurrentEditorSnapshotDraft: vi.fn(),
     }).handleRestoreDraft;

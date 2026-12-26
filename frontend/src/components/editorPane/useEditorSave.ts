@@ -12,7 +12,7 @@ import { emitEditorEvent } from "@/lib/editorPluginRegistry";
 import type { EditorMode } from "@/lib/editorMode";
 import { putWithReconcile, makeFetchLatestNoteVersion, is409Error, isAborted } from "@/lib/optimisticLockApi";
 import { getYjsProvider } from "@/lib/yjsProvider";
-import { enqueue as enqueueOfflineMutation, getQueue, isWaitingForCreate, subscribe as subscribeOfflineQueue } from "@/lib/offlineQueue";
+import { enqueue as enqueueOfflineMutation, getQueue, isWaitingForCreate } from "@/lib/offlineQueue";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import {
   discardSupersededNoteUpdates,
@@ -448,34 +448,6 @@ export function useEditorSave({
     () => (getSyncStatus ? getSyncStatus() : syncStatusRef.current),
     [getSyncStatus],
   );
-
-  // The queue, not the last request, knows whether this note still waits for upload.
-  const queuedNoteIdRef = useRef<string | null>(null);
-  const shownNoteIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (shownNoteIdRef.current !== activeNoteId) {
-      // The status is shared by all notes: at this point it still describes the note that was left.
-      shownNoteIdRef.current = activeNoteId;
-      queuedNoteIdRef.current = null;
-      if (readSyncStatus() !== "idle") actions.setSyncStatus("idle");
-    }
-    if (!activeNoteId) return;
-    const showQueueState = () => {
-      const currentStatus = readSyncStatus();
-      if (getQueue().some((item) => item.noteId === activeNoteId)) {
-        queuedNoteIdRef.current = activeNoteId;
-        if (currentStatus === "idle" || currentStatus === "saved") actions.setSyncStatus("queued");
-      } else if (queuedNoteIdRef.current === activeNoteId) {
-        queuedNoteIdRef.current = null;
-        if (currentStatus === "queued") {
-          actions.setSyncStatus("idle");
-          actions.setLastSynced(new Date().toISOString());
-        }
-      }
-    };
-    showQueueState();
-    return subscribeOfflineQueue(showQueueState);
-  }, [activeNoteId, actions, readSyncStatus]);
 
   const handleManualSync = useCallback(async () => {
     const currentNote = activeNoteRef.current;

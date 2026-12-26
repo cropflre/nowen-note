@@ -160,6 +160,7 @@ import { createHeadingsStore } from "./editorPane/headingsStore";
 import { getNotebookIcon } from "./editorPane/notebookTree";
 import { MoveTreeItem } from "./editorPane/MoveTreeItem";
 import { SyncIndicator } from "./editorPane/SyncIndicator";
+import { QueuedStatusWatcher } from "./editorPane/queuedStatus";
 
 const loadWordDocumentEditor = () => import("@/components/WordDocumentEditor");
 const loadPptDocumentEditor = () => import("@/components/PptDocumentEditor");
@@ -208,7 +209,10 @@ function ConversionAwareEditorPane(props: EditorPaneProps) {
   if (conversion) return <EncryptedNoteConversionDialog key={conversion.id} noteId={conversion.id} note={conversion.note} onClose={() => setConversion(null)} />;
   return state.activeNote && isEncryptedNoteFormat(state.activeNote.contentFormat)
     ? <EncryptedNotePane key={state.activeNote.id} note={state.activeNote} />
-    : <EncryptedConversionEditorGuard key={state.activeNote ? `${state.activeNote.id}:${state.activeNote.contentFormat}` : "empty"} noteId={state.activeNote?.id ?? null}><OrdinaryEditorPane {...props} onEncryptNote={(note) => setConversion({ id: note.id, note })} /></EncryptedConversionEditorGuard>;
+    : <EncryptedConversionEditorGuard key={state.activeNote ? `${state.activeNote.id}:${state.activeNote.contentFormat}` : "empty"} noteId={state.activeNote?.id ?? null}>
+      <QueuedStatusWatcher noteId={state.activeNote?.id ?? null} />
+      <OrdinaryEditorPane {...props} onEncryptNote={(note) => setConversion({ id: note.id, note })} />
+    </EncryptedConversionEditorGuard>;
 }
 
 /** 独立订阅 syncStatus/lastSyncedAt 的轻量叶组件，避免按键保存状态抖动引起整个 EditorPane 与编辑器整树重绘。 */

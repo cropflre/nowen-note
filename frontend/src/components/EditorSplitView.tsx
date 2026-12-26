@@ -31,6 +31,7 @@ import { loadDraft, reviewDraftsOnOpen } from "@/lib/draftStorage";
 import { rememberPageBody } from "@/lib/noteBody";
 import { useSettledNote } from "@/components/editorPane/useDraftRecovery";
 import { useEditorSave } from "@/components/editorPane/useEditorSave";
+import { useQueuedStatus } from "@/components/editorPane/queuedStatus";
 import { SyncIndicator } from "@/components/editorPane/SyncIndicator";
 import {
   clampEditorSplitRatio,
@@ -328,6 +329,7 @@ function SplitEditorPaneRuntime({
     collabYDocRef: useRef(null),
     cleanBaselineRef: useRef(null),
   });
+  useQueuedStatus({ noteId: note?.id ?? null, syncStatus, actions: paneActions });
   useSettledNote({ noteRef, editorHandleRef, show: setNote, enabled: !duplicateDocument });
   useEffect(() => {
     if (note) rememberPageBody(note.id, note);

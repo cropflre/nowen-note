@@ -52,7 +52,9 @@ describe("EditorPane mobile header", () => {
   it("reserves room for the menu when the saved time and cloud receipt arrive", () => {
     const header = mobileHeaderSource().split("</header>")[0];
     const indicator = indicatorSource.split("function SyncIndicator(")[1].split("</button>")[0];
-    expect(header).toMatch(/<SyncStatusBadge[^>]*className="min-w-0 shrink /);
+    expect(header).toMatch(/<EditorSyncStatusBadge[^>]*className="min-w-0 shrink /);
+    // 这一层只负责订阅状态，样式要原样交给徽标。
+    expect(editorPaneSource).toMatch(/function EditorSyncStatusBadge\([\s\S]*?<SyncStatusBadge\s+className=\{className\}/);
     // 桌面端分屏时主栏也会很窄，同样由保存状态让位，不能把菜单挤出去。
     expect(indicator).toContain('className="flex min-w-0 items-center');
     expect(indicator).toMatch(/hidden sm:inline[^"]*">· \{formatAppTime/);
