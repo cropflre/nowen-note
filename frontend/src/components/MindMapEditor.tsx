@@ -1,3 +1,6 @@
+import "./diagram/MindMapCanvas.css";
+import "./diagram/NodeToolbar.css";
+import { useDismissLayer } from "./diagram/useDiagramLayer";
 import { BranchEditor, BranchImage, BranchTitle, NoteBadge } from "./diagram/BranchContent";
 import { isNodeImage, nodePicture, pictureSize, pinPicture, rebaseMarks } from "@/lib/diagram/nodeContent";
 import { exportNodePictures } from "@/lib/diagram/nodePicture";
@@ -7,7 +10,7 @@ import { aiXmpMetadata } from "@/lib/aiExportMetadata";
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { flushSync } from "react-dom";
 import {
-  BrainCircuit, Plus, Edit2,
+  BrainCircuit, Plus, PencilLine, ListPlus, Scissors, ClipboardPaste,
   ZoomIn, ZoomOut, Maximize2, Minimize2, Scan,
   Loader2, Check, Map as MapIcon, Image, FileImage, FileDown, MoreHorizontal,
   Undo2, Redo2, PanelLeft, ChevronLeft, ChevronRight, ChevronDown, Link as LinkIcon, StickyNote, ExternalLink, FileText, ArrowDownToLine, Spline, Square, Search as SearchIcon, ChevronUp, AlertTriangle, X, Copy, Sparkles
@@ -96,19 +99,9 @@ const FlowchartCanvas = React.lazy(() => import("@/components/flowchart/Flowchar
 /* ===== macOS-style Mindmap Theme Tokens ===== */
 const MT = {
   canvasBg: "var(--mm-canvas-bg, #f5f5f7)",
-  canvasDot: "var(--mm-canvas-dot, rgba(0,0,0,0.06))",
   toolbarBtn: "p-1.5 rounded-md hover:bg-black/[0.04] dark:hover:bg-white/[0.06] text-tx-secondary transition-colors duration-150 ease-out w-8 h-8 flex items-center justify-center",
   toolbarBtnActive: "bg-black/[0.06] dark:bg-white/[0.08] text-accent-primary",
   toolbarBtnDisabled: "opacity-30 pointer-events-none",
-  nodeShadow: "var(--mm-node-shadow, 0 1px 3px rgba(0,0,0,0.06))",
-  nodeShadowHover: "var(--mm-node-shadow-hover, 0 2px 8px rgba(0,0,0,0.10))",
-  nodeRadius: "12px",
-  nodeSelectedRing: "ring-2 ring-blue-400/40 dark:ring-blue-500/30 ring-offset-1 dark:ring-offset-zinc-900",
-  rootBg: "linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)",
-  rootText: "#ffffff",
-  rootShadow: "0 2px 12px rgba(99,102,241,0.25)",
-  edgeStroke: "var(--mm-edge-stroke, rgba(148,163,184,0.5))",
-  edgeWidth: 1.5,
   menuCls: "backdrop-blur-xl rounded-[12px] shadow-lg shadow-black/[0.08] dark:shadow-black/30 border border-black/[0.06] dark:border-white/[0.08] py-1",
   menuBgCls: "bg-white/90 dark:bg-zinc-900/90",
   menuHover: "hover:bg-black/[0.04] dark:hover:bg-white/[0.06]",
@@ -504,16 +497,6 @@ function flattenNodes(node: LayoutNode): LayoutNode[] {
   return result;
 }
 
-/* ===== 颜色方案 ===== */
-const DEPTH_COLORS = [
-  { bg: "rgb(99,102,241)", text: "#fff", border: "rgb(99,102,241)" },
-  { bg: "#f0f4ff", text: "rgb(55,65,81)", border: "#dbeafe" },
-  { bg: "#f8fafc", text: "rgb(55,65,81)", border: "#e2e8f0" },
-  { bg: "#fafafa", text: "rgb(55,65,81)", border: "#e5e7eb" },
-  { bg: "#fafafa", text: "rgb(55,65,81)", border: "#e5e7eb" },
-  { bg: "#fafafa", text: "rgb(55,65,81)", border: "#e5e7eb" },
-];
-
 /* ===== Theme templates ===== */
 interface ThemeTemplate {
   name: string;
@@ -547,10 +530,6 @@ const THEME_TEMPLATES: ThemeTemplate[] = [
     { bg: "#3f3f46", text: "#fafafa", border: "#52525b", accent: "#a1a1aa" },
   ]},
 ];
-
-function getNodeColor(depth: number) {
-  return DEPTH_COLORS[Math.min(depth, DEPTH_COLORS.length - 1)];
-}
 
 /** 与嵌入快照共用渲染；导出不限节点数，也不截断文字。 */
 export function buildMindMapExportSvg(data: MindMapData, images?: ReadonlyMap<string, string>) {
@@ -646,17 +625,20 @@ export function getMindMapEdgeGeometry(
   return { x1, y1, x2, y2, controlX: (x1 + x2) / 2 };
 }
 
-const Edge = React.memo(function Edge({ from, to }: { from: LayoutNode; to: LayoutNode }) {
+const Edge = React.memo(function Edge({ from, to, tone, active }: {
+  from: LayoutNode; to: LayoutNode; tone?: number; active: boolean;
+}) {
   const { x1, y1, x2, y2, controlX: mx } = getMindMapEdgeGeometry(from, to);
   return (
     <path
       d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`}
       fill="none"
-      stroke={MT.edgeStroke}
-      strokeWidth={MT.edgeWidth}
+      data-mm-edge={to.id}
+      data-mm-tone={tone}
+      data-active={active}
+      strokeLinecap="round"
       vectorEffect="non-scaling-stroke"
       shapeRendering="geometricPrecision"
-      className=""
     />
   );
 });
@@ -666,7 +648,7 @@ const NODE_ICON_CLASS = "relative inline-flex items-center mr-1 shrink-0 !min-w-
 
 /* ===== 节点组件 ===== */
 const NodeBox = React.memo(function NodeBox({
-  node, isSelected, isEditing, editValue,
+  node, tone, isSelected, isEditing, editValue,
   onSelect, onDoubleClick, onEditChange, onEditSubmit,
   onToggleCollapse, isMobile, onContextMenu, nodeData,
   markerIcons, isSearchMatch, isSearchActive, onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd,
@@ -674,6 +656,7 @@ const NodeBox = React.memo(function NodeBox({
   onTouchDragStart, onTouchDragMove, onTouchDragEnd, resizeLabel, onOpenNote, onOpenAttachments, onOpenRemark,
 }: {
   node: LayoutNode;
+  tone?: number;
   resizeLabel: string;
   isSelected: boolean;
   isEditing: boolean;
@@ -711,9 +694,9 @@ const NodeBox = React.memo(function NodeBox({
   const linkedNoteId = getLinkedNoteId(nodeData?.link);
   const attachmentNames = getAttachmentNames(nodeData?.attachments);
   const inputRef = useRef<HTMLInputElement>(null);
-  const color = getNodeColor(node.depth);
+  const opensLeft = !!node.parent && node.x < node.parent.x;
   const isRoot = node.depth === 0;
-  const hasChildren = node.children.length > 0 || node.collapsed;
+  const hasChildren = !!nodeData?.children?.length;
   const collapsedDescendantCount = node.collapsed && nodeData
     ? countMindMapDescendants(nodeData)
     : 0;
@@ -727,7 +710,7 @@ const NodeBox = React.memo(function NodeBox({
     }
   };
 
-    useEffect(() => {
+  useEffect(() => {
     if (isEditing && inputRef.current) {
       inputRef.current.focus();
       inputRef.current.select();
@@ -735,7 +718,7 @@ const NodeBox = React.memo(function NodeBox({
   }, [isEditing]);
 
   return (
-    <g>
+    <g data-mm-tone={tone}>
       <foreignObject
         x={node.x}
         y={node.y}
@@ -747,6 +730,7 @@ const NodeBox = React.memo(function NodeBox({
           data-mindmap-node-id={node.id}
           data-mindmap-node-depth={node.depth}
           data-mindmap-node-surface="true"
+          data-selected={isSelected}
           data-mindmap-drop-placement={isDragTarget ? dragPlacement ?? undefined : undefined}
           className={cn(
             "relative flex items-center h-full px-3 rounded-[12px] cursor-pointer select-none transition-colors duration-150 ease-out text-sm font-medium whitespace-nowrap overflow-hidden group",
@@ -765,14 +749,11 @@ const NodeBox = React.memo(function NodeBox({
             width: "100%",
             height: "100%",
             boxSizing: "border-box",
-            background: isRoot ? (nodeData?.style?.bg || MT.rootBg) : (nodeData?.style?.bg || color.bg),
-            color: isRoot ? (nodeData?.style?.color || MT.rootText) : (nodeData?.style?.color || color.text),
-            border: `1px solid ${nodeData?.style?.border || color.border}`,
-            boxShadow: isSelected
-              ? "0 0 0 2px rgba(59,130,246,0.65), 0 4px 12px rgba(59,130,246,0.18)"
-              : isRoot ? MT.rootShadow : MT.nodeShadow,
+            background: nodeData?.style?.bg,
+            color: nodeData?.style?.color,
+            borderColor: nodeData?.style?.border,
             fontSize: isRoot ? 14 : 13,
-            fontWeight: isRoot ? 700 : 500,
+            fontWeight: isRoot ? 700 : node.depth === 1 ? 600 : 500,
             touchAction: isMobile ? "none" : undefined,
           }}
           draggable={!!onDragStart && !isEditing}
@@ -906,22 +887,24 @@ const NodeBox = React.memo(function NodeBox({
       {/* 折叠/展开按钮 */}
       {hasChildren && !isEditing && (
         <foreignObject
-          x={node.x + node.width - 2}
+          x={opensLeft ? node.x - 18 : node.x + node.width - 2}
           y={node.y + node.height / 2 - 10}
           width={20}
           height={20}
+          overflow="visible"
         >
-          <div
-            className="w-5 h-5 rounded-full bg-white dark:bg-zinc-800 border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
+          <button
+            type="button"
+            className="mm-fold"
+            aria-expanded={!node.collapsed}
+            aria-label={t("mindMap.shortcutCollapse") + " · " + node.text}
             onPointerDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
             onClick={(e) => { e.stopPropagation(); onToggleCollapse(); }}
           >
-            {node.collapsed ? (
-              <span className="text-tx-secondary text-[9px] font-bold">+{collapsedDescendantCount}</span>
-            ) : (
-              <span className="text-tx-secondary text-[10px] font-bold">−</span>
-            )}
-          </div>
+            {node.collapsed ? <span>+{collapsedDescendantCount}</span> : <span>−</span>}
+          </button>
         </foreignObject>
       )}
 
@@ -933,10 +916,11 @@ const NodeBox = React.memo(function NodeBox({
 
 /* ===== Floating toolbar: HTML absolute overlay ===== */
 function FloatingToolbar({
-  position, isRoot, isMobile, currentMarkers, onOpenAttachments, onConvertToTasks, convertBlocked,
+  position, canvas, isRoot, isMobile, currentMarkers, onOpenAttachments, onConvertToTasks, convertBlocked,
   onAddChild, onAddSibling, onEdit, onDelete, onAddMarker, onSetLink, onContent, onSetColor, currentStyle, onApplyTheme, onStartRelation, onCreateBoundary, onFocusNode, onCopy, onCut, onPaste, t,
 }: {
-  position: { x: number; y: number };
+  position: { x: number; top: number; bottom: number };
+  canvas: { width: number; height: number };
   isRoot: boolean;
   isMobile: boolean;
   onAddChild: () => void;
@@ -963,46 +947,86 @@ function FloatingToolbar({
   t: (key: string) => string;
 }) {
   const [showMore, setShowMore] = useState(false);
-  const [menuSpace, setMenuSpace] = useState({ above: false, height: 300 });
   const [showMarkers, setShowMarkers] = useState(false);
   const markerButtonRef = useRef<HTMLButtonElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  React.useLayoutEffect(() => {
+    const bar = toolbarRef.current!;
+    const measure = () => setSize({ width: bar.offsetWidth, height: bar.offsetHeight });
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
 
-  
+  // 以屏幕像素留出间距，缩放画布时也能指回节点。底部放不下时翻到上方。
+  const margin = 8;
+  const gap = 11;
+  const left = Math.max(margin, Math.min(position.x - size.width / 2, canvas.width - size.width - margin));
+  const above = position.bottom + gap + size.height + margin > canvas.height && position.top > canvas.height - position.bottom;
+  const y = above ? position.top - gap - size.height : position.bottom + gap;
+  const top = Math.max(margin, Math.min(y, canvas.height - size.height - margin));
+  const pointer = Math.max(20, Math.min(size.width - 20, position.x - left));
+  const belowMenu = canvas.height - top - size.height;
+  const menuAbove = belowMenu < 326 && top > belowMenu;
+  const menuWidth = Math.min(268, canvas.width - margin * 2);
+  const menuHeight = Math.max(100, Math.min(310, (menuAbove ? top : belowMenu) - 16));
+
+  useDismissLayer(() => {
+    setShowMore(false);
+    moreRef.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, showMore);
+
   useEffect(() => {
     if (!showMore) return;
-    const close = (e: MouseEvent) => {
-      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setShowMore(false);
+    const close = (e: PointerEvent) => {
+      if (!moreRef.current?.contains(e.target as Node)) setShowMore(false);
     };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    document.addEventListener("pointerdown", close, true);
+    return () => document.removeEventListener("pointerdown", close, true);
   }, [showMore]);
 
   return (
     <div
+      ref={toolbarRef}
+      role="group"
+      aria-label={t("mindMap.title")}
       data-mindmap-floating-toolbar="true"
-      className="absolute z-40 flex items-center gap-1.5"
-      style={{ left: position.x, top: position.y, transform: "translateX(-50%)" }}
+      data-side={above ? "above" : "below"}
+      data-compact={isMobile || canvas.width < 460}
+      className="mm-node-bar absolute z-40 flex items-center"
+      style={{ left, top, transformOrigin: `${pointer}px ${above ? "bottom" : "top"}` }}
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+      onTouchEnd={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " " || e.key === "Tab" || showMore) e.stopPropagation();
+      }}
     >
-      <button className={cn("flex items-center gap-1 rounded-full border border-accent-primary bg-accent-primary text-white font-medium shadow-md transition-opacity duration-150 ease-out hover:opacity-90 active:opacity-80", isMobile ? "px-3.5 py-2 text-xs" : "px-3 py-1.5 text-[11px]")}
-        onClick={(e) => { e.stopPropagation(); onAddChild(); }}>
-        <Plus size={isMobile ? 14 : 10} />
-        <span className="hidden sm:inline">{t("mindMap.addChild")}</span>
+      <span aria-hidden="true" className="mm-node-pointer" style={{ left: pointer }} />
+      <button type="button" className="mm-node-action mm-node-child"
+        aria-label={t("mindMap.addChild")} title={t("mindMap.addChild") + " · Tab"} onClick={onAddChild}>
+        <Plus size={16} strokeWidth={2.6} />
+        <span>{t("mindMap.addChild")}</span>
       </button>
       {!isRoot && (
-        <button className={cn("flex items-center gap-1 rounded-full bg-gray-100 dark:bg-white/[0.08] text-gray-700 dark:text-gray-200 font-medium hover:bg-gray-200 dark:hover:bg-white/[0.12] active:bg-gray-300 dark:active:bg-white/[0.16] transition-colors duration-150 ease-out shadow-sm border border-gray-200/80 dark:border-white/[0.08]", isMobile ? "px-3.5 py-2 text-xs" : "px-3 py-1.5 text-[11px]")}
-          onClick={(e) => { e.stopPropagation(); onAddSibling(); }}>
-          <MoreHorizontal size={isMobile ? 14 : 10} />
-          <span className="hidden sm:inline">{t("mindMap.addSibling")}</span>
+        <button type="button" className="mm-node-action mm-node-sibling"
+          aria-label={t("mindMap.addSibling")} title={t("mindMap.addSibling") + " · Enter"} onClick={onAddSibling}>
+          <ListPlus size={17} />
+          <span>{t("mindMap.addSibling")}</span>
         </button>
       )}
-      <button className={cn("flex items-center gap-1 rounded-full bg-gray-100 dark:bg-white/[0.08] text-gray-700 dark:text-gray-200 font-medium hover:bg-gray-200 dark:hover:bg-white/[0.12] active:bg-gray-300 dark:active:bg-white/[0.16] transition-colors duration-150 ease-out shadow-sm border border-gray-200/80 dark:border-white/[0.08]", isMobile ? "px-3.5 py-2 text-xs" : "px-3 py-1.5 text-[11px]")}
-        onClick={(e) => { e.stopPropagation(); onEdit(); }}>
-        <Edit2 size={isMobile ? 14 : 10} />
-        <span className="hidden sm:inline">{t("mindMap.editNode")}</span>
+      <span aria-hidden="true" className="mm-node-divider" />
+      <button type="button" className="mm-node-action mm-node-edit"
+        aria-label={t("mindMap.editNode")} title={t("mindMap.editNode") + " · F2"} onClick={onEdit}>
+        <PencilLine size={16} />
+        <span>{t("mindMap.editNode")}</span>
       </button>
       <button
         ref={markerButtonRef}
@@ -1011,10 +1035,10 @@ function FloatingToolbar({
         title={t("mindMap.markers")}
         aria-haspopup="dialog"
         aria-expanded={showMarkers}
-        className={cn("rounded-full bg-gray-100 dark:bg-white/[0.08] text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-white/[0.12] active:bg-gray-300 dark:active:bg-white/[0.16] transition-colors duration-150 ease-out shadow-sm border border-gray-200/80 dark:border-white/[0.08]", isMobile ? "p-2" : "p-1.5")}
-        onClick={(e) => { e.stopPropagation(); setShowMore(false); setShowMarkers((open) => !open); }}
+        className="mm-node-action mm-node-flag"
+        onClick={() => { setShowMore(false); setShowMarkers(open => !open); }}
       >
-        <Flag size={isMobile ? 14 : 10} />
+        <Flag size={16} fill={currentMarkers?.length ? "currentColor" : "none"} />
       </button>
       {showMarkers && (
         <DiagramPopover
@@ -1027,36 +1051,35 @@ function FloatingToolbar({
         </DiagramPopover>
       )}
       <div className="relative" ref={moreRef}>
-        <button className={cn("rounded-full bg-gray-100 dark:bg-white/[0.08] text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-white/[0.12] active:bg-gray-300 dark:active:bg-white/[0.16] transition-colors duration-150 ease-out shadow-sm border border-gray-200/80 dark:border-white/[0.08]", isMobile ? "p-2" : "p-1.5")}
-          aria-haspopup="true" aria-expanded={showMore} aria-label={t("common.more")}
-          onClick={(e) => {
-            e.stopPropagation();
-            const rect = e.currentTarget.getBoundingClientRect();
-            const canvas = e.currentTarget.closest("[data-mindmap-floating-toolbar]")?.parentElement?.getBoundingClientRect();
-            const top = rect.top - (canvas?.top ?? 0);
-            const bottom = (canvas?.bottom || window.innerHeight) - rect.bottom;
-            setMenuSpace({ above: bottom < 312 && top > bottom, height: Math.max(100, Math.min(300, Math.max(top, bottom) - 12)) });
-            setShowMore(!showMore);
-          }}>
-          <MoreHorizontal size={isMobile ? 14 : 10} />
+        <button type="button" className="mm-node-action mm-node-more"
+          aria-expanded={showMore} aria-label={t("common.more")} title={t("common.more")}
+          onClick={() => { setShowMarkers(false); setShowMore(open => !open); }}>
+          {showMore ? <X size={17} /> : <MoreHorizontal size={18} />}
         </button>
         {showMore && (
-          <div className={cn("absolute right-0 min-w-[180px] z-50 overflow-auto overscroll-contain", MT.menuCls, MT.menuBgCls,
-            menuSpace.above ? "bottom-full mb-1.5" : "top-full mt-1.5")} style={{ maxHeight: menuSpace.height }}>
+          <div data-mindmap-node-menu="true"
+            className={cn("mm-node-menu absolute z-50 overflow-auto overscroll-contain",
+              menuAbove ? "bottom-full mb-3" : "top-full mt-3")}
+            style={{
+              maxHeight: menuHeight, width: menuWidth,
+              right: -6 - Math.max(0, margin + menuWidth - left - size.width),
+            }}>
             <div className="px-3 py-1 text-[10px] text-tx-tertiary uppercase tracking-wider">{t("mindMap.nodeColors")}</div>
-            <div className="flex flex-wrap gap-1 px-3 py-1">
+            <div className="mm-node-swatches">
               {currentStyle?.bg && (
-                <button className="w-6 h-6 rounded-full border-2 border-black/20 dark:border-white/20 flex items-center justify-center text-[10px]"
-                  onClick={(e) => { e.stopPropagation(); onSetColor(undefined); setShowMore(false); }} title={t("mindMap.clearColor")}>\u2715</button>
+                <button className="text-tx-secondary"
+                  onClick={(e) => { e.stopPropagation(); onSetColor(undefined); setShowMore(false); }} title={t("mindMap.clearColor")}><X size={13} /></button>
               )}
               {NODE_COLORS.map((nc) => (
-                <button key={nc.bg} className="w-6 h-6 rounded-full border border-black/10 dark:border-white/10 hover:scale-110 transition-transform duration-150 ease-out"
-                  style={{ background: nc.bg }} title={nc.bg}
-                  onClick={(e) => { e.stopPropagation(); onSetColor({ bg: nc.bg, color: nc.color, border: nc.bg }); setShowMore(false); }} />
+                <button key={nc.bg} aria-pressed={currentStyle?.bg === nc.bg}
+                  style={{ background: nc.bg, color: nc.color }} title={nc.bg}
+                  onClick={(e) => { e.stopPropagation(); onSetColor({ bg: nc.bg, color: nc.color, border: nc.bg }); setShowMore(false); }}>
+                  {currentStyle?.bg === nc.bg && <Check size={14} strokeWidth={3} />}
+                </button>
               ))}
             </div>
             <div className="h-px bg-black/[0.06] dark:bg-white/[0.08] my-1" />
-            <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-tx-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
+            <button
               onClick={(e) => {
                 e.stopPropagation();
                 if (moreRef.current) onSetLink(moreRef.current);
@@ -1064,7 +1087,7 @@ function FloatingToolbar({
               }}>
               <LinkIcon size={14} className="text-accent-primary" /> {t("mindMap.setLink")}
             </button>
-            <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-tx-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
+            <button
               onClick={(e) => {
                 e.stopPropagation();
                 if (moreRef.current) onOpenAttachments(moreRef.current);
@@ -1077,7 +1100,7 @@ function FloatingToolbar({
               ["note", "mindMap.setNote", StickyNote],
               ["format", "mindMap.formatTitle", Type],
             ] as const).map(([kind, label, Icon]) => (
-              <button key={kind} className="flex w-full items-center gap-3 px-3 py-2 text-sm text-tx-primary hover:bg-app-hover"
+              <button key={kind}
                 onClick={e => {
                   e.stopPropagation();
                   if (moreRef.current) onContent(kind, moreRef.current);
@@ -1089,7 +1112,7 @@ function FloatingToolbar({
             <button
               data-mindmap-convert-tasks="true"
               aria-disabled={convertBlocked ? true : undefined}
-              className={cn("w-full flex items-center gap-2 px-3 py-2 text-sm text-left text-tx-primary transition-colors duration-150 ease-out", convertBlocked ? "cursor-default" : "hover:bg-black/[0.04] dark:hover:bg-white/[0.06]")}
+              className="text-left"
               onClick={(e) => {
                 e.stopPropagation();
                 if (convertBlocked) return;
@@ -1105,7 +1128,7 @@ function FloatingToolbar({
             <div className="h-px bg-black/[0.06] dark:bg-white/[0.08] my-1" />
             <div className="px-3 py-1 text-[10px] text-tx-tertiary uppercase tracking-wider">{t("mindMap.themes")}</div>
             {THEME_TEMPLATES.map((theme, idx) => (
-              <button key={theme.name} className="w-full flex items-center gap-2 px-3 py-2 text-sm text-tx-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
+              <button key={theme.name}
                 onClick={(e) => { e.stopPropagation(); onApplyTheme(idx); setShowMore(false); }}>
                 <span className="flex gap-0.5">{theme.colors.map((c, ci) => <span key={ci} className="w-3 h-3 rounded-full" style={{ background: c.bg }} />)}</span>
                 {t(theme.nameKey)}
@@ -1113,29 +1136,29 @@ function FloatingToolbar({
             ))}
             <div className="h-px bg-black/[0.06] dark:bg-white/[0.08] my-1" />
             {onFocusNode && (
-            <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-tx-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
+            <button
               onClick={(e) => { e.stopPropagation(); onFocusNode(); setShowMore(false); }}>
               <Scan size={14} className="text-emerald-500" /> {t("mindMap.focusNode")}
             </button>
             )}
-            <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-tx-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
+            <button
               onClick={(e) => { e.stopPropagation(); onCopy(); setShowMore(false); }}>
-              <span className="text-[14px]">⎘</span> {t("mindMap.copyNode")} <span className="ml-auto text-[10px] text-tx-tertiary">Ctrl+C</span>
+              <Copy size={14} /> {t("mindMap.copyNode")} <span className="ml-auto text-[10px] text-tx-tertiary">Ctrl+C</span>
             </button>
-            <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-tx-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
+            <button
               onClick={(e) => { e.stopPropagation(); onCut(); setShowMore(false); }}>
-              <span className="text-[14px]">✂</span> {t("mindMap.cutNode")} <span className="ml-auto text-[10px] text-tx-tertiary">Ctrl+X</span>
+              <Scissors size={14} /> {t("mindMap.cutNode")} <span className="ml-auto text-[10px] text-tx-tertiary">Ctrl+X</span>
             </button>
-            <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-tx-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
+            <button
               onClick={(e) => { e.stopPropagation(); onPaste(); setShowMore(false); }}>
-              <span className="text-[14px]">⧉</span> {t("mindMap.pasteNode")} <span className="ml-auto text-[10px] text-tx-tertiary">Ctrl+V</span>
+              <ClipboardPaste size={14} /> {t("mindMap.pasteNode")} <span className="ml-auto text-[10px] text-tx-tertiary">Ctrl+V</span>
             </button>
             <div className="h-px bg-black/[0.06] dark:bg-white/[0.08] my-1" />
-            <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-tx-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
+            <button
               onClick={(e) => { e.stopPropagation(); onStartRelation(); setShowMore(false); }}>
               <Spline size={14} className="text-amber-500" /> {t("mindMap.addRelation")}
             </button>
-            <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-tx-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
+            <button
               onClick={(e) => { e.stopPropagation(); onCreateBoundary(); setShowMore(false); }}>
               <Square size={14} className="text-cyan-500" /> {t("mindMap.addBoundary")}
             </button>
@@ -1148,10 +1171,11 @@ function FloatingToolbar({
 
 /* ===== Outline panel ===== */
 function OutlinePanel({
-  mapData, selectedNodeId, onSelectNode, onAddChild, onEdit, onToggleCollapse,
+  mapData, tones, selectedNodeId, onSelectNode, onAddChild, onEdit, onToggleCollapse,
   editNodeId, editValue, onEditChange, onEditSubmit, t,
 }: {
   mapData: MindMapData;
+  tones: ReadonlyMap<string, number>;
   selectedNodeId: string | null;
   onSelectNode: (id: string) => void;
   onAddChild: (parentId: string) => void;
@@ -1174,22 +1198,25 @@ function OutlinePanel({
     const isSelected = selectedNodeId === node.id;
     return (
       <div key={node.id}>
-        <div className={cn("flex items-center gap-1 px-2 py-1 rounded cursor-pointer text-sm transition-colors duration-150 ease-out group",
-          isSelected && "bg-app-active text-accent-primary",
+        <div data-mm-outline={node.id} data-mm-tone={tones.get(node.id)} data-selected={isSelected}
+          className={cn("flex items-center gap-1 px-2 py-1 cursor-pointer text-sm transition-colors duration-150 ease-out group",
+          isSelected && "text-tx-primary",
           !isSelected && "hover:bg-black/[0.03] dark:hover:bg-white/[0.04] text-tx-primary"
-        )} style={{ paddingLeft: depth * 20 + 8 }}
+        )} style={{ paddingLeft: depth * 16 + 6 }}
           onClick={() => onSelectNode(node.id)} onDoubleClick={() => onEdit(node.id, node.text)}>
           {hasChildren ? (
-            <button className="p-0.5 hover:bg-black/[0.06] dark:hover:bg-white/[0.08] rounded transition-colors duration-150 ease-out"
+            <button className="mm-outline-toggle" type="button"
+              aria-expanded={!node.collapsed} aria-label={t("mindMap.shortcutCollapse") + " · " + node.text}
+              onKeyDown={e => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); onToggleCollapse(node.id); }}>
-              {node.collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+              <ChevronRight size={12} strokeWidth={2.5} />
             </button>
-          ) : <span className="w-4" />}
+          ) : <span className="mm-outline-dot" aria-hidden="true" />}
           {isEditing ? (
             <input ref={inputRef} value={editValue} onChange={(e) => onEditChange(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onEditSubmit(); } if (e.key === "Escape") onEditSubmit(); }}
               onBlur={onEditSubmit} className="flex-1 min-w-0 border-b border-accent-primary bg-transparent text-sm outline-none" />
-          ) : <span className="truncate flex-1 text-xs">{node.text}</span>}
+          ) : <span className="truncate flex-1 text-xs"><BranchTitle node={node} /></span>}
         </div>
         {hasChildren && !node.collapsed && <div>{node.children.map((c) => renderNode(c, depth + 1))}</div>}
       </div>
@@ -1197,7 +1224,7 @@ function OutlinePanel({
   };
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div className="mm-outline flex flex-col h-full overflow-hidden">
       <div className="px-3 py-2 border-b border-app-border flex items-center gap-2">
         <PanelLeft size={14} className="text-accent-primary" />
         <span className="text-xs font-semibold text-tx-primary">{t("mindMap.outline")}</span>
@@ -2796,7 +2823,7 @@ export default function MindMapCenter({
 
     const onWheel = (e: WheelEvent) => {
       const target = e.target as HTMLElement;
-      if (target.closest("input, textarea, [contenteditable='true']")) return;
+      if (target.closest("input, textarea, [contenteditable='true'], [data-mindmap-floating-toolbar]")) return;
 
       e.preventDefault();
 
@@ -3205,16 +3232,30 @@ export default function MindMapCenter({
     return () => window.removeEventListener("keydown", handler);
   }, [editingNodeId, handleDeleteConnector, hasVisibleConnector, selectedConnector]);
 
-  const nodeById = useMemo(() => {
-    const map = new Map<string, MindMapNode>();
-    if (!mapData) return map;
-    const walk = (node: MindMapNode) => {
-      map.set(node.id, node);
-      node.children?.forEach(walk);
+  // 在布局拆成左右两侧之前分配颜色。折叠和聚焦不改变同一分支的颜色。
+  const { nodeById, tones } = useMemo(() => {
+    const nodeById = new Map<string, MindMapNode>();
+    const tones = new Map<string, number>();
+    const walk = (node: MindMapNode, tone: number) => {
+      nodeById.set(node.id, node);
+      tones.set(node.id, tone);
+      node.children?.forEach((child, index) => walk(child, tone || (index % 6) + 1));
     };
-    walk(mapData.root);
-    return map;
-  }, [mapData]);
+    if (mapData) walk(mapData.root, 0);
+    return { nodeById, tones };
+  }, [mapData?.root]);
+
+  const selectedPath = useMemo(() => {
+    const path = new Set<string>();
+    const id = selectedNodeIds.length > 1 ? null : selectedNodeIds[0] ?? selectedNodeId;
+    let node = id ? layoutNodeById.get(id) : null;
+    while (node?.parent) {
+      path.add(node.id);
+      node = node.parent;
+    }
+    return path;
+  }, [layoutNodeById, selectedNodeId, selectedNodeIds]);
+  const branchTheme = THEME_TEMPLATES.find(theme => theme.name === mapData?.theme)?.colors[0].accent;
 
   const [showMiniMap, setShowMiniMap] = useState(!isMobile);
 
@@ -3771,17 +3812,19 @@ export default function MindMapCenter({
       )}
 
       {/* Center: Mind Map Canvas */}
-      <div className={cn("flex-1 flex flex-col overflow-hidden transition-colors duration-150 ease-out", !activeMap && !documentMode && !embeddedMode && "hidden")} ref={containerRef} data-mindmap-id={activeMap?.id} style={{ background: MT.canvasBg }}>
+      <div className={cn("flex-1 flex flex-col overflow-hidden transition-colors duration-150 ease-out", !activeMap && !documentMode && !embeddedMode && "hidden")} ref={containerRef} data-mindmap-id={activeMap?.id}
+        data-mm-editor={isFlowchart ? undefined : true}
+        style={{ background: MT.canvasBg, "--mm-theme": branchTheme } as React.CSSProperties}>
         {parseAiProvenance(mapData?.aiProvenance) && <AiGeneratedNotice />}
         {activeMap && mapData ? (
           <>
             {/* Toolbar：放不下时按钮换到下一行，保证都看得见；手机上改为横向滑动 */}
-            <div className={cn("px-2 sm:px-4 py-2 border-b border-app-border/40 flex items-center justify-between bg-app-surface/30 gap-1", !isMobile && "flex-wrap")}>
+            <div className={cn("mm-header px-2 sm:px-4 py-2 border-b border-app-border/40 flex items-center justify-between bg-app-surface/30 gap-1", !isMobile && "flex-wrap")}>
               <div
                 className={cn("flex items-center gap-2 min-w-[80px]", !isMobile && "flex-grow")}
                 // 给标题留约 100 像素，再加上旁边当前显示的按钮；不够就让工具栏换行，而不是把标题挤没
                 style={isMobile ? undefined : {
-                  flexBasis: 100 + (embeddedMode ? 60 : 90) + (embeddedMode || documentMode ? 0 : 90)
+                  flexBasis: 100 + (isFlowchart ? 0 : 38) + (embeddedMode ? 60 : 90) + (embeddedMode || documentMode ? 0 : 90)
                     + (mapData.isTemplate ? 40 : 0) + (focusedNodeId ? 100 : 0),
                 }}
               >
@@ -3803,6 +3846,7 @@ export default function MindMapCenter({
                     <ChevronLeft size={16} /><span className="hidden sm:inline">{t("mindMapCardI18n.allMaps")}</span>
                   </button>
                 )}
+                {!isFlowchart && !isMobile && <span className="mm-emblem" aria-hidden="true"><BrainCircuit size={16} /><Sparkles size={10} /></span>}
                 <h1 className="text-sm font-semibold text-tx-primary truncate max-w-[120px] sm:max-w-[300px]">
                   {activeMap.title}
                 </h1>
@@ -3835,13 +3879,13 @@ export default function MindMapCenter({
                     <span className="hidden sm:inline">{t("mindMap.saving")}</span>
                   </span>
                 ) : (
-                  <span className="flex items-center gap-1 text-xs text-green-500 flex-shrink-0">
+                  <span className="mm-saved flex items-center gap-1 text-xs text-green-500 flex-shrink-0">
                     <Check size={12} />
                     <span className="hidden sm:inline">{t("mindMap.saved")}</span>
                   </span>
                 )}
               </div>
-              <div className={cn("flex min-w-0 items-center gap-1", isMobile ? "hide-scrollbar overflow-x-auto [&>*]:shrink-0" : "ml-auto flex-wrap justify-end")}>
+              <div className={cn("mm-controls flex min-w-0 items-center gap-1", isMobile ? "hide-scrollbar overflow-x-auto [&>*]:shrink-0" : "ml-auto flex-wrap justify-end")}>
                 {/* Edit: Undo / Redo */}
                 <button onClick={handleUndo} disabled={!canUndo}
                   className={cn(MT.toolbarBtn, canUndo ? "" : MT.toolbarBtnDisabled)}
@@ -3855,7 +3899,7 @@ export default function MindMapCenter({
                 {!isFlowchart && (<>
                 <button onClick={() => setShowOutline((v) => !v)}
                   className={cn(MT.toolbarBtn, showOutline ? MT.toolbarBtnActive : "")}
-                  title={t("mindMap.outline")}><PanelLeft size={16} /></button>
+                  aria-pressed={showOutline} title={t("mindMap.outline")}><PanelLeft size={16} /></button>
                 <button
                   onClick={() => {
                     const newMode: "right" | "left-right" = layoutMode === "right" ? "left-right" : "right";
@@ -3883,7 +3927,7 @@ export default function MindMapCenter({
                 >
                   <ZoomOut size={16} />
                 </button>
-                <span className="text-xs text-tx-tertiary w-12 text-center tabular-nums hidden sm:inline-block font-medium">
+                <span className="mm-zoom text-xs text-tx-tertiary w-12 text-center tabular-nums hidden sm:inline-block font-medium">
                   {Math.round(zoom * 100)}%
                 </span>
                 <button
@@ -3918,6 +3962,7 @@ export default function MindMapCenter({
                       ? "bg-app-active text-accent-primary"
                       : "hover:bg-app-hover text-tx-secondary"
                   )}
+                  aria-pressed={showMiniMap}
                   title={t("mindMap.miniMap")}
                 >
                   <MapIcon size={16} />
@@ -4072,13 +4117,14 @@ export default function MindMapCenter({
               </div>
             )}
 
-            <div className="flex-1 flex overflow-hidden">
+            <div className={cn("flex-1 flex overflow-hidden", !isFlowchart && showOutline && "max-[540px]:flex-col")}>
               {showOutline && !isFlowchart && (
-                <div className="w-[240px] min-w-[200px] border-r border-app-border/40 bg-app-surface/30 shrink-0 overflow-hidden">
+                <div className="w-[240px] min-w-[200px] border-r border-app-border/40 bg-app-surface/30 shrink-0 overflow-hidden max-[540px]:h-[30%] max-[540px]:w-full max-[540px]:border-b max-[540px]:border-r-0">
                   <OutlinePanel
                     mapData={mapData!}
+                    tones={tones}
                     selectedNodeId={selectedNodeId}
-                    onSelectNode={(id) => { setSelectedNodeId(id); setEditingNodeId(null); }}
+                    onSelectNode={(id) => { setSelectedNodeId(id); setSelectedNodeIds([id]); setEditingNodeId(null); }}
                     onAddChild={handleAddChild}
                     onEdit={(id, text) => { setEditingNodeId(id); setEditValue(text); }}
                     onToggleCollapse={handleToggleCollapse}
@@ -4112,10 +4158,9 @@ export default function MindMapCenter({
             >
               <div
                 ref={setCanvasNode}
-                className="absolute inset-0"
+                className="mm-board absolute inset-0"
+                data-large={layoutNodes.length > 160}
                 style={{
-                  backgroundImage: `radial-gradient(circle, var(--mm-canvas-dot, rgba(0,0,0,0.06)) 1px, transparent 1px)`,
-                  backgroundSize: "20px 20px",
                   userSelect: "none",
                   touchAction: "none",
                   cursor: isPanning ? "grabbing" : isSpacePressed ? "grab" : "crosshair",
@@ -4150,8 +4195,8 @@ export default function MindMapCenter({
                 >
                 <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
                 {/* Edges */}
-                {edges.map((e, i) => (
-                  <Edge key={`${e.from.id}-${e.to.id}-${i}`} from={e.from} to={e.to} />
+                {edges.map(e => (
+                  <Edge key={e.to.id} from={e.from} to={e.to} tone={tones.get(e.to.id)} active={selectedPath.has(e.to.id)} />
                 ))}
                 {/* Relation lines and boundaries */}
                 <MindMapConnectorShapes relations={mapData.relations} boundaries={mapData.boundaries} nodes={layoutNodeById} />
@@ -4172,6 +4217,7 @@ export default function MindMapCenter({
                     key={n.id}
                     resizeLabel={t("auditI18n.resizeNode")}
                     node={n}
+                    tone={tones.get(n.id)}
                     isSelected={selectedNodeIds.length > 0 ? selectedNodeIds.includes(n.id) : selectedNodeId === n.id}
                     isSearchMatch={searchResults.includes(n.id)}
                     isSearchActive={searchResults.length > 0 && searchIndex >= 0 && searchResults[searchIndex] === n.id}
@@ -4294,20 +4340,13 @@ export default function MindMapCenter({
                   if (!node) return null;
                   return (
                     <FloatingToolbar
-                      position={(() => {
-                        const container = canvasEl;
-                        if (!container) return { x: 0, y: 0 };
-                        const rect = container.getBoundingClientRect();
-                        let x = pan.x + (node.x + node.width / 2) * zoom;
-                        let y = pan.y + (node.y + node.height + 4) * zoom;
-                        // 工具栏按中心定位，左右都要留出半个宽度，窄屏才不会被切掉一半。
-                        const halfWidth = (isMobile ? 232 : 344) / 2;
-                        const toolbarHeight = 36;
-                        const pad = 8;
-                        x = Math.max(halfWidth + pad, Math.min(x, rect.width - halfWidth - pad));
-                        y = Math.max(pad, Math.min(y, rect.height - toolbarHeight - pad));
-                        return { x, y };
-                      })()}
+                      key={toolbarNodeId}
+                      canvas={canvasSize}
+                      position={{
+                        x: pan.x + (node.x + node.width / 2) * zoom,
+                        top: pan.y + node.y * zoom,
+                        bottom: pan.y + (node.y + node.height) * zoom,
+                      }}
                       isRoot={node.depth === 0} isMobile={isMobile}
                       onAddChild={() => handleAddChild(node.id)}
                       onAddSibling={() => handleAddSibling(node.id)}
@@ -4370,7 +4409,7 @@ export default function MindMapCenter({
               {/* MiniMap 小地图：放在 canvasRef 外面，固定在视口右下角，不随 pan 移动 */}
               {showMiniMap && layoutNodes.length > 0 && (
                 <div
-                  className="absolute right-2 bottom-2 sm:right-3 sm:bottom-3 z-20 bg-white/90 dark:bg-zinc-800/90 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.1] rounded-[10px] shadow-lg shadow-black/[0.06] overflow-hidden"
+                  className="mm-mini absolute right-2 bottom-2 sm:right-3 sm:bottom-3 z-20 overflow-hidden"
                   style={{ width: isMobile ? 140 : 180, height: isMobile ? 90 : 120 }}
                 >
                   <svg
@@ -4395,37 +4434,17 @@ export default function MindMapCenter({
                       }
                     }}
                   >
-                    {/* 连线 */}
-                    {edges.map((e, i) => {
-                      const x1 = e.from.x + e.from.width;
-                      const y1 = e.from.y + e.from.height / 2;
-                      const x2 = e.to.x;
-                      const y2 = e.to.y + e.to.height / 2;
-                      return (
-                        <line
-                          key={`mini-e-${i}`}
-                          x1={x1} y1={y1} x2={x2} y2={y2}
-                          stroke={MT.edgeStroke}
-                          strokeWidth={2}
-                          className=""
-                        />
-                      );
+                    {edges.map(e => {
+                      const { x1, y1, x2, y2 } = getMindMapEdgeGeometry(e.from, e.to);
+                      return <line key={e.to.id} x1={x1} y1={y1} x2={x2} y2={y2}
+                        data-mm-tone={tones.get(e.to.id)} stroke="var(--mm-branch)" strokeWidth={2} />;
                     })}
-                    {/* 节点 */}
-                    {layoutNodes.map((n) => {
-                      const color = getNodeColor(n.depth);
-                      return (
-                        <rect
-                          key={`mini-n-${n.id}`}
-                          x={n.x} y={n.y}
-                          width={n.width} height={n.height}
-                          rx={4}
-                          fill={color.bg}
-                          stroke={color.border}
-                          strokeWidth={2}
-                        />
-                      );
-                    })}
+                    {layoutNodes.map(n => (
+                      <rect key={n.id} data-mm-mini={n.id} data-mm-tone={tones.get(n.id)}
+                        data-active={selectedPath.has(n.id) || n.id === selectedNodeId}
+                        x={n.x} y={n.y} width={n.width} height={n.height} rx={8}
+                        fill="var(--mm-branch)" />
+                    ))}
                     {/* 视口指示框 */}
                     {canvasEl && (() => {
                       const cr = canvasEl.getBoundingClientRect();
@@ -4437,8 +4456,8 @@ export default function MindMapCenter({
                         <rect
                           x={vpX} y={vpY}
                           width={vpW} height={vpH}
-                          fill="rgba(99,102,241,0.06)"
-                          stroke="rgba(99,102,241,0.6)"
+                          fill="var(--color-accent-primary)" fillOpacity={0.06}
+                          stroke="var(--color-accent-primary)" strokeOpacity={0.55}
                           strokeWidth={2}
                           rx={3}
                         />
@@ -4459,7 +4478,7 @@ export default function MindMapCenter({
             )}
             </div>
             {!isMobile && !isFlowchart && (
-            <div className="px-4 py-1.5 border-t border-app-border/40 bg-app-surface/20 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-tx-tertiary">
+            <div className="mm-shortcuts px-4 py-1.5 border-t border-app-border/40 bg-app-surface/20 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-tx-tertiary">
               <span><kbd className="px-1 py-0.5 rounded border border-app-border bg-app-bg text-[10px]">Tab</kbd> {t("mindMap.shortcutAdd")}</span>
               <span><kbd className="px-1 py-0.5 rounded border border-app-border bg-app-bg text-[10px]">Enter</kbd> {t("mindMap.shortcutSibling")}</span>
               <span><kbd className="px-1 py-0.5 rounded border border-app-border bg-app-bg text-[10px]">Shift+Tab</kbd> {t("mindMap.shortcutPromote")}</span>

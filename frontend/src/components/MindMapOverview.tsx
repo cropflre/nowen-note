@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
+import { MotionConfig, motion } from "framer-motion";
 import {
   ArrowUpRight,
   BrainCircuit,
@@ -132,24 +132,30 @@ function MiniMindMapPreview({ palette }: { palette: CardPalette }) {
         width="60"
         height="24"
         rx="12"
-        className="fill-app-elevated stroke-app-border transition-transform duration-300 group-hover:scale-[1.03]"
+        className="fill-app-elevated stroke-app-border motion-safe:transition-transform duration-300 motion-safe:group-hover:scale-[1.03]"
         strokeWidth="1.5"
       />
-      <circle cx="40" cy="42" r="4.5" className={palette.nodePrimary} />
+      <g className={palette.nodePrimary}>
+        <circle cx="36" cy="40" r="1.5" />
+        <circle cx="43" cy="40" r="1.5" />
+        <path d="M36 44 Q39.5 48 43 44 Q39.5 52 36 44" />
+        <path className="origin-center [transform-box:fill-box] motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:rotate-45"
+          d="M79 20 Q80 27 86 27 Q80 28 79 34 Q78 28 72 27 Q78 27 79 20" />
+      </g>
       <rect x="49" y="39.5" width="26" height="5" rx="2.5" className="fill-tx-tertiary/35" />
 
       {/* 右侧三个悬停轻舒展的子节点 */}
-      <g className="transition-transform duration-300 ease-out group-hover:translate-x-1.5 group-hover:-translate-y-0.5">
+      <g className="motion-safe:transition-transform duration-300 ease-out motion-safe:group-hover:translate-x-1.5 motion-safe:group-hover:-translate-y-0.5">
         <rect x="146" y="11" width="66" height="18" rx="9" className="fill-app-elevated/95 stroke-app-border" strokeWidth="1.2" />
         <circle cx="157" cy="20" r="3.5" className={palette.nodeSoft} />
         <rect x="165" y="18" width="34" height="4" rx="2" className="fill-tx-tertiary/30" />
       </g>
-      <g className="transition-transform duration-300 ease-out group-hover:translate-x-2">
+      <g className="motion-safe:transition-transform duration-300 ease-out motion-safe:group-hover:translate-x-2">
         <rect x="156" y="33" width="58" height="18" rx="9" className="fill-app-elevated/95 stroke-app-border" strokeWidth="1.2" />
         <circle cx="167" cy="42" r="3.5" className={palette.nodePrimary} />
         <rect x="175" y="40" width="28" height="4" rx="2" className="fill-tx-tertiary/30" />
       </g>
-      <g className="transition-transform duration-300 ease-out group-hover:translate-x-1.5 group-hover:translate-y-0.5">
+      <g className="motion-safe:transition-transform duration-300 ease-out motion-safe:group-hover:translate-x-1.5 motion-safe:group-hover:translate-y-0.5">
         <rect x="144" y="55" width="62" height="18" rx="9" className="fill-app-elevated/95 stroke-app-border" strokeWidth="1.2" />
         <circle cx="155" cy="64" r="3.5" className={palette.nodeSoft} />
         <rect x="163" y="62" width="30" height="4" rx="2" className="fill-tx-tertiary/30" />
@@ -306,6 +312,7 @@ export default function MindMapOverview({
   };
 
   return (
+    <MotionConfig reducedMotion="user">
     <section
       className="relative h-full w-full overflow-y-auto bg-app-bg text-tx-primary"
       aria-label={t("mindMapCardI18n.allMaps")}
@@ -700,5 +707,6 @@ export default function MindMapOverview({
         )}
       </div>
     </section>
+    </MotionConfig>
   );
 }
