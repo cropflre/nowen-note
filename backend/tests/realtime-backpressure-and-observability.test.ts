@@ -41,6 +41,20 @@ test("a requested whole document on its way is no backlog, what waits behind it 
   assert.equal(evaluateRealtimeBackpressure(MAX_WS_PENDING_BYTES + 1, { type: "y:sync" }, 0), "close_stalled");
 });
 
+test("E11 the event loop delay is measured on request, and many readers share one measurement", async () => {
+  // 第一次读就要量得到眼前的卡顿。
+  const readings = Array.from({ length: 20 }, () => getRuntimeObservabilitySnapshot());
+  assert.equal(new Set(readings).size, 1);
+  setTimeout(() => { const until = performance.now() + 300; while (performance.now() < until); }, 100);
+  const blocked = (await readings[0]).eventLoopDelayMs;
+  assert.ok(blocked.max >= 200, JSON.stringify(blocked));
+
+  // 采样间隔本身不是延迟，空闲时应接近 0。机器忙时单次会偏高，几次里有一次对就行。
+  const idle: number[] = [];
+  while (idle.length < 5 && !idle.some((p50) => p50 < 8)) idle.push((await getRuntimeObservabilitySnapshot()).eventLoopDelayMs.p50);
+  assert.ok(idle.some((p50) => p50 < 8), String(idle));
+});
+
 test("E11 runtime observability redacts query params and enforces admin-only access on /runtime", async () => {
   resetRuntimeObservabilityForTests();
   recordSlowRequest({
@@ -58,7 +72,7 @@ test("E11 runtime observability redacts query params and enforces admin-only acc
     requestId: "req-fast-1",
   });
 
-  const snap = getRuntimeObservabilitySnapshot();
+  const snap = await getRuntimeObservabilitySnapshot();
   assert.equal(snap.slowRequests.totalCount, 1);
   assert.equal(snap.slowRequests.recent.length, 1);
   const serialized = JSON.stringify(snap);
@@ -90,7 +104,7 @@ test("E11 runtime observability redacts query params and enforces admin-only acc
     headers: { "X-User-Id": "obs-admin" },
   });
   assert.equal(ok.status, 200);
-  const body = await ok.json() as ReturnType<typeof getRuntimeObservabilitySnapshot>;
+  const body = await ok.json() as Awaited<ReturnType<typeof getRuntimeObservabilitySnapshot>>;
   assert.equal(typeof body.memory.rssMB, "number");
   assert.equal(typeof body.eventLoopDelayMs.p95, "number");
   assert.equal(typeof body.thumbnails.concurrency, "number");

@@ -71,9 +71,9 @@ app.get("/server", async (c) => {
   });
 });
 
-app.get("/runtime", (c) => {
+app.get("/runtime", async (c) => {
   c.header("Cache-Control", "no-store");
-  return c.json(getRuntimeObservabilitySnapshot());
+  return c.json(await getRuntimeObservabilitySnapshot());
 });
 
 app.post("/database-check", async (c) => {
