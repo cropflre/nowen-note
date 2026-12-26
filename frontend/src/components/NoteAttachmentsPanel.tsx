@@ -349,6 +349,8 @@ export default function NoteAttachmentsPanel({ noteId, noteTitle, onClose }: Pro
                           <img
                             src={thumb}
                             alt={item.filename}
+                            loading="lazy"
+                            decoding="async"
                             className="w-full h-full object-cover"
                             onError={(e) => {
                               // 图片加载失败回退到通用图标

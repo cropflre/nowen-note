@@ -28,7 +28,10 @@
  *   - 磁盘写失败也吞掉 → 下次请求会重试，不影响业务。
  */
 import fs from "fs";
+import os from "os";
 import path from "path";
+import crypto from "crypto";
+import { BoundedTaskQueue, BoundedQueueOverflowError, type BoundedTaskQueueStats } from "../lib/boundedTaskQueue";
 import { isHeifMime } from "../lib/heif-mime";
 import { getOrCreateHeifPreview } from "./heif-preview";
 // 使用动态 require，避免 sharp 安装失败时整个后端起不来——
@@ -38,11 +41,41 @@ let sharp: any = null;
 try {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   sharp = require("sharp");
+  // 低配 NAS / 小内存容器：收敛 libvips 内部缓存与线程数，避免突发解码长期占用数百 MB 原生内存。
+  const lowResourceHost = os.totalmem() <= 2 * 1024 * 1024 * 1024 || os.cpus().length <= 2;
+  if (typeof sharp?.cache === "function") {
+    sharp.cache({ memory: lowResourceHost ? 32 : 64, files: 10, items: 40 });
+  }
+  if (lowResourceHost && typeof sharp?.concurrency === "function") {
+    sharp.concurrency(1);
+  }
 } catch (err) {
   console.warn(
     "[thumbnails] sharp 未安装或加载失败，缩略图功能将降级为返回原图。",
     err,
   );
+}
+
+function resolveThumbnailConcurrency(): number {
+  const envRaw = Number(process.env.NOWEN_THUMBNAIL_CONCURRENCY || "");
+  if (Number.isInteger(envRaw) && envRaw >= 1 && envRaw <= 8) return envRaw;
+  const cpus = os.cpus().length || 1;
+  const lowMemory = os.totalmem() <= 2 * 1024 * 1024 * 1024;
+  if (lowMemory || cpus <= 2) return 1;
+  return Math.min(2, Math.max(1, Math.floor(cpus / 2)));
+}
+
+const thumbnailQueue = new BoundedTaskQueue({
+  concurrency: resolveThumbnailConcurrency(),
+  maxQueued: 64,
+});
+const inflightThumbnails = new Map<string, Promise<ThumbnailResult | null>>();
+
+export function getThumbnailQueueStats(): BoundedTaskQueueStats & { inflightKeys: number } {
+  return {
+    ...thumbnailQueue.getStats(),
+    inflightKeys: inflightThumbnails.size,
+  };
 }
 
 /** 允许的缩略图宽度白名单。任何不在此列表的 ?w= 都按"不缩略"处理。 */
@@ -83,15 +116,6 @@ export function parseThumbnailWidth(raw: string | undefined | null): number | nu
 /** 缩略图缓存文件的绝对路径（不保证存在）。 */
 function getThumbCachePath(attachmentsDir: string, id: string, width: number): string {
   return path.join(attachmentsDir, THUMBS_SUBDIR, `${id}_w${width}.webp`);
-}
-
-/** 确保 .thumbs 目录存在。 */
-function ensureThumbsDir(attachmentsDir: string): string {
-  const dir = path.join(attachmentsDir, THUMBS_SUBDIR);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  return dir;
 }
 
 /**
@@ -141,25 +165,39 @@ async function getOrCreateThumbnailFromInputAsync(
 
   const cachePath = getThumbCachePath(attachmentsDir, attachmentId, width);
 
-  // 命中缓存
+  // 命中磁盘缓存（异步读取，不阻塞事件循环）
   try {
-    if (fs.existsSync(cachePath)) {
-      const buffer = fs.readFileSync(cachePath);
+    const buffer = await fs.promises.readFile(cachePath);
+    if (buffer.length > 0) {
       return { buffer, mimeType: "image/webp", fromCache: true };
     }
   } catch {
-    /* 读缓存失败：当作 miss 重新生成 */
+    /* 缓存不存在或读失败：走生成链路 */
   }
 
-  // 未命中：生成
-  try {
-    ensureThumbsDir(attachmentsDir);
+  // 同一个 (attachmentsDir, attachmentId, width) 的并发请求合并为一次生成，避免重复解码。
+  const existing = inflightThumbnails.get(cachePath);
+  if (existing) return existing;
+
+  const taskPromise = thumbnailQueue.run(async (): Promise<ThumbnailResult | null> => {
+    // 排队期间可能已被上一个同键请求生成并落盘，再检查一次缓存。
+    try {
+      const cached = await fs.promises.readFile(cachePath);
+      if (cached.length > 0) {
+        return { buffer: cached, mimeType: "image/webp", fromCache: true };
+      }
+    } catch {
+      /* cache miss */
+    }
+
+    await fs.promises.mkdir(path.join(attachmentsDir, THUMBS_SUBDIR), { recursive: true });
+    let effectiveInput = input;
     if (isHeifMime(sourceMime)) {
-      input = await getOrCreateHeifPreview(attachmentsDir, attachmentId, async () =>
-        typeof input === "string" ? fs.readFileSync(input) : input,
+      effectiveInput = await getOrCreateHeifPreview(attachmentsDir, attachmentId, async () =>
+        typeof input === "string" ? fs.promises.readFile(input) : input,
       );
     }
-    const buffer: Buffer = await sharp(input, {
+    const buffer: Buffer = await sharp(effectiveInput, {
       animated: false, // GIF 只取首帧（列表页用静态首帧足矣）
       limitInputPixels: 268_402_689, // sharp 默认值，显式声明：防 50000×50000 撑爆内存
     })
@@ -176,20 +214,33 @@ async function getOrCreateThumbnailFromInputAsync(
       })
       .toBuffer();
 
-    // 落盘缓存（best-effort：写失败不影响本次响应）
+    // 原子落盘缓存（临时文件 + rename，避免并发读取到半截 webp；写失败不影响本次响应）
     try {
-      fs.writeFileSync(cachePath, buffer);
+      const tmpPath = `${cachePath}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+      await fs.promises.writeFile(tmpPath, buffer);
+      await fs.promises.rename(tmpPath, cachePath);
     } catch (err) {
       console.warn(`[thumbnails] 写缓存失败 ${cachePath}:`, err);
     }
     return { buffer, mimeType: "image/webp", fromCache: false };
-  } catch (err) {
+  }).catch((err) => {
+    if (err instanceof BoundedQueueOverflowError) {
+      console.warn(`[thumbnails] 队列已满，降级返回原图 attachment=${attachmentId} w=${width}`);
+      return null;
+    }
     console.warn(
       `[thumbnails] 生成缩略图失败 attachment=${attachmentId} w=${width}:`,
       err,
     );
     return null;
-  }
+  }).finally(() => {
+    if (inflightThumbnails.get(cachePath) === taskPromise) {
+      inflightThumbnails.delete(cachePath);
+    }
+  });
+
+  inflightThumbnails.set(cachePath, taskPromise);
+  return taskPromise;
 }
 
 export async function getOrCreateThumbnailAsync(
