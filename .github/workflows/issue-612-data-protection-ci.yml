@@ -19,6 +19,7 @@ on:
       - "backend/src/services/yjsDurability.ts"
       - "backend/tests/knowledge-tree-migration-registry.test.ts"
       - "backend/tests/yjs-durability.test.ts"
+      - "backend/tests/realtime-*.test.ts"
       - "backend/tests/note-yupdates-repository-async.test.ts"
       - "backend/tests/attachment-cache-contract.test.ts"
       - "backend/tests/attachment-references-repository-async.test.ts"
@@ -72,6 +73,7 @@ on:
       - "backend/src/services/yjsDurability.ts"
       - "backend/tests/knowledge-tree-migration-registry.test.ts"
       - "backend/tests/yjs-durability.test.ts"
+      - "backend/tests/realtime-*.test.ts"
       - "backend/tests/note-yupdates-repository-async.test.ts"
       - "backend/tests/attachment-cache-contract.test.ts"
       - "backend/tests/attachment-references-repository-async.test.ts"
@@ -129,6 +131,8 @@ jobs:
       - name: Durability, repository, migration and attachment regressions
         run: |
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/yjs-durability.test.ts
+          node --import tsx --import ./tests/setup-db-isolation.ts --test tests/realtime-slow-client.test.ts
+          node --import tsx --import ./tests/setup-db-isolation.ts --test tests/realtime-backpressure-and-observability.test.ts
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/note-yupdates-repository-async.test.ts
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/knowledge-tree-migration-registry.test.ts
           node --import tsx --import ./tests/setup-db-isolation.ts --test tests/attachment-cache-contract.test.ts
@@ -166,6 +170,14 @@ jobs:
           src/lib/__tests__/noteAttachmentAccessBridge.test.ts
           src/lib/__tests__/noteAttachmentAccessPriming.test.ts
           src/lib/__tests__/noteImageSaveRace.test.ts
+      - name: A failed download stays in its own place, typing does not redraw the whole editor
+        run: >-
+          npm run test:run --
+          src/lib/__tests__/onDemandLoadingContract.test.ts
+          src/components/__tests__/OnDemandChunkFailureRecovery.test.tsx
+          src/components/__tests__/LazyNoteListRuntime.test.tsx
+          src/components/novel-studio/__tests__/NovelStudioHost.test.tsx
+          src/hooks/__tests__/useYDocRenderIsolation.test.tsx
       - name: Lint baseline gate regressions
         run: node --test ../scripts/tests/frontend-lint-baseline.test.cjs
       - name: Frontend typecheck

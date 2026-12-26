@@ -9,12 +9,16 @@ on:
       - "packages/nowen-sdk/**"
       - "docs/tutorials/api.md"
       - "docs/tutorials/sdk.md"
+      - "backend/src/lib/app-error.ts"
+      - "backend/tests/api-error-contract-consistency.test.ts"
       - ".github/workflows/sdk-contract-ci.yml"
   pull_request:
     paths:
       - "packages/nowen-sdk/**"
       - "docs/tutorials/api.md"
       - "docs/tutorials/sdk.md"
+      - "backend/src/lib/app-error.ts"
+      - "backend/tests/api-error-contract-consistency.test.ts"
       - ".github/workflows/sdk-contract-ci.yml"
   workflow_dispatch:
 
@@ -52,3 +56,20 @@ jobs:
             throw new Error('api.md must explain that contentText is server-derived');
           }
           NODE
+
+  server-errors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Status codes and error bodies the SDK relies on
+        run: node --import tsx --import ./tests/setup-db-isolation.ts --test tests/api-error-contract-consistency.test.ts

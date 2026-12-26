@@ -68,6 +68,7 @@ jobs:
           src/components/__tests__/KnowledgeTreeDragDrop.test.tsx
           src/hooks/__tests__/useContextMenu.keyboard.test.tsx
           src/components/settings/__tests__/DiagnosticsPanel.test.tsx
+          src/components/settings/preferences/__tests__/NavigationPresets.test.tsx
       - name: Plugin host, plugin UI and draft recovery
         run: >-
           npx vitest run

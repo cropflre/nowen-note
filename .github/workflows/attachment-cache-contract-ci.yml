@@ -11,6 +11,9 @@ on:
       - "backend/src/lib/attachment-signed-url.ts"
       - "backend/src/routes/attachments-core.ts"
       - "backend/src/routes/attachments.ts"
+      - "backend/src/services/thumbnails.ts"
+      - "backend/src/lib/boundedTaskQueue.ts"
+      - "backend/tests/bounded-task-queue.test.ts"
       - "backend/tests/attachment-cache-contract.test.ts"
       - "backend/tests/attachment-signed-url-window.test.ts"
       - "backend/tests/attachment-shared-access.test.ts"
@@ -22,6 +25,9 @@ on:
       - "backend/src/lib/attachment-signed-url.ts"
       - "backend/src/routes/attachments-core.ts"
       - "backend/src/routes/attachments.ts"
+      - "backend/src/services/thumbnails.ts"
+      - "backend/src/lib/boundedTaskQueue.ts"
+      - "backend/tests/bounded-task-queue.test.ts"
       - "backend/tests/attachment-cache-contract.test.ts"
       - "backend/tests/attachment-signed-url-window.test.ts"
       - "backend/tests/attachment-shared-access.test.ts"
@@ -53,6 +59,7 @@ jobs:
         run: >-
           node --import tsx --import ./tests/setup-db-isolation.ts --test
           tests/attachment-cache-contract.test.ts
+          tests/bounded-task-queue.test.ts
           tests/attachment-signed-url-window.test.ts
           tests/attachment-shared-access.test.ts
           tests/attachments-inline-video.test.ts
