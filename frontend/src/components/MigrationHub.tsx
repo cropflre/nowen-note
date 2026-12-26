@@ -11,6 +11,7 @@ import { scheduleObjectUrlRevocation } from "@/lib/reliableExportDownloadBridge"
 import { detectAIChatExport, type AIChatExport } from "@/lib/aiChatExport";
 import { openAIMemory } from "@/lib/aiMemory";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
+import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
 import {
   containsNowenPackage,
@@ -92,6 +93,7 @@ export default function MigrationHub({ workspaceId, disabled, localOnly = false,
   );
   const selectedId = job?.id;
   const phase = importPhase(job, preparing !== null);
+  useMobileBackClose(phase === "start" && !chatExport && assistantVisible, () => setView("files"));
   const pollDelay = assistantVisible || jobs.some((item) => migrationIsActive(item.status)) ? 2500 : 15000;
 
   useEffect(() => { onImportedRef.current = onImported; }, [onImported]);

@@ -1200,6 +1200,7 @@ export default function DataManager() {
         />
       ) : <DataTransferCenter onImport={() => setActiveSubTab("migration")} onExport={() => setActiveSubTab("export")} />) : (
         <div className="space-y-3.5">
+          <MobileBackClose onBack={() => { if (!isExporting && !isExportingNowen && !isImporting) setActiveSubTab(null); }} />
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={() => setActiveSubTab(null)} disabled={isExporting || isExportingNowen || isImporting} className="inline-flex items-center gap-1 rounded-xl border border-app-border/80 bg-app-surface px-3 py-1.5 text-xs font-semibold text-emerald-600 transition-all hover:border-emerald-400/50 hover:bg-emerald-500/10 disabled:opacity-50 dark:text-emerald-300">{t("dataManager.overview.back")}</button>
             {(activeSubTab === "export" || activeSubTab === "migration" || ["siyuan", "generic", "nowen", "yuque"].includes(activeImportMethod)) && <label className="flex flex-wrap items-center gap-2 text-xs font-medium text-tx-secondary">

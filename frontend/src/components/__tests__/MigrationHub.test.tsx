@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MigrationHub from "../MigrationHub";
 import type { MigrationJob } from "@/lib/migrations";
+import { consumeMobileBack } from "@/lib/mobileBackNavigation";
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(), get: vi.fn(), create: vi.fn(), upload: vi.fn(), preview: vi.fn(), approve: vi.fn(),
@@ -295,6 +296,10 @@ describe("Let AI move it: only what the server actually knows", () => {
     await click(button("smart.assistant.copy"));
     expect(mocks.clipboard).toHaveBeenCalledWith("migration.prompt");
     expect(host.textContent).toContain("migration.smart.assistant.copied");
+    await act(async () => { expect(consumeMobileBack()).toBe(true); });
+    expect(host.textContent).not.toContain("migration.smart.assistant.title");
+    expect(host.textContent).toContain("migration.smart.assistantLink");
+    expect(consumeMobileBack()).toBe(false);
   });
 
   it("says connected after an import token was used, and opens a job the assistant prepared for review", async () => {

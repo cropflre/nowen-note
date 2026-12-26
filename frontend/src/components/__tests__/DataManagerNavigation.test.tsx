@@ -3,6 +3,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import DataManager, { DataFileSection } from "../DataManager";
+import { consumeMobileBack, registerMobileBackHandler } from "@/lib/mobileBackNavigation";
 import zh from "@/i18n/locales/zh-CN.json";
 import en from "@/i18n/locales/en.json";
 const mocks = vi.hoisted(() => ({ me: vi.fn(), download: vi.fn(), dryRun: vi.fn(), import: vi.fn(), export: vi.fn(), backupStatus: vi.fn(), deviceOnly: false,
@@ -165,6 +166,32 @@ describe("数据管理首页和迁移范围", () => {
     expect(host.querySelectorAll('input[name="data-export-format"]')).toHaveLength(2);
     await click("返回数据管理");
     expect(host.querySelector("select")).toBeNull();
+  });
+  it("手机返回键先退回上一页，不会直接关掉设置；导出进行中不离开", async () => {
+    const closeSettings = vi.fn();
+    const withdraw = registerMobileBackHandler("modal", closeSettings);
+    const back = () => act(async () => { consumeMobileBack(); });
+    const onOverview = () => host.textContent!.includes("立即备份");
+    await mount();
+    await click("导出数据");
+    await back();
+    expect(onOverview()).toBe(true);
+    expect(closeSettings).not.toHaveBeenCalled();
+
+    await click("导出数据");
+    let finish!: (value: unknown) => void;
+    mocks.download.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    await act(async () => host.querySelector<HTMLInputElement>('input[value="nowen"]')!.click());
+    await click(zh.note.nowenPackage);
+    await back();
+    expect(onOverview()).toBe(false);
+    await act(async () => finish({ blob: new Blob(["test"]), filename: "data.nowen.zip" }));
+    await back();
+    expect(onOverview()).toBe(true);
+
+    await back();
+    expect(closeSettings).toHaveBeenCalledTimes(1);
+    withdraw();
   });
   it("Nowen 数据包导出使用流程中所选工作区，不受全局侧栏空间影响", async () => {
     mocks.download.mockImplementation(async (opts: Parameters<typeof api.downloadNowenPackage>[0]) => {
