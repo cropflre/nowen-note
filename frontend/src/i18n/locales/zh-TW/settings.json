@@ -781,6 +781,13 @@
     "github": "GitHub 倉庫",
     "website": "Nowen 官網",
     "officialX": "官方 X",
+    "officialBilibili": "嗶哩嗶哩",
+    "officialSmzdm": "什麼值得買",
+    "officialZhihu": "知乎",
+    "officialXiaohongshu": "小紅書",
+    "officialDouyin": "抖音",
+    "douyinQrLabel": "NowenLabs 抖音碼",
+    "douyinScanHint": "開啟抖音，掃一掃關注",
     "microsoftStoreDownload": "微軟商店下載",
     "appFilingNumber": "APP 備案號",
     "license": "MIT License",
@@ -811,7 +818,16 @@
     "feedbackQqGroupDesc": "掃碼加入 nowen 開發交流群，問題響應更快",
     "feedbackQqGroupNumber": "QQ群：{{number}}",
     "communityQrTitle": "Nowen 開源實驗室",
-    "communityQrDesc": "掃碼關注公眾號，第一時間獲取版本更新與玩法教程"
+    "communityQrDesc": "掃碼關注公眾號，第一時間獲取版本更新與玩法教程",
+    "contributorsTitle": "開源貢獻者",
+    "contributorsSubtitle": "感謝每一位提交程式碼、修復問題與共建 Nowen Note 的夥伴",
+    "contributorsCount": "{{count}} 位貢獻者",
+    "contributorsViewAll": "檢視全部",
+    "contributorRoleCreator": "作者",
+    "contributorCommitsOne": "{{count}} 次提交",
+    "contributorCommits": "{{count}} 次提交",
+    "contributorsJoinHint": "程式碼、翻譯、文件與建議都是寶貴的貢獻",
+    "contributorsJoinAction": "參與貢獻"
   },
   "whatsNew": {
     "title": "更新日誌",
@@ -1310,7 +1326,15 @@
     "navigation": {
       "moveUp": "上移「{{name}}」",
       "moveDown": "下移「{{name}}」",
-      "dragHandle": "拖動以調整「{{name}}」的位置"
+      "dragHandle": "拖動以調整「{{name}}」的位置",
+      "railMoveTop": "移到頂部",
+      "railHide": "隱藏此模組",
+      "railShortcuts": "快捷鍵設定",
+      "railManage": "自訂導覽",
+      "railReset": "恢復預設排序",
+      "railIconsOnly": "僅顯示圖示",
+      "railShowLabels": "顯示圖示和文字",
+      "railDone": "完成"
     },
     "items": {
       "enableNoteTabs": {

@@ -494,6 +494,24 @@ test("public pages show attachment names but never the ids that open them", asyn
   }
 });
 
+test("DCC-006: private image references stay out of public mind map snapshots", async () => {
+  const file = await upload();
+  const attachment = { id: file.id, name: "题图.png", mimeType: "image/png", size: 24, previewWidth: 240, noteKey: "example" };
+  const root = {
+    id: "root", text: "二次函数", children: [], note: "**顶点**\n![题图](#example)",
+    textMarks: [{ start: 0, end: 2, highlight: true }], attachments: [attachment],
+  };
+  const map = await createMap({ root });
+  for (const payload of await publicPages(map)) {
+    assert.deepEqual(JSON.parse(payload).root.attachments, [{ name: "题图.png" }]);
+    assert.ok(!payload.includes(file.id));
+    assert.ok(!payload.includes("previewWidth"));
+  }
+  const owner = await json(req(`/api/mindmaps/${map}`));
+  assert.deepEqual(JSON.parse(owner.data).root, root);
+  await json(req(`/api/files/${file.id}`, "GET", undefined, OUTSIDER), 404);
+});
+
 test("public pages do not reveal which tasks were made from a map", async () => {
   const data = (task: object) => ({ root: { id: "root", text: "计划", ...task, children: [{ id: "a", text: "写着 \"taskId\" 的节点", ...task, children: [] }] } });
   const map = await createMap(data({ taskId: "9f0c2f3e-5f3c-4a52-9b0a-0d3f5a1c7b11" }));

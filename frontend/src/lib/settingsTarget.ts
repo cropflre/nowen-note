@@ -1,4 +1,4 @@
-const OPENABLE_TABS = ["extensions", "sync", "preferences", "ai", "diagnostics"] as const;
+const OPENABLE_TABS = ["extensions", "sync", "preferences", "ai", "shortcuts", "diagnostics"] as const;
 export type OpenableSettingsTab = typeof OPENABLE_TABS[number];
 
 /** `nowen:open-settings` 事件要打开设置里的哪一页；没有指定时为空。 */

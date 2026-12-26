@@ -27,6 +27,7 @@ describe("app path navigation", () => {
     ["https://note.example.com/nowen/mindmaps/map-one", "/mindmaps/map-one"],
     ["https://note.example.com/nowen/sheets/sheet-one", "/sheets/sheet-one"],
     ["https://note.example.com/nowen/trash", "/trash"],
+    ["https://note.example.com/nowen/favorites", "/favorites"],
   ])("子路径 URL %s 解析为应用路由", (href, expected) => {
     expect(resolveCurrentAppPathname(href, false)).toBe(expected);
   });

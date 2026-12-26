@@ -50,6 +50,7 @@ type ResourceRow = {
   notebookUpdatedAt: string | null;
   nodeUpdatedAt: string;
   sheetData: string | null;
+  resolvedNotebookId?: string | null;
 };
 
 function mindMapText(raw: string | null): string {
@@ -124,6 +125,107 @@ function updatedAtOf(row: ResourceRow): string {
   return row.noteUpdatedAt || row.mindmapUpdatedAt || row.notebookUpdatedAt || row.nodeUpdatedAt;
 }
 
+function listAuthoritativeNoteRows(db: Database.Database, rootNotebookId: string): ResourceRow[] {
+  const rows = db.prepare(`
+    WITH RECURSIVE published_notebooks(id, depth) AS (
+      SELECT id, 0
+      FROM notebooks
+      WHERE id = ? AND isDeleted = 0
+      UNION ALL
+      SELECT child.id, published_notebooks.depth + 1
+      FROM notebooks child
+      JOIN published_notebooks ON child.parentId = published_notebooks.id
+      WHERE child.isDeleted = 0
+        AND NOT EXISTS (
+          SELECT 1 FROM notebook_passwords password
+          WHERE password.notebookId = child.id
+        )
+    )
+    SELECT note.id AS resourceId,
+           note.notebookId AS notebookId,
+           note.title AS noteTitle,
+           note.contentText AS noteContentText,
+           note.contentFormat AS noteContentFormat,
+           note.note_type AS noteType,
+           note.isPinned AS notePinned,
+           note.updatedAt AS noteUpdatedAt,
+           note.sortOrder AS sortOrder,
+           published_notebooks.depth + 1 AS depth,
+           sheet.data AS sheetData
+    FROM published_notebooks
+    JOIN notes note ON note.notebookId = published_notebooks.id
+    LEFT JOIN sheets sheet ON note.note_type = 'sheet' AND sheet.noteId = note.id
+    WHERE note.isTrashed = 0
+      AND COALESCE(note.contentFormat, '') NOT LIKE 'encrypted-%'
+  `).all(rootNotebookId) as Array<{
+    resourceId: string;
+    notebookId: string;
+    noteTitle: string | null;
+    noteContentText: string | null;
+    noteContentFormat: string | null;
+    noteType: string | null;
+    notePinned: number | null;
+    noteUpdatedAt: string | null;
+    sortOrder: number | null;
+    depth: number;
+    sheetData: string | null;
+  }>;
+  return rows.map((row) => ({
+    nodeId: `note:${row.resourceId}`,
+    parentNodeId: `notebook:${row.notebookId}`,
+    nodeType: row.noteType === "word" ? "word" : row.noteContentFormat === "markdown" ? "markdown" : "note",
+    rawResourceType: "note",
+    resourceId: row.resourceId,
+    sortOrder: row.sortOrder ?? 0,
+    depth: row.depth,
+    notebookName: null,
+    noteTitle: row.noteTitle,
+    noteContentText: row.noteContentText,
+    noteContentFormat: row.noteContentFormat,
+    noteType: row.noteType,
+    notePinned: row.notePinned,
+    noteUpdatedAt: row.noteUpdatedAt,
+    noteTrashed: 0,
+    mindmapTitle: null,
+    mindmapData: null,
+    mindmapUpdatedAt: null,
+    notebookUpdatedAt: null,
+    nodeUpdatedAt: row.noteUpdatedAt || "",
+    sheetData: row.sheetData,
+    resolvedNotebookId: row.notebookId,
+  }));
+}
+
+function sortTitleOf(row: ResourceRow): string {
+  return (row.noteTitle ?? row.mindmapTitle ?? row.notebookName ?? row.resourceId).toLowerCase();
+}
+
+function compareTextAsc(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function compareResourceRows(a: ResourceRow, b: ResourceRow): number {
+  const pinnedA = a.rawResourceType === "note" ? a.notePinned ?? 0 : 0;
+  const pinnedB = b.rawResourceType === "note" ? b.notePinned ?? 0 : 0;
+  return a.depth - b.depth
+    || pinnedB - pinnedA
+    || a.sortOrder - b.sortOrder
+    || compareTextAsc(updatedAtOf(b), updatedAtOf(a))
+    || compareTextAsc(sortTitleOf(a), sortTitleOf(b))
+    || compareTextAsc(a.nodeId, b.nodeId);
+}
+
+function listMergedRows(db: Database.Database, rootNotebookId: string): ResourceRow[] {
+  const rows = listRows(db, rootNotebookId);
+  const existingNoteIds = new Set(
+    rows.filter((row) => row.rawResourceType === "note").map((row) => row.resourceId),
+  );
+  const missingNotes = listAuthoritativeNoteRows(db, rootNotebookId)
+    .filter((row) => !existingNoteIds.has(row.resourceId));
+  if (missingNotes.length === 0) return rows;
+  return [...rows, ...missingNotes].sort(compareResourceRows);
+}
+
 function listRows(db: Database.Database, rootNotebookId: string): ResourceRow[] {
   ensureKnowledgeTreeTables(db);
   return db.prepare(`
@@ -194,7 +296,7 @@ export function listPublishedKnowledgeResources(
   db: Database.Database,
   rootNotebookId: string,
 ): PublicKnowledgeResourceSummary[] {
-  const rows = listRows(db, rootNotebookId);
+  const rows = listMergedRows(db, rootNotebookId);
   const byNodeId = new Map(rows.map((row) => [row.nodeId, row]));
 
   const nearestNotebook = (row: ResourceRow): string | null => {
@@ -222,7 +324,7 @@ export function listPublishedKnowledgeResources(
       parentNodeId: row.parentNodeId,
       resourceType,
       resourceId: row.resourceId,
-      notebookId: nearestNotebook(row),
+      notebookId: row.resolvedNotebookId ?? nearestNotebook(row),
       title: titleOf(row),
       contentText,
       contentFormat: resourceType === "mindmap"

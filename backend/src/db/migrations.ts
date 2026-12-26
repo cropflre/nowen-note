@@ -10,6 +10,7 @@ import { copiedAttachmentRepairMigration } from "./copiedAttachmentRepairMigrati
 import { taskAttachmentSyncMigration } from "./taskAttachmentSyncMigration.js";
 import { pluginInstallRequestsMigration } from "./pluginInstallRequestsMigration.js";
 import { attachmentReferenceBackfillMigration } from "./attachmentReferenceBackfillMigration.js";
+import { taskSchedulePlansMigration } from "./taskSchedulePlansMigration.js";
 import { syncedNoteTypeRepairMigration } from "./syncedNoteTypeRepairMigration.js";
 import { collabSavedTextMigration } from "./collabSavedTextMigration.js";
 import { misfiledRichTextRepairMigration } from "./misfiledRichTextRepairMigration.js";
@@ -509,6 +510,7 @@ export const MIGRATIONS: Migration[] = [
   financeSubscriptionEndMigration,
   pluginInstallRequestsMigration,
   attachmentReferenceBackfillMigration,
+  taskSchedulePlansMigration,
   syncedNoteTypeRepairMigration,
   collabSavedTextMigration,
   misfiledRichTextRepairMigration,

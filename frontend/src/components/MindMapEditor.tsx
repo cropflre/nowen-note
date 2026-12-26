@@ -1,3 +1,6 @@
+import { BranchEditor, BranchImage, BranchTitle, NoteBadge } from "./diagram/BranchContent";
+import { isNodeImage, nodePicture, pictureSize, pinPicture, rebaseMarks } from "@/lib/diagram/nodeContent";
+import { exportNodePictures } from "@/lib/diagram/nodePicture";
 import AiGeneratedNotice from "@/components/aiCollaboration/AiGeneratedNotice";
 import { AI_CONTENT_LABEL, parseAiProvenance } from "@/lib/aiContentProvenance";
 import { aiXmpMetadata } from "@/lib/aiExportMetadata";
@@ -9,7 +12,7 @@ import {
   Loader2, Check, Map as MapIcon, Image, FileImage, FileDown, MoreHorizontal,
   Undo2, Redo2, PanelLeft, ChevronLeft, ChevronRight, ChevronDown, Link as LinkIcon, StickyNote, ExternalLink, FileText, ArrowDownToLine, Spline, Square, Search as SearchIcon, ChevronUp, AlertTriangle, X, Copy, Sparkles
 } from "lucide-react";
-import { BookmarkPlus, CopyPlus, Flag, ListTodo, Paperclip, Share2, Trash2 } from "lucide-react";
+import { Type, BookmarkPlus, CopyPlus, Flag, ListTodo, Paperclip, Share2, Trash2 } from "lucide-react";
 import ShareModal from "@/components/ShareModal";
 import EditorAgentPanel from "@/components/agent/EditorAgentPanel";
 import type { NoteEditorHandle } from "@/components/editors/types";
@@ -45,7 +48,7 @@ import { clampMindMapNodeWidth, getMindMapNodeIconWidth, measureMindMapNode, MIN
 import { pruneMindMapReferences } from "@/lib/mindMapReferences";
 import { buildRelationGeometry, resolveRelationStyle } from "@/lib/mindMapRelationGeometry";
 import { buildMindMapSnapshot, renderMindMapSnapshotBody } from "@/lib/mindMapSnapshot";
-import { addNodeAttachment, getAttachmentNames, removeNodeAttachment, resolveNodeAttachments } from "@/lib/diagram/attachments";
+import { MAX_ATTACHMENTS_PER_NODE, addNodeAttachment, getAttachmentNames, removeNodeAttachment, resolveNodeAttachments } from "@/lib/diagram/attachments";
 import { withNodeTaskIds, withoutNodeTaskIds } from "@/lib/diagram/branchTasks";
 import { NODE_COLORS } from "@/lib/diagram/colors";
 import { saveExportFile, svgToPngBlob } from "@/lib/diagram/exportImage";
@@ -551,8 +554,8 @@ function getNodeColor(depth: number) {
 }
 
 /** 与嵌入快照共用渲染；导出不限节点数，也不截断文字。 */
-export function buildMindMapExportSvg(data: MindMapData) {
-  const snapshot = buildMindMapSnapshot(data, { maxNodes: Infinity, padding: 40, fullText: true });
+export function buildMindMapExportSvg(data: MindMapData, images?: ReadonlyMap<string, string>) {
+  const snapshot = buildMindMapSnapshot(data, { maxNodes: Infinity, padding: 40, fullText: true, images });
   const { minX, minY, width: w, height: contentHeight } = snapshot.bounds;
   const provenance = parseAiProvenance(data.aiProvenance);
   const labelFont = Math.max(16, Math.ceil(Math.min(w, contentHeight) * 0.06));
@@ -571,13 +574,13 @@ function reportExportError(error: unknown): void {
   toast.error(error instanceof Error ? error.message : EXPORT_CANVAS_CONTENT_ERROR);
 }
 
-async function exportMindMapSvg(data: MindMapData, title: string): Promise<void> {
-  const { svgContent } = buildMindMapExportSvg(data);
+async function exportMindMapSvg(data: MindMapData, title: string, imageError: string): Promise<void> {
+  const { svgContent } = buildMindMapExportSvg(data, await exportNodePictures(data, imageError));
   await saveExportFile(new Blob([svgContent], { type: "image/svg+xml;charset=utf-8" }), `${title || "mindmap"}.svg`);
 }
 
-async function exportMindMapPng(data: MindMapData, title: string): Promise<void> {
-  const blob = await svgToPngBlob(buildMindMapExportSvg(data), "mindmap-png", parseAiProvenance(data.aiProvenance));
+async function exportMindMapPng(data: MindMapData, title: string, imageError: string): Promise<void> {
+  const blob = await svgToPngBlob(buildMindMapExportSvg(data, await exportNodePictures(data, imageError)), "mindmap-png", parseAiProvenance(data.aiProvenance));
   await saveExportFile(blob, `${title || "mindmap"}.png`);
 }
 
@@ -669,7 +672,7 @@ const NodeBox = React.memo(function NodeBox({
   onToggleCollapse, isMobile, onContextMenu, nodeData,
   markerIcons, isSearchMatch, isSearchActive, onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd,
   isDragTarget, dragPlacement, onResizeStart, isDragging,
-  onTouchDragStart, onTouchDragMove, onTouchDragEnd, resizeLabel, onOpenNote, onOpenAttachments,
+  onTouchDragStart, onTouchDragMove, onTouchDragEnd, resizeLabel, onOpenNote, onOpenAttachments, onOpenRemark,
 }: {
   node: LayoutNode;
   resizeLabel: string;
@@ -700,9 +703,12 @@ const NodeBox = React.memo(function NodeBox({
   onTouchDragMove?: (point: { clientX: number; clientY: number }) => void;
   onTouchDragEnd?: () => void;
   onOpenNote: (noteId: string) => void;
+  onOpenRemark: (anchor: HTMLElement) => void;
   onOpenAttachments: (anchor: HTMLElement) => void;
 }) {
   const { t } = useTranslation();
+  const picture = nodePicture(nodeData?.attachments);
+  const image = pictureSize(nodeData?.attachments);
   const linkedNoteId = getLinkedNoteId(nodeData?.link);
   const attachmentNames = getAttachmentNames(nodeData?.attachments);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -745,6 +751,7 @@ const NodeBox = React.memo(function NodeBox({
           data-mindmap-drop-placement={isDragTarget ? dragPlacement ?? undefined : undefined}
           className={cn(
             "relative flex items-center h-full px-3 rounded-[12px] cursor-pointer select-none transition-colors duration-150 ease-out text-sm font-medium whitespace-nowrap overflow-hidden group",
+            image && "flex-col",
             isDragging && "opacity-55 cursor-grabbing",
             isSearchMatch && "ring-2 ring-amber-400/70",
             isSearchActive && "ring-2 ring-amber-500 shadow-lg shadow-amber-500/20",
@@ -837,50 +844,53 @@ const NodeBox = React.memo(function NodeBox({
             touchDragRef.current = null;
           }}
         >
-          {markerIcons}
-          {linkedNoteId && (
-            <button
-              type="button"
-              aria-label={t("diagram.link.openNote")}
-              title={t("diagram.link.openNote")}
-              className={cn(NODE_ICON_CLASS, "text-blue-500 hover:text-blue-600")}
-              onClick={(e) => { e.stopPropagation(); onOpenNote(linkedNoteId); }}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              <FileText size={10} />
-            </button>
-          )}
-          {nodeData?.link && !linkedNoteId && (<a href={normalizeNodeLink(nodeData.link)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={cn(NODE_ICON_CLASS, "text-blue-500 hover:text-blue-600")}><ExternalLink size={10} /></a>)}
-          {nodeData?.note && (<span className="inline-flex items-center mr-0.5 shrink-0 text-amber-500" title={nodeData.note}><StickyNote size={10} /></span>)}
-          {attachmentNames.length > 0 && (
-            <button
-              type="button"
-              aria-label={t("diagram.attachments.view", { names: attachmentNames.join("、") })}
-              title={attachmentNames.join("、")}
-              className={cn(NODE_ICON_CLASS, "text-[10px] leading-none opacity-80 hover:opacity-100")}
-              onClick={(e) => { e.stopPropagation(); onOpenAttachments(e.currentTarget); }}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              <Paperclip size={10} />
-              {attachmentNames.length > 1 && <span className="ml-0.5">{attachmentNames.length}</span>}
-            </button>
-          )}
-          {isEditing ? (
-            <input
-              ref={inputRef}
-              value={editValue}
-              onChange={(e) => onEditChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") onEditSubmit();
-                if (e.key === "Escape") onEditSubmit();
-              }}
-              onBlur={onEditSubmit}
-              className="flex-1 bg-transparent outline-none text-inherit min-w-0"
-              style={{ fontSize: "inherit", fontWeight: "inherit" }}
-            />
-          ) : (
-            <span className="truncate">{node.text}</span>
-          )}
+          <div className="flex h-[36px] w-full shrink-0 items-center">
+            {markerIcons}
+            {linkedNoteId && (
+              <button
+                type="button"
+                aria-label={t("diagram.link.openNote")}
+                title={t("diagram.link.openNote")}
+                className={cn(NODE_ICON_CLASS, "text-blue-500 hover:text-blue-600")}
+                onClick={(e) => { e.stopPropagation(); onOpenNote(linkedNoteId); }}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                <FileText size={10} />
+              </button>
+            )}
+            {nodeData?.link && !linkedNoteId && (<a href={normalizeNodeLink(nodeData.link)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={cn(NODE_ICON_CLASS, "text-blue-500 hover:text-blue-600")}><ExternalLink size={10} /></a>)}
+            {nodeData?.note && <NoteBadge node={nodeData} mobile={isMobile} onOpen={onOpenRemark} />}
+            {attachmentNames.length > 0 && (
+              <button
+                type="button"
+                aria-label={t("diagram.attachments.view", { names: attachmentNames.join("、") })}
+                title={attachmentNames.join("、")}
+                className={cn(NODE_ICON_CLASS, "text-[10px] leading-none opacity-80 hover:opacity-100")}
+                onClick={(e) => { e.stopPropagation(); onOpenAttachments(e.currentTarget); }}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                <Paperclip size={10} />
+                {attachmentNames.length > 1 && <span className="ml-0.5">{attachmentNames.length}</span>}
+              </button>
+            )}
+            {isEditing ? (
+              <input
+                ref={inputRef}
+                value={editValue}
+                onChange={(e) => onEditChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") onEditSubmit();
+                  if (e.key === "Escape") onEditSubmit();
+                }}
+                onBlur={onEditSubmit}
+                className="flex-1 bg-transparent outline-none text-inherit min-w-0"
+                style={{ fontSize: "inherit", fontWeight: "inherit" }}
+              />
+            ) : (
+              <span className="truncate"><BranchTitle node={nodeData ?? node} /></span>
+            )}
+          </div>
+          {image && picture && <BranchImage key={picture.id} file={picture} {...image} />}
           {isSelected && !isEditing && onResizeStart && (
             <button
               type="button"
@@ -925,7 +935,7 @@ const NodeBox = React.memo(function NodeBox({
 /* ===== Floating toolbar: HTML absolute overlay ===== */
 function FloatingToolbar({
   position, isRoot, isMobile, currentMarkers, onOpenAttachments, onConvertToTasks, convertBlocked,
-  onAddChild, onAddSibling, onEdit, onDelete, onAddMarker, onSetLink, onSetNote, onSetColor, currentStyle, onApplyTheme, onStartRelation, onCreateBoundary, onFocusNode, onCopy, onCut, onPaste, t,
+  onAddChild, onAddSibling, onEdit, onDelete, onAddMarker, onSetLink, onContent, onSetColor, currentStyle, onApplyTheme, onStartRelation, onCreateBoundary, onFocusNode, onCopy, onCut, onPaste, t,
 }: {
   position: { x: number; y: number };
   isRoot: boolean;
@@ -941,7 +951,7 @@ function FloatingToolbar({
   onConvertToTasks: () => void;
   /** 不能转为任务的原因。 */
   convertBlocked?: string;
-  onSetNote: (note: string) => void;
+  onContent: (kind: "note" | "format" | "image", anchor: HTMLElement) => void;
   onSetColor: (style: { bg: string; color: string; border: string } | undefined) => void;
   currentStyle?: { bg?: string; color?: string; border?: string };
   onApplyTheme: (idx: number) => void;
@@ -954,6 +964,7 @@ function FloatingToolbar({
   t: (key: string) => string;
 }) {
   const [showMore, setShowMore] = useState(false);
+  const [menuSpace, setMenuSpace] = useState({ above: false, height: 300 });
   const [showMarkers, setShowMarkers] = useState(false);
   const markerButtonRef = useRef<HTMLButtonElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
@@ -1018,11 +1029,21 @@ function FloatingToolbar({
       )}
       <div className="relative" ref={moreRef}>
         <button className={cn("rounded-full bg-gray-100 dark:bg-white/[0.08] text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-white/[0.12] active:bg-gray-300 dark:active:bg-white/[0.16] transition-colors duration-150 ease-out shadow-sm border border-gray-200/80 dark:border-white/[0.08]", isMobile ? "p-2" : "p-1.5")}
-          onClick={(e) => { e.stopPropagation(); setShowMore(!showMore); }}>
+          aria-haspopup="true" aria-expanded={showMore} aria-label={t("common.more")}
+          onClick={(e) => {
+            e.stopPropagation();
+            const rect = e.currentTarget.getBoundingClientRect();
+            const canvas = e.currentTarget.closest("[data-mindmap-floating-toolbar]")?.parentElement?.getBoundingClientRect();
+            const top = rect.top - (canvas?.top ?? 0);
+            const bottom = (canvas?.bottom || window.innerHeight) - rect.bottom;
+            setMenuSpace({ above: bottom < 312 && top > bottom, height: Math.max(100, Math.min(300, Math.max(top, bottom) - 12)) });
+            setShowMore(!showMore);
+          }}>
           <MoreHorizontal size={isMobile ? 14 : 10} />
         </button>
         {showMore && (
-          <div className={`absolute top-full mt-1.5 right-0 min-w-[180px] ${MT.menuCls} ${MT.menuBgCls} z-50 max-h-[300px] overflow-auto`}>
+          <div className={cn("absolute right-0 min-w-[180px] z-50 overflow-auto overscroll-contain", MT.menuCls, MT.menuBgCls,
+            menuSpace.above ? "bottom-full mb-1.5" : "top-full mt-1.5")} style={{ maxHeight: menuSpace.height }}>
             <div className="px-3 py-1 text-[10px] text-tx-tertiary uppercase tracking-wider">{t("mindMap.nodeColors")}</div>
             <div className="flex flex-wrap gap-1 px-3 py-1">
               {currentStyle?.bg && (
@@ -1052,15 +1073,20 @@ function FloatingToolbar({
               }}>
               <Paperclip size={14} className="text-accent-primary" /> {t("diagram.attachments.title")}
             </button>
-            <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-tx-primary hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150 ease-out"
-              onClick={(e) => {
-                e.stopPropagation();
-                const note = window.prompt(t("mindMap.enterNote"), "");
-                if (note !== null) onSetNote(note);
-                setShowMore(false);
-              }}>
-              <StickyNote size={14} className="text-amber-500" /> {t("mindMap.setNote")}
-            </button>
+            {([
+              ["image", "mindMap.image", Image],
+              ["note", "mindMap.setNote", StickyNote],
+              ["format", "mindMap.formatTitle", Type],
+            ] as const).map(([kind, label, Icon]) => (
+              <button key={kind} className="flex w-full items-center gap-3 px-3 py-2 text-sm text-tx-primary hover:bg-app-hover"
+                onClick={e => {
+                  e.stopPropagation();
+                  if (moreRef.current) onContent(kind, moreRef.current);
+                  setShowMore(false);
+                }}>
+                <Icon size={14} className="text-accent-primary" />{t(label)}
+              </button>
+            ))}
             <button
               data-mindmap-convert-tasks="true"
               aria-disabled={convertBlocked ? true : undefined}
@@ -1491,9 +1517,10 @@ export default function MindMapCenter({
     setIsSaving((savingCountByMapIdRef.current.get(currentId) || 0) > 0);
   }, []);
 
+  type PanelKind = "link" | "attachments" | "image" | "format" | "note";
   /** 节点的链接或附件面板。记下图的 id：上传完成时图可能已经换了。 */
-  const [nodePanel, setNodePanel] = useState<{ kind: "link" | "attachments"; mapId: string; nodeId: string; anchor: HTMLElement } | null>(null);
-  const openNodePanel = useCallback((kind: "link" | "attachments", nodeId: string, anchor: HTMLElement) => {
+  const [nodePanel, setNodePanel] = useState<{ kind: PanelKind; mapId: string; nodeId: string; anchor: HTMLElement } | null>(null);
+  const openNodePanel = useCallback((kind: PanelKind, nodeId: string, anchor: HTMLElement) => {
     const mapId = activeMapRef.current?.id;
     if (mapId) setNodePanel({ kind, mapId, nodeId, anchor });
   }, []);
@@ -2280,7 +2307,7 @@ export default function MindMapCenter({
     const targetMapId = activeMap?.id;
     if (!mapData || !editingNodeId || !targetMapId) return;
     const trimmed = editValue.trim() || t("mindMap.newNode");
-    const newRoot = updateNode(mapData.root, editingNodeId, (n) => ({ ...n, text: trimmed }));
+    const newRoot = updateNode(mapData.root, editingNodeId, (n) => ({ ...n, text: trimmed, textMarks: rebaseMarks(n, trimmed) }));
     const newData = { ...mapData, root: newRoot };
     const isRoot = editingNodeId === "root";
     if (activeMapRef.current?.id === targetMapId) {
@@ -2338,7 +2365,8 @@ export default function MindMapCenter({
   const editDiagramNode = useCallback((
     mapId: string,
     nodeId: string,
-    edit: (node: MindMapNode | FlowNode) => Pick<MindMapNode, "link" | "attachments"> | null,
+    edit: (node: MindMapNode | FlowNode) => Pick<MindMapNode, "link" | "attachments" | "note" | "textMarks"> | null,
+    mergeKey?: string,
   ): boolean => {
     const current = mapDataRef.current;
     const currentMap = activeMapRef.current;
@@ -2359,21 +2387,35 @@ export default function MindMapCenter({
     mapDataRef.current = newData;
     // 立刻渲染：用户可能正在画布上操作，下一次修改要基于新数据，否则会把刚加的附件盖掉。
     flushSync(() => setMapData(newData));
-    pushHistory(newData);
+    pushHistory(newData, undefined, mergeKey);
     triggerSave(newData, undefined, mapId);
     return true;
   }, [findNode, pushHistory, triggerSave, updateNode]);
 
-  const handleAddAttachment = (file: DiagramAttachment): AddAttachmentResult => {
-    if (!nodePanel) return "gone";
+  const attachFile = useCallback((target: { mapId: string; nodeId: string; kind: PanelKind }, file: DiagramAttachment, offset?: number): AddAttachmentResult => {
     let result: AddAttachmentResult = "added";
-    const found = editDiagramNode(nodePanel.mapId, nodePanel.nodeId, (node) => {
-      const attachments = addNodeAttachment(node.attachments, file);
+    const found = editDiagramNode(target.mapId, target.nodeId, (node) => {
+      const attachments = target.kind === "image" ? pinPicture(node.attachments, file) : addNodeAttachment(node.attachments, file);
+      if (attachments && offset !== undefined && "children" in node) {
+        const note = node.note ?? "";
+        const key = resolveNodeAttachments(attachments).find(item => item.id === file.id)?.noteKey ?? Math.random().toString(36).slice(2, 12);
+        return {
+          attachments: attachments.map(item => item?.id === file.id ? { ...item, noteKey: key } : item),
+          note: note.slice(0, offset) + `![${file.name.replace(/[\[\]\\\r\n]/g, "")}](#${key})` + note.slice(offset),
+        };
+      }
       if (!attachments) result = "limit";
       return attachments && attachments !== node.attachments ? { attachments } : null;
     });
     return found ? result : "gone";
-  };
+  }, [editDiagramNode]);
+
+  const addPicture = useCallback((target: { mapId: string; nodeId: string; kind: PanelKind }, file: DiagramAttachment, offset?: number) => {
+    if (!isNodeImage(file)) { toast.error(t("mindMap.imageType")); return; }
+    const result = attachFile(target, file, offset);
+    if (result === "gone") toast.error(t("diagram.attachments.notAttached", { name: file.name }));
+    if (result === "limit") toast.error(t("diagram.attachments.limit", { max: MAX_ATTACHMENTS_PER_NODE }));
+  }, [attachFile, t]);
 
   /**
    * 转任务前后更新节点上的任务编号并立即存好，返回是否已经存好；没存好就还原。
@@ -2398,12 +2440,6 @@ export default function MindMapCenter({
     await write(previous);
     return false;
   }, [enqueueMapSave, findNode, flushPendingSave]);
-
-  const handleSetNote = useCallback((note: string) => {
-    if (!mapData || !selectedNodeId) return;
-    const newRoot = updateNode(mapData.root, selectedNodeId, (n) => ({ ...n, note: note || undefined }));
-    const newData = { ...mapData, root: newRoot }; setMapData(newData); pushHistory(newData); triggerSave(newData);
-  }, [mapData, selectedNodeId, updateNode, triggerSave, pushHistory]);
 
   const applyNodeWidth = useCallback((nodeId: string, width: number): MindMapData | null => {
     const current = mapDataRef.current;
@@ -2965,6 +3001,50 @@ export default function MindMapCenter({
     toast.success(t("mindMap.pasted"));
   }, [mapData, clipboard, selectedNodeId, updateNode, removeNode, triggerSave, t]);
 
+  // 让浏览器实际派发 paste，避免拦截 Ctrl+V 后拿不到截图。
+  useEffect(() => {
+    const id = selectedNodeIds.length > 1 ? null : selectedNodeIds[0] || selectedNodeId;
+    if (!id || !activeMap || activeMap.canEdit === false || !mapData || isFlowchartData(mapData) || (nodePanel && nodePanel.kind !== "image") || editingNodeId) return;
+    // 系统剪贴板里可能仍是上一次的截图。复制分支时同步写入纯文本标题，
+    // 节点及私有附件信息仍只保存在当前画布的内存中。
+    const copy = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || isEditableTarget(event.target) || nodePanel) return;
+      const node = findNode(mapData.root, id);
+      if (!node || !event.clipboardData) return;
+      event.preventDefault();
+      event.clipboardData.setData("text/plain", node.text);
+      if (event.type === "cut") handleCutNode(id);
+      else handleCopyNode(id);
+    };
+    const paste = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || isEditableTarget(event.target)) return;
+      const file = Array.from(event.clipboardData?.files ?? []).find(item => item.type.startsWith("image/"));
+      if (!file) {
+        if (clipboard && !nodePanel) { event.preventDefault(); handlePasteNode(); }
+        return;
+      }
+      event.preventDefault();
+      if (activeMap.attachmentsUnavailable) {
+        toast.error(t(activeMap.attachmentsUnavailable === "FEATURE_DISABLED" ? "diagram.attachments.featureDisabled" : "diagram.attachments.syncUnsupported"));
+        return;
+      }
+      if (!isNodeImage({ mimeType: file.type })) { toast.error(t("mindMap.imageType")); return; }
+      const target = { kind: "image" as const, mapId: activeMap.id, nodeId: nodePanel?.nodeId ?? id };
+      api.mindMapFiles.upload({ id: activeMap.id, workspaceId: activeMap.workspaceId }, file).then(
+        saved => addPicture(target, { id: saved.id, name: saved.filename, mimeType: saved.mimeType, size: saved.size }),
+        () => toast.error(t("mindMap.imageFailed")),
+      );
+    };
+    window.addEventListener("paste", paste);
+    window.addEventListener("copy", copy);
+    window.addEventListener("cut", copy);
+    return () => {
+      window.removeEventListener("paste", paste);
+      window.removeEventListener("copy", copy);
+      window.removeEventListener("cut", copy);
+    };
+  }, [selectedNodeIds, selectedNodeId, activeMap, mapData, nodePanel, editingNodeId, clipboard, handlePasteNode, handleCutNode, handleCopyNode, findNode, addPicture, t]);
+
   // 键盘快捷键
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -3033,15 +3113,6 @@ export default function MindMapCenter({
       } else if (e.key === " ") {
         e.preventDefault();
         handleToggleCollapse(activeNodeId);
-      } else if ((e.ctrlKey || e.metaKey) && e.key === "c") {
-        e.preventDefault();
-        if (selectedNodeIds.length <= 1) handleCopyNode(activeNodeId);
-      } else if ((e.ctrlKey || e.metaKey) && e.key === "x") {
-        e.preventDefault();
-        if (selectedNodeIds.length <= 1) handleCutNode(activeNodeId);
-      } else if ((e.ctrlKey || e.metaKey) && e.key === "v") {
-        e.preventDefault();
-        if (selectedNodeIds.length <= 1) handlePasteNode();
       }
     };
     const keyupHandler = (e: KeyboardEvent) => {
@@ -3053,7 +3124,7 @@ export default function MindMapCenter({
       window.removeEventListener("keydown", handler);
       window.removeEventListener("keyup", keyupHandler);
     };
-  }, [mapData, selectedNodeId, selectedNodeIds, editingNodeId, handleUndo, handleRedo, handleAddChild, handleAddSibling, handlePromoteNode, handleDeleteSelectedNodes, handleToggleCollapse, findNode, handleCopyNode, handleCutNode, handlePasteNode]);
+  }, [mapData, selectedNodeId, selectedNodeIds, editingNodeId, handleUndo, handleRedo, handleAddChild, handleAddSibling, handlePromoteNode, handleDeleteSelectedNodes, handleToggleCollapse, findNode]);
 
   // 构建布局
   const { layoutNodes, edges, viewBox, bounds } = useMemo(() => {
@@ -3443,8 +3514,8 @@ export default function MindMapCenter({
     setListContextMenu(null);
     const result = await loadMapData(mapId);
     if (!result) return;
-    await exportMindMapSvg(result.data, title).catch(reportExportError);
-  }, [listContextMenu, loadMapData]);
+    await exportMindMapSvg(result.data, title, t("mindMap.imageFailed")).catch(reportExportError);
+  }, [listContextMenu, loadMapData, t]);
 
   const handleListDownloadPNG = useCallback(async () => {
     if (!listContextMenu) return;
@@ -3455,8 +3526,8 @@ export default function MindMapCenter({
       toast.error(EXPORT_CANVAS_CONTENT_ERROR);
       return;
     }
-    await exportMindMapPng(result.data, title).catch(reportExportError);
-  }, [listContextMenu, loadMapData]);
+    await exportMindMapPng(result.data, title, t("mindMap.imageFailed")).catch(reportExportError);
+  }, [listContextMenu, loadMapData, t]);
 
   // 将 MindMapNode 转换为 xmind 的 content.json 格式
   const buildXmindContent = useCallback((data: MindMapData, title: string) => {
@@ -3857,13 +3928,6 @@ export default function MindMapCenter({
                   <span className="text-xs text-amber-500 animate-pulse ml-1">{t("mindMap.drawingRelation")}</span>
                 )}
                 <button
-                  onClick={handleExportMarkdown}
-                  className={MT.toolbarBtn}
-                  title={t("mindMap.exportMarkdown")}
-                >
-                  <FileText size={16} />
-                </button>
-                <button
                   onClick={handleImportMarkdown}
                   className={MT.toolbarBtn}
                   title={t("mindMap.importMarkdown")}
@@ -3871,15 +3935,14 @@ export default function MindMapCenter({
                   <ArrowDownToLine size={16} />
                 </button>
                 </>)}
-                {isFlowchart && (
-                  <DiagramExportMenu
-                    isMobile={isMobile}
-                    buttonClassName={MT.toolbarBtn}
-                    onExportPng={() => void exportMindMapPng(mapData, activeMap.title).catch(reportExportError)}
-                    onExportSvg={() => void exportMindMapSvg(mapData, activeMap.title).catch(reportExportError)}
-                    onExportMarkdown={handleExportMarkdown}
-                  />
-                )}
+                <DiagramExportMenu
+                  isFlowchart={isFlowchart}
+                  isMobile={isMobile}
+                  buttonClassName={MT.toolbarBtn}
+                  onExportPng={() => void exportMindMapPng(mapData, activeMap.title, t("mindMap.imageFailed")).catch(reportExportError)}
+                  onExportSvg={() => void exportMindMapSvg(mapData, activeMap.title, t("mindMap.imageFailed")).catch(reportExportError)}
+                  onExportMarkdown={handleExportMarkdown}
+                />
                 {!embeddedMode && (mapData.isTemplate ? (
                   <button
                     type="button"
@@ -4197,6 +4260,7 @@ export default function MindMapCenter({
                     nodeData={nodeById.get(n.id)}
                     onResizeStart={(e) => handleNodeResizeStart(n.id, n.width, e)}
                     onOpenNote={openLinkedNote}
+                    onOpenRemark={(anchor) => openNodePanel("note", n.id, anchor)}
                     onOpenAttachments={(anchor) => openNodePanel("attachments", n.id, anchor)}
                   />
                 ))}
@@ -4257,7 +4321,7 @@ export default function MindMapCenter({
                       onOpenAttachments={(anchor) => openNodePanel("attachments", toolbarNodeId, anchor)}
                       onConvertToTasks={() => { if (activeMap) setTaskBranch({ mapId: activeMap.id, nodeId: toolbarNodeId }); }}
                       convertBlocked={activeMap?.canEdit === false ? t("diagram.tasks.readOnly") : tasksDisabled ? t("diagram.tasks.featureDisabled") : undefined}
-                      onSetNote={handleSetNote}
+                      onContent={(kind, anchor) => openNodePanel(kind, toolbarNodeId, anchor)}
                       onSetColor={handleSetColor}
                       currentStyle={nodeById.get(toolbarNodeId)?.style}
                       onApplyTheme={handleApplyTheme}
@@ -4427,7 +4491,14 @@ export default function MindMapCenter({
         )}
       </div>
 
-      {nodePanel?.kind === "attachments" && panelNode && activeMap && (
+      {(nodePanel?.kind === "note" || nodePanel?.kind === "format") && panelNode && "children" in panelNode && activeMap && (
+        <BranchEditor key={nodePanel.mapId + nodePanel.nodeId + nodePanel.kind} map={activeMap} node={panelNode}
+          anchor={nodePanel.anchor} kind={nodePanel.kind} mobile={isMobile} onClose={() => setNodePanel(null)}
+          onEdit={patch => editDiagramNode(nodePanel.mapId, nodePanel.nodeId, () => patch,
+            nodePanel.kind === "note" ? "note:" + nodePanel.nodeId : undefined)}
+          onImage={(file, offset) => addPicture(nodePanel, file, offset)} />
+      )}
+      {(nodePanel?.kind === "attachments" || nodePanel?.kind === "image") && panelNode && activeMap && (
         <NodeAttachments
           key={`${nodePanel.mapId}:${nodePanel.nodeId}`}
           map={activeMap}
@@ -4436,7 +4507,14 @@ export default function MindMapCenter({
           isMobile={isMobile}
           canEdit={activeMap.canEdit !== false}
           unavailable={activeMap.attachmentsUnavailable}
-          onAdd={handleAddAttachment}
+          imageMode={nodePanel.kind === "image"}
+          onAdd={file => attachFile(nodePanel, file)}
+          onPicture={isFlowchart ? undefined : (file, change) => {
+            if (!change) return addPicture({ ...nodePanel, kind: "image" }, file);
+            editDiagramNode(nodePanel.mapId, nodePanel.nodeId, node => ({
+              attachments: node.attachments?.map(item => item?.id === file.id ? { ...item, ...change } : item),
+            }), change.previewWidth ? "image:" + nodePanel.nodeId : undefined);
+          }}
           onRemove={(id) => editDiagramNode(nodePanel.mapId, nodePanel.nodeId, (node) => ({ attachments: removeNodeAttachment(node.attachments, id) }))}
           onClose={() => setNodePanel(null)}
         />

@@ -85,6 +85,8 @@ function publicationAccessKey(token: string): string {
   return `nowen-public-notebook:${token}`;
 }
 
+const TREE_REFRESH_MIN_INTERVAL_MS = 1500;
+
 function hasLoginToken(): boolean {
   try {
     return !!localStorage.getItem("nowen-token");
@@ -246,32 +248,80 @@ function PublicNotebookReader({ token }: { token: string }) {
   const [commenting, setCommenting] = useState(false);
   const [joining, setJoining] = useState(false);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const mountedRef = useRef(true);
+  const treeRefreshInFlightRef = useRef(false);
+  const treeRequestSeqRef = useRef(0);
+  const lastBackgroundRefreshAtRef = useRef(0);
+  const resourcesRef = useRef<PublicKnowledgeResourceSummary[]>([]);
+  const activeNodeIdRef = useRef("");
+  const activeResourceSeqRef = useRef(0);
 
-  const loadTree = useCallback(async (nextInfo: PublicNotebookInfo, nextAccessToken: string) => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      treeRequestSeqRef.current += 1;
+      activeResourceSeqRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    activeNodeIdRef.current = activeNodeId;
+  }, [activeNodeId]);
+
+  const loadTree = useCallback(async (
+    nextInfo: PublicNotebookInfo,
+    nextAccessToken: string,
+    options?: { preserveExpansion?: boolean },
+  ) => {
+    const requestSeq = ++treeRequestSeqRef.current;
     try {
       const tree = await notebookPublicationApi.getPublicTree(token, nextAccessToken || undefined);
-      const unified = tree.resources && tree.resources.length > 0
+      if (!mountedRef.current || requestSeq !== treeRequestSeqRef.current) return;
+      const resourceItems = tree.resources && tree.resources.length > 0
         ? tree.resources.filter((resource) => resource.resourceType !== "notebook")
-        : tree.notes.map((note) => ({
-            nodeId: `note:${note.id}`,
-            parentNodeId: `notebook:${note.notebookId}`,
-            resourceType: "note" as const,
-            resourceId: note.id,
-            notebookId: note.notebookId,
-            title: note.title,
-            contentText: note.contentText || "",
-            contentFormat: note.contentFormat || null,
-            updatedAt: note.updatedAt,
-            isPinned: note.isPinned || 0,
-            sortOrder: note.sortOrder || 0,
-            depth: 1,
-          }));
+        : [];
+      const resourceNoteIds = new Set(
+        resourceItems
+          .filter((resource) => resource.resourceType !== "mindmap")
+          .map((resource) => resource.resourceId),
+      );
+      const fallbackNotes = (tree.notes || [])
+        .filter((note) => !resourceNoteIds.has(note.id))
+        .map((note) => ({
+          nodeId: `note:${note.id}`,
+          parentNodeId: `notebook:${note.notebookId}`,
+          resourceType: "note" as const,
+          resourceId: note.id,
+          notebookId: note.notebookId,
+          title: note.title,
+          contentText: note.contentText || "",
+          contentFormat: note.contentFormat || null,
+          updatedAt: note.updatedAt,
+          isPinned: note.isPinned || 0,
+          sortOrder: note.sortOrder || 0,
+          depth: 1,
+        }));
+      const unified = [...resourceItems, ...fallbackNotes];
       const notebookOrder = new Map(tree.notebooks.map((notebook, index) => [notebook.id, index]));
       const orderedUnified = [...unified].sort((a, b) => {
         const notebookRankA = a.notebookId ? (notebookOrder.get(a.notebookId) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
         const notebookRankB = b.notebookId ? (notebookOrder.get(b.notebookId) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
-        return notebookRankA - notebookRankB || Number(b.isPinned || 0) - Number(a.isPinned || 0);
+        const sortOrderA = Number(a.sortOrder ?? 0);
+        const sortOrderB = Number(b.sortOrder ?? 0);
+        const updatedAtA = a.updatedAt || "";
+        const updatedAtB = b.updatedAt || "";
+        const titleA = (a.title || "").toLowerCase();
+        const titleB = (b.title || "").toLowerCase();
+        return notebookRankA - notebookRankB
+          || Number(b.isPinned || 0) - Number(a.isPinned || 0)
+          || sortOrderA - sortOrderB
+          || (updatedAtB < updatedAtA ? -1 : updatedAtB > updatedAtA ? 1 : 0)
+          || (titleA < titleB ? -1 : titleA > titleB ? 1 : 0)
+          || (a.nodeId < b.nodeId ? -1 : a.nodeId > b.nodeId ? 1 : 0);
       });
+      const previousResources = resourcesRef.current;
+      resourcesRef.current = orderedUnified;
       setNotebooks(tree.notebooks);
       setResources(orderedUnified);
       setNeedsSecret(false);
@@ -285,11 +335,36 @@ function PublicNotebookReader({ token }: { token: string }) {
         defaultExpanded.add(parentNotebookId);
         parentNotebookId = parentById.get(parentNotebookId) || null;
       }
-      setExpandedNotebookIds(defaultExpanded);
-      setActiveNodeId((current) => current && orderedUnified.some((resource) => resource.nodeId === current)
-        ? current
-        : orderedUnified[0]?.nodeId || "");
+      if (!options?.preserveExpansion) setExpandedNotebookIds(defaultExpanded);
+      const currentActiveId = activeNodeIdRef.current;
+      const nextActiveId = currentActiveId && orderedUnified.some((resource) => resource.nodeId === currentActiveId)
+        ? currentActiveId
+        : orderedUnified[0]?.nodeId || "";
+      activeNodeIdRef.current = nextActiveId;
+      setActiveNodeId(nextActiveId);
+
+      // 切回静默刷新时，若当前阅读条目的更新时间或标题变化，后台无感拉取最新正文，避免闪烁。
+      if (options?.preserveExpansion && currentActiveId && nextActiveId === currentActiveId) {
+        const prevSummary = previousResources.find((resource) => resource.nodeId === currentActiveId);
+        const nextSummary = orderedUnified.find((resource) => resource.nodeId === currentActiveId);
+        if (
+          prevSummary
+          && nextSummary
+          && (prevSummary.updatedAt !== nextSummary.updatedAt || prevSummary.title !== nextSummary.title)
+        ) {
+          const resourceSeq = ++activeResourceSeqRef.current;
+          void notebookPublicationApi.getPublicResource(token, currentActiveId, nextAccessToken || undefined)
+            .then((resource) => {
+              if (!mountedRef.current || resourceSeq !== activeResourceSeqRef.current || activeNodeIdRef.current !== currentActiveId) {
+                return;
+              }
+              setActiveResource(resource);
+            })
+            .catch(() => {});
+        }
+      }
     } catch (err: any) {
+      if (!mountedRef.current || requestSeq !== treeRequestSeqRef.current) return;
       if (err?.status === 401 && nextInfo.needSecret) {
         setNeedsSecret(true);
         return;
@@ -300,6 +375,8 @@ function PublicNotebookReader({ token }: { token: string }) {
 
   useEffect(() => {
     let cancelled = false;
+    lastBackgroundRefreshAtRef.current = 0;
+    resourcesRef.current = [];
     setLoading(true);
     notebookPublicationApi.getPublicInfo(token)
       .then(async (nextInfo) => {
@@ -317,16 +394,37 @@ function PublicNotebookReader({ token }: { token: string }) {
   }, [token, accessToken, loadTree]);
 
   useEffect(() => {
+    if (!info || needsSecret) return;
+    const refreshTree = () => {
+      if (document.visibilityState === "hidden" || treeRefreshInFlightRef.current) return;
+      const now = Date.now();
+      if (now - lastBackgroundRefreshAtRef.current < TREE_REFRESH_MIN_INTERVAL_MS) return;
+      lastBackgroundRefreshAtRef.current = now;
+      treeRefreshInFlightRef.current = true;
+      void loadTree(info, accessToken, { preserveExpansion: true })
+        .catch(() => {})
+        .finally(() => { treeRefreshInFlightRef.current = false; });
+    };
+    window.addEventListener("focus", refreshTree);
+    document.addEventListener("visibilitychange", refreshTree);
+    return () => {
+      window.removeEventListener("focus", refreshTree);
+      document.removeEventListener("visibilitychange", refreshTree);
+    };
+  }, [info, needsSecret, accessToken, loadTree]);
+
+  useEffect(() => {
     if (!activeNodeId || needsSecret) {
       setActiveResource(null);
       setComments([]);
       return;
     }
     let cancelled = false;
+    const resourceSeq = ++activeResourceSeqRef.current;
     setResourceLoading(true);
     notebookPublicationApi.getPublicResource(token, activeNodeId, accessToken || undefined)
       .then(async (resource) => {
-        if (cancelled) return;
+        if (cancelled || resourceSeq !== activeResourceSeqRef.current) return;
         setActiveResource(resource);
         const canComment = resource.resourceType !== "mindmap"
           && info
@@ -334,17 +432,17 @@ function PublicNotebookReader({ token }: { token: string }) {
         const nextComments = canComment
           ? await notebookPublicationApi.getComments(token, resource.resourceId, accessToken || undefined).catch(() => [])
           : [];
-        if (!cancelled) setComments(nextComments);
+        if (!cancelled && resourceSeq === activeResourceSeqRef.current) setComments(nextComments);
       })
       .catch((err: any) => {
-        if (!cancelled) {
+        if (!cancelled && resourceSeq === activeResourceSeqRef.current) {
           setActiveResource(null);
           setComments([]);
           toast.error(appI18n.t(publicErrorKey(err, "publicNotebook.resourceFailed")));
         }
       })
       .finally(() => {
-        if (!cancelled) setResourceLoading(false);
+        if (!cancelled && resourceSeq === activeResourceSeqRef.current) setResourceLoading(false);
       });
     return () => { cancelled = true; };
   }, [token, activeNodeId, accessToken, needsSecret, info]);

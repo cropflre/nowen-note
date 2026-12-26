@@ -26,8 +26,7 @@ import { getActiveProfile, setProfileLocalUser } from "./profile";
 import {
   createBlobClientForProfile,
   createRemoteClientForProfile,
-  getRemoteCredential,
-  refreshRemoteCredential,
+  endpointCredentials,
 } from "./credentials";
 import { promoteLocalAttachments } from "./attachments";
 import { downloadAttachmentBlobById } from "./blob";
@@ -201,14 +200,14 @@ export function reconcileSyncEngine(
   // 感知延迟从一个周期缩短到几乎实时。因此任何失败都只记日志，
   // 绝不阻止引擎启动 —— 周期 Pull 始终是兜底的事实来源。
   let realtime: SyncRealtimeSubscription | null = null;
-  const credential = getRemoteCredential(enabled.id);
+  const credential = endpointCredentials(enabled.id, enabled.serverUrl);
   if (credential) {
     try {
       realtime = new SyncRealtimeSubscription({
         serverUrl: enabled.serverUrl,
         token: credential.token,
-        getToken: () => getRemoteCredential(enabled.id)?.token ?? credential.token,
-        refreshToken: () => refreshRemoteCredential(enabled.id),
+        getToken: credential.getToken,
+        refreshToken: credential.refreshToken,
         // 收到通知只触发同步，不做任何 apply ——
         // Change Feed 才是数据来源（第二十八条）。
         onNotice: () => {

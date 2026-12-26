@@ -15,10 +15,11 @@ const i18n = createInstance();
 
 
 const mocks = vi.hoisted(() => ({
-  settings: vi.fn(), diagnostics: vi.fn(), login: vi.fn(), bootstrap: vi.fn(),
+  preview: vi.fn(), apply: vi.fn(), settings: vi.fn(), diagnostics: vi.fn(), login: vi.fn(), bootstrap: vi.fn(),
   disable: vi.fn(), connect: vi.fn(), syncNow: vi.fn(),
 }));
 vi.mock("@/lib/syncLocalApi", () => ({
+  previewTreeQueueRepair: mocks.preview, applyTreeQueueRepair: mocks.apply,
   fetchSyncSettings: mocks.settings, fetchSyncDiagnostics: mocks.diagnostics,
   loginSyncServer: mocks.login, startSyncBootstrap: mocks.bootstrap,
   disableSync: mocks.disable, connectSyncServer: mocks.connect,
@@ -64,6 +65,37 @@ const enable = (engineRunning = true) => {
 };
 
 describe("desktop sync settings actions", () => {
+  it("DCC-004: 目录队列阻塞时展示本机对象和原因，先预览再明确确认，诊断不含标题", async () => {
+    enable();
+    const issue = { entityId: "notebook:a", title: "新手教程", operation: "delete", reason: "MISSING_DEPENDENCY" };
+    mocks.diagnostics.mockResolvedValue({ profileId: profile.id, pendingMutations: 1, conflictCount: 0,
+      pendingSample: [], lastError: "VERSION_CONFLICT", treeQueueIssues: [issue] });
+    mocks.preview.mockResolvedValue({ token: "preview-1", changes: [{ title: issue.title,
+      local: { parentId: "left", sortOrder: 4 }, remote: { parentId: "right", sortOrder: 8 } }] });
+    mocks.apply.mockResolvedValue({ backupFilename: "safe.zip", resolved: 1 });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    try {
+      await mount();
+      expect(host.textContent).not.toContain("无冲突");
+      expect(host.textContent).toContain(issue.title);
+      expect(host.textContent).toContain("缺少依赖");
+      await click("复制诊断");
+      expect(writeText.mock.calls[0][0]).not.toContain(issue.title);
+      await click("预览修复");
+      expect(mocks.preview).toHaveBeenCalledWith(issue.entityId);
+      expect(mocks.apply).not.toHaveBeenCalled();
+      await click("取消");
+      expect(mocks.apply).not.toHaveBeenCalled();
+      await click("预览修复");
+      await click("备份并采用服务器版本");
+      expect(mocks.apply).toHaveBeenCalledWith(issue.entityId, "preview-1");
+      expect(host.textContent).toContain("safe.zip");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each(Object.entries(locales))("renders localized desktop status and connection form in %s", async (language, messages) => {
     await mount();
     await act(async () => { await i18n.changeLanguage(language); });

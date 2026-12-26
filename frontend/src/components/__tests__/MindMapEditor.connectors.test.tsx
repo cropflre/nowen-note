@@ -78,6 +78,13 @@ describe("mind map markers, relations and boundaries", () => {
     expect(element).toBeTruthy();
     element!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   });
+  // jsdom 不会像浏览器一样从 Ctrl+C/X/V 自动派发剪贴板事件。
+  const clipboardEvent = (type: "cut" | "copy" | "paste") => act(async () => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: { setData: vi.fn(), files: [] } });
+    document.body.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
   const press = (key: string, options: KeyboardEventInit = {}, target: EventTarget = document.body) => act(async () => {
     target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options }));
   });
@@ -232,9 +239,9 @@ describe("mind map markers, relations and boundaries", () => {
 
   it("removes stale references after cut and paste", async () => {
     await click(node("a"));
-    await press("x", { ctrlKey: true });
+    await clipboardEvent("cut");
     await click(node("c"));
-    await press("v", { ctrlKey: true });
+    await clipboardEvent("paste");
     const data = await saved();
     expect(data.root.children.map((item) => item.id)).toEqual(["b", "c"]);
     expect(data.root.children[1].children[0].text).toBe("溶解釜");

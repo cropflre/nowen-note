@@ -125,6 +125,44 @@ CREATE INDEX IF NOT EXISTS idx_task_time_blocks_user_scope_start
 CREATE INDEX IF NOT EXISTS idx_task_time_blocks_task_user
   ON task_time_blocks("taskId", "userId", "startAt");
 
+CREATE TABLE IF NOT EXISTS task_schedule_plans (
+  id TEXT PRIMARY KEY,
+  "userId" TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  "scopeKey" TEXT NOT NULL,
+  "workspaceId" TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  color TEXT NOT NULL DEFAULT '#6366f1',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  "scheduleType" TEXT NOT NULL,
+  "ruleJson" TEXT NOT NULL DEFAULT '{}',
+  "applyMode" TEXT NOT NULL DEFAULT 'replace',
+  priority INTEGER NOT NULL DEFAULT 20,
+  "slotsJson" TEXT NOT NULL DEFAULT '[]',
+  "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_task_schedule_plans_user_scope
+  ON task_schedule_plans("userId", "scopeKey", enabled, priority DESC, "updatedAt" DESC);
+
+CREATE TABLE IF NOT EXISTS task_schedule_slot_completions (
+  id TEXT PRIMARY KEY,
+  "planId" TEXT NOT NULL REFERENCES task_schedule_plans(id) ON DELETE CASCADE,
+  "slotId" TEXT NOT NULL,
+  "userId" TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  "scopeKey" TEXT NOT NULL,
+  "workspaceId" TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
+  "planDate" TEXT NOT NULL,
+  "completedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_task_schedule_slot_completions_unique
+  ON task_schedule_slot_completions("planId", "slotId", "planDate", "userId");
+
+CREATE INDEX IF NOT EXISTS idx_task_schedule_slot_completions_user_date
+  ON task_schedule_slot_completions("userId", "scopeKey", "planDate");
+
 CREATE OR REPLACE FUNCTION inherit_recurring_task_estimate()
 RETURNS TRIGGER AS $$
 BEGIN

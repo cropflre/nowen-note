@@ -315,7 +315,8 @@
       "INVALID_PAYLOAD": "Sync data format is incompatible. Update the client and server to the same version.",
       "ACCESS_REVOKED": "Workspace access was changed or revoked. The local copy is retained.",
       "SCOPE_FORBIDDEN": "The current account does not have sync permission for the target workspace.",
-      "SERVER_ERROR": "The sync server is temporarily unavailable. Retrying automatically later."
+      "SERVER_ERROR": "The sync server is temporarily unavailable. Retrying automatically later.",
+      "VERSION_CONFLICT": "Sync paused due to a version conflict. Check pending changes and conflict records."
     },
     "deviceId": "Device ID",
     "syncServer": "Sync server",
@@ -337,7 +338,21 @@
     "serverSavedNotice": "Server details saved. Sign in to authorize and start sync.",
     "notEnabledNotice": "Sync is not enabled. Notes are stored on this device.",
     "disableNotice": "Sync has stopped. Local notes and pending changes are retained.",
-    "failedAttachmentRetry": "{{count}} attachments have not downloaded yet. They will retry automatically in the background after the remaining attachments finish."
+    "failedAttachmentRetry": "{{count}} attachments have not downloaded yet. They will retry automatically in the background after the remaining attachments finish.",
+    "addressReused": "Same server and account detected. Sync progress and pending changes were retained.",
+    "checkQueue": "Sync blocked. Check pending changes.",
+    "treeDelete": "Delete tree item",
+    "treeChange": "Change tree position",
+    "dependency": "A missing dependency prevents the server from applying this change",
+    "treeBlocked": "A pending local change is blocking a remote tree update",
+    "treeFailed": "Tree change failed to upload",
+    "previewRepair": "Preview repair",
+    "rootFolder": "Root",
+    "deleteConfirmed": "The server recorded the deletion and the item is also gone locally.",
+    "repairWarning": "A full backup will be created first. Pending tree changes for this item will be discarded in favor of the server record. Other items and note content will stay intact.",
+    "applyRepair": "Back up and use server version",
+    "repairDone": "Tree queue repaired. Backup saved as {{file}}. Select Sync now to check remaining changes.",
+    "repairing": "Checking tree and backup status…"
   },
   "offlineAvailability": {
     "automaticDownload": "Downloading to this device automatically",

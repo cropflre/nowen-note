@@ -105,6 +105,13 @@ describe("converting a branch to tasks", () => {
   });
   const dialog = () => document.querySelector<HTMLElement>("[data-branch-tasks-dialog]");
   const button = (text: string) => Array.from(dialog()!.querySelectorAll("button")).find((element) => element.textContent?.includes(text));
+  // jsdom 不会像浏览器一样从 Ctrl+C/X/V 自动派发剪贴板事件。
+  const clipboardEvent = (type: "cut" | "copy" | "paste") => act(async () => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: { setData: vi.fn(), files: [] } });
+    document.body.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
   const press = (key: string, options: KeyboardEventInit = {}) => act(async () => {
     (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options }));
   });
@@ -174,9 +181,9 @@ describe("converting a branch to tasks", () => {
 
     // 复制的分支是新内容，原来的仍然对应原来的任务。
     await click('[data-mindmap-node-id="a"]');
-    await press("c", { ctrlKey: true });
+    await clipboardEvent("copy");
     await click('[data-mindmap-node-id="b"]');
-    await press("v", { ctrlKey: true });
+    await clipboardEvent("paste");
     await autosave();
     expect(savedIds()).toMatchObject(ids);
     const copy = saved().children[1].children[0];

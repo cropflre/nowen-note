@@ -1323,3 +1323,46 @@ test("DCC-001: desktop originals reach NAS and a second device after metadata-on
   for (const id of ids) assert.ok(requestLog.some(req => req.method === "GET" && req.path === `/api/sync/v2/blob/${id}`));
   await verify(second);
 });
+
+test("DCC-001: a second offline reader gets the formatted mind map, note and original picture", async () => {
+  const win = openLocalDb("map-writer", WIN_USER);
+  const book = localNotebook(win, WIN_USER, randomUUID(), null, "文件管理（自动）");
+  const holder = localNote(win, WIN_USER, book, "未归档文件");
+  win.prepare("UPDATE notes SET isArchived=1 WHERE id=?").run(holder);
+  const file = randomUUID(), map = randomUUID();
+  const original = `maps/${file}.png`;
+  await writeAttachmentObject(original, imageBytes, "image/png");
+  win.prepare("INSERT INTO attachments(id,noteId,userId,filename,mimeType,size,path,hash,uploadSource) VALUES (?,?,?,'题图.png','image/png',?,?,?,'file_manager')")
+    .run(file, holder, WIN_USER, imageBytes.length, original, createHash("sha256").update(imageBytes).digest("hex"));
+  const data = { root: {
+    id: "root", text: "二次函数", children: [], textMarks: [{ start: 0, end: 2, bold: true }],
+    note: "**配方法**\n![题图](#example)",
+    attachments: [{ id: file, name: "题图.png", mimeType: "image/png", size: imageBytes.length, previewWidth: 240, noteKey: "example" }],
+  } };
+  win.prepare("INSERT INTO mindmaps(id,userId,title,data) VALUES (?,?,?,?)").run(map, WIN_USER, "题库", JSON.stringify(data));
+  const sync = async (db: Database.Database, userId: string) => {
+    const { profileId, deviceId } = await bootstrapInto(db, userId);
+    // 同桌面 runtime 启动流程，登记开启同步前已经落盘的图片。
+    promoteLocalAttachments(db, profileId, userId);
+    const engine = new SyncEngine({
+      db, profileId, deviceId, userId, client: remoteClient(), blobClient: taskClient(),
+      intervalMs: 0, scheduler: { setTimeout: () => 0, clearTimeout: () => undefined },
+    });
+    try { assert.equal((await engine.syncOnce()).state, "idle"); } finally { engine.stop(); }
+  };
+  const verify = async (db: Database.Database) => {
+    const saved = db.prepare("SELECT data FROM mindmaps WHERE id=?").pluck().get(map) as string;
+    assert.deepEqual(JSON.parse(saved), data);
+    const stored = db.prepare("SELECT path FROM attachments WHERE id=?").pluck().get(file) as string;
+    assert.ok(stored && stored !== original);
+    assert.deepEqual(await readAttachmentObject(stored), imageBytes);
+  };
+  await sync(win, WIN_USER);
+  await verify(nas);
+  const second = openLocalDb("map-reader", PHONE_USER);
+  requestLog.length = 0;
+  await sync(second, PHONE_USER);
+  assert.ok(requestLog.some(req => req.method === "GET" && req.path === `/api/sync/v2/blob/${file}`));
+  networkUp = false;
+  await verify(second);
+});

@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import AppGalleryDownloadLink from "@/components/settings/AppGalleryDownloadLink";
+import microsoftStoreBrand from "@/assets/community/brand-icons/microsoft.png";
+import appGalleryBrand from "@/assets/community/brand-icons/huawei.png";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -513,7 +515,7 @@ export default function DownloadPanel() {
                   aria-hidden
                   className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400/20 to-blue-500/15 text-sky-700 ring-1 ring-inset ring-sky-500/25 transition-transform duration-200 motion-safe:group-hover/store:scale-110 motion-safe:group-hover/store:-rotate-6 dark:text-sky-300"
                 >
-                  <Monitor size={16} />
+                  <img src={microsoftStoreBrand} alt="" aria-hidden="true" width={20} height={20} className="h-5 w-5 shrink-0 object-contain" />
                 </span>
                 <div className="text-sm font-bold text-tx-primary">
                   {t("download.microsoftStoreTitle", { defaultValue: "Microsoft Store" })}
@@ -542,7 +544,7 @@ export default function DownloadPanel() {
                   aria-hidden
                   className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-rose-400/20 to-amber-500/15 text-rose-700 ring-1 ring-inset ring-rose-500/25 transition-transform duration-200 motion-safe:group-hover/store:scale-110 motion-safe:group-hover/store:-rotate-6 dark:text-rose-300"
                 >
-                  <Smartphone size={16} />
+                  <img src={appGalleryBrand} alt="" aria-hidden="true" width={20} height={20} className="h-5 w-5 shrink-0 object-contain" />
                 </span>
                 <div className="text-sm font-bold text-tx-primary">HarmonyOS</div>
               </div>

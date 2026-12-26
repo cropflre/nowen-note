@@ -781,6 +781,13 @@
     "github": "GitHubリポジトリ",
     "website": "Nowen公式サイト",
     "officialX": "公式 X",
+    "officialBilibili": "Bilibili（ビリビリ）",
+    "officialSmzdm": "SMZDM",
+    "officialZhihu": "知乎（Zhihu）",
+    "officialXiaohongshu": "小紅書（RED）",
+    "officialDouyin": "抖音（Douyin）",
+    "douyinQrLabel": "NowenLabs の Douyin コード",
+    "douyinScanHint": "Douyin でスキャンしてフォロー",
     "microsoftStoreDownload": "Microsoft Storeからダウンロード",
     "appFilingNumber": "アプリ提出番号",
     "license": "MIT License",
@@ -811,7 +818,16 @@
     "feedbackQqGroupDesc": "スキャンしてNowen開発コミュニティに参加し、より迅速な返信を受けましょう",
     "feedbackQqGroupNumber": "QQグループ：{{number}}",
     "communityQrTitle": "Nowenオープンソースラボ",
-    "communityQrDesc": "スキャンして公式アカウントをフォローし、リリース情報やヒントを確認してください"
+    "communityQrDesc": "スキャンして公式アカウントをフォローし、リリース情報やヒントを確認してください",
+    "contributorsTitle": "オープンソース貢献者",
+    "contributorsSubtitle": "コードの提供、バグ修正、Nowen Note の改善に携わるすべての仲間に感謝します",
+    "contributorsCount": "{{count}} 名の貢献者",
+    "contributorsViewAll": "すべて表示",
+    "contributorRoleCreator": "作者",
+    "contributorCommitsOne": "{{count}} コミット",
+    "contributorCommits": "{{count}} コミット",
+    "contributorsJoinHint": "コード、翻訳、ドキュメント、フィードバックはいずれも大切な貢献です",
+    "contributorsJoinAction": "貢献に参加"
   },
   "whatsNew": {
     "title": "新機能",
@@ -1310,7 +1326,15 @@
     "navigation": {
       "moveUp": "{{name}} を上に移動",
       "moveDown": "{{name}} を下に移動",
-      "dragHandle": "{{name}} をドラッグして並べ替え"
+      "dragHandle": "{{name}} をドラッグして並べ替え",
+      "railMoveTop": "先頭に移動",
+      "railHide": "このモジュールを非表示",
+      "railShortcuts": "ショートカット設定",
+      "railManage": "ナビゲーションをカスタマイズ",
+      "railReset": "既定の順序に戻す",
+      "railIconsOnly": "アイコンのみ表示",
+      "railShowLabels": "アイコンと文字を表示",
+      "railDone": "完了"
     },
     "items": {
       "enableNoteTabs": {

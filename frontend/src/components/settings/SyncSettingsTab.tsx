@@ -48,6 +48,7 @@ function SyncSettingsContent({ mobile }: { mobile: boolean }) {
   const [disabled, setDisabled] = useState(false);
   const [browserServer, setBrowserServer] = useState(false);
   const [checkingRuntime, setCheckingRuntime] = useState(!mobile);
+  const [queueBlocked, setQueueBlocked] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [legacyLite, setLegacyLite] = useState(false);
   const [remoteOnly, setRemoteOnly] = useState(false);
@@ -128,10 +129,11 @@ function SyncSettingsContent({ mobile }: { mobile: boolean }) {
   return (
     <div className="space-y-8">
       <ServerConnectionSettings />
-      {mobile ? <MobileSyncSettings /> : <SyncSettingsPanel />}
+      {mobile ? <MobileSyncSettings /> : <SyncSettingsPanel onQueueBlocked={setQueueBlocked} />}
       <WorkspaceScopePanel />
       {/* 冲突解决后刷新 deviceId 与诊断，避免显示已处理的冲突数 */}
       <ConflictCenter
+        queueBlocked={queueBlocked}
         deviceId={deviceId}
         onResolved={() => setReloadKey((n) => n + 1)}
       />

@@ -58,6 +58,15 @@ describe("mobile navigation rail contract", () => {
     expect(railSource).toContain('t("sidebar.loginAndSync")');
   });
 
+  it("allows navigation sorting pointer events through Settings while retaining the drawer guard", () => {
+    const settings = source("../SettingsModal.tsx");
+    expect(settings).toContain('target.closest("[data-navigation-module-order-item]")');
+    expect(settings).toContain('!target.closest("button,input,[role=switch]")');
+    expect(settings).toContain("if (!sortable) e.stopPropagation();");
+    expect(settings).toContain("onPointerDown={(e) => e.stopPropagation()}");
+    expect(settings).toContain('data-swipe-blocker="settings-modal"');
+  });
+
   it("keeps Settings reachable when the mobile rail is hidden", () => {
     expect(sidebarSource).toContain("const [mobileRailHidden, setMobileRailHidden] = useMobileRailHidden()");
     expect(sidebarSource).toContain("{mobileRailHidden && (");

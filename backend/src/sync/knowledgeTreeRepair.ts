@@ -5,10 +5,13 @@ import { toConflictDetail } from "./resolve.js";
 import { applyKnowledgeTreeSnapshotLocal } from "./knowledgeTreeApplyLocal.js";
 import { prepareKnowledgeTreeSnapshot, type KnowledgeTreeSnapshotItem } from "./knowledgeTreeSnapshot.js";
 import { isKnowledgeTreeSyncReady } from "./knowledgeTreeReadiness.js";
+import { listLockedFolderNodeIds } from "../lib/knowledgeTreePasswordAccess.js";
+import { redactEntityId } from "./diagnostics.js";
+import { getInstallationDeviceId } from "./device.js";
 import { SyncError } from "./errors.js";
 import { enqueueMutation } from "./outbox.js";
 import { getActiveProfile, getSyncState } from "./profile.js";
-import type { RemoteSnapshotPage, SyncRemoteClient } from "./remote.js";
+import type { RemoteSnapshotOutline, SyncRemoteClient } from "./remote.js";
 import { SYNC_V2_NEGOTIATED_ENTITY_TYPES, type SyncOutboxRow, type SyncNegotiatedEntityType } from "./types.js";
 
 export type TreeRepairStrategy = "keep-local" | "keep-remote";
@@ -17,6 +20,7 @@ interface RepairRequest {
   profileId: string;
   strategy: TreeRepairStrategy;
   conflictIds: string[];
+  queueEntityId?: string;
 }
 
 const scopeKey = "personal";
@@ -30,29 +34,84 @@ function blocked(reason: string): never {
   throw new SyncError("VERSION_CONFLICT", reason);
 }
 
+// 只向本机所属账号展示标题，不写入错误诊断、日志或复制报告。
+export function treeQueueIssues(db: Database.Database, profileId: string, userId: string) {
+  const state = getSyncState(db, profileId, scopeKey);
+  let blocker: string | undefined;
+  if (state?.lastError === "VERSION_CONFLICT" && state.lastErrorDiagnostic) {
+    try {
+      const detail = JSON.parse(state.lastErrorDiagnostic);
+      if (detail.entityType === "knowledge_tree_node" && typeof detail.entityId === "string") blocker = detail.entityId;
+    } catch { /* 旧诊断可能无法解析，仍显示失败记录 */ }
+  }
+  const rows = db.prepare(`SELECT entityId, operation, status, lastError FROM sync_outbox
+    WHERE profileId = ? AND scopeKey = 'personal' AND entityType = 'knowledge_tree_node'
+      AND (status = 'failed' OR (status = 'pending' AND ? = 1))
+    ORDER BY rowid`).all(profileId, blocker ? 1 : 0) as SyncOutboxRow[];
+  const issues = new Map<string, { entityId: string; title: string | null; operation: string; reason: string }>();
+  for (const row of rows) {
+    const matches = blocker && redactEntityId(row.entityId) === blocker;
+    if (!matches && row.status !== "failed") continue;
+    if (issues.has(row.entityId) || (issues.size >= 20 && !matches)) continue;
+    const local = readRepairNode(db, row.entityId, userId);
+    const title = local && !isProtectedNode(db, local) ? treeRepairTitle(db, local, userId) : null;
+    issues.set(row.entityId, { entityId: row.entityId, title, operation: row.operation,
+      reason: row.lastError === "MISSING_DEPENDENCY" ? "MISSING_DEPENDENCY" : matches ? "VERSION_CONFLICT" : "FAILED" });
+  }
+  return [...issues.values()];
+}
+
+function readRepairNode(db: Database.Database, entityId: string, userId: string) {
+  return db.prepare(`SELECT ${snapshotFields.join(", ")} FROM knowledge_tree_nodes
+    WHERE id = ? AND userId = ? AND workspaceId IS NULL AND scopeKey = ?`)
+    .get(entityId, userId, `personal:${userId}`) as Snapshot | undefined;
+}
+
+function isProtectedNode(db: Database.Database, node: Snapshot) {
+  const type = node.resourceType;
+  return (type !== "notebook" && type !== "note" && type !== "mindmap")
+    || listLockedFolderNodeIds(db, String(node.resourceId), new Set(), { resourceType: type, includeDeleted: true }).length > 0;
+}
+
 function assertSafeLocalState(db: Database.Database, request: RepairRequest) {
   const profile = getActiveProfile(db);
   if (profile?.id !== request.profileId) blocked("同步账号已变化，请重新打开冲突中心");
+  const queueId = request.queueEntityId;
+  if (queueId && (request.strategy !== "keep-remote" || request.conflictIds.length
+    || profile.localUserId !== request.userId || !profile.remoteUserId
+    || !treeQueueIssues(db, profile.id, request.userId).some(issue => issue.entityId === queueId))) {
+    blocked("未找到当前账号的异常目录队列，请刷新同步状态");
+  }
+  // 单节点队列修复只核对该节点，不触碰其他节点、笔记正文或附件的待上传记录。
   const outbox = db.prepare(`SELECT * FROM sync_outbox WHERE profileId = ? AND scopeKey = ?
-    AND status IN ('pending', 'inflight', 'failed') ORDER BY rowid`)
-    .all(profile.id, scopeKey) as SyncOutboxRow[];
+    AND status IN ('pending', 'inflight', 'failed')
+    AND (? IS NULL OR (entityType = 'knowledge_tree_node' AND entityId = ?)) ORDER BY rowid`)
+    .all(profile.id, scopeKey, queueId ?? null, queueId ?? null) as SyncOutboxRow[];
   const selected = new Set(request.conflictIds);
   const targets = new Set(listUnresolvedConflicts(db, profile.id, scopeKey)
     .filter((row) => selected.has(row.id) && row.entityType === "knowledge_tree_node")
     .map((row) => row.entityId));
+  if (queueId) {
+    if (listUnresolvedConflicts(db, profile.id, scopeKey).some(row => row.entityId === queueId)) {
+      blocked("请先在冲突中心处理该目录冲突");
+    }
+    targets.add(queueId);
+    const local = readRepairNode(db, queueId, request.userId);
+    if (local && (local.isDeleted || isProtectedNode(db, local))) blocked("已删除或受密码保护的节点不能直接修复");
+  }
   const allowedFields = new Set([...snapshotFields, "scopeKey",
     "baseParentId", "baseSortOrder", "baseIsDeleted", "baseDeletedAt"]);
   const latest = new Map(outbox.map((mutation) => [mutation.entityId, mutation.id]));
   for (const mutation of outbox) {
+    if (queueId && mutation.deviceId !== getInstallationDeviceId(db)) blocked("队列属于其他设备，请核对同步状态");
+    if (queueId && mutation.operation === "delete" && !mutation.payload && mutation.status !== "inflight") continue;
     if (mutation.entityType !== "knowledge_tree_node" || !targets.has(mutation.entityId)
-      || mutation.operation !== "upsert" || mutation.status !== "pending") {
+      || mutation.operation !== "upsert" || (mutation.status !== "pending" && !(queueId && mutation.status === "failed"))) {
       blocked("个人空间仍有其他待同步的修改，请先同步或导出备份");
     }
     let payload: Record<string, unknown> | null = null;
     try { payload = JSON.parse(mutation.payload ?? "null"); } catch { /* Reject an unreadable intent. */ }
-    const local = db.prepare(`SELECT ${snapshotFields.join(", ")} FROM knowledge_tree_nodes
-      WHERE id = ? AND userId = ? AND workspaceId IS NULL AND scopeKey = ?`)
-      .get(mutation.entityId, request.userId, `personal:${request.userId}`) as Record<string, unknown> | undefined;
+    const local = readRepairNode(db, mutation.entityId, request.userId);
     const identity = ["id", "resourceType", "resourceId", "nodeType"];
     const position = ["parentId", "sortOrder", "isDeleted", "deletedAt"];
     if (!payload || !local || Object.keys(payload).some((key) => !allowedFields.has(key))
@@ -96,6 +155,8 @@ export async function fetchTreeRepairSnapshot(
   };
   const expectedFingerprint = profile.remoteUserId
     ? createHash("sha256").update(`personal:${profile.remoteUserId}`).digest("hex") : null;
+  // 拉取可能正卡在目标节点。允许云端领先，但整个修复期间必须保持同一个快照版本。
+  let remoteSequence = request.queueEntityId ? undefined : sequence;
   const checkPlan = async () => {
     const plan = await client.plan(sequence, scopeKey, repairSubscription);
     // 真实服务端对尚未绑定知识树订阅的临时 deviceId 会固定返回 resetRequired=true；
@@ -104,10 +165,12 @@ export async function fetchTreeRepairSnapshot(
       ? sequence > 0 && plan.minAvailableSequence > 0 && sequence < plan.minAvailableSequence - 1
       : Boolean(plan.resetRequired);
     if (plan.scopeKey !== scopeKey || !plan.accessFingerprint || cursorCompacted
-      || plan.serverSequence !== sequence
+      || !Number.isSafeInteger(plan.serverSequence) || plan.serverSequence < sequence
+      || (remoteSequence !== undefined && plan.serverSequence !== remoteSequence)
       || (expectedFingerprint && plan.accessFingerprint !== expectedFingerprint)) {
       blocked("云端或同步游标已变化，请先同步再重新预览");
     }
+    remoteSequence = plan.serverSequence;
     return plan.accessFingerprint;
   };
   const fingerprint = await checkPlan();
@@ -120,30 +183,56 @@ export async function fetchTreeRepairSnapshot(
     if (cursor !== null && (seen.has(cursor) || pages >= 2000)) blocked("云端知识树快照分页无效");
     if (cursor !== null) seen.add(cursor);
     pages += 1;
-    const page: RemoteSnapshotPage<SyncNegotiatedEntityType> = await client.snapshot(
+    const page: RemoteSnapshotOutline<SyncNegotiatedEntityType> = await client.snapshot(
       cursor,
       requestedSequence,
       500,
       scopeKey,
       repairSubscription,
+      ["knowledge_tree_node"],
     );
     if (page.scopeKey !== scopeKey || page.accessFingerprint !== fingerprint
-      || page.snapshotSequence !== sequence || page.hasMore !== Boolean(page.nextCursor)) {
+      || page.snapshotSequence !== remoteSequence || page.hasMore !== Boolean(page.nextCursor)) {
       blocked("云端知识树快照已变化，请重新预览");
     }
     requestedSequence = page.snapshotSequence;
     for (const item of page.items) {
       if (item.entityType !== "knowledge_tree_node") continue;
-      if (item.payload.__delete) blocked("云端目录快照无效");
+      if (!item.payload || item.payload.__delete) blocked("云端目录快照无效");
       if (items.has(item.entityId) || item.payload.id !== item.entityId || item.payload.workspaceId !== null) {
         blocked("云端知识树包含重复或跨空间节点");
       }
-      items.set(item.entityId, Object.fromEntries(snapshotFields.map((key) => [key, item.payload[key]])));
+      const payload = item.payload;
+      items.set(item.entityId, Object.fromEntries(snapshotFields.map((key) => [key, payload[key]])));
     }
     cursor = page.nextCursor;
   } while (cursor);
+  // 双端均缺失时仅凭快照不能认定删除。必须在本设备已订阅的变更流中看到明确的删除事件。
+  let confirmedDelete = false;
+  const queueId = request.queueEntityId;
+  if (queueId && !items.has(queueId) && remoteSequence !== undefined && sequence < remoteSequence) {
+    const deviceId = getInstallationDeviceId(db);
+    if (!deviceId) blocked("请先完成同步初始化");
+    let after = sequence;
+    while (after < remoteSequence) {
+      const changes = await client.changes<SyncNegotiatedEntityType>(after, 1000, scopeKey, { ...subscription, deviceId });
+      if (changes.resetRequired || changes.accessFingerprint !== fingerprint || changes.scopeKey !== scopeKey
+        || changes.serverSequence !== remoteSequence || !Number.isSafeInteger(changes.nextSequence)
+        || changes.nextSequence <= after || changes.nextSequence > remoteSequence) blocked("无法核实云端删除记录");
+      for (const change of changes.items) {
+        if (!Number.isSafeInteger(change.sequence) || change.sequence <= after || change.sequence > changes.nextSequence) {
+          blocked("云端变更顺序无效");
+        }
+        if (change.entityType === "knowledge_tree_node" && change.entityId === queueId) {
+          confirmedDelete = change.operation === "delete";
+        }
+        after = change.sequence;
+      }
+      after = changes.nextSequence;
+    }
+  }
   if (await checkPlan() !== fingerprint) blocked("云端访问范围已变化，请重新预览");
-  return { sequence, fingerprint, items, checkPlan };
+  return { sequence, remoteSequence, confirmedDelete, remoteUserId: profile.remoteUserId, fingerprint, items, checkPlan };
 }
 
 type Snapshot = Record<string, unknown>;
@@ -228,9 +317,19 @@ function prepareRepair(
 
   const graph = request.strategy === "keep-remote"
     ? new Map<string, Snapshot>(localGraph) : new Map(snapshot.items);
-  const changes = rows.map((row) => {
+  const targets = request.queueEntityId ? [{ id: request.queueEntityId, entityId: request.queueEntityId }] : rows;
+  const changes = targets.map((row) => {
     const local = localGraph.get(row.entityId) ?? null;
     const remote = snapshot.items.get(row.entityId);
+    if (request.queueEntityId) {
+      if (!remote && !local && snapshot.confirmedDelete && outbox.every(m => m.operation === "delete")) {
+        return { id: row.id, title: null, local: null, remote: null };
+      }
+      if (!remote || remote.userId !== snapshot.remoteUserId || !local || remote.isDeleted !== 0) {
+        blocked("无法核实两端的节点或删除状态，已保留本机队列");
+      }
+      selected.add(row.entityId);
+    }
     if (!remote) blocked("云端缺少所选节点。请在云端恢复对应资源或检查同步诊断");
     if (!local && request.strategy === "keep-local") blocked("本机缺少所选节点，请先同步并检查对应资源");
     const bothDeleted = Boolean(local && local.isDeleted === 1 && remote.isDeleted === 1);
@@ -253,7 +352,7 @@ function prepareRepair(
   const ordered = orderedRepairs(graph, selected);
   const token = createHash("sha256").update(JSON.stringify({
     request: { ...request, conflictIds: [...ids].sort() },
-    sequence, fingerprint: snapshot.fingerprint, rows, changes, localRows, outbox,
+    sequence, remoteSequence: snapshot.remoteSequence, fingerprint: snapshot.fingerprint, rows, changes, localRows, outbox,
     remote: [...snapshot.items],
   })).digest("hex");
   return { token, changes, ordered, rows, localGraph, selected, outbox };
@@ -282,7 +381,20 @@ export function previewTreeRepair(
   } catch (error) {
     if (error !== previewRollback) throw error;
   }
-  return { token: plan.token, changes: plan.changes };
+  if (!request.queueEntityId) return { token: plan.token, changes: plan.changes };
+  // 父目录名只用于本机预览。沿用本机权限，找不到可展示的名称时由界面显示 ID。
+  const withParent = (node: Snapshot | null) => {
+    if (!node || typeof node.parentId !== "string") return node;
+    const parent = plan.localGraph.get(node.parentId);
+    const parentTitle = parent && !isProtectedNode(db, parent) ? treeRepairTitle(db, parent, request.userId) : null;
+    return { ...node, parentTitle };
+  };
+  return {
+    token: plan.token,
+    changes: plan.changes.map(change => ({
+      ...change, local: withParent(change.local), remote: withParent(change.remote),
+    })),
+  };
 }
 
 export function applyTreeRepair(
@@ -315,6 +427,6 @@ export function applyTreeRepair(
     }
     prepareKnowledgeTreeSnapshot(db, request.userId, null);
     for (const row of plan.rows) resolveConflict(db, row.id);
-    return { resolved: plan.rows.length };
+    return { resolved: request.queueEntityId ? plan.outbox.length : plan.rows.length };
   })();
 }

@@ -39,8 +39,10 @@ export default function DiagramPopover({ anchor, title, isMobile, width = 320, o
       setPosition({ left, top: Math.max(MARGIN, top) });
     };
     place();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    if (panelRef.current) observer?.observe(panelRef.current);
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", place); };
   }, [anchor, isMobile]);
 
   useEffect(() => {

@@ -137,6 +137,28 @@ export const accountApi = {
     }
   },
 
+  // 取 GitHub 仓库贡献者列表（由后端代理 + 1h 缓存，失败静默降级至前端内置基线）。
+  getContributors: async (): Promise<
+    | {
+      available: true;
+      contributors: Array<{
+        login: string;
+        avatarUrl: string;
+        htmlUrl: string;
+        contributions: number;
+      }>;
+    }
+    | { available: false; reason: string }
+  > => {
+    try {
+      const res = await fetch(`${getBaseUrl()}/releases/contributors`);
+      if (!res.ok) return { available: false, reason: `HTTP ${res.status}` };
+      return res.json();
+    } catch (e) {
+      return { available: false, reason: e instanceof Error ? e.message : String(e) };
+    }
+  },
+
   // User
   getMe: () => request<User>("/me"),
   claimOnboardingWelcome: () => request<{ noteId: string | null }>("/onboarding/welcome", {

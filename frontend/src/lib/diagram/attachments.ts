@@ -24,6 +24,10 @@ export function resolveNodeAttachments(raw: unknown): DiagramAttachment[] {
     if (typeof item?.id !== "string" || !item.id || typeof item.name !== "string" || !item.name || files.has(item.id)) continue;
     files.set(item.id, {
       id: item.id,
+      ...(typeof item.noteKey === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(item.noteKey) ? { noteKey: item.noteKey } : {}),
+      ...(typeof item.previewWidth === "number" && Number.isFinite(item.previewWidth)
+        ? { previewWidth: Math.max(80, Math.min(400, Math.round(item.previewWidth))), previewHidden: item.previewHidden === true }
+        : {}),
       name: item.name,
       mimeType: typeof item.mimeType === "string" ? item.mimeType : "",
       size: typeof item.size === "number" && Number.isFinite(item.size) ? item.size : 0,

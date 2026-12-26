@@ -18,7 +18,6 @@ export const MOBILE_LITE_SCROLL_LIST_TOP_EVENT = "nowen:mobile-lite-scroll-list-
 const NOTE_WORKSPACE_VIEW_MODES = new Set<ViewMode>([
   "all",
   "notebook",
-  "favorites",
   "tag",
   "search",
 ]);

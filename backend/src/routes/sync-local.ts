@@ -26,6 +26,7 @@ import {
   getActiveProfile,
   getProfile,
   getSyncState,
+  identifyLoginServer,
   listProfiles,
   setProfileLocalUser,
   setProfileRemoteUser,
@@ -67,7 +68,7 @@ import { logSyncInfo } from "../sync/log";
 import { personalAttachmentDiagnostics, personalUploadSummary } from "../sync/attachments";
 import { readOfflineReadiness } from "../sync/offlineReadiness";
 import {
-  applyTreeRepair, fetchTreeRepairSnapshot, previewTreeRepair, treeRepairTitle,
+  applyTreeRepair, fetchTreeRepairSnapshot, previewTreeRepair, treeRepairTitle, treeQueueIssues,
 } from "../sync/knowledgeTreeRepair.js";
 import { getBackupManager } from "../services/backup";
 import {
@@ -161,7 +162,8 @@ function errorResponse(c: any, error: any) {
     ? error.code
     : "SERVER_ERROR";
   // 结构性失败不是服务端故障：重试没有意义，用 422 让调用方（和访问日志）区分开。
-  const status = code === "INVALID_PAYLOAD" ? 400 : code === "DATA_STRUCTURE" ? 422 : 500;
+  const status = code === "INVALID_PAYLOAD" ? 400 : code === "DATA_STRUCTURE" ? 422
+    : code === "SCOPE_FORBIDDEN" ? 403 : 500;
   return c.json(
     {
       error: error?.message ? String(error.message).slice(0, 200) : code,
@@ -202,7 +204,7 @@ app.get("/settings", (c) => {
   }));
   const active = profiles.find((profile) => profile.enabled) || null;
   const engine = getActiveEngine();
-  const credentialPresent = active ? hasRemoteCredential(active.id) : false;
+  const credentialPresent = active ? hasRemoteCredential(active.id, active.serverUrl) : false;
   const authorizationState = !credentialPresent
     ? "missing"
     : engine?.getStatus().lastError === "AUTH_EXPIRED"
@@ -264,6 +266,9 @@ app.post("/settings/server", async (c) => {
       // 已有同服务器同账号的 Profile 就复用，保住它的游标，
       // 避免用户重填一次地址就触发全量重拉。
       const existing = findProfileByServer(db, serverUrl, remoteUserId);
+      if (existing?.localUserId && existing.localUserId !== userId) {
+        throw new SyncError("SCOPE_FORBIDDEN", "同步配置属于其他本机账号");
+      }
       const profile = existing || createProfile(db, {
         name: typeof body.name === "string" && body.name.trim()
           ? body.name.trim()
@@ -320,7 +325,7 @@ app.post("/settings/server", async (c) => {
         enabled: profile.enabled === 1,
       },
       deviceId: device.id,
-      authorized: profile ? hasRemoteCredential(profile.id) : false,
+      authorized: profile ? hasRemoteCredential(profile.id, profile.serverUrl) : false,
       engineRunning: engine !== null,
       // 未授权时明确告知 UI 该引导用户登录，而不是让它以为同步已就绪。
       message: engine
@@ -379,6 +384,7 @@ app.post("/settings/server/login", async (c) => {
     const endpoint = ticket ? "/api/auth/2fa/verify" : "/api/auth/login";
     response = await fetch(`${serverUrl}${endpoint}`, {
       method: "POST",
+      redirect: "error",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(ticket ? { ticket, code } : { username, password }),
       signal: controller.signal,
@@ -430,11 +436,30 @@ app.post("/settings/server/login", async (c) => {
   const db = getDb();
   const userId = c.req.header("X-User-Id") as string;
   try {
+    const { instanceId, previous } = await identifyLoginServer(db, serverUrl, remoteUserId, userId);
     const configured = db.transaction(() => {
       let profile = findProfileByServer(db, serverUrl, remoteUserId);
+      if (profile?.localUserId && profile.localUserId !== userId) {
+        throw new SyncError("SCOPE_FORBIDDEN", "同步配置属于其他本机账号");
+      }
+      if (profile?.serverInstanceId && profile.serverInstanceId !== instanceId) {
+        throw new SyncError("VERSION_CONFLICT", "无法确认该地址仍属于原服务器，已保留原同步配置");
+      }
+      const pending = findProfileByServer(db, serverUrl, null);
+      if (!profile && previous && instanceId) {
+        // 探测过程中配置可能已变化，原地换址之前重新核对归属，绝不合并两份队列。
+        const current = getProfile(db, previous.id);
+        if (current?.localUserId !== userId || current.remoteUserId !== remoteUserId
+          || current.serverUrl !== previous.serverUrl || current.serverInstanceId !== previous.serverInstanceId
+          || (pending && countPendingMutations(db, pending.id) > 0)) {
+          throw new SyncError("VERSION_CONFLICT", "同步配置或待上传修改已变化，请核对后重新登录");
+        }
+        db.prepare("UPDATE sync_profiles SET serverUrl = ?, name = ? WHERE id = ?")
+          .run(serverUrl, current.name === new URL(current.serverUrl).host ? new URL(serverUrl).host : current.name, current.id);
+        profile = getProfile(db, current.id);
+      }
       if (!profile) {
-        const pending = findProfileByServer(db, serverUrl, null);
-        if (pending) {
+        if (pending && (!pending.localUserId || pending.localUserId === userId)) {
           setProfileRemoteUser(db, pending.id, remoteUserId);
           profile = getProfile(db, pending.id);
         }
@@ -447,19 +472,16 @@ app.post("/settings/server/login", async (c) => {
           localUserId: userId,
         });
       }
+      if (instanceId) {
+        db.prepare("UPDATE sync_profiles SET serverInstanceId = ? WHERE id = ?").run(instanceId, profile.id);
+      }
       setProfileLocalUser(db, profile.id, userId);
       switchActiveProfile(db, profile.id);
       const device = ensureDevice(db, { profileId: profile.id, platform: process.platform });
+      // 凭据文件写入失败时一并回滚地址变更。进程意外退出时客户端还会检查凭据地址。
+      saveRemoteCredential({ profileId: profile.id, serverUrl, token, refreshToken, remoteUserId });
       return { profile, device };
     })();
-
-    saveRemoteCredential({
-      profileId: configured.profile.id,
-      serverUrl,
-      token,
-      refreshToken,
-      remoteUserId,
-    });
 
     // 重新登录必须让运行时丢弃旧 client，下一次启动才会使用新 Token。
     stopSyncEngine();
@@ -476,11 +498,15 @@ app.post("/settings/server/login", async (c) => {
       authorized: true,
       engineRunning: engine !== null,
       bootstrapRequired: engine === null,
+      reusedAddress: previous?.id === configured.profile.id,
       message: engine
         ? "登录授权成功，同步引擎已运行。"
         : "登录授权成功，正在准备首次同步。",
     });
   } catch (error) {
+    if (error instanceof SyncError && (error.code === "VERSION_CONFLICT" || error.code === "SCOPE_FORBIDDEN")) {
+      return c.json({ error: error.message, code: error.code }, error.code === "SCOPE_FORBIDDEN" ? 403 : 409);
+    }
     return errorResponse(c, error);
   }
 });
@@ -957,11 +983,13 @@ app.get("/diagnostics", async (c) => {
     conflictCount: active ? countUnresolvedConflicts(db,active.id) : 0,
     recovery: active ? readRecoveryScopes(db, active.id) : undefined,
     pendingSample: pending,
+    treeQueueIssues: active?.localUserId === userId && active.remoteUserId
+      ? treeQueueIssues(db, active.id, userId) : undefined,
     // 引擎运行时状态：用户报"改了半天没同步"时，
     // 首先要能区分是引擎没跑、没授权，还是推送失败。
     engineRunning: getActiveEngine() !== null,
     engineStatus,
-    authorized: active ? hasRemoteCredential(active.id) : false,
+    authorized: active ? hasRemoteCredential(active.id, active.serverUrl) : false,
     scopes: active
       ? listWorkspaceScopeStates(db, active.id).map((scope) => ({
         ...scope,
@@ -1058,8 +1086,12 @@ app.post("/knowledge-tree/repair/:action", async (c) => {
   if (expectedOwnerId !== userId) return c.json({ error: "仅本机账号可以修复个人知识树", code: "SCOPE_FORBIDDEN" }, 403);
 
   const body = await c.req.json().catch(() => null);
+  const queueEntityId = body?.queueEntityId;
   if (!body || (body.strategy !== "keep-local" && body.strategy !== "keep-remote")
-    || !Array.isArray(body.conflictIds) || !body.conflictIds.length || body.conflictIds.length > 20_000
+    || !Array.isArray(body.conflictIds) || body.conflictIds.length > 20_000
+    || (queueEntityId === undefined ? !body.conflictIds.length : (
+      typeof queueEntityId !== "string" || !queueEntityId || queueEntityId.length > 512
+      || body.strategy !== "keep-remote" || body.conflictIds.length !== 0))
     || body.conflictIds.some((id: unknown) => typeof id !== "string" || !id || id.length > 128)
     || new Set(body.conflictIds).size !== body.conflictIds.length
     || (action === "apply" && (typeof body.token !== "string" || !/^[0-9a-f]{64}$/.test(body.token)))) {
@@ -1080,8 +1112,9 @@ app.post("/knowledge-tree/repair/:action", async (c) => {
 
   if (action === "apply") treeRepairsInFlight.add(db);
   try {
-    const input = { userId, profileId: profile.id, strategy: body.strategy, conflictIds: body.conflictIds };
-    const snapshot = await loadTreeRepairSnapshotCached(db, client, input);
+    const input = { userId, profileId: profile.id, strategy: body.strategy, conflictIds: body.conflictIds, queueEntityId };
+    const snapshot = queueEntityId ? await fetchTreeRepairSnapshot(db, client, input)
+      : await loadTreeRepairSnapshotCached(db, client, input);
     const preview = previewTreeRepair(db, input, snapshot);
     if (action === "preview") return c.json(preview);
     if (body.token !== preview.token) throw new SyncError("VERSION_CONFLICT", "预览后目录已变化，请重新预览");
@@ -1104,8 +1137,7 @@ app.post("/knowledge-tree/repair/:action", async (c) => {
     if (error instanceof SyncError) {
       return c.json({ error: error.message, code: error.code }, 409);
     }
-    const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-    console.error("[sync-v2] knowledge-tree.repair.unexpected-error", detail);
+    console.error("[sync-v2] knowledge-tree.repair.unexpected-error");
     return c.json({ error: "目录修复未完成，本机结构已保留。请检查备份和同步诊断", code: "SERVER_ERROR" }, 500);
   } finally {
     if (action === "apply") treeRepairsInFlight.delete(db);

@@ -217,7 +217,7 @@ export function mindMapDataToMarkdown(data: MindMapData): string {
     }
     if (node.note) {
       const indent = depth === 0 ? "" : "  ".repeat(Math.min(depth, 4));
-      lines.push(indent + "> " + node.note);
+      for (const line of node.note.split(/\r?\n/)) lines.push(indent + "> " + line);
     }
     for (const child of (node.children || [])) {
       walk(child, depth + 1);

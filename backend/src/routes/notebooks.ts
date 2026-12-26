@@ -423,16 +423,33 @@ app.post("/", async (c) => {
 
   // v14：父笔记本若已被软删（在回收站里），不允许在其下创建子笔记本——
   // 否则新建的子笔记本会立刻 "看不见"（被父级 isDeleted 过滤掉）。
+  // 同时校验父目录写权限并继承父目录所属空间/个人目录拥有者，避免协作者新建子目录时
+  // 写入不同 scopeKey 导致 knowledge_tree_nodes 脱离或触发父子域冲突。
+  let effectiveWorkspaceId: string | null = workspaceId;
+  let notebookOwnerUserId = userId;
   if (body.parentId) {
     const parent = db
-      .prepare("SELECT isDeleted FROM notebooks WHERE id = ?")
-      .get(body.parentId) as { isDeleted: number } | undefined;
+      .prepare("SELECT userId, workspaceId, isDeleted FROM notebooks WHERE id = ?")
+      .get(body.parentId) as
+      | { userId: string; workspaceId: string | null; isDeleted: number }
+      | undefined;
     if (!parent) return c.json({ error: "父笔记本不存在" }, 404);
     if (parent.isDeleted === 1) {
       return c.json(
         { error: "父笔记本已删除，无法在其下创建", code: "PARENT_NOTEBOOK_TRASHED" },
         400,
       );
+    }
+    const { permission } = resolveNotebookPermission(body.parentId, userId);
+    if (!hasPermission(permission, "write")) {
+      return c.json({ error: "您在该父笔记本无创建权限" }, 403);
+    }
+    if (workspaceId && parent.workspaceId !== workspaceId) {
+      return c.json({ error: "不能跨空间创建子笔记本" }, 400);
+    }
+    effectiveWorkspaceId = parent.workspaceId;
+    if (!effectiveWorkspaceId) {
+      notebookOwnerUserId = parent.userId;
     }
   }
   const parentCheckedAt = perfEnabled ? performance.now() : 0;
@@ -444,8 +461,8 @@ app.post("/", async (c) => {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
-      userId,
-      workspaceId,
+      notebookOwnerUserId,
+      effectiveWorkspaceId,
       body.parentId || null,
       body.name,
       body.icon || "📒",

@@ -781,6 +781,13 @@
     "github": "GitHub Repo",
     "website": "Nowen Website",
     "officialX": "Official X",
+    "officialBilibili": "Bilibili",
+    "officialSmzdm": "SMZDM",
+    "officialZhihu": "Zhihu",
+    "officialXiaohongshu": "Xiaohongshu",
+    "officialDouyin": "Douyin",
+    "douyinQrLabel": "NowenLabs Douyin scan code",
+    "douyinScanHint": "Scan with Douyin to follow",
     "microsoftStoreDownload": "Microsoft Store Download",
     "appFilingNumber": "App filing number",
     "license": "MIT License",
@@ -811,7 +818,16 @@
     "feedbackQqGroupDesc": "Scan to join the Nowen dev community for faster replies",
     "feedbackQqGroupNumber": "QQ group: {{number}}",
     "communityQrTitle": "Nowen Open Source Lab",
-    "communityQrDesc": "Scan to follow the official account for release news & tips"
+    "communityQrDesc": "Scan to follow the official account for release news & tips",
+    "contributorsTitle": "Open Source Contributors",
+    "contributorsSubtitle": "Thank you to everyone who ships code, fixes bugs, and helps build Nowen Note",
+    "contributorsCount": "{{count}} contributors",
+    "contributorsViewAll": "View all",
+    "contributorRoleCreator": "Creator",
+    "contributorCommitsOne": "{{count}} commit",
+    "contributorCommits": "{{count}} commits",
+    "contributorsJoinHint": "Code, translations, docs, and feedback all make Nowen better",
+    "contributorsJoinAction": "Contribute"
   },
   "whatsNew": {
     "title": "What's New",
@@ -1310,7 +1326,15 @@
     "navigation": {
       "moveUp": "Move {{name}} up",
       "moveDown": "Move {{name}} down",
-      "dragHandle": "Drag to reorder {{name}}"
+      "dragHandle": "Drag to reorder {{name}}",
+      "railMoveTop": "Move to top",
+      "railHide": "Hide module",
+      "railShortcuts": "Keyboard shortcuts",
+      "railManage": "Customize navigation",
+      "railReset": "Reset default order",
+      "railIconsOnly": "Icons only",
+      "railShowLabels": "Show icons and labels",
+      "railDone": "Done"
     },
     "items": {
       "enableNoteTabs": {

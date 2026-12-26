@@ -99,15 +99,16 @@ app.post(
     }
     const noteId = uuid();
     const contentText = serializeExcelText(validated.data);
+    const noteOwnerUserId = notebook.workspaceId ? userId : notebook.userId;
     db.transaction(() => {
       db.prepare(`
         INSERT INTO notes (id, userId, workspaceId, notebookId, title, content, contentText, contentFormat, note_type)
         VALUES (?, ?, ?, ?, ?, '{}', ?, 'tiptap-json', 'excel')
-      `).run(noteId, userId, notebook.workspaceId, notebook.id, title, contentText);
+      `).run(noteId, noteOwnerUserId, notebook.workspaceId, notebook.id, title, contentText);
       db.prepare(`
         INSERT INTO excel_documents (noteId, userId, workspaceId, data)
         VALUES (?, ?, ?, ?)
-      `).run(noteId, userId, notebook.workspaceId, validated.json);
+      `).run(noteId, noteOwnerUserId, notebook.workspaceId, validated.json);
       // 同步知识树节点，确保后续权限检查、目录展示和回收站恢复链路一致。
       synchronizeLegacyNoteHierarchy({
         db,

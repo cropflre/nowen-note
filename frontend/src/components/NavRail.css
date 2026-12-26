@@ -48,3 +48,11 @@
   text-align: center;
   line-height: 1.4;
 }
+
+/* A disabled Extension Center can render no child; do not reserve a gap. */
+.nav-rail-reorder-item:empty { display: none; }
+.nav-rail-reorder-item, .nav-rail-reorder-item > button { cursor: grab; user-select: none; -webkit-user-drag: none; }
+.nav-rail-reorder-item[data-nav-rail-dragging] { cursor: grabbing; }
+.nav-rail-reorder-item[data-nav-rail-dragging] > * { opacity: 0; pointer-events: none; }
+[data-mobile-drawer-rail]:not(:has([data-nav-rail-editing])) .nav-rail-reorder-item > button { cursor: pointer; }
+[data-nav-rail-editing] .nav-rail-reorder-item { user-select: none; -webkit-touch-callout: none; }

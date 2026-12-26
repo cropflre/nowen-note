@@ -105,6 +105,7 @@ export interface SyncProfileRow {
   name: string;
   serverUrl: string;
   remoteUserId: string | null;
+  serverInstanceId?: string | null;
   localUserId?: string | null;
   /** SQLite 布尔列 */
   enabled: 0 | 1;

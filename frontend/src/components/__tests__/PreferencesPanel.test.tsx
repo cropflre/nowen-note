@@ -321,10 +321,29 @@ describe("导航与模块", () => {
     ]);
     expect(query<HTMLButtonElement>('[aria-label="上移「议题」"]')?.disabled).toBe(true);
 
-    const dragged = query('[data-navigation-module-order-item="shares"]')!;
-    const target = query('[data-navigation-module-order-item="favorites"]')!;
-    act(() => { dragged.dispatchEvent(new Event("dragstart", { bubbles: true })); });
-    act(() => { target.dispatchEvent(new Event("drop", { bubbles: true, cancelable: true })); });
+    const list = query<HTMLElement>("[data-navigation-module-order-list]")!;
+    const box = (top: number, height: number) => ({ x: 0, y: top, left: 0, right: 600, top, bottom: top + height, width: 600, height, toJSON: () => ({}) });
+    vi.spyOn(list, "getBoundingClientRect").mockImplementation(() => box(0, 800));
+    for (const el of list.querySelectorAll<HTMLElement>("[data-navigation-module-order-item]")) {
+      const position = () => order().indexOf(el.dataset.navigationModuleOrderItem!) * 40;
+      Object.defineProperty(el, "offsetTop", { configurable: true, get: position });
+      Object.defineProperty(el, "offsetHeight", { configurable: true, get: () => 40 });
+      vi.spyOn(el, "getBoundingClientRect").mockImplementation(() => box(position(), 40));
+    }
+    const dragged = query<HTMLElement>('[data-navigation-module-order-item="shares"] [data-navigation-drag-handle]')!;
+    const point = (type: string, y: number, pointerType = "mouse") => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 15, clientY: y, button: 0 });
+      Object.defineProperties(e, { pointerId: { value: 1 }, pointerType: { value: pointerType }, isPrimary: { value: true } });
+      act(() => dragged.dispatchEvent(e));
+    };
+    const writes = store.setPref.mock.calls.length;
+    point("pointerdown", 460);
+    point("pointermove", 203);
+    expect(document.body.querySelector("[data-navigation-module-drag-ghost]")).not.toBeNull();
+    expect(order()[5]).toEqual("shares");
+    expect(store.setPref.mock.calls).toHaveLength(writes);
+    point("pointerup", 203);
+    expect(document.body.querySelector("[data-navigation-module-drag-ghost]")).toBeNull();
     expect(order()).toEqual([
       "issues",
       "ai-collaboration",
@@ -343,6 +362,15 @@ describe("导航与模块", () => {
       "trash",
     ]);
     expect(store.setPref).toHaveBeenLastCalledWith("navigationModuleOrder", order());
+    expect(store.setPref.mock.calls).toHaveLength(writes + 1);
+    const after = order();
+    point("pointerdown", 220, "touch");
+    point("pointermove", 344, "touch");
+    expect(order()).not.toEqual(after);
+    act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(order()).toEqual(after);
+    expect(store.setPref.mock.calls).toHaveLength(writes + 1);
+    expect(document.body.querySelector("[data-navigation-module-drag-ghost]")).toBeNull();
   });
 
   it("folds Task Center modules until they are managed", () => {

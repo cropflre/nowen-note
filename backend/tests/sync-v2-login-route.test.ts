@@ -109,6 +109,7 @@ test("远端账号登录支持 2FA，并只持久化 Token 后建立授权 Profi
   assert.deepEqual(requests.map((item) => item.url), [
     "https://notes.example.com/api/auth/login",
     "https://notes.example.com/api/auth/2fa/verify",
+    "https://notes.example.com/api/version",
   ]);
   assert.deepEqual(requests[0].body, { username: "alice", password: "top-secret-password" });
   assert.deepEqual(requests[1].body, { ticket: "ticket-1", code: "123456" });
@@ -291,4 +292,83 @@ test("Lite 首次下载续期后拒绝不同账号，重试时可保存原账号
   assert.equal(getRemoteCredential(completed.profileId)?.token, "renewed");
   assert.equal(getRemoteCredential(completed.profileId)?.refreshToken, "renewed-refresh");
   assert.equal(getRemoteCredential(completed.profileId)?.remoteUserId, "original-nas-user");
+});
+
+test("DCC-006: 换址登录只复用同实例同账号的配置，保留游标并隔离旧凭据", async (t) => {
+  const { advanceSyncState, getSyncState } = await import("../src/sync/profile");
+  const { createRemoteClientForProfile } = await import("../src/sync/credentials");
+  const { stopSyncEngine } = await import("../src/sync/runtime");
+  t.after(() => { globalThis.fetch = originalFetch; stopSyncEngine(); });
+  let instance = "22997f9d-0518-4363-ab72-b9712149891a";
+  let account = "remote-980";
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/api/version") {
+      assert.equal(new Headers(init?.headers).has("Authorization"), false);
+      return Response.json({ serverInstanceId: instance });
+    }
+    return Response.json({ user: { id: account }, token: url.host });
+  };
+  const connect = (serverUrl: string) => login({ serverUrl, username: "test", password: "test" });
+  const old = (await connect("http://nas.test")).json;
+  advanceSyncState(getDb(), old.profile.id, 38);
+  getDb().prepare(`INSERT INTO sync_outbox
+    (id, mutationId, profileId, scopeKey, deviceId, entityType, entityId, operation, status)
+    VALUES ('preserved', 'pending-980', ?, 'personal', ?, 'knowledge_tree_node', 'notebook:pending', 'delete', 'failed')`)
+    .run(old.profile.id, old.deviceId);
+  const oldClient = createRemoteClientForProfile(old.profile.id, "http://nas.test")!;
+  await app.request("/api/sync/local/settings/disable", { method: "POST", headers: { "X-User-Id": "local-user" } });
+  const next = (await connect("https://notes.test")).json;
+  assert.equal(next.profile.id, old.profile.id);
+  assert.equal(next.profile.serverUrl, "https://notes.test");
+  assert.equal(next.reusedAddress, true);
+  assert.equal(getDb().prepare("SELECT profileId FROM sync_outbox WHERE id = 'preserved'").pluck().get(), next.profile.id);
+  await assert.rejects(oldClient.listScopes());
+  const otherOwner = await app.request("/api/sync/local/settings/server/login", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-User-Id": "another-local-user" },
+    body: JSON.stringify({ serverUrl: "https://notes.test", username: "test", password: "test" }),
+  });
+  assert.equal(otherOwner.status, 403);
+  assert.equal(next.deviceId, old.deviceId);
+  assert.equal(getSyncState(getDb(), next.profile.id)?.lastSequence, 38);
+  assert.equal(getRemoteCredential(next.profile.id)?.token, "notes.test");
+  assert.equal(createRemoteClientForProfile(next.profile.id, "http://nas.test"), null);
+  // 若换址事务在凭据落盘后意外中断，设置不得将旧地址误报为已授权。
+  getDb().prepare("UPDATE sync_profiles SET serverUrl = ? WHERE id = ?").run("http://nas.test", next.profile.id);
+  const disconnected = await app.request("/api/sync/local/settings", { headers: { "X-User-Id": "local-user" } });
+  assert.equal((await disconnected.json() as any).authorized, false);
+  getDb().prepare("UPDATE sync_profiles SET serverUrl = ? WHERE id = ?").run("https://notes.test", next.profile.id);
+  account = "another-user";
+  assert.notEqual((await connect("https://other.test")).json.profile.id, old.profile.id);
+  account = "remote-980";
+  instance = "bd1815d2-873a-4ae6-9b06-d2899c999134";
+  assert.notEqual((await connect("https://another.test")).json.profile.id, old.profile.id);
+  assert.equal((await connect("https://notes.test")).response.status, 409);
+  assert.equal(getRemoteCredential(old.profile.id)?.token, "notes.test");
+  instance = "";
+  assert.equal((await connect("https://notes.test")).response.status, 409);
+  instance = "22997f9d-0518-4363-ab72-b9712149891a";
+  // 旧版配置尚未落库实例号，换址时可从仍可访问的原地址补查。
+  getDb().prepare("UPDATE sync_profiles SET serverInstanceId = NULL WHERE serverUrl = 'https://other.test'").run();
+  account = "another-user";
+  const legacy = getDb().prepare("SELECT id FROM sync_profiles WHERE serverUrl = 'https://other.test'").pluck().get();
+  assert.equal((await connect("https://legacy.test")).json.profile.id, legacy);
+  assert.notEqual((await connect("http://downgrade.test")).json.profile.id, legacy);
+});
+
+test("DCC-006: 旧版同步配置首次按地址查找时先补齐实例身份列", async () => {
+  const { default: Database } = await import("better-sqlite3");
+  const { findProfileByServer } = await import("../src/sync/profile");
+  const legacy = new Database(":memory:");
+  try {
+    legacy.exec(`CREATE TABLE sync_profiles (id TEXT PRIMARY KEY, serverUrl TEXT, remoteUserId TEXT, localUserId TEXT);
+      INSERT INTO sync_profiles VALUES ('old', 'https://legacy.test', 'remote', 'owner');`);
+    const profile = findProfileByServer(legacy, "https://legacy.test/", "remote");
+    assert.equal(profile?.id, "old");
+    assert.equal(profile?.serverInstanceId, null);
+    legacy.prepare("UPDATE sync_profiles SET serverInstanceId = ? WHERE id = ?").run("instance", "old");
+    assert.equal(findProfileByServer(legacy, "https://legacy.test", "remote")?.serverInstanceId, "instance");
+  } finally {
+    legacy.close();
+  }
 });

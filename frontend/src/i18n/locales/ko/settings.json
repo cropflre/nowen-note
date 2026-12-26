@@ -781,6 +781,13 @@
     "github": "GitHub 저장소",
     "website": "Nowen 웹사이트",
     "officialX": "공식 X",
+    "officialBilibili": "Bilibili (빌리빌리)",
+    "officialSmzdm": "SMZDM",
+    "officialZhihu": "Zhihu (즈후)",
+    "officialXiaohongshu": "샤오홍슈",
+    "officialDouyin": "더우인",
+    "douyinQrLabel": "NowenLabs 더우인 코드",
+    "douyinScanHint": "더우인에서 스캔하여 팔로우",
     "microsoftStoreDownload": "Microsoft Store에서 다운로드",
     "appFilingNumber": "앱 등록 번호",
     "license": "MIT License",
@@ -811,7 +818,16 @@
     "feedbackQqGroupDesc": "스캔하여 Nowen 개발 커뮤니티에 가입해 빠른 응답 받기",
     "feedbackQqGroupNumber": "QQ 그룹: {{number}}",
     "communityQrTitle": "Nowen 오픈소스 랩",
-    "communityQrDesc": "공식 계정을 스캔하여 출시 소식 및 팁 받기"
+    "communityQrDesc": "공식 계정을 스캔하여 출시 소식 및 팁 받기",
+    "contributorsTitle": "오픈소스 기여자",
+    "contributorsSubtitle": "코드 기여, 버그 수정, Nowen Note 발전에 함께해 주신 모든 분들께 감사드립니다",
+    "contributorsCount": "{{count}}명의 기여자",
+    "contributorsViewAll": "전체 보기",
+    "contributorRoleCreator": "작성자",
+    "contributorCommitsOne": "{{count}} 커밋",
+    "contributorCommits": "{{count}} 커밋",
+    "contributorsJoinHint": "코드, 번역, 문서, 피드백 모두 소중한 기여입니다",
+    "contributorsJoinAction": "기여하기"
   },
   "whatsNew": {
     "title": "새 기능 소개",
@@ -1310,7 +1326,15 @@
     "navigation": {
       "moveUp": "{{name}}을 위로 이동",
       "moveDown": "{{name}}을 아래로 이동",
-      "dragHandle": "{{name}}을 드래그하여 순서를 재배치"
+      "dragHandle": "{{name}}을 드래그하여 순서를 재배치",
+      "railMoveTop": "맨 위로 이동",
+      "railHide": "이 모듈 숨기기",
+      "railShortcuts": "단축키 설정",
+      "railManage": "탐색 사용자 지정",
+      "railReset": "기본 순서 복원",
+      "railIconsOnly": "아이콘만 표시",
+      "railShowLabels": "아이콘과 이름 표시",
+      "railDone": "완료"
     },
     "items": {
       "enableNoteTabs": {

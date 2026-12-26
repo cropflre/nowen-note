@@ -76,7 +76,7 @@ describe("MobileDrawerUxBridge layout ownership", () => {
 
   it("keeps mobile progressive navigation for functional result views without changing desktop layout", () => {
     act(() => root.render(<MobileDrawerUxBridge />));
-    state.viewMode = "favorites";
+    state.viewMode = "tag";
     act(() => root.render(<MobileDrawerUxBridge />));
 
     expect(actions.setMobileView).toHaveBeenCalledWith("list");

@@ -691,13 +691,28 @@ export interface CustomFont {
 
 /** 节点附件只记文件的登记信息；文件本身在文件管理里，打开时再按权限换取地址。 */
 export interface DiagramAttachment {
+  /** 仅脑图使用。备注引用独立短名，分享时和文件编号一起剥离。 */
+  noteKey?: string;
+  previewWidth?: number;
+  previewHidden?: boolean;
   id: string;
   name: string;
   mimeType: string;
   size: number;
 }
 
+export interface MindMapTextMark {
+  start: number;
+  end: number;
+  bold?: boolean;
+  italic?: boolean;
+  strike?: boolean;
+  highlight?: boolean;
+  color?: string;
+}
+
 export interface MindMapNode {
+  textMarks?: MindMapTextMark[];
   id: string;
   text: string;
   width?: number;

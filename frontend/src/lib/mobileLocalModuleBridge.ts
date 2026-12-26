@@ -154,8 +154,22 @@ export function installMobileLocalModuleBridge(
     await db.query<Task>("SELECT * FROM tasks WHERE scopeKey='personal' AND id=?", [id])
   )[0] || null;
 
+  const isLocalTaskOverdue = (task: Task, todayKey: string, nowMs: number): boolean => {
+    if (task.isCompleted) return false;
+    if (task.dueAt) {
+      const normalized = task.dueAt.trim().replace(" ", "T");
+      if (normalized.includes("T")) {
+        const dueMs = new Date(normalized).getTime();
+        if (Number.isFinite(dueMs)) return dueMs < nowMs;
+      }
+    }
+    const key = dateKey(task.dueAt || task.dueDate || "");
+    return !!key && key < todayKey;
+  };
+
   target.getTasks = async (filter: TaskFilter = "all", noteId?: string, projectId?: string): Promise<Task[]> => {
     const rows = await db.query<Task>("SELECT * FROM tasks WHERE scopeKey='personal' ORDER BY sortOrder,createdAt DESC");
+    const nowMs = Date.now();
     const today = dateKey(now());
     const weekEnd = new Date();
     weekEnd.setDate(weekEnd.getDate() + 7);
@@ -168,7 +182,7 @@ export function installMobileLocalModuleBridge(
       if (filter !== "history" && task.archivedAt) return false;
       if (filter === "completed") return task.isCompleted === 1;
       if (filter === "today") return !task.isCompleted && dateKey(task.dueAt || task.dueDate || "") === today;
-      if (filter === "overdue") return !task.isCompleted && !!(task.dueAt || task.dueDate) && dateKey(task.dueAt || task.dueDate || "") < today;
+      if (filter === "overdue") return isLocalTaskOverdue(task, today, nowMs);
       if (filter === "week") {
         const due = task.dueAt || task.dueDate;
         return !task.isCompleted && !!due && new Date(due) <= weekEnd;
@@ -293,13 +307,14 @@ export function installMobileLocalModuleBridge(
   target.getTaskStats = async (): Promise<TaskStats> => {
     const history = await target.getTasks("history") as Task[];
     const tasks = history.filter((task) => !task.archivedAt);
+    const nowMs = Date.now();
     const today = dateKey(now());
     return {
       completedToday:history.filter((task) => isTaskCompletedToday(task)).length,archived:history.filter((task) => task.archivedAt).length,
       total:tasks.length,completed:tasks.filter((item) => item.isCompleted).length,
       pending:tasks.filter((item) => !item.isCompleted).length,
       today:tasks.filter((item) => !item.isCompleted && dateKey(item.dueAt || item.dueDate || "") === today).length,
-      overdue:tasks.filter((item) => !item.isCompleted && !!(item.dueAt || item.dueDate) && dateKey(item.dueAt || item.dueDate || "") < today).length,
+      overdue:tasks.filter((item) => isLocalTaskOverdue(item, today, nowMs)).length,
       week:(await target.getTasks("week") as Task[]).length,
     };
   };
