@@ -55,8 +55,36 @@ function subset(all, paths = sharedPaths) {
   }
   return output;
 }
+// A public share is often opened on mobile data, so it starts with only the texts its read-only code
+// can show (share.json). The list is derived from the source: nobody has to maintain it by hand.
+const shareEntries = ["sharedPage", "components/DeckPreview", "components/SheetTablePreview", "components/FullscreenImageViewer"];
+function shareKeys(all) {
+  const source=path.resolve(dir,"../.."), seen=new Set(), keys=new Set(), flat=[];
+  const flatten=(node,prefix)=>{for(const [key,value] of Object.entries(node))typeof value==="string"?flat.push(prefix+key):flatten(value,prefix+key+".");};
+  flatten(all,"");
+  const known=new Set(flat);
+  const shells=new Map([...fs.readFileSync(path.join(source,"../vite.config.ts"),"utf8").matchAll(/find: \/\^(@[^$]+)\$\/,\s*replacement: path\.resolve\(__dirname, "\.\/src\/([^"]+)"\)/g)].map(([,from,to])=>[from.replaceAll("\\",""),to]));
+  const locate=base=>["",".tsx",".ts","/index.ts","/index.tsx"].map(end=>base+end).find(file=>/\.tsx?$/.test(file)&&fs.existsSync(file));
+  const visit=file=>{
+    if(!file||seen.has(file)||file.startsWith(path.dirname(dir)+path.sep))return;
+    seen.add(file);
+    const code=fs.readFileSync(file,"utf8");
+    for(const [,from] of code.matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[^"';]*?\sfrom\s+)?["']([^"']+)["']/gm)){
+      if(shells.has(from))visit(path.join(source,shells.get(from)));
+      if(from.startsWith("@/"))visit(locate(path.join(source,from.slice(2))));
+      else if(from.startsWith("."))visit(locate(path.resolve(path.dirname(file),from)));
+    }
+    for(const [,key] of code.matchAll(/["'`]([A-Za-z][\w-]*(?:\.[\w-]+)+)["'`]/g))
+      for(const name of [key,...["zero","one","two","few","many","other"].map(form=>key+"_"+form)])if(known.has(name))keys.add(name);
+    // `namespace.${code}` can become any key below that prefix.
+    for(const [,prefix] of code.matchAll(/`([A-Za-z][\w-]*\.[\w.-]*)\$\{/g))for(const key of flat)if(key.startsWith(prefix))keys.add(key);
+  };
+  for(const entry of shareEntries){const file=locate(path.join(source,entry));assert(file,"Share page entry missing: "+entry);visit(file);}
+  return [...keys].sort();
+}
 const fromLegacy=process.argv.includes("--from-legacy");
 const generate=process.argv.includes("--generate")||fromLegacy;
+let sharePaths=null;
 for(const lang of langs){
   const legacy=path.join(dir,lang+".json"), folder=path.join(dir,lang);
   if(fromLegacy) {
@@ -68,6 +96,9 @@ for(const lang of langs){
   const expected=split(combined);
   for(let i=0;i<modules.length;i++) assert.deepEqual(parts[i],expected[modules[i]],lang+"/"+modules[i]+" namespace ownership");
   const shared=subset(combined), sharedFile=path.join(folder,"feature-shared.json");
+  const share=subset(combined,sharePaths??=shareKeys(combined)), shareFile=path.join(folder,"share.json");
+  if(generate)emit(shareFile,share);
+  assert.deepEqual(read(shareFile),share,lang+" share page texts are stale; run npm run i18n:generate");
   if(lang==="zh-CN"){const protocol=subset(combined,protocolPaths), file=path.join(folder,"protocol.json");if(generate)emit(file,protocol);assert.deepEqual(read(file),protocol,"Chinese fixed diagnostic messages are stale");}
   const imports=modules.filter(m=>!deferred.has(m)).map(m=>`import ${m} from "./${m}.json";`);
   const pack=imports.join("\n")+"\nimport shared from \"./feature-shared.json\";\nexport default { "+modules.filter(m=>!deferred.has(m)).map(m=>"..."+m).join(", ")+", ...shared };\n";

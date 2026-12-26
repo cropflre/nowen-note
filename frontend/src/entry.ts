@@ -1,21 +1,20 @@
 import "./lib/runtimePrelude";
 import "./lib/runtimeCompatibility";
 import "./lib/androidCompat";
-import { resolveCurrentAppPathname } from "./lib/appPathNavigation";
-import { isNativeClientRuntime } from "./lib/serverUrl";
+import { currentShareToken } from "./lib/publicShareRoute";
 import { appI18nReady, warmOfflineLanguagePacks } from "./i18n";
 
 // Public web shares have no workspace to restore or background sync to start.
-const shareMatch = !isNativeClientRuntime()
-  && resolveCurrentAppPathname().match(/^\/share\/([A-Za-z0-9_-]+)$/);
+const shareToken = currentShareToken();
 
 void appI18nReady.then(async () => {
-  if (shareMatch) {
+  if (shareToken) {
     const { renderSharedPage } = await import("./sharedPage");
-    await renderSharedPage(shareMatch[1]);
-  } else {
-    await import("./main");
+    await renderSharedPage(shareToken);
+    return;
   }
+  await import("./main");
+  // Not for shares: a visitor cannot switch the language, and would download four more for nothing.
   warmOfflineLanguagePacks();
 }).catch(error => {
   // The startup overlay remains visible with the existing diagnostic reporter.

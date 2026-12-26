@@ -14,7 +14,7 @@ function visit(key){if(staticKeys.has(key))return;staticKeys.add(key);for(const 
 visit(entryKey);
 const locales=["zh-CN","zh-TW","en","ja","ko"];
 const parts=["pack.ts","finance.json","novel.json","settings-details.json","mcp.json"];
-for(const locale of locales)for(const part of parts){
+for(const locale of locales)for(const part of [...parts,"share.json"]){
   const key=`src/i18n/locales/${locale}/${part}`;
   assert(manifest[key]?.isDynamicEntry,`Missing lazy translation resource ${key}`);
   assert(!staticKeys.has(key),`Translation resource is eagerly loaded by application entry: ${key}`);

@@ -7,7 +7,8 @@ export function initializeSharedEditorRuntime(): Promise<void> {
   // Native shares still enter through main.tsx, which has already installed these guards.
   if (isNativeClientRuntime()) return Promise.resolve();
   return ready ||= (async () => {
-    await import("../i18n");
+    const { ensureBaseTranslations } = await import("../i18n");
+    await ensureBaseTranslations();
     const { installCoreRuntime } = await import("./coreRuntimeInstallers");
     installCoreRuntime(
       (source, install) => {

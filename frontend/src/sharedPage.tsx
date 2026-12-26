@@ -37,7 +37,12 @@ class SharedPageErrorBoundary extends React.Component<
   componentDidCatch() { dismissBootSplash(); }
   render() {
     return this.state.failed
-      ? <div role="alert" className="p-8 text-tx-primary">{appI18n.t("importShareUi.sharePageError")}</div>
+      ? <div role="alert" className="space-y-3 p-8 text-tx-primary">
+          <p>{appI18n.t("importShareUi.sharePageError")}</p>
+          <button type="button" onClick={() => window.location.reload()} className="rounded-lg border border-app-border bg-app-surface px-3 py-1.5 text-sm hover:bg-app-hover">
+            {appI18n.t("builtinModules.reload")}
+          </button>
+        </div>
       : this.props.children;
   }
 }

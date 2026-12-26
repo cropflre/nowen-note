@@ -19,11 +19,16 @@ describe("modular resource packs", () => {
     expect(baseFinance).toHaveProperty("subscriptions.due.today");
     expect(baseNovel).toHaveProperty("title");
   });
+  it.each(languages)("the %s texts of a share page are a small copy of the full dictionary", async language => {
+    const [share, base] = await Promise.all([loadLocalePart(language, "share"), loadLocalePart(language)]);
+    expect(base).toMatchObject(share);
+    expect(JSON.stringify(share).length).toBeLessThan(JSON.stringify(base).length / 10);
+  });
   it("deduplicates pending fetches, caches successes, and retries failures", async () => {
     const ok = { default: { common: { loading: "Loading" } } };
     const loader = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(ok);
     const source = Object.fromEntries(languages.map(language => [
-      language, { base: loader, novel: loader, finance: loader, "settings-details": loader, mcp: loader }
+      language, { base: loader, share: loader, novel: loader, finance: loader, "settings-details": loader, mcp: loader }
     ])) as unknown as NonNullable<Parameters<typeof createLocaleResourceCache>[0]>;
     const cache = createLocaleResourceCache(source);
     const first = cache("ja");
@@ -84,6 +89,23 @@ describe("production locale bootstrap contract", () => {
     expect(later).toBe(true);
     expect(i18n.language).toBe("zh-TW");
     expect(localStorage.getItem("i18nextLng")).toBe("zh-TW");
+  });
+  it("starts a visitor's share page with its small dictionary and adds the rest before an editor opens", async () => {
+    vi.resetModules();
+    vi.stubEnv("MODE", "production");
+    localStorage.setItem("i18nextLng", "zh-CN");
+    history.replaceState(null, "", "/share/abc_-123");
+    try {
+      const { default: i18n, appI18nReady, ensureBaseTranslations } = await import("../index");
+      await appI18nReady;
+      expect(i18n.t("sharedReader.sharedBy", { name: "作者" })).toContain("作者");
+      expect(i18n.getResource("zh-CN", "translation", "tiptap")).toBeUndefined();
+      await ensureBaseTranslations();
+      expect(i18n.getResource("zh-CN", "translation", "tiptap")).toBeDefined();
+      expect(Object.keys(i18n.store.data)).toEqual(["zh-CN"]);
+    } finally {
+      history.replaceState(null, "", "/");
+    }
   });
   it("falls back to English without changing the saved choice when the active dictionary cannot load", async () => {
     vi.resetModules();

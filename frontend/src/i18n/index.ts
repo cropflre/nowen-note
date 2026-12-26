@@ -7,6 +7,7 @@ import {
 import { installLegacySettingsI18nBridge } from "./legacySettingsI18nBridge";
 import { loadLocalePart, type DeferredTranslationModule, type Dictionary, type TranslationPart } from "./localeResources";
 import { testResources } from "./testResources";
+import { currentShareToken } from "@/lib/publicShareRoute";
 
 const testing = import.meta.env.MODE === "test";
 const activeFeatures = new Set<DeferredTranslationModule>();
@@ -40,18 +41,19 @@ i18n.on("languageChanged", applyLanguage);
 async function initialResources(): Promise<void> {
   // Every dictionary has the same keys (i18n:check enforces it), so the active one is enough to
   // start. English joins later as the safety net; see warmOfflineLanguagePacks.
+  const part = currentShareToken() ? "share" : "base";
   let locale = detectRuntimeLanguage();
   let translation: Dictionary;
   try {
-    translation = await loadLocalePart(locale);
+    translation = await loadLocalePart(locale, part);
   } catch (error) {
     if (locale === "en") throw error;
     // An unavailable new web chunk must never strand the user or overwrite their choice.
     console.warn("[i18n] initial language unavailable; using English", error);
     locale = "en";
-    translation = await loadLocalePart(locale);
+    translation = await loadLocalePart(locale, part);
   }
-  loaded.add(locale + "/base");
+  loaded.add(`${locale}/${part}`);
   const resources: Resource = { [locale]: { translation } };
   await i18n.init({ ...options, lng: locale, resources });
   installLegacySettingsI18nBridge(i18n);
@@ -96,6 +98,12 @@ export async function changeAppLanguage(language: string, persist = false): Prom
     try { localStorage.setItem("i18nextLng", target); } catch { /* private/disabled storage */ }
   }
   return true;
+}
+
+/** A share page needs this before it opens an editor; everywhere else the texts are already there. */
+export async function ensureBaseTranslations(): Promise<void> {
+  await appI18nReady;
+  await installPart(normalizeAppLanguage(i18n.resolvedLanguage || i18n.language), "base");
 }
 
 /** Open only after the active feature translations are ready. */

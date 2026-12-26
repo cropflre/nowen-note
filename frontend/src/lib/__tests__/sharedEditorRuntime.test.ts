@@ -7,7 +7,7 @@ describe("shared editor initialization", () => {
     vi.resetModules();
     mocks.steps.length = 0;
     mocks.install.mockReset().mockImplementation(() => mocks.steps.push("guards"));
-    vi.doMock("../../i18n", () => { mocks.steps.push("i18n"); return {}; });
+    vi.doMock("../../i18n", () => ({ ensureBaseTranslations: async () => { mocks.steps.push("texts"); } }));
     vi.doMock("../imageNodeTransformBootstrap", () => { mocks.steps.push("schema"); return {}; });
   });
 
@@ -16,7 +16,7 @@ describe("shared editor initialization", () => {
     const first = initializeSharedEditorRuntime();
     expect(initializeSharedEditorRuntime()).toBe(first);
     await first;
-    expect(mocks.steps).toEqual(["i18n", "guards", "schema"]);
+    expect(mocks.steps).toEqual(["texts", "guards", "schema"]);
     expect(mocks.install).toHaveBeenCalledOnce();
   });
 
@@ -24,6 +24,6 @@ describe("shared editor initialization", () => {
     mocks.install.mockImplementation(() => { throw new Error("guard loading failed"); });
     const { initializeSharedEditorRuntime } = await import("../sharedEditorRuntime");
     await expect(initializeSharedEditorRuntime()).rejects.toThrow("guard loading failed");
-    expect(mocks.steps).toEqual(["i18n"]);
+    expect(mocks.steps).toEqual(["texts"]);
   });
 });

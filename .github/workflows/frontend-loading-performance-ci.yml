@@ -50,6 +50,15 @@ on:
       - "frontend/src/lib/__tests__/remoteWebStartup.test.ts"
       - "frontend/src/lib/__tests__/authSession.test.ts"
       - "frontend/e2e/fn-connect-startup.spec.ts"
+      - "frontend/src/entry.ts"
+      - "frontend/src/sharedPage.tsx"
+      - "frontend/src/components/SharedNoteView.tsx"
+      - "frontend/src/lib/sharedEditorRuntime.ts"
+      - "frontend/src/lib/publicShareRoute.ts"
+      - "frontend/src/i18n/**"
+      - "scripts/i18n-modules.mjs"
+      - "frontend/e2e/shared-page-loading.spec.ts"
+      - "frontend/playwright.shared-page.config.ts"
       - "frontend/src/lib/__tests__/iosWebKitStartupContract.test.ts"
       - "frontend/src/lib/__tests__/runtimePrelude.test.ts"
       - "frontend/e2e/ios-webkit-cold-start.spec.ts"
@@ -122,6 +131,15 @@ on:
       - "frontend/src/lib/__tests__/remoteWebStartup.test.ts"
       - "frontend/src/lib/__tests__/authSession.test.ts"
       - "frontend/e2e/fn-connect-startup.spec.ts"
+      - "frontend/src/entry.ts"
+      - "frontend/src/sharedPage.tsx"
+      - "frontend/src/components/SharedNoteView.tsx"
+      - "frontend/src/lib/sharedEditorRuntime.ts"
+      - "frontend/src/lib/publicShareRoute.ts"
+      - "frontend/src/i18n/**"
+      - "scripts/i18n-modules.mjs"
+      - "frontend/e2e/shared-page-loading.spec.ts"
+      - "frontend/playwright.shared-page.config.ts"
       - "frontend/src/lib/__tests__/iosWebKitStartupContract.test.ts"
       - "frontend/src/lib/__tests__/runtimePrelude.test.ts"
       - "frontend/e2e/ios-webkit-cold-start.spec.ts"
@@ -203,6 +221,8 @@ jobs:
         working-directory: backend
       - name: Scripts a real browser downloads before the note list is usable
         run: npx playwright test --config playwright.startup-scripts.config.ts --reporter=line
+      - name: Share page downloads only its own pieces and texts
+        run: npx playwright test --config playwright.shared-page.config.ts --reporter=line
       - name: iPhone WebKit cold-start smoke
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/nowen-vite-preview.log 2>&1 &

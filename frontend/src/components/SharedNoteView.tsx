@@ -49,10 +49,7 @@ import {
 // Reading a share must not download the image lightbox, slides or tables it does not show.
 const DeckPreview = React.lazy(() => import("@/components/DeckPreview"));
 const SheetTablePreview = React.lazy(() => import("@/components/SheetTablePreview"));
-const FullscreenImageViewer = lazyDialog(async () => {
-  await import("@/i18n");
-  return import("@/components/FullscreenImageViewer");
-});
+const FullscreenImageViewer = lazyDialog(() => import("@/components/FullscreenImageViewer"));
 
 /** 访客昵称本地存储 key，用户在同一浏览器上只需要填写一次 */
 const GUEST_NAME_KEY = "nowen-guest-name";
