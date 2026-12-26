@@ -13,8 +13,7 @@ import { MobileBackClose } from "@/hooks/useMobileBackClose";
  *
  * 数据来源：public/changelog.json
  *   - release.sh 在发版前自动重新生成该文件
- *   - vite 构建时会把 public/ 下的文件原样拷贝到产物根，
- *     因此线上、Electron、Capacitor 三端都能通过 `/changelog.json`（同源）访问。
+ *   - 随前端代码一起打包：桌面端的页面从 file:// 打开，按网址取不到 public 里的文件。
  */
 interface ChangelogEntry {
   version: string;
@@ -42,7 +41,7 @@ interface WhatsNewModalProps {
  *   2) 「设置 → 关于」面板里手动打开
  *
  * 数据加载策略：
- *   - 懒加载：open=true 时才 fetch，避免每次挂载都多一次请求
+ *   - 懒加载：open=true 时才加载，避免每次挂载都多一次请求
  *   - 失败时显示一条温和提示（不报错阻断），并给出一个 GitHub Releases 链接兜底
  */
 export default function WhatsNewModal({ open, onClose, highlightVersion }: WhatsNewModalProps) {
@@ -59,16 +58,10 @@ export default function WhatsNewModal({ open, onClose, highlightVersion }: Whats
     setLoading(true);
     setError(null);
 
-    // 加上 ?v=version 让浏览器在升级后失效缓存，不然会看到上一版的内容
-    const url = `/changelog.json?v=${encodeURIComponent(__APP_VERSION__)}`;
-    fetch(url, { cache: "no-cache" })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((json: ChangelogData) => {
+    import("../../public/changelog.json?raw")
+      .then(({ default: text }) => {
         if (cancelled) return;
-        setData(json);
+        setData(JSON.parse(text));
       })
       .catch((err) => {
         if (cancelled) return;

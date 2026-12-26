@@ -12,9 +12,8 @@ import { MobileBackClose } from "@/hooks/useMobileBackClose";
  *
  * 设计思路：
  *   - 文档内容很长且会偶尔更新，但跟版本号无强绑定，所以不复用 changelog.json 那一套
- *     ——直接把同一份 Markdown 同时放在仓库根（GitHub 首页可读）和 frontend/public 下
- *     （Vite 把 public/ 原样拷到产物根，前端可 fetch 同源）。
- *   - 根据 i18n 当前语言决定加载哪一份；fetch 失败时给一条温和提示 + GitHub 兜底链接。
+ *     ——直接把同一份 Markdown 同时放在仓库根（GitHub 首页可读）和 frontend/public 下。
+ *   - 根据 i18n 当前语言决定加载哪一份；加载失败时给一条温和提示 + GitHub 兜底链接。
  *   - 一次会话内只加载一次（state 里缓存）。
  *
  * 视觉：
@@ -27,12 +26,12 @@ interface AuthorStoryModalProps {
   onClose: () => void;
 }
 
-function pickStoryUrl(lang: string): string {
+/** 随前端代码一起打包：桌面端的页面从 file:// 打开，按网址取不到 public 里的文件。 */
+function loadStory(lang: string) {
   // 只区分中英两档：以 zh 开头算中文，其它统一走英文版
-  const isZh = (lang || "").toLowerCase().startsWith("zh");
-  const file = isZh ? "author-story.zh.md" : "author-story.en.md";
-  // 加 ?v= 避免发版后浏览器仍然命中旧缓存
-  return `/${file}?v=${encodeURIComponent(__APP_VERSION__)}`;
+  return (lang || "").toLowerCase().startsWith("zh")
+    ? import("../../public/author-story.zh.md?raw")
+    : import("../../public/author-story.en.md?raw");
 }
 
 export default function AuthorStoryModal({ open, onClose }: AuthorStoryModalProps) {
@@ -51,12 +50,8 @@ export default function AuthorStoryModal({ open, onClose }: AuthorStoryModalProp
     setLoading(true);
     setError(null);
 
-    fetch(pickStoryUrl(i18n.language), { cache: "no-cache" })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.text();
-      })
-      .then((text) => {
+    loadStory(i18n.language)
+      .then(({ default: text }) => {
         if (cancelled) return;
         setContent(text);
         setLoadedLang(i18n.language);

@@ -43,7 +43,7 @@ describe("block link navigation", () => {
     const [login, unlock] = ["login", "unlock"].map((kind) => `header.${btoa(JSON.stringify({ userId: "u1", kind }))}.signature`);
     localStorage.setItem("nowen-token", login);
     rememberUnlockedFolder("notebook:locked", unlock);
-    const received: any[] = [];
+    const received: unknown[] = [];
     const unsubscribe = subscribeOpenInternalNoteLink((detail) => received.push(detail));
 
     openInternalNoteLink("note:11111111-1111-4111-8111-111111111111#blk:blk_body_alpha");
