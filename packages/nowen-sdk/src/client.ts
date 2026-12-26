@@ -194,13 +194,18 @@ export class NowenClient {
   /** 获取笔记列表 */
   async listNotes(params?: ListNotesParams): Promise<NoteSummary[]> {
     const query: Record<string, string | undefined> = {};
+    if (params?.workspaceId) query.workspaceId = params.workspaceId;
     if (params?.notebookId) query.notebookId = params.notebookId;
     if (params?.isFavorite) query.isFavorite = "1";
     if (params?.isTrashed) query.isTrashed = "1";
     if (params?.tagId) query.tagId = params.tagId;
+    if (params?.tagIds?.length) query.tagIds = params.tagIds.join(",");
     if (params?.search) query.search = params.search;
     if (params?.dateFrom) query.dateFrom = params.dateFrom;
     if (params?.dateTo) query.dateTo = params.dateTo;
+    if (params?.sortBy) query.sortBy = params.sortBy;
+    if (params?.sortOrder) query.sortOrder = params.sortOrder;
+    if (params?.limit) query.limit = String(params.limit);
     return this.request("/api/notes", { query });
   }
 

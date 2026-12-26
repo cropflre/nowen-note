@@ -101,20 +101,21 @@ export interface NoteSummary {
 }
 
 export interface ListNotesParams {
+  /** 工作区编号；`personal` 表示个人空间。 */
   workspaceId?: string;
   notebookId?: string;
   isFavorite?: boolean;
   isTrashed?: boolean;
   tagId?: string;
+  /** 同时带有这些标签的笔记；传了它就不再看 tagId。 */
   tagIds?: string[];
   search?: string;
   dateFrom?: string;
   dateTo?: string;
   sortBy?: "manual" | "updatedAt" | "createdAt" | "title" | "recent";
   sortOrder?: "asc" | "desc";
+  /** 最多返回多少篇，1–100；不传则返回全部。 */
   limit?: number;
-  listPageSize?: number;
-  pageAfter?: string;
 }
 
 export interface CreateNoteParams {
