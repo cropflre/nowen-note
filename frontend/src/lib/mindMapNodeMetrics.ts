@@ -1,3 +1,4 @@
+import { pictureSize } from "./diagram/nodeContent";
 import type { MindMapNode } from "@/types";
 import { getAttachmentNames } from "@/lib/diagram/attachments";
 import { estimateTextWidth } from "@/lib/diagram/text";
@@ -63,7 +64,7 @@ export function getMindMapNodeIconWidth(
 }
 
 export function measureMindMapNode(
-  node: Pick<MindMapNode, "width"> & { text: string },
+  node: Pick<MindMapNode, "width" | "attachments"> & { text: string },
   metrics: MindMapNodeMetrics,
   options: { iconWidth?: number; fitText?: { fontSize: number } } = {},
 ): { width: number; height: number } {
@@ -82,5 +83,8 @@ export function measureMindMapNode(
       Math.ceil(estimateTextWidth(node.text, options.fitText.fontSize) + metrics.textPadding - 8 + iconWidth),
     );
   }
-  return { width, height: metrics.height };
+  const image = pictureSize(node.attachments);
+  return image
+    ? { width: Math.max(width, image.width + 26), height: metrics.height + image.height + 8 }
+    : { width, height: metrics.height };
 }

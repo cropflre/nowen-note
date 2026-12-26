@@ -1,3 +1,4 @@
+import { nodePicture, pictureSize, textRuns } from "./diagram/nodeContent";
 import type { FlowDiagram, MindMapBoundary, MindMapData, MindMapNode, MindMapRelation } from "@/types";
 import { ATTACHMENT_ROW_HEIGHT, getAttachmentNames, layoutAttachmentCaption, renderAttachmentCaption } from "@/lib/diagram/attachments";
 import { CONNECTOR_LABEL_FONT_SIZE, getConnectorExtent, getConnectorLabelPlacement } from "@/lib/diagram/connector";
@@ -48,6 +49,8 @@ export interface MindMapSnapshotNode {
   parentId: string | null;
   style?: MindMapNode["style"];
   markers?: string[];
+  textMarks?: MindMapNode["textMarks"];
+  picture?: { width: number; height: number; url: string };
   /** 只有文件名，没有编号和地址。 */
   attachmentNames?: string[];
 }
@@ -152,6 +155,7 @@ function buildTree(
   parentId: string | null,
   budget: { remaining: number; truncated: boolean },
   fullText: boolean,
+  images?: ReadonlyMap<string, string>,
 ): MutableLayoutNode | null {
   if (budget.remaining <= 0) {
     budget.truncated = true;
@@ -160,13 +164,18 @@ function buildTree(
   budget.remaining -= 1;
   const attachmentNames = getAttachmentNames(node.attachments);
   const measured = measureNode(node, depth, fullText, attachmentNames);
+  const file = images && nodePicture(node.attachments);
+  const url = file && images?.get(file.id);
+  const image = url && /^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(url) && pictureSize(node.attachments);
   const current: MutableLayoutNode = {
+    ...(node.textMarks ? { textMarks: node.textMarks } : {}),
+    ...(image && url ? { picture: { ...image, url } } : {}),
     id: String(node.id || `snapshot-${depth}-${budget.remaining}`),
     text: String(node.text || "未命名主题"),
     x: 0,
     y: 0,
-    width: measured.width,
-    height: measured.height,
+    width: image ? Math.max(measured.width, image.width + 26) : measured.width,
+    height: measured.height + (image ? image.height + 8 : 0),
     depth,
     parentId,
     style: node.style,
@@ -176,7 +185,7 @@ function buildTree(
   };
   if (!node.collapsed && Array.isArray(node.children)) {
     for (const child of node.children) {
-      const built = buildTree(child, depth + 1, current.id, budget, fullText);
+      const built = buildTree(child, depth + 1, current.id, budget, fullText, images);
       if (built) current.children.push(built);
       if (budget.remaining <= 0) {
         if (node.children.indexOf(child) < node.children.length - 1) budget.truncated = true;
@@ -217,7 +226,7 @@ function layoutSide(
 
 export function buildMindMapSnapshot(
   data: MindMapData,
-  options: { maxNodes?: number; padding?: number; fullText?: boolean } = {},
+  options: { maxNodes?: number; padding?: number; fullText?: boolean; images?: ReadonlyMap<string, string> } = {},
 ): MindMapSnapshot {
   if (isFlowchartData(data)) {
     const snapshot = buildFlowSnapshot(data.flow, { maxNodes: options.maxNodes ?? DEFAULT_MAX_NODES, padding: options.padding });
@@ -232,7 +241,7 @@ export function buildMindMapSnapshot(
       : Math.max(1, Math.min(options.maxNodes ?? DEFAULT_MAX_NODES, 1000)),
     truncated: false,
   };
-  const root = buildTree(data.root, 0, null, budget, fullText);
+  const root = buildTree(data.root, 0, null, budget, fullText, options.images);
   if (!root) throw new Error("Mind map root is missing");
 
   root.x = 0;
@@ -417,6 +426,20 @@ export function renderMindMapSnapshotBody(
     const textX = node.x + TEXT_INSET + iconWidth;
     const textY = node.y + NODE_H / 2 + 4.5;
     const text = snapshot.fullText ? node.text : displayText(node, iconWidth);
+    const label = node.textMarks ? textRuns(text, node.textMarks).map(run => {
+      // 高亮底色上使用深色默认文字，避免中心节点默认白字与浅黄底混在一起。
+      const fill = run.color ?? (run.highlight ? "#18181b" : undefined);
+      const attrs = [
+        run.bold && 'font-weight="800"', run.italic && 'font-style="italic"',
+        run.strike && 'text-decoration="line-through"', fill && `fill="${fill}"`,
+        run.highlight && 'stroke="#fde68a" stroke-width="4" stroke-linejoin="round" paint-order="stroke"',
+      ].filter(Boolean).join(" ");
+      return attrs ? `<tspan ${attrs}>${escapeXml(run.text)}</tspan>` : escapeXml(run.text);
+    }).join("") : escapeXml(text);
+    const image = node.picture;
+    const preview = image
+      ? `<image x="${node.x + (node.width - image.width) / 2}" y="${node.y + node.height - image.height - 8}" width="${image.width}" height="${image.height}" href="${escapeXml(image.url)}" preserveAspectRatio="xMidYMid meet"/>`
+      : "";
     const names = node.attachmentNames ?? [];
     const attachments = names.length > 0
       ? renderAttachmentCaption(
@@ -425,7 +448,7 @@ export function renderMindMapSnapshotBody(
         color.text,
       )
       : "";
-    return `<g data-mindmap-node-id="${escapeXml(node.id)}"><title>${escapeXml([node.text, ...names].join("\n"))}</title><rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="11" fill="${color.bg}" stroke="${color.border}" stroke-width="1"/>${renderMarkers(node)}<text x="${textX}" y="${textY}" font-family="${DIAGRAM_FONT_FAMILY}" font-size="${fontSize}" font-weight="${fontWeight}" fill="${color.text}">${escapeXml(text)}</text>${attachments}</g>`;
+    return `<g data-mindmap-node-id="${escapeXml(node.id)}"><title>${escapeXml([node.text, ...names].join("\n"))}</title><rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="11" fill="${color.bg}" stroke="${color.border}" stroke-width="1"/>${renderMarkers(node)}<text x="${textX}" y="${textY}" font-family="${DIAGRAM_FONT_FAMILY}" font-size="${fontSize}" font-weight="${fontWeight}" fill="${color.text}">${label}</text>${attachments}${preview}</g>`;
   }).join("");
 
   return `${boundaries}${edges}${relations}${nodes}`;

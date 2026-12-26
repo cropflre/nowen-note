@@ -14,7 +14,7 @@ const TEAM_FLOW = "44444444-4444-4444-8444-444444444444";
 const NOTE = "55555555-5555-4555-8555-555555555555";
 
 const mocks = vi.hoisted(() => ({
-  getMindMap: vi.fn(), updateMindMap: vi.fn(), upload: vi.fn(), toastError: vi.fn(), toastInfo: vi.fn(),
+  getMindMap: vi.fn(), updateMindMap: vi.fn(), upload: vi.fn(), get: vi.fn(), toastError: vi.fn(), toastInfo: vi.fn(),
 }));
 vi.mock("@/lib/api", () => ({
   api: {
@@ -24,7 +24,7 @@ vi.mock("@/lib/api", () => ({
     getNoteSlim: async () => ({ id: NOTE, title: "工艺说明" }),
     getNotes: async () => [{ id: NOTE, title: "工艺说明", updatedAt: "2026-12-12 08:00:00" }],
     getWorkspaceFeatures: async () => ({}),
-    mindMapFiles: { upload: mocks.upload },
+    mindMapFiles: { upload: mocks.upload, get: mocks.get },
   },
   getCurrentWorkspace: () => "personal",
   resolveAttachmentUrl: (url: string) => url,
@@ -85,6 +85,7 @@ describe("node attachments and linked notes", () => {
       stored[id] = { ...stored[id], data: payload.data };
       return { id, updatedAt: "2026-12-12 10:00:00", ...stored[id] };
     });
+    mocks.get.mockImplementation(async (id: string) => ({ id, mimeType: "image/png", url: "/signed/" + id }));
     mocks.upload.mockImplementation(async (_map: unknown, file: File) => uploaded(`id-${file.name}`, file.name));
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
@@ -137,6 +138,93 @@ describe("node attachments and linked notes", () => {
   const data = (id: string) => JSON.parse(stored[id].data) as MindMapData;
   const treeNode = (id: string) => data(id).root.children[0];
   const flowNode = (id: string) => data(id).flow!.nodes[0];
+
+  it("DCC-002: reopen a saved multiline branch note without losing earlier text", async () => {
+    stored[TREE].data = JSON.stringify(tree({ note: "原有心得" }));
+    await open(TREE);
+    await openTreePanel("mindMap.setNote");
+    const field = document.querySelector<HTMLTextAreaElement>("[data-diagram-popover] textarea")!;
+    expect(field?.value).toBe("原有心得");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "原有心得\n**解法**");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(button("diagram.close"));
+    await autosave();
+    await open(COPY);
+    await open(TREE);
+    await openTreePanel("mindMap.setNote");
+    expect(document.querySelector<HTMLTextAreaElement>("[data-diagram-popover] textarea")?.value).toBe("原有心得\n**解法**");
+  });
+
+  it("DCC-006: pasted images cannot attach to a different map with matching node ids", async () => {
+    let finish!: (file: ReturnType<typeof uploaded>) => void;
+    mocks.upload.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    await open(TREE);
+    await click('[data-mindmap-node-id="n1"]');
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: { files: [new File(["picture"], "题.png", { type: "image/png" })] } });
+    await act(async () => { document.body.dispatchEvent(paste); });
+    expect(paste.defaultPrevented).toBe(true);
+    await open(COPY);
+    await act(async () => { finish({ ...uploaded("file1", "题.png"), mimeType: "image/png" }); });
+    await autosave();
+    expect(treeNode(COPY).attachments).toBeUndefined();
+    expect(mocks.toastError).toHaveBeenCalled();
+  });
+
+  it("pins a screenshot, hides and restores it, and reuses it in a Markdown note", async () => {
+    await open(TREE);
+    await click('[data-mindmap-node-id="n1"]');
+    mocks.upload.mockResolvedValueOnce({ ...uploaded("pic", "原题.png"), mimeType: "image/png" });
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: { files: [new File(["picture"], "原题.png", { type: "image/png" })] } });
+    await act(async () => { document.body.dispatchEvent(paste); });
+    const preview = () => host.querySelector('[data-mindmap-node-id="n1"] img');
+    expect(preview()?.getAttribute("src")).toBe("/signed/pic");
+    await openTreePanel("mindMap.image");
+    await click(button("mindMap.hideImage"));
+    expect(preview()).toBeNull();
+    await click(button("mindMap.showImage"));
+    expect(preview()).not.toBeNull();
+    await click(button("diagram.close"));
+    await openTreePanel("mindMap.setNote");
+    await click(document.querySelector("[data-diagram-popover] [data-insert-note-image]"));
+    expect(document.querySelector("[data-diagram-popover] img")?.getAttribute("src")).toBe("/signed/pic");
+    await autosave();
+    const node = treeNode(TREE);
+    expect(node.attachments).toHaveLength(1);
+    expect(node.note).toBe(`![原题.png](#${node.attachments![0].noteKey})`);
+    expect(stored[TREE].data).not.toMatch(/signed|secret/);
+  });
+
+  it("formats only the selected part of a title and previews Markdown without external images", async () => {
+    stored[TREE].data = JSON.stringify(tree({ note: "**要点** ==注意== ![外链](https://example.org/file.png)" }));
+    await open(TREE);
+    await openTreePanel("mindMap.formatTitle");
+    const field = document.querySelector<HTMLInputElement>("[data-diagram-popover] input[readonly]")!;
+    field.setSelectionRange(1, 2);
+    await click(button("tiptap.bold"));
+    await click(button("tiptap.highlight"));
+    await autosave();
+    expect(treeNode(TREE)).toMatchObject({ text: "资料", textMarks: [{ start: 1, end: 2, bold: true, highlight: true }] });
+    await click(button("diagram.close"));
+    await click(host.querySelector('[aria-label="mindMap.setNote"]'));
+    expect(document.querySelector("[data-diagram-popover] strong")?.textContent).toBe("要点");
+    expect(document.querySelector("[data-diagram-popover] mark")?.textContent).toBe("注意");
+    expect(document.querySelector("[data-diagram-popover] img")).toBeNull();
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+
+  it("does not upload pasted images in read-only maps", async () => {
+    stored[TREE].canEdit = false;
+    await open(TREE);
+    await click('[data-mindmap-node-id="n1"]');
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: { files: [new File(["picture"], "题.png", { type: "image/png" })] } });
+    await act(async () => { document.body.dispatchEvent(paste); });
+    expect(mocks.upload).not.toHaveBeenCalled();
+  });
 
   it("attaches an upload to a mind map node and stores nothing that opens the file", async () => {
     await open(TREE);

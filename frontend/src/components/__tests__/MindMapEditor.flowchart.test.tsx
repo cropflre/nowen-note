@@ -106,7 +106,7 @@ describe("flowcharts in the mind map editor", () => {
 
   it("hides everything that only works on a mind map", async () => {
     await render({ documentMode: true, routeMindMapId: TREE_ID });
-    const treeOnly = ["mindMap.outline", "mindMap.layoutRight", "mindMap.miniMap", "mindMap.exportMarkdown", "mindMap.importMarkdown"];
+    const treeOnly = ["mindMap.outline", "mindMap.layoutRight", "mindMap.miniMap", "mindMap.exportMenu", "mindMap.importMarkdown"];
     expect(buttonTitles()).toEqual(expect.arrayContaining(treeOnly));
     expect(host.querySelector('[aria-label="tiptap.aiAssistant"]')).not.toBeNull();
 

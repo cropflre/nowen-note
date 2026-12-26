@@ -8,6 +8,7 @@
       "status": "covered",
       "checks": [
         { "file": "frontend/src/lib/__tests__/mobileSyncSwitch.test.ts", "case": "DCC-001: 诊断把待上传、待下载和失败分开计数，不读附件文件" },
+        { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-001: a second offline reader gets the formatted mind map, note and original picture" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-001: a quick-add image bound after task sync is backfilled when the server upgrades" },
         { "file": "backend/tests/sync-v2-nas-first-download-acceptance.test.ts", "case": "DCC-001: NAS task images and standalone files reach a desktop and remain readable offline" },
         { "file": "frontend/src/components/__tests__/FinanceAccountsAppearance.test.tsx", "case": "DCC-001: failed subcategory creation does not update the category list" },
@@ -56,6 +57,7 @@
       "title": "本地业务写入与 Outbox 变更应在持久化后可恢复",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/components/__tests__/MindMapEditor.attachments.test.tsx", "case": "DCC-002: reopen a saved multiline branch note without losing earlier text" },
         { "file": "backend/tests/sync-v2-favorites-convergence.test.ts", "case": "DCC-002: 断网时的收藏重启后还在，联网后推上去，第二台手机也能看到" },
         { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-002: 目录里的星标以本机收藏为准，不用等推送" },
         { "file": "frontend/src/lib/__tests__/nativeLocalFavorites.test.ts", "case": "DCC-002: 选择加入或忽略后不再提示，加入走正常的收藏入口" },
@@ -568,6 +570,7 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/components/__tests__/MindMapEditor.attachments.test.tsx", "case": "DCC-006: pasted images cannot attach to a different map with matching node ids" },
         { "file": "frontend/src/lib/__tests__/mobileLocalKnowledgeTreeBridge.test.ts", "case": "拆除本机数据层之后才回来的目录不写进原来的库" },
         { "file": "frontend/src/lib/__tests__/mobileLocalKnowledgeTreeBridge.test.ts", "case": "晚到的 403 冻结团队空间并刷新界面，之后不再给出旧目录" },
         { "file": "frontend/src/lib/__tests__/mobileLocalFirstPasswordAccess.test.ts", "case": "DCC-006: 服务器不回应时，受保护的笔记不出现在列表和搜索里，普通笔记 2 秒内可用，打开受保护的笔记有明确提示" },
@@ -799,6 +802,7 @@
         { "file": "backend/tests/mindmap-templates.test.ts", "case": "templates can only be seen, changed, deleted or used with the permissions of ordinary mind maps" },
         { "file": "backend/tests/mindmap-attachments.test.ts", "case": "only people who can edit the diagram can attach files, and only files they can reach" },
         { "file": "backend/tests/mindmap-attachments.test.ts", "case": "team members can open a diagram's files; outsiders and removed members cannot" },
+        { "file": "backend/tests/mindmap-attachments.test.ts", "case": "DCC-006: private image references stay out of public mind map snapshots" },
         { "file": "backend/tests/mindmap-attachments.test.ts", "case": "public pages show attachment names but never the ids that open them" },
         { "file": "backend/tests/mindmap-attachments.test.ts", "case": "a notebook-restricted token cannot copy a file into a diagram" },
         { "file": "backend/tests/mindmap-attachments.test.ts", "case": "file details list referencing mind maps and flowcharts while respecting scope, trash, and locked folders" },
@@ -1061,6 +1065,7 @@
       "title": "Android Native 关闭同步后重启仍保留未发出修改",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/mindMapFiles.test.ts", "case": "DCC-009: a local map reopens with the original image, note and title marks offline" },
         { "file": "frontend/src/lib/__tests__/mobileLocalKnowledgeTreeBridge.test.ts", "case": "晚到的结果更新快照并通知界面刷新；内容没变时既不重写也不通知" },
         { "file": "frontend/src/lib/__tests__/mobileLocalKnowledgeTreeBridge.test.ts", "case": "最多等 1.5 秒就用快照，30 秒内不再逐次等待，后台请求同时只有一个" },
         { "file": "frontend/src/lib/__tests__/tokenRenewalSchedule.test.ts", "case": "连续回到前台不会增加续期次数" },

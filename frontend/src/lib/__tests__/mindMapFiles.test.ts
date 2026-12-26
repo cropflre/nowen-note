@@ -143,6 +143,23 @@ describe("files for diagram nodes on Android", () => {
     expect(calls).toEqual([]);
   });
 
+  it("DCC-009: a local map reopens with the original image, note and title marks offline", async () => {
+    const calls = stubServer();
+    const map = await api.createMindMap({ title: "例题", data: "{}" });
+    const image = new File(["image bytes"], "题图.png", { type: "image/png" });
+    const saved = await api.mindMapFiles.upload(map, image);
+    const data = { root: {
+      id: "root", text: "例题", children: [], note: "**解法**\n![题图](#demo)",
+      textMarks: [{ start: 0, end: 1, highlight: true }],
+      attachments: [{ id: saved.id, name: image.name, mimeType: image.type, size: image.size, noteKey: "demo", previewWidth: 220 }],
+    } };
+    await api.updateMindMap(map.id, { data: JSON.stringify(data) });
+    expect(JSON.parse((await api.getMindMap(map.id)).data)).toEqual(data);
+    expect((await api.mindMapFiles.get(saved.id)).url).toBe(`capacitor://localhost/${saved.id}`);
+    expect(blobs.get(saved.id)).toBe(image);
+    expect(calls).toEqual([]);
+  });
+
   it("go to the server while online, because the diagram lives there", async () => {
     localStorage.removeItem("nowen-mobile-force-local-mode");
     localStorage.setItem("nowen-token", "token");

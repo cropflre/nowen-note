@@ -1,6 +1,7 @@
+import { isNodeImage, nodePicture } from "@/lib/diagram/nodeContent";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { FileText, FolderOpen, Image as ImageIcon, Loader2, Music, Upload, Video, X } from "lucide-react";
+import { ImagePlus, Eye, EyeOff, FileText, FolderOpen, Image as ImageIcon, Loader2, Music, Upload, Video, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import AttachmentLibraryPicker from "@/components/AttachmentLibraryPicker";
 import { api } from "@/lib/api";
@@ -32,8 +33,10 @@ function FileKindIcon({ mimeType }: { mimeType: string }) {
 
 /** 节点附件面板，脑图和流程图共用：文件列表、上传、从文件管理选择、查看。移除只去掉引用，不删文件。 */
 export default function NodeAttachments({
-  map, attachments, anchor, isMobile, canEdit, unavailable, onAdd, onRemove, onClose,
+  imageMode, onPicture, map, attachments, anchor, isMobile, canEdit, unavailable, onAdd, onRemove, onClose,
 }: {
+  imageMode?: boolean;
+  onPicture?: (file: DiagramAttachment, change?: Pick<DiagramAttachment, "previewWidth" | "previewHidden">) => void;
   map: Pick<MindMap, "id" | "workspaceId">;
   attachments: DiagramAttachment[];
   anchor: HTMLElement | null;
@@ -45,6 +48,7 @@ export default function NodeAttachments({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const picture = onPicture && nodePicture(attachments);
   const [view, setView] = useState<"list" | "library" | DiagramAttachment>("list");
   const [uploading, setUploading] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
@@ -64,6 +68,7 @@ export default function NodeAttachments({
   };
   const limitMessage = t("diagram.attachments.limit", { max: MAX_ATTACHMENTS_PER_NODE });
   const add = ({ id, filename, mimeType, size }: FileItem) => {
+    if (imageMode && !isNodeImage({ mimeType })) return report(t("mindMap.imageType"));
     const result = onAdd({ id, name: filename, mimeType, size });
     if (result === "limit") report(limitMessage);
     else if (result === "gone") report(t("diagram.attachments.notAttached", { name: filename }));
@@ -72,6 +77,7 @@ export default function NodeAttachments({
     const room = MAX_ATTACHMENTS_PER_NODE - attachments.length;
     setErrors(files.length > room ? [limitMessage] : []);
     for (const file of files.slice(0, room)) {
+      if (imageMode && !isNodeImage({ mimeType: file.type })) { report(t("mindMap.imageType")); continue; }
       setUploading(file.name);
       try {
         add(await api.mindMapFiles.upload(map, file));
@@ -105,9 +111,26 @@ export default function NodeAttachments({
     isMobile ? "h-11 text-sm" : "h-8 text-xs",
   );
   return (
-    <DiagramPopover anchor={anchor} title={t("diagram.attachments.title")} isMobile={isMobile} width={300} onClose={onClose}>
+    <DiagramPopover anchor={anchor} title={t(imageMode ? "mindMap.image" : "diagram.attachments.title")} isMobile={isMobile} width={300} onClose={onClose}>
       <div className="p-2" data-node-attachments="true">
-        {attachments.length === 0 && <p className="px-2 py-3 text-center text-xs text-tx-tertiary">{t("diagram.attachments.empty")}</p>}
+        {picture && canEdit && (
+          <div className="mb-2 space-y-2 border-b border-app-border px-2 pb-2 text-xs text-tx-secondary">
+            <p className="truncate font-medium text-tx-primary">{picture.name}</p>
+            <div className="flex items-center gap-2">
+              <input type="range" min={80} max={400} step={10} aria-label={t("mindMap.imageSize")}
+                className="min-w-0 flex-1 accent-accent-primary" value={picture.previewWidth}
+                onChange={e => onPicture?.(picture, { previewWidth: +e.target.value, previewHidden: false })} />
+              <span className="tabular-nums">{picture.previewWidth}px</span>
+              <button className="flex items-center gap-1 rounded-md p-2 hover:bg-app-hover"
+                onClick={() => onPicture?.(picture, { previewHidden: !picture.previewHidden })}>
+                {picture.previewHidden ? <Eye size={14} /> : <EyeOff size={14} />}
+                {t(picture.previewHidden ? "mindMap.showImage" : "mindMap.hideImage")}
+              </button>
+            </div>
+          </div>
+        )}
+        {imageMode && <p className="p-2 text-xs text-tx-secondary">{t("mindMap.imageHint")}</p>}
+        {!imageMode && attachments.length === 0 && <p className="px-2 py-3 text-center text-xs text-tx-tertiary">{t("diagram.attachments.empty")}</p>}
         <ul>
           {attachments.map((file) => (
             <li key={file.id} className="flex items-center rounded-md hover:bg-app-hover">
@@ -123,6 +146,12 @@ export default function NodeAttachments({
                   <span className="block text-[10px] text-tx-tertiary">{formatSize(file.size)}</span>
                 </span>
               </button>
+              {canEdit && onPicture && isNodeImage(file) && file.id !== picture?.id && (
+                <button type="button" className="shrink-0 rounded-md p-2 text-accent-primary hover:bg-app-hover"
+                  aria-label={t("mindMap.pinImage")} title={t("mindMap.pinImage")} onClick={() => onPicture(file)}>
+                  <ImagePlus size={16} />
+                </button>
+              )}
               {canEdit && (
                 <button
                   type="button"
@@ -163,7 +192,8 @@ export default function NodeAttachments({
             <input
               ref={inputRef}
               type="file"
-              multiple
+              accept={imageMode ? "image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" : undefined}
+              multiple={!imageMode}
               className="hidden"
               onChange={(event) => {
                 const files = Array.from(event.target.files ?? []);
