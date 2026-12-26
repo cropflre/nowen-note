@@ -24,6 +24,8 @@ export interface UseYDocOptions {
   user: ProviderUser | null;
   /** 是否启用 CRDT 协同（false 时返回空 doc/provider，不建立连接） */
   enabled: boolean;
+  /** 是否把每次 durability/status 抖动同步到本 hook 的 React state。仅关心 doc/synced 的父容器可关闭以避免每次按键整树重渲染。 */
+  trackDurabilityState?: boolean;
 }
 
 const IDLE_DURABILITY: ProviderDurabilityState = {
@@ -45,10 +47,12 @@ export interface UseYDocResult {
   durability: ProviderDurabilityState;
 }
 
-export function useYDoc({ noteId, user, enabled }: UseYDocOptions): UseYDocResult {
+export function useYDoc({ noteId, user, enabled, trackDurabilityState = true }: UseYDocOptions): UseYDocResult {
   const actions = useAppActions();
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
+  const trackDurabilityStateRef = useRef(trackDurabilityState);
+  trackDurabilityStateRef.current = trackDurabilityState;
 
   const [state, setState] = useState<UseYDocResult>({
     doc: null,
@@ -100,29 +104,44 @@ export function useYDoc({ noteId, user, enabled }: UseYDocOptions): UseYDocResul
       durability: initialDurability,
     });
 
+    let lastReportedSyncStatus: "saving" | "queued" | "saved" | "error" | null = null;
     const applyDurability = (durability: ProviderDurabilityState) => {
-      setState((prev) =>
-        prev.provider === provider ? { ...prev, durability } : prev,
-      );
+      if (trackDurabilityStateRef.current) {
+        setState((prev) =>
+          prev.provider === provider ? { ...prev, durability } : prev,
+        );
+      }
 
       const currentActions = actionsRef.current;
       switch (durability.status) {
         case "saving":
-          currentActions.setSyncStatus("saving");
+          if (lastReportedSyncStatus !== "saving") {
+            lastReportedSyncStatus = "saving";
+            currentActions.setSyncStatus("saving");
+          }
           break;
         case "local":
-          currentActions.setSyncStatus("queued");
+          if (lastReportedSyncStatus !== "queued") {
+            lastReportedSyncStatus = "queued";
+            currentActions.setSyncStatus("queued");
+          }
           break;
         case "saved":
           // 接上共享文档以前写的字走普通保存，那边还没送到就不能说已经保存。
           if (isNoteSaving(noteId) || hasUnsentText(noteId)) break;
-          currentActions.setSyncStatus("saved");
+          if (lastReportedSyncStatus !== "saved") {
+            lastReportedSyncStatus = "saved";
+            currentActions.setSyncStatus("saved");
+          }
           if (durability.lastPersistedAt) {
             currentActions.setLastSynced(durability.lastPersistedAt);
           }
           break;
         case "error":
-          currentActions.setSyncStatus("error");
+          if (lastReportedSyncStatus !== "error") {
+            lastReportedSyncStatus = "error";
+            currentActions.setSyncStatus("error");
+          }
           break;
         case "idle":
           break;
@@ -130,10 +149,13 @@ export function useYDoc({ noteId, user, enabled }: UseYDocOptions): UseYDocResul
     };
 
     const offStatus = provider.on("status", (status: ProviderStatus) => {
-      setState((prev) =>
-        prev.provider === provider ? { ...prev, status } : prev,
-      );
+      if (trackDurabilityStateRef.current) {
+        setState((prev) =>
+          prev.provider === provider ? { ...prev, status } : prev,
+        );
+      }
       if (status === "disconnected" && provider.getDurabilityState().dirty) {
+        lastReportedSyncStatus = "queued";
         actionsRef.current.setSyncStatus("queued");
       }
     });

@@ -5,6 +5,22 @@ export const PREPARE_EDITOR_SPLIT_CLOSE_EVENT = "nowen:prepare-editor-split-clos
 export const REQUEST_EDITOR_SPLIT_MIRROR_EVENT = "nowen:request-editor-split-mirror";
 export const UPDATE_EDITOR_SPLIT_MIRROR_EVENT = "nowen:update-editor-split-mirror";
 
+let splitMirrorSubscriberCount = 0;
+
+export function registerEditorSplitMirrorSubscriber(): () => void {
+  splitMirrorSubscriberCount += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    splitMirrorSubscriberCount = Math.max(0, splitMirrorSubscriberCount - 1);
+  };
+}
+
+export function hasEditorSplitMirrorSubscribers(): boolean {
+  return splitMirrorSubscriberCount > 0;
+}
+
 export function applyEditorUpdateToNote(
   note: Note,
   update: NoteEditorUpdatePayload,

@@ -123,6 +123,8 @@ export function useRealtimeNote({
   const selfUserId = externalSelfUserId ?? fallbackSelf;
 
   const [presenceUsers, setPresenceUsers] = useState<PresenceUser[]>([]);
+  const presenceUsersRef = useRef<PresenceUser[]>(presenceUsers);
+  presenceUsersRef.current = presenceUsers;
   const [isConnected, setIsConnected] = useState<boolean>(realtime.isOpen());
 
   // 用 ref 维持最新回调引用，避免 useEffect 因回调变化而反复订阅
@@ -176,6 +178,20 @@ export function useRealtimeNote({
         if (a.editing !== b.editing) return a.editing ? -1 : 1;
         return a.username.localeCompare(b.username);
       });
+      const prev = presenceUsersRef.current;
+      if (
+        prev.length === filtered.length
+        && prev.every(
+          (u, index) =>
+            u.userId === filtered[index].userId
+            && u.connectionId === filtered[index].connectionId
+            && u.editing === filtered[index].editing
+            && u.username === filtered[index].username,
+        )
+      ) {
+        return;
+      }
+      presenceUsersRef.current = filtered;
       setPresenceUsers(filtered);
     });
 

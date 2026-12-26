@@ -243,6 +243,7 @@ import MarkdownPluginContextMenu, { type MarkdownPluginContextMenuHandle } from 
 import { useAIAssistantAnchor, type AIApplyOutcome } from "@/hooks/useAIAssistantAnchor";
 import { createMarkdownEditorActionAdapter } from "@/lib/editorActions/markdownAdapter";
 import { applyCodeMirrorLineEdits, revealCodeMirrorLines, revealPreviewLines } from "@/lib/codeMirrorLineEdits";
+import { hasEditorSplitMirrorSubscribers } from "@/lib/editorSplitMirror";
 import { SharedMarkdownEditor } from "@/lib/sharedMarkdownEditor";
 import { notifyEditorContentChanged } from "@/lib/editorContentEvents";
 import { MarkdownWordStats } from "@/components/MarkdownWordStats";
@@ -1267,16 +1268,29 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       mapMarkdownAnchors(asyncPasteAnchorsRef.current, update.changes);
       if (isSettingContent.current) return;
 
-      const text = update.state.doc.toString();
+      const needsMirrorText = hasEditorSplitMirrorSubscribers();
+      let cachedText: string | null = null;
+      const docText = () => (cachedText ??= update.state.doc.toString());
+
       onLocalUpdateRef.current?.({
         title: noteRef.current.title,
-        content: text,
+        ...(needsMirrorText ? { content: docText() } : {}),
         _noteId: noteRef.current.id,
       });
       scanWhenIdle(update.view);
       // Encrypted regions use the normal ciphertext save path; Yjs rejects them.
-      if (!sharedText.isShared() || /nowen-encrypted/i.test(text)) {
+      if (!sharedText.isShared()) {
         scheduleSave();
+      } else {
+        let insertedEncryptedMarker = false;
+        update.changes.iterChanges((_fromA, _toA, _fromB, _toB, inserted) => {
+          if (!insertedEncryptedMarker && inserted.length > 0 && /nowen-encrypted/i.test(inserted.toString())) {
+            insertedEncryptedMarker = true;
+          }
+        });
+        if (insertedEncryptedMarker || /nowen-encrypted/i.test(noteRef.current.content || "")) {
+          if (/nowen-encrypted/i.test(docText())) scheduleSave();
+        }
       }
 
       const cursor = update.state.selection.main.head;
@@ -1298,11 +1312,16 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
         setNoteLinkMenu((previous) => previous.open ? { ...previous, open: false } : previous);
       }
 
-      // MARKDOWN-PREVIEW-MODE-01: 分屏模式下实时更新预览（debounce 200ms）
-      if (previewDebounceRef.current) clearTimeout(previewDebounceRef.current);
-      previewDebounceRef.current = setTimeout(() => {
-        setPreviewMarkdown(text);
-      }, 200);
+      // MARKDOWN-PREVIEW-MODE-01: 仅在预览/分屏模式可见时刷新预览，源码模式不触发整组件重渲染。
+      if (viewModeRef.current !== "source") {
+        if (previewDebounceRef.current) clearTimeout(previewDebounceRef.current);
+        const view = update.view;
+        previewDebounceRef.current = setTimeout(() => {
+          if (viewModeRef.current !== "source") {
+            setPreviewMarkdown(view.state.doc.toString());
+          }
+        }, 200);
+      }
     });
 
     /**

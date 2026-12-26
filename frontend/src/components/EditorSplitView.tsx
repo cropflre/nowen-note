@@ -40,6 +40,7 @@ import {
 import {
   applyEditorUpdateToNote,
   readEditorSplitMirrorUpdate,
+  registerEditorSplitMirrorSubscriber,
   requestEditorSplitMirror,
   UPDATE_EDITOR_SPLIT_MIRROR_EVENT,
 } from "@/lib/editorSplitMirror";
@@ -437,9 +438,13 @@ function SplitEditorPaneRuntime({
       if (!detail || detail.noteId !== noteId) return;
       setNote((current) => current ? applyEditorUpdateToNote(current, detail.update) : current);
     };
+    const unregisterSubscriber = registerEditorSplitMirrorSubscriber();
     window.addEventListener(UPDATE_EDITOR_SPLIT_MIRROR_EVENT, updateMirror);
     requestEditorSplitMirror(noteId);
-    return () => window.removeEventListener(UPDATE_EDITOR_SPLIT_MIRROR_EVENT, updateMirror);
+    return () => {
+      unregisterSubscriber();
+      window.removeEventListener(UPDATE_EDITOR_SPLIT_MIRROR_EVENT, updateMirror);
+    };
   }, [duplicateDocument, noteId]);
 
   const flush = useCallback(() => {

@@ -89,7 +89,16 @@ export default function MarkdownLineInsertHandle({
   suppressed = false,
 }: MarkdownLineInsertHandleProps) {
   const { t } = useTranslation();
-  const [pos, setPos] = useState<HandlePosition | null>(null);
+  const [pos, setPosRaw] = useState<HandlePosition | null>(null);
+  const setPos = useCallback((next: HandlePosition | null) => {
+    setPosRaw((prev) => {
+      if (prev === next) return prev;
+      if (prev && next && prev.lineNumber === next.lineNumber && prev.x === next.x && prev.y === next.y) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
   const hoveredLineRef = useRef<number | null>(null);
   const pointerOnHandleRef = useRef(false);
   const rafRef = useRef<number | null>(null);

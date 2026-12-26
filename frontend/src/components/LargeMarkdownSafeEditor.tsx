@@ -76,6 +76,7 @@ import {
 } from "@/lib/editorRuntimePolicy";
 import { cn } from "@/lib/utils";
 import { applyCodeMirrorLineEdits, revealCodeMirrorLines } from "@/lib/codeMirrorLineEdits";
+import { hasEditorSplitMirrorSubscribers } from "@/lib/editorSplitMirror";
 import { SharedMarkdownEditor } from "@/lib/sharedMarkdownEditor";
 import { notifyEditorContentChanged } from "@/lib/editorContentEvents";
 import { parseMarkdownLines } from "@/lib/novelEngine";
@@ -193,6 +194,9 @@ const LargeMarkdownSafeEditor = forwardRef<
   const [sourceCharacters, setSourceCharacters] = useState(0);
   const [stats, setStats] = useState<MarkdownAnalysisStats>(EMPTY_STATS);
   const [analysisPending, setAnalysisPending] = useState(true);
+  const analysisPendingRef = useRef(true);
+  analysisPendingRef.current = analysisPending;
+  const charCountTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [previewMarkdown, setPreviewMarkdown] = useState<string | null>(null);
 
   previewActiveRef.current = previewMarkdown !== null;
@@ -213,7 +217,10 @@ const LargeMarkdownSafeEditor = forwardRef<
 
   const scheduleAnalysis = useCallback((delay = 450) => {
     if (analysisTimerRef.current) globalThis.clearTimeout(analysisTimerRef.current);
-    setAnalysisPending(true);
+    if (!analysisPendingRef.current) {
+      analysisPendingRef.current = true;
+      setAnalysisPending(true);
+    }
     analysisTimerRef.current = globalThis.setTimeout(() => {
       analysisTimerRef.current = null;
       const view = viewRef.current;
@@ -394,13 +401,18 @@ const LargeMarkdownSafeEditor = forwardRef<
       if (!update.docChanged || isSettingContentRef.current) return;
       onLocalUpdateRef.current?.({
         title: note.title,
-        content: update.state.doc.toString(),
+        ...(hasEditorSplitMirrorSubscribers() ? { content: update.state.doc.toString() } : {}),
         _noteId: note.id,
       });
       contentVersionRef.current += 1;
       dirtyRef.current = true;
       latestAnalysisVersionRef.current = -1;
-      setSourceCharacters(update.state.doc.length);
+      const nextLength = update.state.doc.length;
+      if (charCountTimerRef.current) globalThis.clearTimeout(charCountTimerRef.current);
+      charCountTimerRef.current = globalThis.setTimeout(() => {
+        charCountTimerRef.current = null;
+        setSourceCharacters(nextLength);
+      }, 150);
       scheduleSave();
       scheduleAnalysis();
     });
@@ -601,6 +613,7 @@ const LargeMarkdownSafeEditor = forwardRef<
   useEffect(() => () => {
     if (saveTimerRef.current) globalThis.clearTimeout(saveTimerRef.current);
     if (analysisTimerRef.current) globalThis.clearTimeout(analysisTimerRef.current);
+    if (charCountTimerRef.current) globalThis.clearTimeout(charCountTimerRef.current);
   }, []);
 
   const showPreview = useCallback(() => {

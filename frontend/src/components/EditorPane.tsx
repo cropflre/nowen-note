@@ -63,7 +63,7 @@ import MarkdownEditor from "@/components/MarkdownEditor";
 import HtmlPreviewPane, { opensInHtmlPreview } from "@/components/HtmlPreviewPane";
 import type { NoteEditorHandle, NoteEditorProps } from "@/components/editors/types";
 import { LoadOnDemand } from "@/components/BuiltinModuleView";
-import { useApp, useAppActions } from "@/store/AppContext";
+import { useApp, useAppActions, useAppStateRef } from "@/store/AppContext";
 import { api, getCurrentWorkspace } from "@/lib/api";
 import { revealKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
 import { noteTemplatesApi } from "@/lib/noteTemplatesApi";
@@ -211,15 +211,80 @@ function ConversionAwareEditorPane(props: EditorPaneProps) {
     : <EncryptedConversionEditorGuard key={state.activeNote ? `${state.activeNote.id}:${state.activeNote.contentFormat}` : "empty"} noteId={state.activeNote?.id ?? null}><OrdinaryEditorPane {...props} onEncryptNote={(note) => setConversion({ id: note.id, note })} /></EncryptedConversionEditorGuard>;
 }
 
+/** 独立订阅 syncStatus/lastSyncedAt 的轻量叶组件，避免按键保存状态抖动引起整个 EditorPane 与编辑器整树重绘。 */
+function EditorSyncIndicator({
+  onManualSync,
+  noteId,
+}: {
+  onManualSync: () => void;
+  noteId: string;
+}) {
+  const { state } = useApp("syncStatus", "lastSyncedAt");
+  return (
+    <SyncIndicator
+      syncStatus={state.syncStatus}
+      lastSyncedAt={state.lastSyncedAt}
+      onManualSync={onManualSync}
+      noteId={noteId}
+    />
+  );
+}
+
+function EditorSyncStatusBadge({
+  noteId,
+  remotePending,
+  className,
+}: {
+  noteId: string;
+  remotePending: boolean;
+  className?: string;
+}) {
+  const { state } = useApp("syncStatus");
+  return (
+    <SyncStatusBadge
+      className={className}
+      noteId={noteId}
+      saving={state.syncStatus === "saving"}
+      remotePending={remotePending}
+    />
+  );
+}
+
+function EditorEncryptMenuButton({
+  onClick,
+  disabled,
+  className,
+  label,
+}: {
+  onClick: () => void;
+  disabled: boolean;
+  className: string;
+  label: string;
+}) {
+  const { state } = useApp("syncStatus");
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled || state.syncStatus === "saving"}
+      className={className}
+    >
+      <Lock size={15} className="text-tx-tertiary" />
+      <span>{label}</span>
+    </button>
+  );
+}
+
 function OrdinaryEditorPane({
   canSplitDocument = false,
   onSplitDocument,
   onEncryptNote,
 }: EditorPaneProps & { onEncryptNote: (note: Note) => void }) {
   const { state } = useApp(
-    "activeNote", "editorFullscreen", "editorSplit", "lastSyncedAt", "notebooks", "noteLoading",
-    "noteLoadingState", "openNoteTabs", "searchQuery", "syncStatus", "tags",
+    "activeNote", "editorFullscreen", "editorSplit", "notebooks", "noteLoading",
+    "noteLoadingState", "openNoteTabs", "searchQuery", "tags",
   );
+  const appStateRef = useAppStateRef();
+  const getSyncStatus = useCallback(() => appStateRef.current.syncStatus, [appStateRef]);
   const actions = useAppActions();
   useEffect(() => {
     const handler = (event: Event) => {
@@ -231,7 +296,7 @@ function OrdinaryEditorPane({
     return () => window.removeEventListener("nowen:request-open-embedded-mindmap", handler);
   }, []);
   const { loadNote, retryNoteLoad } = useNoteLoader();
-  const { activeNote, syncStatus, lastSyncedAt, noteLoading, noteLoadingState } = state;
+  const { activeNote, noteLoading, noteLoadingState } = state;
   const reduceMotion = useReducedMotion();
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showMoveDropdown, setShowMoveDropdown] = useState(false);
@@ -904,9 +969,6 @@ function OrdinaryEditorPane({
 
   // ʹ�� ref ׷�����µ� activeNote������ handleUpdate �հ����ù���
 
-  const syncStatusRef = useRef(syncStatus);
-  syncStatusRef.current = syncStatus;
-
   const {
     requestConvertToHtml,
     convertActiveNoteFormat,
@@ -962,7 +1024,9 @@ function OrdinaryEditorPane({
     const current = activeNoteRef.current;
     if (!current || (data._noteId && data._noteId !== current.id)) return;
     flagEditingRef.current?.();
-    publishEditorSplitMirrorUpdate(current.id, data);
+    if (data.content !== undefined) {
+      publishEditorSplitMirrorUpdate(current.id, data);
+    }
   }, []);
 
   const { handleRestoreDraft, handleDiscardDraft, handleCopyDraft, canRestoreDraft, dismissDraftWithoutEdits } = useDraftRecovery({
@@ -1043,7 +1107,7 @@ function OrdinaryEditorPane({
   function hasLocalUnsavedChanges(): boolean {
     const cur = activeNoteRef.current;
     if (!cur) return false;
-    if (syncStatusRef.current === "saving" || !!saveInflightRef.current) return true;
+    if (appStateRef.current.syncStatus === "saving" || !!saveInflightRef.current) return true;
     // Compare with the editor's own rendering of the persisted body: a rich-text
     // editor re-serializes Markdown/older JSON, which is not a user edit and must
     // not block remote updates forever.
@@ -1068,7 +1132,7 @@ function OrdinaryEditorPane({
       if (cancelled) return;
       const cur = activeNoteRef.current;
       if (!cur || cur.id !== noteId) return;
-      const saving = syncStatusRef.current === "saving" || !!saveInflightRef.current;
+      const saving = appStateRef.current.syncStatus === "saving" || !!saveInflightRef.current;
       const ready = !saving && editorHandleRef.current?.isReady?.() !== false;
       const snapshot = ready && cur.content === noteContent ? getCurrentEditorSnapshot(editorHandleRef) : null;
       if (!snapshot) {
@@ -1459,6 +1523,7 @@ function OrdinaryEditorPane({
     noteId: collabReady ? (activeNote?.id ?? null) : null,
     user: selfUser,
     enabled: collabReady,
+    trackDurabilityState: false,
   });
   useSharedTextSaved({ provider: collabProvider, activeNoteRef, editorHandleRef, actions });
 
@@ -1571,11 +1636,16 @@ function OrdinaryEditorPane({
 
   /** �༭̬�㲥��handleUpdate ����ʱ��ʱ�� editing=true��500ms ���Զ�ȡ�� */
   const editingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const editingBroadcastActiveRef = useRef(false);
   const flagEditingRef = useRef<(() => void) | null>(null);
   const flagEditing = useCallback(() => {
-    rtSetEditing(true);
+    if (!editingBroadcastActiveRef.current) {
+      editingBroadcastActiveRef.current = true;
+      rtSetEditing(true);
+    }
     if (editingTimerRef.current) clearTimeout(editingTimerRef.current);
     editingTimerRef.current = setTimeout(() => {
+      editingBroadcastActiveRef.current = false;
       rtSetEditing(false);
       editingTimerRef.current = null;
     }, 1500);
@@ -1583,10 +1653,15 @@ function OrdinaryEditorPane({
   flagEditingRef.current = flagEditing;
   // ���ж��ʱ����
   useEffect(() => {
+    editingBroadcastActiveRef.current = false;
     return () => {
-      if (editingTimerRef.current) clearTimeout(editingTimerRef.current);
+      editingBroadcastActiveRef.current = false;
+      if (editingTimerRef.current) {
+        clearTimeout(editingTimerRef.current);
+        editingTimerRef.current = null;
+      }
     };
-  }, []);
+  }, [activeNote?.id]);
 
   // ����ж��ǰ���� flush��ˢ�¡��رձ�ǩ��
   useEffect(() => {
@@ -1733,7 +1808,7 @@ function OrdinaryEditorPane({
     savedTimerRef,
     saveInflightRef,
     handleUpdateRef,
-    syncStatus,
+    getSyncStatus,
     t,
     reconcileActiveNoteFromStore,
     collabYDocRef,
@@ -1951,7 +2026,7 @@ const moveToTrash = useCallback(async () => {
       <MobileEditorToolbarPortal location="trailing">
         {compactMobileEditing ? (
           <div className="flex items-center gap-1">
-            <SyncStatusBadge noteId={activeNote.id} saving={syncStatus === "saving"} remotePending={remotePendingNoteId === activeNote.id} />
+            <EditorSyncStatusBadge noteId={activeNote.id} remotePending={remotePendingNoteId === activeNote.id} />
             {!mobileLiteActive && !effectiveLocked && !isTrashed && <PluginInspector resource={{ type: "note", id: activeNote.id }} workspaceId={activeNote.workspaceId} />}
             {showMobileFocusToggle && (
               <Button
@@ -2080,16 +2155,15 @@ const moveToTrash = useCallback(async () => {
             )}
           </button>
           {/* 窄屏或大字体时让状态文字收缩，保留右侧菜单入口。 */}
-          <SyncIndicator syncStatus={syncStatus} lastSyncedAt={lastSyncedAt} onManualSync={handleManualSync} noteId={activeNote.id} />
+          <EditorSyncIndicator onManualSync={handleManualSync} noteId={activeNote.id} />
           {/* 多设备同步状态：与上面的"保存状态"分开显示。
               本地写入成功就是"已保存"，同步失败只叫"等待同步"，
               绝不能让一次网络抖动显示成"保存失败"。
               Android 保留轻量文字，未开启同步时不渲染。 */}
           {!compactMobileEditing && !mobileLiteActive && (
-            <SyncStatusBadge
+            <EditorSyncStatusBadge
               className="min-w-0 shrink [&>span:last-child]:truncate"
               noteId={activeNote.id}
-              saving={syncStatus === "saving"}
               remotePending={remotePendingNoteId === activeNote.id}
             />
           )}
@@ -2217,10 +2291,14 @@ const moveToTrash = useCallback(async () => {
                     </>
                   )}
                   {/* �ö� / ȡ���ö� */}
-                  {!Capacitor.isNativePlatform() && activeNote.contentFormat !== "plaintext" && <button onClick={beginEncryption} disabled={effectiveLocked || !canEditActiveNote || syncStatus === "saving"}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary active:bg-app-hover transition-colors disabled:opacity-40">
-                    <Lock size={15} className="text-tx-tertiary" /><span>{t("encryptedConversion.title")}</span>
-                  </button>}
+                  {!Capacitor.isNativePlatform() && activeNote.contentFormat !== "plaintext" && (
+                    <EditorEncryptMenuButton
+                      onClick={beginEncryption}
+                      disabled={effectiveLocked || !canEditActiveNote}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary active:bg-app-hover transition-colors disabled:opacity-40"
+                      label={t("encryptedConversion.title")}
+                    />
+                  )}
                   <button
                     onClick={() => {
                       window.dispatchEvent(new CustomEvent('nowen:open-search'));
@@ -2766,9 +2844,7 @@ const moveToTrash = useCallback(async () => {
         {/* Sync Indicator + Grouped Actions */}
         <div className="ml-auto flex min-w-0 max-w-max flex-[1_1_19.5rem] items-center gap-1.5">
           {/* ͬ��״̬ */}
-          <SyncIndicator
-            syncStatus={syncStatus}
-            lastSyncedAt={lastSyncedAt}
+          <EditorSyncIndicator
             onManualSync={handleManualSync}
             noteId={activeNote.id}
           />
@@ -3011,10 +3087,14 @@ const moveToTrash = useCallback(async () => {
                     <FolderInput size={15} className="text-tx-tertiary" />
                     <span>{t('editor.moveToNotebook')}</span>
                   </button>
-                  {!Capacitor.isNativePlatform() && activeNote.contentFormat !== "plaintext" && <button onClick={beginEncryption} disabled={effectiveLocked || !canEditActiveNote || syncStatus === "saving"}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary hover:bg-app-hover transition-colors disabled:opacity-40">
-                    <Lock size={15} className="text-tx-tertiary" /><span>{t("encryptedConversion.title")}</span>
-                  </button>}
+                  {!Capacitor.isNativePlatform() && activeNote.contentFormat !== "plaintext" && (
+                    <EditorEncryptMenuButton
+                      onClick={beginEncryption}
+                      disabled={effectiveLocked || !canEditActiveNote}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary hover:bg-app-hover transition-colors disabled:opacity-40"
+                      label={t("encryptedConversion.title")}
+                    />
+                  )}
                   <button
                     onClick={() => { setShowAttachmentsPanel(true); setShowDesktopMoreMenu(false); }}
                     className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-tx-secondary hover:bg-app-hover transition-colors"

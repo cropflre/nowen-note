@@ -94,7 +94,8 @@ interface EditorSaveOptions {
   savedTimerRef: React.MutableRefObject<ReturnType<typeof setTimeout> | null>;
   saveInflightRef: React.MutableRefObject<Promise<void> | null>;
   handleUpdateRef: React.MutableRefObject<((data: NoteEditorUpdatePayload) => Promise<void>) | null>;
-  syncStatus: SyncStatus;
+  syncStatus?: SyncStatus;
+  getSyncStatus?: () => SyncStatus;
   t: TFunction;
   reconcileActiveNoteFromStore: (reason: string, resolved?: MobileSyncAppliedDetail["resolvedNote"]) => Promise<void>;
   /** 编辑器绑定的协同文档；为空时正文走 REST 保存。 */
@@ -115,6 +116,7 @@ export function useEditorSave({
   saveInflightRef,
   handleUpdateRef,
   syncStatus,
+  getSyncStatus,
   t,
   reconcileActiveNoteFromStore,
   collabYDocRef,
@@ -440,6 +442,13 @@ export function useEditorSave({
     handleUpdateRef.current = handleUpdate;
   }, [handleUpdate, handleUpdateRef]);
 
+  const syncStatusRef = useRef<SyncStatus>(syncStatus ?? "idle");
+  syncStatusRef.current = syncStatus ?? "idle";
+  const readSyncStatus = useCallback(
+    () => (getSyncStatus ? getSyncStatus() : syncStatusRef.current),
+    [getSyncStatus],
+  );
+
   // The queue, not the last request, knows whether this note still waits for upload.
   const queuedNoteIdRef = useRef<string | null>(null);
   const shownNoteIdRef = useRef<string | null>(null);
@@ -448,16 +457,17 @@ export function useEditorSave({
       // The status is shared by all notes: at this point it still describes the note that was left.
       shownNoteIdRef.current = activeNoteId;
       queuedNoteIdRef.current = null;
-      if (syncStatus !== "idle") actions.setSyncStatus("idle");
+      if (readSyncStatus() !== "idle") actions.setSyncStatus("idle");
     }
     if (!activeNoteId) return;
     const showQueueState = () => {
+      const currentStatus = readSyncStatus();
       if (getQueue().some((item) => item.noteId === activeNoteId)) {
         queuedNoteIdRef.current = activeNoteId;
-        if (syncStatus === "idle" || syncStatus === "saved") actions.setSyncStatus("queued");
+        if (currentStatus === "idle" || currentStatus === "saved") actions.setSyncStatus("queued");
       } else if (queuedNoteIdRef.current === activeNoteId) {
         queuedNoteIdRef.current = null;
-        if (syncStatus === "queued") {
+        if (currentStatus === "queued") {
           actions.setSyncStatus("idle");
           actions.setLastSynced(new Date().toISOString());
         }
@@ -465,11 +475,11 @@ export function useEditorSave({
     };
     showQueueState();
     return subscribeOfflineQueue(showQueueState);
-  }, [activeNoteId, syncStatus, actions]);
+  }, [activeNoteId, actions, readSyncStatus]);
 
   const handleManualSync = useCallback(async () => {
     const currentNote = activeNoteRef.current;
-    if (!currentNote || syncStatus === "saving") return;
+    if (!currentNote || readSyncStatus() === "saving") return;
 
     if (hasNativeSyncLocalAdminAdapter()) {
       // Native getNote reads SQLite. Never write a stale rendering back against
@@ -607,7 +617,7 @@ export function useEditorSave({
       if (!hasPendingNoteSyncConflict(currentNote.id)) keepForRetry(currentNote, baseVersion, { title, content, contentText }, { scope });
       if (isOpen(currentNote.id)) actions.setSyncStatus("error");
     }
-  }, [syncStatus, actions, t, activeNoteRef, editorHandleRef, saveInflightRef, savedTimerRef, collabYDocRef, cleanBaselineRef, isOpen, scope]);
+  }, [readSyncStatus, actions, t, activeNoteRef, editorHandleRef, saveInflightRef, savedTimerRef, collabYDocRef, cleanBaselineRef, isOpen, scope]);
 
   return { handleManualSync, handleUpdate };
 }
