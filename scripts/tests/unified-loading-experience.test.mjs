@@ -66,3 +66,13 @@ test("note switching suppresses fast loading flashes", async () => {
   assert.match(coordinator, /NOTE_LOADING_MIN_VISIBLE_MS\s*=\s*500/)
   assert.match(coordinator, /NOTE_LOADING_SLOW_MS\s*=\s*1_200/)
 })
+
+test("Android loading animations advance in steps so native reads are not held up", async () => {
+  const css = await readRepoFile("frontend/src/loading-experience.css")
+
+  for (const target of [".app-boot-notebook", ".animate-spin", ".animate-pulse", ".flex.justify-center.py-14", "[data-note-loading-state=\"loading\"]::after"]) {
+    const rules = css.split("}").filter((rule) => rule.includes("html[data-native=\"android\"]") && rule.includes(target))
+    assert.equal(rules.length, 1, target)
+    assert.match(rules[0], /animation-timing-function: steps\(\d+\);/, target)
+  }
+})

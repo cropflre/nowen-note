@@ -1074,7 +1074,9 @@ export default function NoteList({ directorySearchActive = false }: { directoryS
         </div>
       ) : (
         <div className="shrink-0 border-b border-app-border/50 px-3 py-1.5">
-          <span className="text-xs text-tx-secondary" role="status">{t(hasActiveFilters || state.viewMode === "search" ? "noteList.matchCount" : "common.noteCount", { count: sortedNotes.length + visibleMindmaps.length })}{pageCursor ? "+" : ""}</span>
+          <span className="text-xs text-tx-secondary" role="status">{state.isLoading && state.notes.length === 0
+            ? t("common.loading")
+            : t(hasActiveFilters || state.viewMode === "search" ? "noteList.matchCount" : "common.noteCount", { count: sortedNotes.length + visibleMindmaps.length })}{pageCursor ? "+" : ""}</span>
         </div>
       )}
 

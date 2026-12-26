@@ -210,3 +210,28 @@
     opacity: 0.55;
   }
 }
+
+/*
+ * 安卓应用里，连续不断的动画会把画面队列占满：界面线程一直在等上一帧交付，读一次本机数据库要多等几帧，
+ * 打开应用和笔记会慢出一两秒。加载提示改成一格一格走，格与格之间队列能空出来。
+ */
+html[data-native="android"] .app-boot-notebook {
+  animation-timing-function: steps(6);
+}
+
+html[data-native="android"] .animate-spin {
+  animation-timing-function: steps(12);
+}
+
+html[data-native="android"] .animate-pulse,
+html[data-native="android"]
+[data-nowen-knowledge-tree="embedded"]
+[data-swipe-blocker="knowledge-tree-scroll"]
+> .flex.justify-center.py-14 {
+  animation-timing-function: steps(8);
+}
+
+html[data-native="android"] [data-note-loading-state="loading"]::after,
+html[data-native="android"] [data-note-loading-state="slow"]::after {
+  animation-timing-function: steps(10);
+}

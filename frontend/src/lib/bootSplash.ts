@@ -120,6 +120,26 @@ export function dismissBootSplash(): void {
   }, remaining);
 }
 
+/**
+ * 安卓：网页的加载画面马上接替系统启动图。系统启动图停着时，界面线程每一帧都在取消重画，
+ * 启动时要读几十次本机数据库，每次都得多等一帧，打开应用会慢出一秒多。
+ */
+export function takeOverSystemSplash(hideSystemSplash: () => void): void {
+  const element = document.getElementById(BOOT_SPLASH_ID);
+  const target = bootWindow();
+  if (!dismissed && element && !element.classList.contains(BOOT_SPLASH_VISIBLE_CLASS)) {
+    if (target.__NOWEN_BOOT_REVEAL_TIMER__) window.clearTimeout(target.__NOWEN_BOOT_REVEAL_TIMER__);
+    target.__NOWEN_BOOT_VISIBLE_AT__ = Date.now();
+    element.style.transition = "none";
+    element.classList.add(BOOT_SPLASH_VISIBLE_CLASS);
+  }
+  // 等加载画面真的画出来再撤，中间不会露出空白页。
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (element) element.style.transition = "";
+    hideSystemSplash();
+  }));
+}
+
 function isVisible(element: Element): boolean {
   if (!(element instanceof HTMLElement)) return true;
   if (element.hidden || element.getAttribute("aria-hidden") === "true") return false;

@@ -34,7 +34,8 @@ import "./loading-experience.css";
 import "./note-appearance.css";
 import "./table-cell-colors.css";
 import { resolveCurrentAppPathname } from "./lib/appPathNavigation";
-import { observeBootSplashReadiness, reportBootStage, whenBootSplashDismissed } from "./lib/bootSplash";
+import { observeBootSplashReadiness, reportBootStage, takeOverSystemSplash, whenBootSplashDismissed } from "./lib/bootSplash";
+import { hideSplashScreen } from "./hooks/useCapacitor";
 import { installGlobalClientErrorCapture } from "./lib/clientErrorLog";
 import { installAttachmentLoadDiagnostics } from "./lib/attachmentLoadDiagnostics";
 import { ApplicationBootErrorBoundary } from "./components/ApplicationBootErrorBoundary";
@@ -259,6 +260,7 @@ function renderEntry() {
 }
 
 function startMainApplication() {
+  if (isAndroidNativeRuntime()) takeOverSystemSplash(hideSplashScreen);
   let coreRuntimeInstalled = false;
   void Promise.all([
     import("./lib/coreRuntimeInstallers"),

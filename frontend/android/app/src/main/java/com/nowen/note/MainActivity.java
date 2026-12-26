@@ -32,6 +32,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(ServerTlsDiagnosticsPlugin.class);
     registerPlugin(HotUpdateRuntimePlugin.class);
     registerPlugin(TaskWidgetPlugin.class);
+    registerPlugin(SystemBarThemePlugin.class);
     CaptureRecoveryPlugin.collect(this);
     super.onCreate(savedInstanceState);
 

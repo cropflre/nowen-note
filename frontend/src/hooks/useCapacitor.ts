@@ -1,5 +1,5 @@
 ﻿﻿import { useEffect, useRef } from "react";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { StatusBar, Style } from "@capacitor/status-bar";
@@ -122,6 +122,24 @@ export function useBackButton({
 export function hideSplashScreen() {
   if (!isNativePlatform()) return;
   SplashScreen.hide({ fadeOutDuration: 300 });
+  syncSystemBars();
+  // 启动图撤下时，系统会把状态栏和导航栏的图标改回启动前的颜色，撤完再设一次。
+  setTimeout(syncSystemBars, 400);
+}
+
+interface SystemBarThemePlugin { apply(options: { color: string; dark: boolean }): Promise<void> }
+let systemBarTheme: SystemBarThemePlugin | undefined;
+
+/** 状态栏和安卓的导航栏跟着应用主题走。 */
+function syncSystemBars() {
+  const isDark = document.documentElement.classList.contains("dark");
+  const color = isDark ? "#0d1117" : "#ffffff";
+  StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }).catch(() => {});
+  StatusBar.setBackgroundColor({ color }).catch(() => {});
+  if (Capacitor.getPlatform() !== "android") return;
+  // 安卓 15 起上面的底色不起作用，露出的是跟随手机而不是跟随应用的窗口底色，由应用自己的插件补上。
+  systemBarTheme ??= registerPlugin<SystemBarThemePlugin>("SystemBarTheme");
+  systemBarTheme.apply({ color, dark: isDark }).catch(() => {});
 }
 
 /**
@@ -199,24 +217,14 @@ export function useStatusBarSync() {
       window.addEventListener("orientationchange", applyStatusBarHeight);
     }
 
-    const updateStatusBar = () => {
-      const isDark = document.documentElement.classList.contains("dark");
-      StatusBar.setStyle({
-        style: isDark ? Style.Dark : Style.Light,
-      }).catch(() => {});
-      StatusBar.setBackgroundColor({
-        color: isDark ? "#0d1117" : "#ffffff",
-      }).catch(() => {});
-    };
-
     // 初始化时立即执行一次
-    updateStatusBar();
+    syncSystemBars();
 
     // 监听 <html> 的 class 变化（next-themes 通过修改 class 切换主题）
     const observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         if (mutation.type === "attributes" && mutation.attributeName === "class") {
-          updateStatusBar();
+          syncSystemBars();
         }
       }
     });

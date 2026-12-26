@@ -131,6 +131,17 @@ describe("three-column note list reveal", () => {
     expect(mock.sharedIds).toHaveBeenCalledTimes(1);
   });
 
+  it("列表还在读取时不显示「0 条笔记」，读完才报篇数", async () => {
+    update({ viewMode: "all", selectedNotebookId: null, selectedKnowledgeTreeParentId: undefined });
+    let finish!: (page: unknown) => void;
+    mock.getNotesPage.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    await act(async () => root.render(<NoteList />));
+    const count = () => host.querySelector('[role="status"]')!.textContent;
+    expect(count()).toBe("common.loading");
+    await act(async () => finish({ items: [note(0)], nextCursor: null }));
+    expect(count()).toBe("common.noteCount");
+  });
+
   it("手机浏览器也按页读取笔记列表，不会一次要回全部笔记", async () => {
     vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Linux; Android 15) Mobile", onLine: true, maxTouchPoints: 5 });
     const uninstall = installMobileWebStartupBridge({ force: true });
