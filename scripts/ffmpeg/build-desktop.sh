@@ -65,7 +65,7 @@ fetch() {
       tar -xf "$file" -C "$work/$3" --strip-components=1
       return
     fi
-    echo "SHA-256 不匹配：$url（$(wc -c < "$file" | tr -d ' ') 字节，实际 $actual）" >&2
+    echo "SHA-256 不匹配：${url}（$(wc -c < "$file" | tr -d ' ') 字节，实际 ${actual}）" >&2
     sleep 5
   done
   echo "没有取得通过校验的源码：$1" >&2
