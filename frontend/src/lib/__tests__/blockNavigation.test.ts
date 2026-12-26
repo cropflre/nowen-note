@@ -5,6 +5,7 @@ vi.mock("@/lib/api.impl", () => ({ getBaseUrl: () => "/api" }));
 import {
   consumeBlockNavigation,
   openInternalNoteLink,
+  openNoteById,
   subscribeOpenInternalNoteLink,
 } from "@/lib/blockNavigation";
 import { rememberUnlockedFolder } from "@/lib/knowledgeTreePassword";
@@ -35,6 +36,27 @@ describe("block link navigation", () => {
     }]);
     expect(fetchMock).not.toHaveBeenCalled();
     unsubscribe();
+  });
+
+  it("goes through the note address when no editor is on screen, so tasks, files and journals can open notes too", () => {
+    window.history.replaceState(null, "", "/tasks");
+    openInternalNoteLink("note:11111111-1111-4111-8111-111111111111");
+    expect(window.location.pathname).toBe("/notes/11111111-1111-4111-8111-111111111111");
+
+    // 编辑区在场时由它就地切换，不改动当前列表。
+    window.history.replaceState(null, "", "/favorites");
+    const received: string[] = [];
+    const unsubscribe = subscribeOpenInternalNoteLink((detail) => received.push(detail.noteId));
+    openNoteById("22222222-2222-4222-8222-222222222222");
+    expect(received).toEqual(["22222222-2222-4222-8222-222222222222"]);
+    expect(window.location.pathname).toBe("/favorites");
+    unsubscribe();
+  });
+
+  it("opens notes whose id is not a UUID, such as the welcome guide", () => {
+    window.history.replaceState(null, "", "/tasks");
+    openNoteById("onboarding-v1-user-welcome");
+    expect(window.location.pathname).toBe("/notes/onboarding-v1-user-welcome");
   });
 
   it("asks the server with the folders this page has unlocked, so links into them still land on the block", async () => {

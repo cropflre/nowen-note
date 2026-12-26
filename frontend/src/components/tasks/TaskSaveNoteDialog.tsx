@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import type { Notebook, Note, Task } from "@/types";
 import { newLocalId } from "@/lib/localRepository";
 import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
+import { openNoteById } from "@/lib/blockNavigation";
 import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
 export function TaskSaveNoteDialog({ task, draft, onClose }: {
@@ -57,7 +58,7 @@ export function TaskSaveNoteDialog({ task, draft, onClose }: {
       {error && <p role="alert" className="text-sm text-accent-danger">{error}</p>}
       <div className="flex justify-end gap-2">
         <button disabled={saving} onClick={onClose} className="rounded-md px-3 py-2 text-sm text-tx-secondary">{t("common.close")}</button>
-        {note ? <button onClick={() => { window.dispatchEvent(new CustomEvent("nowen:open-note-link",{ detail:{noteId:note.id,blockId:null,href:`nowen://note/${note.id}`} })); onClose(); }} className="rounded-md bg-accent-primary px-3 py-2 text-sm text-white">{t("tasks.lifecycle.openNote")}</button>
+        {note ? <button onClick={() => { openNoteById(note.id); onClose(); }} className="rounded-md bg-accent-primary px-3 py-2 text-sm text-white">{t("tasks.lifecycle.openNote")}</button>
           : <button disabled={saving || loading || !notebookId} onClick={save} className="rounded-md bg-accent-primary px-3 py-2 text-sm text-white disabled:opacity-50">{t(saving ? "common.loading" : "tasks.lifecycle.saveNote")}</button>}
       </div>
     </div>

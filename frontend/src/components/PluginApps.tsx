@@ -5,6 +5,7 @@ import { usePluginApps } from "@/hooks/usePluginApps";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import { getCurrentWorkspace } from "@/lib/api";
 import { pushAppPathState } from "@/lib/appPathNavigation";
+import { openNoteById } from "@/lib/blockNavigation";
 import { getModuleRoutePath } from "@/lib/moduleRoutes";
 import { pluginApi, pluginAppDocumentUrl, PLUGIN_CONTRIBUTIONS_CHANGED_EVENT, type PluginAppPage, type PluginAppSession, type PluginInspectorContext } from "@/lib/pluginApi";
 import { currentUiPlatform } from "@/lib/pluginUiRegistry";
@@ -93,11 +94,11 @@ export function PluginAppFrame({ page, compact = false, inspector, workspaceId }
         const target = (response.data as { target?: string })?.target;
         if (target === "ai-chat" && !aiAvailableRef.current) return response;
         if (["all", "favorites", "files", "diary", "tasks", "mindmaps", "ai-chat", "shares"].includes(target || "")) {
+          const noteId = (response.data as { noteId?: string }).noteId;
+          if (target === "all" && typeof noteId === "string") { openNoteById(noteId); return response; }
           pushAppPathState(getModuleRoutePath(target as ViewMode) ?? "/");
           actions.setViewMode(target as ViewMode);
           actions.setMobileView("list");
-          const noteId = (response.data as { noteId?: string }).noteId;
-          if (target === "all" && typeof noteId === "string") window.dispatchEvent(new CustomEvent("nowen:open-note-link", { detail: { noteId, blockId: null, href: `nowen://note/${noteId}` } }));
         }
       }
       return response;

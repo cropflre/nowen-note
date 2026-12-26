@@ -8,7 +8,7 @@ import { hasSavedMobileAccountSession, isMobileLocalMode, requestMobileAccountLo
 import { OfflineAvailability } from "./OfflineAvailability";
 import { AttachmentUploads } from "./AttachmentUploads";
 import { reloadApp } from "@/lib/nativeRuntimeReload";
-import { openInternalNoteLink } from "@/lib/blockNavigation";
+import { openNoteById } from "@/lib/blockNavigation";
 import { refreshMobileSyncStatus, useMobileSyncStatus } from "@/lib/useMobileSyncStatus";
 
 /** 逐个核对附件文件，展开后才做；没核对完就接着核对下一批。 */
@@ -42,7 +42,7 @@ function OfflineCheck({ diagnostics }: { diagnostics: SyncDiagnostics | null }) 
 
 const openNote = (noteId: string) => {
   window.dispatchEvent(new CustomEvent("nowen:close-settings"));
-  openInternalNoteLink(`note:${noteId}`);
+  openNoteById(noteId);
 };
 
 export default function MobileSyncSettings() {

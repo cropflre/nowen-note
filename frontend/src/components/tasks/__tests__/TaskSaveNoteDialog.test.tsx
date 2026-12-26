@@ -27,9 +27,10 @@ it("saves the captured draft once and offers to open its independent note",async
   expect(mocks.saveTaskAsNote).toHaveBeenCalledTimes(1);
   expect(mocks.saveTaskAsNote).toHaveBeenCalledWith("task",expect.objectContaining({...draft,notebookId:"folder"}));
   await act(async () => {resolve({id:"note"});});
-  const opened = vi.fn();window.addEventListener("nowen:open-note-link",opened,{once:true});
+  // 待办页上没有编辑区，要靠笔记地址打开。
+  window.history.replaceState(null,"","/tasks");
   await act(async () => button("tasks.lifecycle.openNote").click());
-  expect(opened.mock.calls[0][0].detail.noteId).toBe("note");expect(close).toHaveBeenCalledTimes(1);
+  expect(window.location.pathname).toBe("/notes/note");expect(close).toHaveBeenCalledTimes(1);
 });
 it("retries a failed save with the same request identity and keeps the draft",async () => {
   mocks.getNotebooks.mockResolvedValue([{id:"folder",name:"Writable"}]);

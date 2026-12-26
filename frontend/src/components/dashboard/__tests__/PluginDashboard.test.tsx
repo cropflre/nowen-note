@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/api", () => ({ api: mocks.api, getCurrentWorkspace: () => mocks.workspace.current }));
 vi.mock("@/lib/pluginApi", () => ({ pluginApi: mocks.pluginApi, PLUGIN_CONTRIBUTIONS_CHANGED_EVENT: "nowen:plugin-contributions-changed" }));
-vi.mock("@/lib/appPathNavigation", () => ({ pushAppPathState: mocks.push }));
+vi.mock("@/lib/appPathNavigation", async (original) => ({ ...await original<object>(), pushAppPathState: mocks.push }));
 vi.mock("@/lib/toast", () => ({ toast: { info: mocks.toastInfo, success: mocks.toastSuccess, error: vi.fn(), warning: mocks.toastWarning } }));
 vi.mock("@/components/ui/confirm", () => ({ confirm: mocks.confirm, prompt: mocks.prompt }));
 vi.mock("@/store/AppContext", () => ({ useApp: () => ({ state: mocks.state }), useAppActions: () => mocks.actions }));
@@ -77,6 +77,9 @@ describe("workbench", () => {
     expect(mocks.api.getNotes).toHaveBeenCalledWith({ isFavorite: "1", sortBy: "recent", limit: "5" });
     const recent = card("nowen-builtin/recent-notes")!;
     expect([...recent.querySelectorAll("li")].map((item) => item.textContent?.slice(0, 3))).toEqual(["New", "Old"]);
+    // 工作台上没有编辑区，点最近笔记要靠笔记地址打开。
+    await act(async () => { recent.querySelector<HTMLButtonElement>("li button")!.click(); });
+    expect(mocks.push).toHaveBeenLastCalledWith("/notes/n-new");
     expect(card("nowen-builtin/today-tasks")!.textContent).toContain("Ship it");
     expect(card("nowen-builtin/today-tasks")!.textContent).not.toContain("Gone");
     expect(card("nowen-builtin/task-stats")!.textContent).toContain("4");

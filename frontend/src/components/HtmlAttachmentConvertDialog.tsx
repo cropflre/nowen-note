@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { AlertTriangle, CheckCircle2, FileCode, FileText, Loader2, X } from "lucide-react";
 
 import { api } from "@/lib/api";
-import { openInternalNoteLink } from "@/lib/blockNavigation";
+import { openNoteById } from "@/lib/blockNavigation";
 import { findHtmlAttachmentLinks } from "@/lib/htmlAttachmentNote";
 import {
   loadHtmlAttachmentAsNote,
@@ -243,7 +243,7 @@ export default function HtmlAttachmentConvertDialog({
   };
 
   const openCreated = (item: HtmlAttachmentCreatedNote) => {
-    openInternalNoteLink(`note:${item.noteId}`);
+    openNoteById(item.noteId);
     onClose();
   };
 

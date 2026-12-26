@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, getCurrentWorkspace } from "@/lib/api";
 import { pushAppPathState } from "@/lib/appPathNavigation";
+import { openNoteById } from "@/lib/blockNavigation";
 import { getModuleRoutePath } from "@/lib/moduleRoutes";
 import {
   formatAppDate,
@@ -43,12 +44,7 @@ function useOpenInApp() {
     actions.setViewMode(view);
     actions.setMobileView("list");
   }, [actions]);
-  const openNote = useCallback((noteId: string) => {
-    // Same hand-off the V3 navigation bridge uses to open a note from /apps.
-    openView("all");
-    window.dispatchEvent(new CustomEvent("nowen:open-note-link", { detail: { noteId, blockId: null, href: `nowen://note/${noteId}` } }));
-  }, [openView]);
-  return { openView, openNote };
+  return { openView, openNote: openNoteById };
 }
 
 function CardStatus<T>({ state, retry, children }: { state: Load<T>; retry: () => void; children: (data: T) => React.ReactNode }) {

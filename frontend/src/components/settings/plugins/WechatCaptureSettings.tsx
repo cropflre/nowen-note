@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { openInternalNoteLink } from "@/lib/blockNavigation";
+import { openNoteById } from "@/lib/blockNavigation";
 import { readClipboardText } from "@/lib/clipboardRead";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { MessageCircle, RefreshCw } from "lucide-react";
@@ -192,7 +192,8 @@ export function WechatCaptureSettings({ onOpenNote }: { onOpenNote?: (noteId: st
                     {item.note && <button className={button} onClick={() => {
                       if (!item.note) return;
                       if (onOpenNote) onOpenNote(item.note.id);
-                      else if (openInternalNoteLink(`note:${item.note.id}`)) {
+                      else {
+                        openNoteById(item.note.id);
                         window.dispatchEvent(new Event("nowen:close-settings"));
                       }
                     }}>{t("wechatAssistant.open")}</button>}

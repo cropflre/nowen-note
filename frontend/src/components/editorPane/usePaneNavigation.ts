@@ -165,6 +165,8 @@ export function usePaneNavigation({ activeNote, loadNote, t, actions, userPrefs 
       request: () => api.getNote(noteId),
       onSuccess: (target) => {
         actions.setActiveNote(target);
+        // 正好是当前这篇时地址不变，不会有别处把手机从列表切回编辑页。
+        actions.setMobileView("editor");
         if (userPrefs.enableNoteTabs) {
           actions.openNoteTab({
             id: target.id,

@@ -15,7 +15,7 @@ vi.mock("@/lib/syncLocalApi", () => ({
   fetchSyncDiagnostics: mocks.diagnostics, triggerSyncNow: mocks.syncNow,
   fetchOfflineReadiness: mocks.readiness, fetchAttachmentUploads: mocks.uploads, retryAttachmentUploads: mocks.retry,
 }));
-vi.mock("@/lib/blockNavigation", () => ({ openInternalNoteLink: mocks.openNote }));
+vi.mock("@/lib/blockNavigation", () => ({ openNoteById: mocks.openNote }));
 vi.mock("@/lib/api", () => ({ getServerUrl: () => "https://notes.example.com" }));
 vi.mock("@/lib/mobileLocalMode", () => ({
   isMobileLocalMode: () => mocks.localSpace,
@@ -165,7 +165,7 @@ describe("同步设置页说明状态并处理失败的附件", () => {
     expect(host.innerHTML).not.toContain("secret");
 
     await act(async () => button("旅行")!.click());
-    expect(mocks.openNote).toHaveBeenCalledWith("note:n-3");
+    expect(mocks.openNote).toHaveBeenCalledWith("n-3");
   });
 
   it("可以重试一个，也可以全部重试", async () => {

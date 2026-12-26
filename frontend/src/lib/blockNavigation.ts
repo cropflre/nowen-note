@@ -1,5 +1,6 @@
 import { getBaseUrl } from "@/lib/api.impl";
 import { folderUnlockRequestHeaders } from "@/lib/knowledgeTreePassword";
+import { openNoteAppPath } from "@/lib/noteDeepLink";
 import { parseInternalNoteHref } from "@/lib/noteLinkSyntax";
 
 const STORAGE_KEY = "nowen.pendingBlockNavigation";
@@ -11,6 +12,13 @@ export interface BlockNavigationRequest {
   noteId: string;
   blockId: string;
   createdAt: number;
+}
+
+interface OpenNoteDetail {
+  noteId: string;
+  blockId: string | null;
+  href: string;
+  redirected?: boolean;
 }
 
 interface ResolvedBlockLinkPayload {
@@ -86,10 +94,17 @@ async function resolveBlockLink(
   }
 }
 
-function dispatchOpen(detail: { noteId: string; blockId: string | null; href: string; redirected?: boolean }): void {
+function dispatchOpen(detail: OpenNoteDetail): void {
   if (detail.blockId) requestBlockNavigation(detail.noteId, detail.blockId);
   else clearPendingBlockNavigation();
-  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail }));
+  // 编辑区在场时由它就地切换，当前列表和筛选不变；待办、文件、说说等页面没有编辑区，改走笔记地址。
+  if (window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail, cancelable: true }))) openNoteAppPath(detail.noteId);
+}
+
+/** 按编号打开笔记。使用指南等笔记的编号不是 UUID，不能拼成 note: 链接。 */
+export function openNoteById(noteId: string): void {
+  openSequence += 1;
+  dispatchOpen({ noteId, blockId: null, href: `note:${noteId}` });
 }
 
 export function openInternalNoteLink(href: string): boolean {
@@ -110,10 +125,11 @@ export function openInternalNoteLink(href: string): boolean {
   return true;
 }
 
-export function subscribeOpenInternalNoteLink(
-  listener: (detail: { noteId: string; blockId: string | null; href: string; redirected?: boolean }) => void,
-): () => void {
-  const handler = (event: Event) => listener((event as CustomEvent<any>).detail);
+export function subscribeOpenInternalNoteLink(listener: (detail: OpenNoteDetail) => void): () => void {
+  const handler = (event: Event) => {
+    event.preventDefault();
+    listener((event as CustomEvent<OpenNoteDetail>).detail);
+  };
   window.addEventListener(OPEN_EVENT, handler);
   return () => window.removeEventListener(OPEN_EVENT, handler);
 }
