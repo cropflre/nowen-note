@@ -14,7 +14,7 @@ import { PluginStudioError } from "../src/plugins/studio/types";
 import pluginStudioRouter from "../src/routes/plugin-studio";
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-plugin-studio-"));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nowen-plugin-studio-")));
   const db = new Database(":memory:");
   db.pragma("foreign_keys = ON");
   db.exec(`
