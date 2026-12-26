@@ -20,15 +20,47 @@ export interface CreateProfileInput {
   localUserId?: string | null;
 }
 
-const profileLocalUserColumnChecked = new WeakSet<object>();
+const profileIdentityColumnsChecked = new WeakSet<object>();
 
-function ensureProfileLocalUserColumn(db: Database.Database): void {
-  if (profileLocalUserColumnChecked.has(db as object)) return;
+function ensureProfileIdentityColumns(db: Database.Database): void {
+  if (profileIdentityColumnsChecked.has(db as object)) return;
   const cols = db.prepare(`PRAGMA table_info(${SYNC_TABLES.profiles})`).all() as Array<{ name: string }>;
   if (cols.length > 0 && !cols.some((c) => c.name === "localUserId")) {
     db.exec(`ALTER TABLE ${SYNC_TABLES.profiles} ADD COLUMN localUserId TEXT`);
   }
-  profileLocalUserColumnChecked.add(db as object);
+  if (cols.length > 0 && !cols.some((c) => c.name === "serverInstanceId")) {
+    db.exec(`ALTER TABLE ${SYNC_TABLES.profiles} ADD COLUMN serverInstanceId TEXT`);
+  }
+  profileIdentityColumnsChecked.add(db as object);
+}
+
+// 仅在远端登录成功后做地址识别。公开版本探测不携带凭据，失败时不推断同源。
+async function readServerInstanceId(serverUrl: string): Promise<string | null> {
+  try {
+    const response = await fetch(`${serverUrl}/api/version`, {
+      redirect: "error", signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) return null;
+    const { serverInstanceId } = await response.json() as { serverInstanceId?: unknown };
+    return typeof serverInstanceId === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(serverInstanceId)
+      ? serverInstanceId : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function identifyLoginServer(
+  db: Database.Database, serverUrl: string, remoteUserId: string, userId: string,
+) {
+  const instanceId = await readServerInstanceId(serverUrl);
+  if (!instanceId || findProfileByServer(db, serverUrl, remoteUserId)) return { instanceId };
+  const candidates = listProfiles(db).filter(p => p.localUserId === userId && p.remoteUserId === remoteUserId
+    && (!p.serverInstanceId || p.serverInstanceId === instanceId));
+  // 旧版配置没有记录实例号，只探测唯一候选。禁止把已有 HTTPS 关系降级到明文连接。
+  if (candidates.length !== 1 || !/^https:\/\//i.test(serverUrl)) return { instanceId };
+  const previous = candidates[0];
+  const previousId = previous.serverInstanceId || await readServerInstanceId(previous.serverUrl);
+  return { instanceId, previous: previousId === instanceId ? previous : undefined };
 }
 
 function normalizeServerUrl(raw: string): string {
@@ -39,7 +71,7 @@ export function createProfile(
   db: Database.Database,
   input: CreateProfileInput,
 ): SyncProfileRow {
-  ensureProfileLocalUserColumn(db);
+  ensureProfileIdentityColumns(db);
   const serverUrl = normalizeServerUrl(input.serverUrl);
   if (!serverUrl) {
     throw new Error("[sync-v2] createProfile 需要有效的 serverUrl");
@@ -59,14 +91,14 @@ export function getProfile(
   db: Database.Database,
   profileId: string,
 ): SyncProfileRow | null {
-  ensureProfileLocalUserColumn(db);
+  ensureProfileIdentityColumns(db);
   const row = db.prepare(`SELECT * FROM ${SYNC_TABLES.profiles} WHERE id = ?`)
     .get(profileId) as SyncProfileRow | undefined;
   return row || null;
 }
 
 export function listProfiles(db: Database.Database): SyncProfileRow[] {
-  ensureProfileLocalUserColumn(db);
+  ensureProfileIdentityColumns(db);
   return db.prepare(`
     SELECT * FROM ${SYNC_TABLES.profiles} ORDER BY createdAt ASC
   `).all() as SyncProfileRow[];
@@ -83,6 +115,7 @@ export function findProfileByServer(
   serverUrl: string,
   remoteUserId: string | null,
 ): SyncProfileRow | null {
+  ensureProfileIdentityColumns(db);
   const normalized = normalizeServerUrl(serverUrl);
   const row = remoteUserId
     ? db.prepare(`
@@ -176,7 +209,7 @@ export function disableAllProfiles(db: Database.Database): string[] {
 
 /** 当前唯一的 Active Profile；"仅此设备"时为 null。 */
 export function getActiveProfile(db: Database.Database): SyncProfileRow | null {
-  ensureProfileLocalUserColumn(db);
+  ensureProfileIdentityColumns(db);
   const row = db.prepare(`
     SELECT * FROM ${SYNC_TABLES.profiles}
     WHERE enabled = 1
@@ -205,7 +238,7 @@ export function setProfileLocalUser(
   profileId: string,
   localUserId: string,
 ): void {
-  ensureProfileLocalUserColumn(db);
+  ensureProfileIdentityColumns(db);
   db.prepare(`
     UPDATE ${SYNC_TABLES.profiles}
     SET localUserId = ?, updatedAt = datetime('now')

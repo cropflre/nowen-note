@@ -315,7 +315,8 @@
       "INVALID_PAYLOAD": "同步数据格式不兼容，建议将客户端与服务端升级至一致版本",
       "ACCESS_REVOKED": "工作区访问权限已变更或撤销，本机副本已保留",
       "SCOPE_FORBIDDEN": "当前账号缺少目标工作区的同步权限",
-      "SERVER_ERROR": "同步服务器暂时异常，稍后会自动重试"
+      "SERVER_ERROR": "同步服务器暂时异常，稍后会自动重试",
+      "VERSION_CONFLICT": "同步因版本冲突暂停，请核对待上传修改和冲突记录。"
     },
     "deviceId": "设备 ID",
     "syncServer": "同步服务器",
@@ -337,7 +338,21 @@
     "serverSavedNotice": "已保存服务器信息，等待登录授权后开始同步。",
     "notEnabledNotice": "当前未开启同步，笔记已保存在此设备。",
     "disableNotice": "已停止同步，本机笔记和待同步修改仍保留。",
-    "failedAttachmentRetry": "另有 {{count}} 个附件暂未下载成功，后台会在剩余附件完成后自动重试。"
+    "failedAttachmentRetry": "另有 {{count}} 个附件暂未下载成功，后台会在剩余附件完成后自动重试。",
+    "addressReused": "已识别同一服务器和账号，沿用原同步进度和待上传修改。",
+    "checkQueue": "同步受阻，请检查待上传修改",
+    "treeDelete": "删除目录节点",
+    "treeChange": "更改目录位置",
+    "dependency": "缺少依赖，服务器无法应用此操作",
+    "treeBlocked": "本机修改阻止了云端目录更新",
+    "treeFailed": "目录修改上传失败",
+    "previewRepair": "预览修复",
+    "rootFolder": "根目录",
+    "deleteConfirmed": "已核实服务器删除记录，本机也已删除该节点。",
+    "repairWarning": "将先创建完整备份，再放弃此节点尚未上传的目录操作，采用服务器记录。其他节点和笔记正文保持不变。",
+    "applyRepair": "备份并采用服务器版本",
+    "repairDone": "目录队列已修复，备份为 {{file}}。请点击“立即同步”核对剩余修改。",
+    "repairing": "正在核对目录和备份状态…"
   },
   "offlineAvailability": {
     "automaticDownload": "正在自动下载到本机",

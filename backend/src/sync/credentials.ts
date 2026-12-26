@@ -104,6 +104,7 @@ export async function exchangeRemoteRefreshToken(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken }),
+      redirect: "error",
       signal,
     });
     if (response.ok) {
@@ -189,8 +190,31 @@ export function clearRemoteCredential(profileId: string): void {
 }
 
 /** 是否已为该 Profile 授权。UI 用它区分"未连接"与"令牌过期"。 */
-export function hasRemoteCredential(profileId: string): boolean {
-  return getRemoteCredential(profileId) !== null;
+export function hasRemoteCredential(profileId: string, serverUrl: string): boolean {
+  return endpointCredentials(profileId, serverUrl) !== null;
+}
+
+// 换址后仍在收尾的旧请求，不能读到新地址的令牌（包括并发续期的结果）。
+export function endpointCredentials(profileId: string, serverUrl: string) {
+  const endpoint = serverUrl.replace(/\/+$/, "");
+  const read = () => {
+    const stored = getRemoteCredential(profileId);
+    return stored?.serverUrl === endpoint ? stored : null;
+  };
+  const stored = read();
+  if (!stored) return null;
+  return {
+    token: stored.token,
+    getToken: () => {
+      const current = read();
+      if (!current) throw new SyncError("AUTH_EXPIRED", "同步地址或登录状态已变化");
+      return current.token;
+    },
+    refreshToken: async () => {
+      if (!read() || !await refreshRemoteCredential(profileId)) return null;
+      return read()?.token ?? null;
+    },
+  };
 }
 
 /**
@@ -203,16 +227,15 @@ export function createRemoteClientForProfile(
   profileId: string,
   serverUrl: string,
 ): SyncRemoteClient | null {
-  const stored = getRemoteCredential(profileId);
+  const stored = endpointCredentials(profileId, serverUrl);
   if (!stored) return null;
   const credentials: RemoteCredentials = {
-    // 以 Profile 表里的地址为准：用户可能改过地址而凭据文件还是旧的。
     serverUrl: serverUrl.replace(/\/+$/, ""),
     token: stored.token,
   };
   return new SyncRemoteClient(credentials, {
-    getToken: () => getRemoteCredential(profileId)?.token ?? stored.token,
-    refreshToken: () => refreshRemoteCredential(profileId),
+    getToken: stored.getToken,
+    refreshToken: stored.refreshToken,
   });
 }
 
@@ -228,7 +251,7 @@ export function createBlobClientForProfile(
   serverUrl: string,
   options: { timeoutMs?: number } = {},
 ): SyncBlobClient | null {
-  const stored = getRemoteCredential(profileId);
+  const stored = endpointCredentials(profileId, serverUrl);
   if (!stored) return null;
   return new SyncBlobClient({
     serverUrl: serverUrl.replace(/\/+$/, ""),
@@ -237,7 +260,7 @@ export function createBlobClientForProfile(
       token: stored.token,
     },
     timeoutMs: options.timeoutMs,
-    getToken: () => getRemoteCredential(profileId)?.token ?? stored.token,
-    refreshToken: () => refreshRemoteCredential(profileId),
+    getToken: stored.getToken,
+    refreshToken: stored.refreshToken,
   });
 }

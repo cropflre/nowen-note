@@ -2197,7 +2197,8 @@
       "INVALID_PAYLOAD": "同步資料格式不相容，建議將用戶端與伺服器端升級至一致版本",
       "ACCESS_REVOKED": "工作區存取權限已變更或撤銷，本機副本已保留",
       "SCOPE_FORBIDDEN": "目前帳號缺少目標工作區的同步權限",
-      "SERVER_ERROR": "同步伺服器暫時異常，稍後會自動重試"
+      "SERVER_ERROR": "同步伺服器暫時異常，稍後會自動重試",
+      "VERSION_CONFLICT": "同步因版本衝突暫停，請核對待上傳的修改和衝突記錄。"
     },
     "deviceId": "裝置 ID",
     "syncServer": "同步伺服器",
@@ -2219,7 +2220,21 @@
     "serverSavedNotice": "已儲存伺服器資訊，等待登入授權後開始同步。",
     "notEnabledNotice": "目前未開啟同步，筆記已儲存在此裝置。",
     "disableNotice": "已停止同步，本機筆記和待同步修改仍保留。",
-    "failedAttachmentRetry": "另有 {{count}} 個附件暫未下載成功，背景會在剩餘附件完成後自動重試。"
+    "failedAttachmentRetry": "另有 {{count}} 個附件暫未下載成功，背景會在剩餘附件完成後自動重試。",
+    "addressReused": "已識別同一伺服器與帳號，沿用原同步進度和待上傳的修改。",
+    "checkQueue": "同步受阻，請檢查待上傳的修改",
+    "treeDelete": "刪除目錄節點",
+    "treeChange": "變更目錄位置",
+    "dependency": "缺少相依項目，伺服器無法套用此操作",
+    "treeBlocked": "本機修改阻止了雲端目錄更新",
+    "treeFailed": "目錄修改上傳失敗",
+    "previewRepair": "預覽修復",
+    "rootFolder": "根目錄",
+    "deleteConfirmed": "已核實伺服器刪除記錄，本機也已刪除此節點。",
+    "repairWarning": "將先建立完整備份，再放棄此節點尚未上傳的目錄操作，採用伺服器記錄。其他節點和筆記內文保持不變。",
+    "applyRepair": "備份並採用伺服器版本",
+    "repairDone": "目錄佇列已修復，備份為 {{file}}。請點選「立即同步」核對剩餘修改。",
+    "repairing": "正在核對目錄和備份狀態…"
   },
   "offlineAvailability": {
     "automaticDownload": "正在自動下載到本機",

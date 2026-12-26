@@ -166,6 +166,16 @@ describe("冲突中心批量处理", () => {
     document.body.innerHTML = "";
   });
 
+  it("个人目录队列阻塞时，空冲突列表提示检查待上传修改", async () => {
+    fetchConflictsMock.mockResolvedValue({ total: 0, items: [] });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => root?.render(<ConflictCenter deviceId="local" queueBlocked />));
+    await waitFor(() => expect(host.textContent).toContain("同步受阻，请检查待上传修改"));
+    expect(host.textContent).not.toContain("没有需要处理的冲突");
+  });
+
   it.each(["zh-CN", "zh-TW", "en", "ja", "ko"])("renders conflict actions and history in %s without changing note names", async (language) => {
     const i18n = (await import("@/i18n")).default;
     fetchConflictsMock.mockResolvedValue({ total: 1, items: [conflicts[0]] });

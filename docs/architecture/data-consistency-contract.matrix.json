@@ -341,6 +341,8 @@
       "title": "冲突必须保留本机意图和服务端版本，不能静默覆盖",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/components/__tests__/SyncSettingsPanel.test.tsx", "case": "DCC-004: 目录队列阻塞时展示本机对象和原因，先预览再明确确认，诊断不含标题" },
+        { "file": "backend/tests/sync-v2-tree-queue-repair.test.ts", "case": "DCC-004/008: 无冲突记录时先备份再修复指定目录队列，拒绝越权、过期预览和备份失败" },
         { "file": "backend/tests/sync-v2-favorites-convergence.test.ts", "case": "DCC-004: 笔记在电脑上彻底删除后，手机待推送的收藏被丢弃，同步继续" },
         { "file": "backend/tests/sync-v2-favorites-convergence.test.ts", "case": "DCC-004: 两端同时改同一篇的收藏，不进冲突中心并最终一致" },
         { "file": "backend/tests/sync-v2-favorites-convergence.test.ts", "case": "DCC-004: 手机和电脑收藏、取消收藏，两个方向都收敛且不改笔记版本" },
@@ -571,6 +573,9 @@
       "status": "covered",
       "checks": [
         { "file": "frontend/src/components/__tests__/MindMapEditor.attachments.test.tsx", "case": "DCC-006: pasted images cannot attach to a different map with matching node ids" },
+        { "file": "backend/tests/sync-v2-tree-queue-repair.test.ts", "case": "DCC-004/008: 无冲突记录时先备份再修复指定目录队列，拒绝越权、过期预览和备份失败" },
+        { "file": "backend/tests/sync-v2-login-route.test.ts", "case": "DCC-006: 换址登录只复用同实例同账号的配置，保留游标并隔离旧凭据" },
+        { "file": "backend/tests/sync-v2-login-route.test.ts", "case": "DCC-006: 旧版同步配置首次按地址查找时先补齐实例身份列" },
         { "file": "frontend/src/lib/__tests__/mobileLocalKnowledgeTreeBridge.test.ts", "case": "拆除本机数据层之后才回来的目录不写进原来的库" },
         { "file": "frontend/src/lib/__tests__/mobileLocalKnowledgeTreeBridge.test.ts", "case": "晚到的 403 冻结团队空间并刷新界面，之后不再给出旧目录" },
         { "file": "frontend/src/lib/__tests__/mobileLocalFirstPasswordAccess.test.ts", "case": "DCC-006: 服务器不回应时，受保护的笔记不出现在列表和搜索里，普通笔记 2 秒内可用，打开受保护的笔记有明确提示" },
@@ -1011,6 +1016,7 @@
       "title": "不完整备份不可直接覆盖线上数据，失败要回滚",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-tree-queue-repair.test.ts", "case": "DCC-004/008: 无冲突记录时先备份再修复指定目录队列，拒绝越权、过期预览和备份失败" },
         { "file": "frontend/src/lib/__tests__/nativeAttachmentStore.test.ts", "case": "DCC-008: 原生下载好的临时文件校验通过才替换旧文件，不符时保留旧文件" },
         { "file": "backend/tests/plugin-backup-restore.test.ts", "case": "package and data survive backup and restore, and the plugin waits for an admin" },
         { "file": "backend/tests/plugin-backup-restore.test.ts", "case": "a backup from before plugin data was included leaves packages and data on disk" },

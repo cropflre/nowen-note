@@ -142,6 +142,12 @@ export interface SyncDiagnostics {
   lastSyncAt: string | null;
   lastError: string | null;
   lastErrorDiagnostic?: SyncErrorDiagnostic | null;
+  treeQueueIssues?: Array<{
+    entityId: string;
+    title: string | null;
+    operation: "delete" | "upsert";
+    reason: "MISSING_DEPENDENCY" | "VERSION_CONFLICT" | "FAILED";
+  }>;
   pendingMutations: number;
   pendingAttachments?: number;
   attachmentUploads?: { pending: number; failed: number; unconfirmed: number; lastError?: string };
@@ -331,6 +337,7 @@ export type SyncServerLoginResult =
       authorized: true;
       engineRunning: boolean;
       bootstrapRequired: boolean;
+      reusedAddress?: boolean;
       message: string;
     };
 
@@ -504,6 +511,7 @@ export function resolveConflict(
 type TreeRepairStrategy = Extract<ConflictResolution, "keep-local" | "keep-remote">;
 
 interface TreeRepairSnapshot {
+  parentTitle?: string | null;
   id: string;
   parentId: string | null;
   sortOrder: number;
@@ -514,7 +522,7 @@ interface TreeRepairSnapshot {
   nodeType: string;
 }
 
-interface TreeRepairPreview {
+export interface TreeRepairPreview {
   token: string;
   changes: Array<{
     id: string;
@@ -522,6 +530,20 @@ interface TreeRepairPreview {
     local: TreeRepairSnapshot | null;
     remote: TreeRepairSnapshot | null;
   }>;
+}
+
+export function previewTreeQueueRepair(queueEntityId: string): Promise<TreeRepairPreview> {
+  return request("/knowledge-tree/repair/preview", {
+    method: "POST",
+    body: JSON.stringify({ strategy: "keep-remote", conflictIds: [], queueEntityId }),
+  });
+}
+
+export function applyTreeQueueRepair(queueEntityId: string, token: string): Promise<{ backupFilename: string }> {
+  return request("/knowledge-tree/repair/apply", {
+    method: "POST",
+    body: JSON.stringify({ strategy: "keep-remote", conflictIds: [], queueEntityId, token }),
+  });
 }
 
 export function previewKnowledgeTreeRepair(

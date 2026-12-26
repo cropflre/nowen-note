@@ -73,10 +73,12 @@ const isFrozenConflict = (item: ConflictSummary) => item.scopeDisposition !== un
   && item.scopeDisposition !== "personal" && item.scopeDisposition !== "active";
 
 export function ConflictCenter({
+  queueBlocked,
   deviceId,
   onResolved,
 }: {
   deviceId: string | null;
+  queueBlocked?: boolean;
   onResolved?: () => void;
 }) {
   const {t}=useTranslation();
@@ -718,7 +720,7 @@ export function ConflictCenter({
         </p>
       ) : null}
       {items.length === 0 ? (
-        <p className="rounded-2xl border border-app-border/70 bg-app-surface/70 px-4 py-3 text-xs text-muted-foreground backdrop-blur-sm">{t("conflictCenter.empty")}</p>
+        <p className="rounded-2xl border border-app-border/70 bg-app-surface/70 px-4 py-3 text-xs text-muted-foreground backdrop-blur-sm">{queueBlocked && currentScope === "personal" ? t("desktopSyncPanel.checkQueue") : t("conflictCenter.empty")}</p>
       ) : (
         <>
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-app-border/80 bg-app-surface/80 p-3 text-xs shadow-sm backdrop-blur-md">

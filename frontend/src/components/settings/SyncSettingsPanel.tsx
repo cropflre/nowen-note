@@ -22,6 +22,9 @@ import { isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 import { buildSyncDiagnosticReport } from "@/lib/syncDiagnosticReport";
 import * as syncLocalApi from "@/lib/syncLocalApi";
 import {
+  applyTreeQueueRepair,
+  previewTreeQueueRepair,
+  type TreeRepairPreview,
   connectSyncServer,
   disableSync,
   fetchSyncDiagnostics,
@@ -52,13 +55,16 @@ function notifyWorkspaceSyncRefresh(reason = "sync-v2"): void {
  * 同步是可选能力：展示一目了然的当前状态，提供一键同步/连接/关闭，
  * 将设备 ID、游标等工程师字段默认收入「高级诊断」折叠区。
  */
-export function SyncSettingsPanel() {
+export function SyncSettingsPanel({ onQueueBlocked }: { onQueueBlocked?: (blocked: boolean) => void } = {}) {
   const { i18n, t } = useTranslation();
   const [settings, setSettings] = useState<SyncSettingsResponse | null>(null);
   const [diagnostics, setDiagnostics] = useState<SyncDiagnostics | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [action, setAction] = useState<"login" | "bootstrap" | "resume" | "disable" | "sync" | null>(null);
+  const [action, setAction] = useState<"login" | "bootstrap" | "resume" | "disable" | "sync" | "repair" | null>(null);
+  const [preview, setPreview] = useState<{
+    profileId: string; entityId: string; token: string; change: TreeRepairPreview["changes"][number];
+  } | null>(null);
   const busy = action !== null;
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
@@ -103,6 +109,11 @@ export function SyncSettingsPanel() {
       setLoading(false);
     }
   }, []);
+
+  const queueIssues = settings?.mode === "server" && settings.activeProfile?.id === diagnostics?.profileId
+    ? diagnostics?.treeQueueIssues ?? [] : [];
+  const blocked = settings?.mode === "server" && (diagnostics?.lastError === "VERSION_CONFLICT" || queueIssues.length > 0);
+  useEffect(() => { onQueueBlocked?.(blocked); }, [blocked, onQueueBlocked]);
 
   const activePendingDownloads = Math.max(
     0,
@@ -198,6 +209,7 @@ export function SyncSettingsPanel() {
       setError(t("desktopSyncPanel.twoFactorRequired"));
       return;
     }
+    setPreview(null);
     setAction("login");
     setError(null);
     setNotice(null);
@@ -218,7 +230,7 @@ export function SyncSettingsPanel() {
         await bootstrap();
       } else {
         notifyWorkspaceSyncRefresh();
-        setNotice(t("desktopSyncPanel.loginSuccess"));
+        setNotice(result.reusedAddress ? t("desktopSyncPanel.addressReused") : t("desktopSyncPanel.loginSuccess"));
       }
       await reload();
     } catch (err) {
@@ -265,6 +277,31 @@ export function SyncSettingsPanel() {
     }
   };
 
+  const handleQueueRepair = async (entityId: string, token?: string) => {
+    const profileId = settings?.activeProfile?.id;
+    if (busy || !profileId || profileId !== diagnostics?.profileId) return;
+    setAction("repair");
+    setPreview(null);
+    setError(null);
+    setNotice(null);
+    try {
+      if (!token) {
+        const result = await previewTreeQueueRepair(entityId);
+        setPreview({ profileId, entityId, token: result.token, change: result.changes[0] });
+        return;
+      }
+      const result = await applyTreeQueueRepair(entityId, token);
+      setNotice(t("desktopSyncPanel.repairDone", { file: result.backupFilename }));
+      notifyWorkspaceSyncRefresh("tree-queue-repair");
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      await reload();
+    } finally {
+      setAction(null);
+    }
+  };
+
   const handleSyncNow = async () => {
     if (busy) return;
     setAction("sync");
@@ -300,6 +337,7 @@ export function SyncSettingsPanel() {
 
   const handleDisable = async () => {
     if (busy) return;
+    setPreview(null);
     setAction("disable");
     setError(null);
     setNotice(null);
@@ -480,6 +518,7 @@ export function SyncSettingsPanel() {
             </div>
           </div>
 
+          {(!hasSyncError || authorizationExpired || showLogin) && (
           <p className="text-xs leading-relaxed text-muted-foreground">
             {authorizationExpired ? t("desktopSyncPanel.expiredHint")
               : mode === "device-only" ? t("desktopSyncPanel.deviceOnlyHint")
@@ -487,6 +526,7 @@ export function SyncSettingsPanel() {
                   : settings.engineRunning ? t("desktopSyncPanel.connectedHint")
                     : t("desktopSyncPanel.firstSyncHint")}
           </p>
+          )}
 
           {action === "bootstrap" && bootstrapStage ? (
             <div role="status" className="flex items-center gap-2 rounded-lg border border-indigo-500/25 bg-indigo-500/8 px-3 py-2 text-xs text-indigo-700 dark:text-indigo-300">
@@ -552,7 +592,7 @@ export function SyncSettingsPanel() {
               ) : (
                 <div className="rounded-lg bg-muted/40 px-3 py-2">
                   <p className="text-[11px] text-muted-foreground">{t("desktopSyncPanel.conflictCheck")}</p>
-                  <p className="mt-0.5 text-xs font-medium">{t("desktopSyncPanel.noConflicts")}</p>
+                  <p className="mt-0.5 text-xs font-medium">{blocked ? t("desktopSyncPanel.checkQueue") : t("desktopSyncPanel.noConflicts")}</p>
                 </div>
               )}
             </div>
@@ -588,6 +628,58 @@ export function SyncSettingsPanel() {
               ) : null}
             </div>
           ) : null}
+          {queueIssues.length > 0 && (
+            <section aria-label={t("desktopSyncPanel.checkQueue")} className="max-h-80 space-y-2 overflow-auto rounded-lg border border-app-border p-3 text-xs">
+              {queueIssues.map(issue => {
+                const plan = preview?.entityId === issue.entityId && preview.profileId === activeProfile?.id ? preview : null;
+                return (
+                  <div key={issue.entityId} className="space-y-2 border-b border-app-border pb-2 last:border-0 last:pb-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0 break-all">
+                        <p className="font-medium">{issue.title || issue.entityId}</p>
+                        <p className="text-muted-foreground">
+                          {issue.operation === "delete" ? t("desktopSyncPanel.treeDelete") : t("desktopSyncPanel.treeChange")}
+                          {" · "}{issue.reason === "MISSING_DEPENDENCY" ? t("desktopSyncPanel.dependency")
+                            : issue.reason === "VERSION_CONFLICT" ? t("desktopSyncPanel.treeBlocked") : t("desktopSyncPanel.treeFailed")}
+                        </p>
+                      </div>
+                      {!plan && settings.authorized && (
+                        <button type="button" disabled={busy} onClick={() => void handleQueueRepair(issue.entityId)}
+                          className="rounded-lg border px-3 py-2 hover:bg-muted disabled:opacity-50">
+                          {t("desktopSyncPanel.previewRepair")}
+                        </button>
+                      )}
+                    </div>
+                    {plan && (
+                      <div className="space-y-2 rounded-lg bg-muted/40 p-3">
+                        {plan.change.remote ? (
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {[plan.change.local, plan.change.remote].map((node, index) => node && (
+                              <div key={index} className="break-all">
+                                <p className="font-medium">{index ? t("conflictCenter.remoteVersion") : t("conflictCenter.localVersion")}</p>
+                                <p>{t("conflictCenter.treeFields.parentId")} · {node.parentTitle || node.parentId || t("desktopSyncPanel.rootFolder")}</p>
+                                <p>{t("conflictCenter.treeFields.sortOrder")} · {node.sortOrder}</p>
+                              </div>
+                            ))}
+                          </div>
+                        ) : <p>{t("desktopSyncPanel.deleteConfirmed")}</p>}
+                        <p className="leading-relaxed">{t("desktopSyncPanel.repairWarning")}</p>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" disabled={busy} onClick={() => setPreview(null)}
+                            className="rounded-lg border px-3 py-2 hover:bg-muted">{t("conflictCenter.cancel")}</button>
+                          <button type="button" disabled={busy} onClick={() => void handleQueueRepair(issue.entityId, plan.token)}
+                            className="rounded-lg bg-destructive px-3 py-2 text-destructive-foreground disabled:opacity-50">
+                            {t("desktopSyncPanel.applyRepair")}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {action === "repair" && <p role="status">{t("desktopSyncPanel.repairing")}</p>}
+            </section>
+          )}
         </div>
 
         {/* 一步登录表单（仅未授权时显示） */}
