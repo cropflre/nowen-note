@@ -50,6 +50,12 @@ public class CaptureRecoveryPluginTest {
   }
 
   @Test
+  public void photosHandedBackJustBeforeReturningAreNotOffered() throws IOException {
+    write("JPEG_20261226_085530_5.jpg", 10, LEFT_AT);
+    assertTrue(undelivered(CaptureRecoveryPlugin.returnedAt(LEFT_AT + 300)).isEmpty());
+  }
+
+  @Test
   public void deletesOnlyOldPhotosThatWereAlreadyDelivered() throws IOException {
     long week = 7L * 24 * 60 * 60 * 1000;
     write("JPEG_20261201_100000_old.jpg", 10, LEFT_AT - week - 1);

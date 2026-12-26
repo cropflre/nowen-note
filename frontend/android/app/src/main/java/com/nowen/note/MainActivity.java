@@ -77,14 +77,14 @@ public class MainActivity extends BridgeActivity {
 
   @Override
   public void onPause() {
-    CaptureRecoveryPlugin.markActive(this);
+    CaptureRecoveryPlugin.markLeft(this);
     super.onPause();
   }
 
   @Override
   public void onResume() {
     super.onResume();
-    CaptureRecoveryPlugin.markActive(this);
+    CaptureRecoveryPlugin.markReturned(this);
   }
 
   @Override

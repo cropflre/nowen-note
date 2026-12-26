@@ -54,10 +54,21 @@ public class CaptureRecoveryPlugin extends Plugin {
         }
     }
 
-    /** 离开和回到应用时各记一次；正常交回来的照片都早于回到应用的时间。 */
-    static void markActive(Context context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putLong(ACTIVE_AT, System.currentTimeMillis()).apply();
+    static void markLeft(Context context) {
+        mark(context, System.currentTimeMillis());
+    }
+
+    static void markReturned(Context context) {
+        mark(context, returnedAt(System.currentTimeMillis()));
+    }
+
+    /** 回到应用时已有的照片都算交回来了。把容差也算进去，不然刚写完就回来的那张会被当成没交回来。 */
+    static long returnedAt(long now) {
+        return now + CLOCK_TOLERANCE_MS;
+    }
+
+    private static void mark(Context context, long activeAt) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(ACTIVE_AT, activeAt).apply();
     }
 
     /** 用户取消拍照时文件是空的，不算照片。 */
