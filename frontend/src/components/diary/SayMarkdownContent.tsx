@@ -1,6 +1,8 @@
 import React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { COMPACT_MARKDOWN_CLASS } from "@/lib/compactMarkdown";
+import { cn } from "@/lib/utils";
 
 /**
  * 说说 Markdown 渲染组件
@@ -19,22 +21,7 @@ interface SayMarkdownContentProps {
 
 export default function SayMarkdownContent({ content, className }: SayMarkdownContentProps) {
   return (
-    <div
-      className={
-        className ||
-        `markdown-body break-words prose prose-sm dark:prose-invert max-w-none
-        prose-p:my-1 prose-p:leading-relaxed
-        prose-headings:my-1.5 prose-headings:font-semibold
-        prose-h1:text-sm prose-h2:text-sm prose-h3:text-xs
-        prose-ul:my-1 prose-ol:my-1 prose-li:my-0.5
-        prose-code:text-xs prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:bg-black/5 dark:prose-code:bg-white/10 prose-code:before:content-none prose-code:after:content-none
-        prose-pre:my-1.5 prose-pre:rounded-lg prose-pre:bg-black/5 dark:prose-pre:bg-white/5 prose-pre:p-2 prose-pre:text-xs
-        prose-blockquote:my-1.5 prose-blockquote:border-violet-400 prose-blockquote:text-tx-secondary prose-blockquote:pl-3
-        prose-hr:my-2
-        prose-a:text-accent-primary prose-a:no-underline hover:prose-a:underline
-        prose-strong:text-tx-primary`
-      }
-    >
+    <div className={className || cn("markdown-body break-words", COMPACT_MARKDOWN_CLASS)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         // 禁止原始 HTML 渲染，防止 XSS

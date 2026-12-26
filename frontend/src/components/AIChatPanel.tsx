@@ -38,6 +38,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, resolveAttachmentUrl } from "@/lib/api";
 import { withAbortableAiFetch } from "@/lib/abortableAiAsk";
+import { COMPACT_MARKDOWN_CLASS } from "@/lib/compactMarkdown";
 import { cn } from "@/lib/utils";
 import { registerMobileBackHandler } from "@/lib/mobileBackNavigation";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -135,11 +136,6 @@ function mapHistoryMessage(message: {
 }
 
 const aiChatMarkdownComponents: Components = {
-  pre: ({ children }) => (
-    <pre className="my-2 max-w-full overflow-x-auto rounded-lg bg-black/5 p-3 dark:bg-white/5">
-      {children}
-    </pre>
-  ),
   table: ({ children }) => (
     <div className="my-2 max-w-full overflow-x-auto">
       <table className="my-0 w-max min-w-full border-collapse text-xs">
@@ -1354,18 +1350,13 @@ export default function AIChatPanel({ onClose, onNavigateToNote }: {
                           <div className="min-w-0 max-w-full whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.content}</div>
                         )
                       ) : (
-                        <div className="markdown-body min-w-0 max-w-full break-words [overflow-wrap:anywhere] prose prose-sm dark:prose-invert
-                          prose-p:my-1.5 prose-p:leading-relaxed
-                          prose-headings:my-2 prose-headings:font-semibold
-                          prose-h1:text-base prose-h2:text-sm prose-h3:text-sm
-                          prose-ul:my-1.5 prose-ol:my-1.5 prose-li:my-0.5
-                          prose-code:break-words prose-code:rounded-md prose-code:bg-black/5 prose-code:px-1.5 prose-code:py-0.5 prose-code:text-xs prose-code:before:content-none prose-code:after:content-none dark:prose-code:bg-white/10
-                          prose-blockquote:my-2 prose-blockquote:border-violet-400 prose-blockquote:text-tx-secondary
-                          prose-hr:my-3 prose-a:text-accent-primary prose-a:no-underline hover:prose-a:underline
-                          prose-strong:text-tx-primary prose-th:px-2 prose-th:py-1 prose-td:px-2 prose-td:py-1
-                          [&_a]:[overflow-wrap:anywhere] [&_code]:[overflow-wrap:anywhere]
-                          [&_p]:max-w-full [&_pre]:max-w-full [&_pre_code]:whitespace-pre [&_pre_code]:break-normal [&_pre_code]:[overflow-wrap:normal]"
-                        >
+                        <div className={cn(
+                          "markdown-body min-w-0 max-w-full break-words [overflow-wrap:anywhere]",
+                          COMPACT_MARKDOWN_CLASS,
+                          "[&_.contains-task-list]:list-none [&_.contains-task-list]:pl-0",
+                          "[&_a]:[overflow-wrap:anywhere] [&_code]:[overflow-wrap:anywhere]",
+                          "[&_p]:max-w-full [&_pre_code]:whitespace-pre [&_pre_code]:break-normal [&_pre_code]:[overflow-wrap:normal]",
+                        )}>
                           <AiGeneratedNotice />
                           {message.content && (
                             <ReactMarkdown remarkPlugins={[remarkGfm]} components={aiChatMarkdownComponents}>{message.content}</ReactMarkdown>

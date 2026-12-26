@@ -7,6 +7,8 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import "@/components/permission-dialog-playful.css";
 import { MobileBackClose } from "@/hooks/useMobileBackClose";
+import { COMPACT_MARKDOWN_CLASS } from "@/lib/compactMarkdown";
+import { cn } from "@/lib/utils";
 
 /**
  * 更新日志结构（与 scripts/generate-changelog.mjs 的 --emit-json 输出保持一致）
@@ -213,22 +215,8 @@ export default function WhatsNewModal({ open, onClose, highlightVersion }: Whats
                         )}
                       </header>
 
-                      {/*
-                        用 prose + react-markdown 渲染。body 里会有 h3（### 分组标题）+ ul+li，
-                        这里用 Tailwind typography 做统一排版。不想引入新依赖 —— react-markdown
-                        和 remark-gfm 在 AIChatPanel / SharedNoteView 已在用。
-                      */}
-                      <div
-                        className="prose prose-sm dark:prose-invert max-w-none
-                                   prose-headings:text-tx-primary
-                                   prose-h3:mt-3 prose-h3:mb-1.5 prose-h3:text-xs prose-h3:font-semibold
-                                   prose-h3:uppercase prose-h3:tracking-wider prose-h3:text-tx-secondary
-                                   prose-ul:my-1 prose-ul:pl-5
-                                   prose-li:my-0.5 prose-li:text-tx-secondary
-                                   prose-strong:font-semibold prose-strong:text-accent-primary
-                                   prose-code:rounded-md prose-code:bg-app-hover
-                                   prose-code:px-1.5 prose-code:py-0.5 prose-code:text-xs"
-                      >
+                      {/* body 里是 h3（### 分组标题）和列表。 */}
+                      <div className={cn(COMPACT_MARKDOWN_CLASS, "text-sm leading-6 text-tx-secondary [&_h3]:mt-5 [&_h3]:text-tx-primary [&>h3:first-child]:mt-0 [&_li]:my-1")}>
                         <ReactMarkdown remarkPlugins={[remarkGfm]}>
                           {entry.body}
                         </ReactMarkdown>
