@@ -1527,11 +1527,15 @@ export default function MobileKnowledgeTreePanel({
             ? "items-center gap-1 px-2 pb-1.5"
           : "items-center gap-0.5 px-2 pb-1.5",
       )}>
-        <div className={compactToolbar ? "flex w-full items-center gap-1" : "contents"}>
+        <div className={compactToolbar ? "flex w-full flex-wrap items-center justify-end gap-1" : "contents"}>
           <MobileSidebarSearchPortal collapsed={controlsCollapsed} mode="navigator">
           <div
             data-knowledge-search-field={variant}
-            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-app-border bg-app-bg px-2"
+            className={cn(
+              "flex flex-1 items-center gap-1.5 rounded-lg border border-app-border bg-app-bg px-2",
+              // A 320px phone with the shortcut rail: the buttons move below instead of squeezing the typed text to nothing.
+              variant === "mobile" ? "min-w-48" : "min-w-0",
+            )}
           >
             {!compactToolbar && (
               <KnowledgeSearchScopeSwitch
