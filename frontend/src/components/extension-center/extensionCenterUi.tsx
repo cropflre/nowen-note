@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { useAppActions } from "@/store/AppContext";
 import { pushAppPathState } from "@/lib/appPathNavigation";
+import { getModuleRoutePath } from "@/lib/moduleRoutes";
 import type { BuiltinNavigation, ExtensionCategory, ExtensionListing, PermissionRisk } from "@/lib/extensionCatalog";
 import { permissionRisk } from "@/lib/extensionCatalog";
 import { cn } from "@/lib/utils";
@@ -195,7 +196,7 @@ export function useBuiltinNavigation(): (navigation: BuiltinNavigation) => void 
   return useCallback((navigation: BuiltinNavigation) => {
     if (navigation.type === "path") { pushAppPathState(navigation.path); return; }
     // Same transition the V3 navigation bridge uses: leave /apps, then switch the built-in view.
-    pushAppPathState("/");
+    pushAppPathState(getModuleRoutePath(navigation.view as ViewMode) ?? "/");
     actions.setViewMode(navigation.view as ViewMode);
     actions.setMobileView("list");
   }, [actions]);

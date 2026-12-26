@@ -9,6 +9,11 @@
  */
 
 import { getServerTransportUrl } from "./serverEndpointState";
+import { STATIC_MODULE_ROUTE_SEGMENTS } from "./moduleRoutes";
+
+const STATIC_MODULE_ROUTE_SUFFIX_RE = new RegExp(
+  `\\/(?:login|mcp-consent|${STATIC_MODULE_ROUTE_SEGMENTS.join("|")})$`,
+);
 
 export type ServerScheme = "http" | "https";
 export type ProxyCompatibilityMode = "standard" | "public-prefix" | "public-concat";
@@ -261,7 +266,7 @@ export function inferBrowserServerBaseUrl(
     || pathname.match(/\/ext\/[a-z0-9]+(?:[.-][a-z0-9]+)+(?:\/.*)?$/)?.[0]
     || pathname.match(/\/(?:notes|mindmaps|sheets|excel)(?:\/[^/]+)?$/i)?.[0]
     || pathname.match(/\/public(?:\/[^/]+)?$/)?.[0]
-    || pathname.match(/\/(?:login|mcp-consent|trash|finance|favorites)$/)?.[0]
+    || pathname.match(STATIC_MODULE_ROUTE_SUFFIX_RE)?.[0]
     || "";
   if (routeSuffix) pathname = pathname.slice(0, -routeSuffix.length);
   if (!pathname || pathname === "/") return "";

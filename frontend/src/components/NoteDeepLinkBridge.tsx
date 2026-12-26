@@ -14,6 +14,7 @@ import {
   getCurrentNoteAppRoute,
   parseNoteAppPath,
   pushNoteAppPath,
+  replaceNoteAppPath,
 } from "@/lib/noteDeepLink";
 import { pushExcelAppPath, replaceExcelAppPath } from "@/lib/excelDeepLink";
 import { pushSheetAppPath, replaceSheetAppPath } from "@/lib/sheetDeepLink";
@@ -83,14 +84,23 @@ export default function NoteDeepLinkBridge() {
         routeLoadSequenceRef.current += 1;
         pendingRouteNoteIdRef.current = null;
 
-        if (event?.type === "popstate" && pathname === "/") {
-          saveOpenNoteBeforeLeaving();
-          cancelNoteLoad();
-          activeNoteRef.current = null;
-          actions.setActiveNote(null);
-          actions.setMobileView("list");
-          // 从搜索结果里打开的，后退要回到那份结果。
-          if (viewModeRef.current !== "search") actions.setViewMode("all");
+        if (event?.type === "popstate") {
+          if (pathname === "/") {
+            saveOpenNoteBeforeLeaving();
+            cancelNoteLoad();
+            activeNoteRef.current = null;
+            actions.setActiveNote(null);
+            actions.setMobileView("list");
+            // 从搜索结果里打开的，后退要回到那份结果。
+            if (viewModeRef.current !== "search") actions.setViewMode("all");
+            return;
+          }
+          // DCC-002: 浏览器前进/后退离开笔记进入其他模块路由（如 /tasks、/diary、/mindmaps）
+          // 前同样先通知打开中的编辑器刷出待保存输入，避免切出后丢失最后一段编辑。
+          if (activeNoteRef.current && NOTE_WORKSPACE_VIEWS.has(viewModeRef.current)) {
+            saveOpenNoteBeforeLeaving();
+            cancelNoteLoad();
+          }
           return;
         }
 
@@ -103,7 +113,7 @@ export default function NoteDeepLinkBridge() {
           && activeNoteRef.current?.id
           && NOTE_WORKSPACE_VIEWS.has(viewModeRef.current)
         ) {
-          pushNoteAppPath(activeNoteRef.current.id);
+          replaceNoteAppPath(activeNoteRef.current.id);
         }
         return;
       }
@@ -236,7 +246,12 @@ export default function NoteDeepLinkBridge() {
       // workspace from a non-note workspace (MindMap -> the same previously active Note).
       const explicitNoteNavigation = activeNoteChanged || enteredNoteWorkspace;
       if (pathname !== "/" && !currentRoute.matched && !explicitNoteNavigation) return;
-      pushNoteAppPath(state.activeNote.id);
+      if (enteredNoteWorkspace && !activeNoteChanged && pathname === "/") {
+        // 刚从模块页 push "/" 回到笔记区时原地恢复为 /notes/:id，避免历史栈多出一条多余的 "/"。
+        replaceNoteAppPath(state.activeNote.id);
+      } else {
+        pushNoteAppPath(state.activeNote.id);
+      }
       return;
     }
 

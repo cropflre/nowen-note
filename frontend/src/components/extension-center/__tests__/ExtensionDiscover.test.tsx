@@ -182,7 +182,7 @@ describe("Extension Center discover", () => {
     await render();
     const tasks = host.querySelector('[data-extension-card="builtin:tasks"]')!;
     await click([...tasks.querySelectorAll("button")].find((button) => button.textContent?.trim() === "extensionCenter.action.open")!);
-    expect(mocks.push).toHaveBeenCalledWith("/");
+    expect(mocks.push).toHaveBeenCalledWith("/tasks");
     expect(mocks.setViewMode).toHaveBeenCalledWith("tasks");
     const studio = host.querySelector('[data-extension-card="builtin:studio"]')!;
     await click([...studio.querySelectorAll("button")].find((button) => button.textContent?.trim() === "extensionCenter.action.open")!);

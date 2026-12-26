@@ -1,6 +1,5 @@
 import { getCurrentWorkspace, setCurrentWorkspace } from "@/lib/api";
-import { pushAppPathState } from "@/lib/appPathNavigation";
-import { getCurrentMindMapAppRoute } from "@/lib/mindMapDeepLink";
+import { navigateToModulePath } from "@/lib/moduleNavigation";
 import { saveTaskViewMode } from "./taskViewMode";
 
 let focusDate: string | null = null;
@@ -19,7 +18,7 @@ export function openTaskGantt(workspaceId: string | null | undefined, startDate?
     setCurrentWorkspace(workspace);
     window.dispatchEvent(new CustomEvent("nowen:workspace-changed", { detail: { workspaceId: workspace } }));
   }
-  if (getCurrentMindMapAppRoute().matched) pushAppPathState("/");
+  navigateToModulePath("tasks");
   // 切换空间会回到笔记列表，所以最后再打开任务中心。
   window.dispatchEvent(new CustomEvent("nowen:open-task-center", { detail: {} }));
 }

@@ -7,7 +7,7 @@ html[data-nowen-mindmap-node-style="minimal"] [data-mindmap-node-id]:not([data-m
   padding-right: 6px !important;
 }
 
-html[data-nowen-mindmap-node-style="minimal"] [data-mindmap-node-id]:not([data-mindmap-node-id="root"]):not(.ring-2):not([style*="59, 130, 246"]) {
+html[data-nowen-mindmap-node-style="minimal"] [data-mindmap-node-id]:not([data-mindmap-node-id="root"]):not(.ring-2):not([data-selected="true"]) {
   box-shadow: none !important;
 }
 

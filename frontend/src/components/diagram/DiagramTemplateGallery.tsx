@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ImageOff, LayoutTemplate, Loader2, Trash2, X } from "lucide-react";
+import { ArrowUpRight, ImageOff, LayoutTemplate, Loader2, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { confirm } from "@/components/ui/confirm";
 import { createTemplateData, DIAGRAM_TEMPLATES, type DiagramTemplate } from "@/lib/diagramTemplates";
@@ -22,7 +22,7 @@ function TemplateCard({ name, description, thumbnail, busy, disabled, onUse, act
   "data-diagram-template": string;
 }) {
   return (
-    <div className="relative overflow-hidden rounded-xl border border-app-border bg-app-elevated transition-colors hover:border-accent-primary/50">
+    <div className="group relative overflow-hidden rounded-2xl border border-app-border bg-app-elevated transition-colors hover:border-accent-primary/50 motion-safe:transition-all motion-safe:hover:-translate-y-0.5 hover:shadow-sm">
       <button
         type="button"
         {...data}
@@ -30,7 +30,10 @@ function TemplateCard({ name, description, thumbnail, busy, disabled, onUse, act
         onClick={onUse}
         className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-primary disabled:cursor-default"
       >
-        <span className="flex h-28 items-center justify-center border-b border-app-border/60 bg-app-bg/70 p-2">
+        <span className="relative flex h-28 items-center justify-center border-b border-app-border/60 bg-app-bg/70 p-2 [background-image:radial-gradient(circle,var(--mm-canvas-dot)_1px,transparent_1px)] [background-size:14px_14px]">
+          <span aria-hidden="true" className="absolute right-2 top-2 rounded-full bg-accent-primary p-1 text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 motion-safe:transition-all motion-safe:group-hover:rotate-12">
+            <ArrowUpRight size={14} />
+          </span>
           {busy ? <Loader2 size={20} className="animate-spin text-accent-primary" /> : thumbnail}
         </span>
         <span className="block px-3 py-2">
@@ -135,6 +138,7 @@ export default function DiagramTemplateGallery({ isMobile, savedTemplates, loadD
         style={isMobile ? { paddingTop: "var(--safe-area-top, 0px)" } : undefined}
       >
         <header className="flex shrink-0 items-center px-4 pt-3">
+          <LayoutTemplate size={26} className="mr-2 -rotate-6 rounded-lg bg-accent-primary/10 p-1 text-accent-primary" aria-hidden="true" />
           <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-tx-primary">{t("mindMap.chooseTemplate")}</h2>
           <button
             type="button"

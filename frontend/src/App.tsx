@@ -12,7 +12,9 @@ import { openAICollaboration } from "@/lib/aiCollaboration";
 import AICollaborationCenter from "@/components/AICollaborationCenter";
 import AIMemoryCenter from "@/components/AIMemoryCenter";
 import { openAIMemory } from "@/lib/aiMemory";
-import { useAIConnectionAvailable } from "@/lib/aiConnection";
+import { useAIConnectionAvailable, useAIConnectionStatus } from "@/lib/aiConnection";
+import { useWorkspaceFeatures } from "@/hooks/useWorkspaceFeatures";
+import LazyWorkspaceFallback from "@/components/LazyWorkspaceFallback";
 import { useTranslation } from "react-i18next";
 import { useNoteLoader } from "@/hooks/useNoteLoader";
 import Sidebar from "@/components/Sidebar";
@@ -115,14 +117,21 @@ import { isNativeClientRuntime, stripServerBasePath } from "@/lib/serverUrl";
 import { reportBootStage } from "@/lib/bootSplash";
 import {
   APP_PATH_CHANGED_EVENT,
+  pushAppPathState,
   replaceAppPathState,
   resolveCurrentAppPathname,
 } from "@/lib/appPathNavigation";
 import {
+  evaluateModuleRouteAccess,
+  getModuleRoutePath,
+  parseStaticModulePath,
+} from "@/lib/moduleRoutes";
+import { isAnyModuleRoutePath, navigateToModulePath } from "@/lib/moduleNavigation";
+import {
   getCurrentMindMapAppRoute,
   isMindMapId,
   parseMindMapAppPath,
-  replaceMindMapAppPath,
+  pushMindMapAppPath,
   type MindMapAppRoute,
 } from "@/lib/mindMapDeepLink";
 import {
@@ -473,7 +482,10 @@ function AppLayout() {
   const stateRef = useAppStateRef();
   const actions = useAppActions();
   const { t } = useTranslation();
-  const aiAvailable = useAIConnectionAvailable();
+  const aiStatus = useAIConnectionStatus();
+  const aiAvailable = aiStatus === "available";
+  const workspaceFeaturesState = useWorkspaceFeatures();
+  const localDeviceMode = isMobileLocalMode();
   const [mindMapRoute, setMindMapRoute] = useState<MindMapAppRoute>(() => getCurrentMindMapAppRoute());
   const [sheetRoute, setSheetRoute] = useState<SheetAppRoute>(() => getCurrentSheetAppRoute());
   const [excelRoute, setExcelRoute] = useState<ExcelAppRoute>(() => getCurrentExcelAppRoute());
@@ -506,21 +518,14 @@ function AppLayout() {
       setExcelRoute(nextExcelRoute);
       const nextIssueRoute = parseIssueAppPath(pathname);
       setIssueRoute(nextIssueRoute);
+      const staticModule = parseStaticModulePath(pathname);
 
       if (nextPluginAppRoute.matched) {
         actions.setViewMode("plugin-apps");
         actions.setEditorFullscreen(false);
         actions.setMobileSidebar(false);
-      } else if (pathname === "/favorites") {
-        actions.setViewMode("favorites");
-        actions.setEditorFullscreen(false);
-        actions.setMobileSidebar(false);
-      } else if (pathname === "/trash") {
-        actions.setViewMode("trash");
-        actions.setEditorFullscreen(false);
-        actions.setMobileSidebar(false);
-      } else if (pathname === "/finance") {
-        actions.setViewMode("finance");
+      } else if (staticModule) {
+        actions.setViewMode(staticModule);
         actions.setEditorFullscreen(false);
         actions.setMobileSidebar(false);
       } else if (nextIssueRoute.matched) {
@@ -539,9 +544,14 @@ function AppLayout() {
       } else if (route.matched) {
         actions.setViewMode("mindmaps");
         actions.setMobileSidebar(false);
-      } else if (pathname === "/" && event?.type === "popstate") {
-        // Browser Back/Forward owns navigation intent. Internal root-path normalization must
-        // not clobber a concurrent legacy viewMode transition such as tasks/AI/files.
+      } else if (
+        pathname === "/"
+        && (
+          event?.type === "popstate"
+          || (event?.type === APP_PATH_CHANGED_EVENT && !isNoteWorkspaceViewMode(viewModeRef.current))
+        )
+      ) {
+        // 浏览器后退/前进，或从非笔记模块显式切回 "/" 时收敛回所有笔记。
         // 从搜索结果里打开的笔记、导图和表格，后退回到那份结果。
         if (viewModeRef.current !== "search") actions.setViewMode("all");
       }
@@ -557,51 +567,57 @@ function AppLayout() {
     };
   }, [actions]);
 
-  useEffect(() => {
-    if (!appPathReady) return;
-    const currentPluginAppRoute = parsePluginAppPath(resolveCurrentAppPathname());
-    if (state.viewMode === "plugin-apps") {
-      if (!currentPluginAppRoute.matched) replaceAppPathState("/apps");
-      return;
-    }
-    if (currentPluginAppRoute.matched) replaceAppPathState("/");
-    const currentRoute = getCurrentMindMapAppRoute();
-    const currentIssueRoute = parseIssueAppPath(resolveCurrentAppPathname());
-    if (state.viewMode === "favorites") {
-      if (resolveCurrentAppPathname() !== "/favorites") replaceAppPathState("/favorites");
-      return;
-    }
-    if (resolveCurrentAppPathname() === "/favorites") replaceAppPathState("/");
-    if (state.viewMode === "trash") {
-      if (resolveCurrentAppPathname() !== "/trash") replaceAppPathState("/trash");
-      return;
-    }
-    if (resolveCurrentAppPathname() === "/trash") replaceAppPathState("/");
-    if (state.viewMode === "finance") {
-      if (resolveCurrentAppPathname() !== "/finance") replaceAppPathState("/finance");
-      return;
-    }
-    if (resolveCurrentAppPathname() === "/finance") replaceAppPathState("/");
-    if (state.viewMode === "issues") {
-      if (!currentIssueRoute.matched) replaceAppPathState("/issues");
-      return;
-    }
-    if (currentIssueRoute.matched) replaceAppPathState("/");
+  const moduleRouteAccess = evaluateModuleRouteAccess(state.viewMode, {
+    localDeviceMode,
+    workspaceId: workspaceFeaturesState.workspaceId,
+    workspaceFeatures: workspaceFeaturesState.features,
+    workspaceFeaturesStatus: workspaceFeaturesState.status,
+    aiStatus,
+  });
 
+  useEffect(() => {
+    if (!appPathReady || moduleRouteAccess.status !== "deny") return;
+    if (resolveCurrentAppPathname() !== "/") replaceAppPathState("/");
+    actions.setViewMode("all");
+    actions.setMobileView("list");
+  }, [actions, appPathReady, moduleRouteAccess.status]);
+
+  useEffect(() => {
+    if (!appPathReady || moduleRouteAccess.status === "deny") return;
+    const pathname = resolveCurrentAppPathname();
+
+    if (state.viewMode === "plugin-apps") {
+      if (!parsePluginAppPath(pathname).matched) pushAppPathState("/apps");
+      return;
+    }
+    if (state.viewMode === "issues") {
+      if (!parseIssueAppPath(pathname).matched) pushAppPathState("/issues");
+      return;
+    }
     if (state.viewMode === "mindmaps") {
+      const currentRoute = parseMindMapAppPath(pathname);
       if (!currentRoute.matched) {
         const pendingId = sessionStorage.getItem("pendingOpenMindMapId");
-        replaceMindMapAppPath(isMindMapId(pendingId) ? pendingId : null);
+        pushMindMapAppPath(isMindMapId(pendingId) ? pendingId : null);
       }
       return;
     }
 
-    if (currentRoute.mindMapId && isNoteWorkspaceViewMode(state.viewMode)) return;
-    if (currentRoute.matched) {
-      // Non-router legacy viewMode transitions still get a canonical URL.
-      replaceAppPathState("/");
+    const targetModulePath = getModuleRoutePath(state.viewMode);
+    if (targetModulePath) {
+      if (pathname !== targetModulePath) pushAppPathState(targetModulePath);
+      return;
     }
-  }, [appPathReady, state.viewMode]);
+
+    // 笔记工作区：允许单张脑图/表格/Excel 文档路由共存；若地址栏仍停留在其他模块路由则回到 "/"。
+    const currentMindMap = parseMindMapAppPath(pathname);
+    if (currentMindMap.mindMapId || parseSheetAppPath(pathname).matched || parseExcelAppPath(pathname).matched) {
+      return;
+    }
+    if (isAnyModuleRoutePath(pathname)) {
+      pushAppPathState("/");
+    }
+  }, [appPathReady, moduleRouteAccess.status, state.viewMode]);
   const { prefs: userPrefs } = useUserPreferences();
   // v16 P3 后续：Rail 视觉模式三档（icon / label / hidden）。
   // 约束：主侧栏折叠时强制显示 Rail（即便偏好是 hidden），
@@ -650,13 +666,7 @@ function AppLayout() {
   const isRoutedDocument = isSheetView || isExcelView || isMindMapDocumentView;
   const isTaskView = state.viewMode === "tasks";
   const isMindMapView = state.viewMode === "mindmaps";
-  const isAIChatView = aiAvailable && state.viewMode === "ai-chat";
-  useEffect(() => {
-    if (state.viewMode === "ai-chat" && !aiAvailable) {
-      actions.setViewMode("all");
-      actions.setMobileView("list");
-    }
-  }, [actions, aiAvailable, state.viewMode]);
+  const isAIChatView = state.viewMode === "ai-chat" && moduleRouteAccess.status === "allow";
   const isDiaryView = state.viewMode === "diary";
   const isFilesView = state.viewMode === "files";
   const isSharesView = state.viewMode === "shares";
@@ -882,6 +892,7 @@ function AppLayout() {
   useKeyboardLayout();
 
   const handleOpenTaskNotification = useCallback((_taskId: string) => {
+    navigateToModulePath("tasks");
     actions.setViewMode("tasks");
     actions.setMobileSidebar(false);
   }, [actions]);
@@ -949,13 +960,21 @@ function AppLayout() {
       actions.setTags([]);
       actions.setSelectedNotebook(null);
       actions.setSelectedTag(null);
-      const issuePath = parseIssueAppPath(resolveCurrentAppPathname());
-      if (issuePath.matched && !(event as CustomEvent<{ preserveIssueRoute?: boolean }>).detail?.preserveIssueRoute) replaceAppPathState("/issues");
-      actions.setViewMode(issuePath.matched ? "issues" : "all");
+      const currentPath = resolveCurrentAppPathname();
+      const nextWorkspace = getCurrentWorkspace() || "personal";
+      const issuePath = parseIssueAppPath(currentPath);
+      const keepIssueRoute = issuePath.matched && nextWorkspace !== "personal";
+      if (keepIssueRoute) {
+        if (!(event as CustomEvent<{ preserveIssueRoute?: boolean }>).detail?.preserveIssueRoute) {
+          replaceAppPathState("/issues");
+        }
+      } else if (currentPath !== "/") {
+        replaceAppPathState("/");
+      }
+      actions.setViewMode(keepIssueRoute ? "issues" : "all");
       actions.setMobileView("list");
       actions.setSearchQuery("");
       actions.clearNoteTabs();
-      if (parsePluginAppPath(resolveCurrentAppPathname()).matched) replaceAppPathState("/");
       actions.refreshNotes();
       actions.refreshNotebooks();
     };
@@ -1196,7 +1215,12 @@ function AppLayout() {
         data-app-main-content=""
         className="flex min-h-0 min-w-0 flex-1 overflow-hidden md:pt-[var(--safe-area-top)]"
       >
-      {state.viewMode === "plugin-apps" ? (
+      {moduleRouteAccess.status === "pending" ? (
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <MobileTopBar />
+          <LazyWorkspaceFallback label={t("common.loading")} />
+        </div>
+      ) : moduleRouteAccess.status === "deny" ? null : state.viewMode === "plugin-apps" ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><MobileTopBar /><BuiltinModuleView id="apps" dashboard={pluginAppRoute.dashboard} discover={pluginAppRoute.discover} studio={pluginAppRoute.studio} studioId={pluginAppRoute.studioId} personalId={pluginAppRoute.personalId} pluginId={pluginAppRoute.pluginId} pageId={pluginAppRoute.pageId} extPluginId={pluginAppRoute.extPluginId} extPath={pluginAppRoute.extPath} /></div>
       ) : isFavoritesView ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -1234,7 +1258,10 @@ function AppLayout() {
           <MobileTopBar />
           <BuiltinModuleView
             id="ai-chat"
-            onClose={() => actions.setViewMode("all")}
+            onClose={() => {
+              navigateToModulePath("all");
+              actions.setViewMode("all");
+            }}
             onNavigateToNote={async (noteId: string) => {
               try {
                 const { api } = await import("@/lib/api");

@@ -76,6 +76,18 @@ describe("mind map static snapshot", () => {
     expect(right.x).toBeGreaterThan(root.x + root.width);
   });
 
+  it("exports theme colors for both sides and keeps custom node fills", () => {
+    const data = map([
+      { id: "a", text: "A", children: [{ id: "aa", text: "AA", children: [] }] },
+      { id: "b", text: "B", style: { bg: "#123456" }, children: [] },
+    ], "left-right");
+    const svg = mindMapSnapshotToSvg(buildMindMapSnapshot({ ...data, theme: "Ocean" }));
+    expect(svg.match(/stroke="#168bbd"/g)).toHaveLength(2);
+    expect(svg).toContain('stroke="#0aa99a"');
+    expect(svg).toContain('fill="#123456"');
+    expect(data.root.style).toBeUndefined();
+  });
+
   it("escapes text and rejects unsafe style colors in generated SVG", () => {
     const snapshot = buildMindMapSnapshot({
       root: {

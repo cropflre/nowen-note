@@ -99,6 +99,44 @@ describe("mind map markers, relations and boundaries", () => {
   };
   const relation = (data: MindMapData, id: string) => data.relations?.find((item) => item.id === id);
 
+  it("tracks the selected branch across canvas, outline and minimap without changing saved data", async () => {
+    await click(node("a1"));
+    const tone = (id: string) => node(id)?.closest("[data-mm-tone]")?.getAttribute("data-mm-tone");
+    expect(tone("a")).toBeTruthy();
+    expect(tone("a1")).toBe(tone("a"));
+    expect(tone("b")).not.toBe(tone("a"));
+    expect(host.querySelectorAll("[data-mm-edge][data-active=true]")).toHaveLength(2);
+    expect(host.querySelector('[data-mm-mini="a1"]')?.getAttribute("data-mm-tone")).toBe(tone("a"));
+    await click(host.querySelector('button[title="mindMap.outline"]'));
+    expect(host.querySelector('[data-mm-outline="a1"]')?.getAttribute("data-mm-tone")).toBe(tone("a"));
+    await click(host.querySelector('[data-mm-outline="b"]'));
+    expect(node("b")?.getAttribute("data-selected")).toBe("true");
+    expect(node("a1")?.getAttribute("data-selected")).toBe("false");
+    expect(host.querySelectorAll("[data-mm-edge][data-active=true]")).toHaveLength(1);
+    expect(host.querySelector('[data-mm-edge="b"]')?.getAttribute("data-active")).toBe("true");
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(updateMindMap).not.toHaveBeenCalled();
+  });
+
+  it("keeps wheel and keyboard actions inside the node menu and returns focus on Escape", async () => {
+    await click(node("a"));
+    const more = button("common.more")!;
+    await click(more);
+    const action = host.querySelector("[data-mindmap-convert-tasks]")!;
+    const wheel = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 65 });
+    await act(async () => { action.dispatchEvent(wheel); });
+    expect(wheel.defaultPrevented).toBe(false);
+    await press("Enter", {}, action);
+    expect(node("a")?.querySelector("input")).toBeNull();
+    await press("Escape");
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(more);
+    expect(button("mindMap.addChild")).toBeTruthy();
+    expect(button("mindMap.addSibling")).toBeTruthy();
+    await click(node("root"));
+    expect(button("mindMap.addSibling")).toBeNull();
+  });
+
   it("toggles markers from the panel and keeps it open for further picks", async () => {
     await click(node("a"));
     await click(button("mindMap.markers"));

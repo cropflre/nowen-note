@@ -68,6 +68,7 @@
       "title": "本地业务写入与 Outbox 变更应在持久化后可恢复",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/components/__tests__/MindMapEditor.attachments.test.tsx", "case": "DCC-002: reopens the selected map theme and preserves manual node colors" },
         { "file": "frontend/src/components/__tests__/MindMapEditor.attachments.test.tsx", "case": "DCC-002: reopen a saved multiline branch note without losing earlier text" },
         { "file": "backend/tests/sync-v2-favorites-convergence.test.ts", "case": "DCC-002: 断网时的收藏重启后还在，联网后推上去，第二台手机也能看到" },
         { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-002: 目录里的星标以本机收藏为准，不用等推送" },
@@ -274,7 +275,9 @@
         { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-002: 上次没存好的草稿先放到一边，副栏写的新草稿不会盖掉它" },
         { "file": "frontend/src/components/__tests__/OpenNoteHandOver.test.tsx", "case": "DCC-002: 打开一篇笔记之前，正在别处改这篇的编辑器先交出最后几个字" },
         { "file": "frontend/src/components/__tests__/OpenNoteHandOver.test.tsx", "case": "DCC-002: 打开分屏会把主栏的编辑器重新装一遍，装之前先收好刚写的字" },
-        { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-002: 安卓键盘停在单词末尾时没有结束事件，停笔几秒后写的字也会保存" }
+        { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-002: 安卓键盘停在单词末尾时没有结束事件，停笔几秒后写的字也会保存" },
+        { "file": "frontend/src/components/__tests__/NoteDeepLinkBridge.test.tsx", "case": "DCC-002: browser Back/Forward leaving a note for a module route flushes pending edits first" },
+        { "file": "frontend/src/lib/__tests__/moduleRoutes.test.ts", "case": "DCC-002: flushes active note before navigating to a module route and preserves pushState history" }
       ]
     },
     {

@@ -4,7 +4,10 @@ import { getAccessToken } from "@/lib/authSession";
 import { getNonChatModelKind } from "@/lib/chatModelType";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 
+export type AIConnectionStatus = "checking" | "available" | "unavailable";
+
 const listeners = new Set<() => void>();
+let status: AIConnectionStatus = "checking";
 let available = false;
 let scope: string | null = null;
 let verifiedProfile: string | null = null;
@@ -42,9 +45,11 @@ function activeProfileKey(directory: AvailableAIProfiles) {
   return hasAuth ? profileKey(profile) : null;
 }
 
-function publish(next: boolean) {
-  if (available === next) return;
-  available = next;
+function publish(next: AIConnectionStatus) {
+  const nextAvailable = next === "available";
+  if (status === next && available === nextAvailable) return;
+  status = next;
+  available = nextAvailable;
   listeners.forEach(listener => listener());
 }
 
@@ -56,9 +61,16 @@ async function refresh(restart = false) {
     if (pendingVerification?.scope !== nextScope) pendingVerification = null;
     requestVersion++;
     checking = false;
-    publish(false);
+    publish(nextScope ? "checking" : "unavailable");
   }
-  if (!nextScope || (!restart && checking)) return;
+  if (!nextScope) {
+    publish("unavailable");
+    return;
+  }
+  if (!restart && checking) return;
+  if (restart && status !== "available") {
+    publish("checking");
+  }
 
   const version = ++requestVersion;
   checking = true;
@@ -77,19 +89,35 @@ async function refresh(restart = false) {
     pendingVerification = null;
     const alreadyVerified = key !== null && (explicitResult ?? (key === verifiedProfile));
     verifiedProfile = alreadyVerified ? key : null;
-    publish(alreadyVerified);
-    if (!key || alreadyVerified || explicitResult === false) return;
+    if (alreadyVerified) {
+      publish("available");
+      return;
+    }
+    if (!key || explicitResult === false) {
+      publish("unavailable");
+      return;
+    }
+    publish("checking");
 
     clearTimeout(timeout);
     timeout = setTimeout(abort, 20_000);
     const result = await aiProfiles.testActive(controller.signal);
-    if (!isCurrent() || result.success !== true) return;
-    verifiedProfile = key;
-    publish(true);
-  } catch {
-    if (isCurrent() && (restart || navigator.onLine !== false)) {
+    if (!isCurrent()) return;
+    if (result.success !== true) {
       verifiedProfile = null;
-      publish(false);
+      publish("unavailable");
+      return;
+    }
+    verifiedProfile = key;
+    publish("available");
+  } catch {
+    if (isCurrent()) {
+      if (restart || navigator.onLine !== false) {
+        verifiedProfile = null;
+        publish("unavailable");
+      } else if (status === "checking") {
+        publish("unavailable");
+      }
     }
   } finally {
     clearTimeout(timeout);
@@ -105,7 +133,7 @@ export function rememberAIProfileConnection(profile: AIProfile | SharedAIProfile
   pendingVerification = { scope: currentScope, profile: key, success };
   if (!success && currentScope === scope && key === verifiedProfile) {
     verifiedProfile = null;
-    publish(false);
+    publish("unavailable");
   }
 }
 
@@ -115,7 +143,7 @@ const onScopeChanged = () => {
 };
 const invalidateAndRecheck = () => {
   verifiedProfile = null;
-  publish(false);
+  publish(getConnectionScope() ? "checking" : "unavailable");
   void refresh(true);
 };
 const onProfilesChanged = () => void refresh(true);
@@ -145,8 +173,13 @@ function subscribe(listener: () => void) {
     pendingVerification = null;
     requestVersion++;
     checking = false;
-    publish(false);
+    status = "checking";
+    available = false;
   };
+}
+
+export function useAIConnectionStatus(): AIConnectionStatus {
+  return useSyncExternalStore(subscribe, () => status, () => "unavailable");
 }
 
 export function useAIConnectionAvailable(): boolean {

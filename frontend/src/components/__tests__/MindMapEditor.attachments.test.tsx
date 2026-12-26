@@ -139,6 +139,51 @@ describe("node attachments and linked notes", () => {
   const treeNode = (id: string) => data(id).root.children[0];
   const flowNode = (id: string) => data(id).flow!.nodes[0];
 
+  it("DCC-002: reopens the selected map theme and preserves manual node colors", async () => {
+    const style = { bg: "#123456", color: "#fff", border: "#123456" };
+    const original = tree({ style, note: "保留备注", attachments: [contract] });
+    original.theme = "Indigo";
+    original.root.style = { bg: "#6366f1", color: "#fff", border: "#4f46e5" };
+    stored[TREE].data = JSON.stringify(original);
+    await open(TREE);
+    await click("[data-mm-theme-button]");
+    expect(document.querySelectorAll("[data-mm-choice]")).toHaveLength(12);
+    const ocean = document.querySelector<HTMLButtonElement>('[data-mm-choice="Ocean"]')!;
+    await act(async () => ocean.focus());
+    expect(host.querySelector("[data-mm-editor]")?.getAttribute("data-mm-theme")).toBe("Ocean");
+    await press(ocean, "Escape");
+    await autosave();
+    expect(mocks.updateMindMap).not.toHaveBeenCalled();
+    expect(host.querySelector("[data-mm-editor]")?.getAttribute("data-mm-theme")).toBe("Indigo");
+    await click("[data-mm-theme-button]");
+    await click('[data-mm-choice="Ocean"]');
+    await autosave();
+    expect(data(TREE).root.style).toBeUndefined();
+    expect(treeNode(TREE)).toEqual(original.root.children[0]);
+    await open(COPY);
+    await open(TREE);
+    expect(host.querySelector("[data-mm-editor]")?.getAttribute("data-mm-theme")).toBe("Ocean");
+    await click("[data-mm-theme-button]");
+    await click('[data-mm-choice="Spectrum"]');
+    await autosave();
+    expect(data(TREE).theme).toBe("Spectrum");
+    await click('button[title="mindMap.undo"]');
+    await autosave();
+    expect(data(TREE).theme).toBe("Ocean");
+    expect(treeNode(TREE).style).toEqual(style);
+  });
+
+  it("does not expose theme changes on read-only maps or flowcharts", async () => {
+    stored[TREE].canEdit = false;
+    await open(TREE);
+    expect(host.querySelector("[data-mm-theme-button]")).toBeNull();
+    await click('[data-mindmap-node-id="n1"]');
+    await click("[data-mindmap-floating-toolbar] .relative > button");
+    expect(document.querySelector("[data-mm-open-themes]")).toBeNull();
+    await open(FLOW);
+    expect(host.querySelector("[data-mm-theme-button]")).toBeNull();
+  });
+
   it("DCC-002: reopen a saved multiline branch note without losing earlier text", async () => {
     stored[TREE].data = JSON.stringify(tree({ note: "原有心得" }));
     await open(TREE);

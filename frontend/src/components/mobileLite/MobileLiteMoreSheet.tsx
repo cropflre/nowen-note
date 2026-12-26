@@ -18,14 +18,13 @@ import {
 import { useTranslation } from "react-i18next";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import { api, getCurrentWorkspace } from "@/lib/api";
-import { pushAppPathState, resolveCurrentAppPathname } from "@/lib/appPathNavigation";
-import { getCurrentMindMapAppRoute, pushMindMapAppPath } from "@/lib/mindMapDeepLink";
+import { navigateToModulePath } from "@/lib/moduleNavigation";
 import { registerMobileBackHandler } from "@/lib/mobileBackNavigation";
 import { isMobileLocalMode, requestMobileAccountLogin } from "@/lib/mobileLocalMode";
 import { MOTION_SPRING, overlayMotion } from "@/lib/motion";
 import { BUILTIN_MODULES } from "@/lib/builtinModules";
 import { isNavigationModuleVisible, type NavigationModuleId } from "@/lib/navigationVisibility";
-import { openWorkspaceIssue, parseIssueAppPath } from "@/lib/workspaceIssueNavigation";
+import { openWorkspaceIssue } from "@/lib/workspaceIssueNavigation";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { cn } from "@/lib/utils";
 import { useApp, useAppActions } from "@/store/AppContext";
@@ -106,13 +105,8 @@ export default function MobileLiteMoreSheet({
     }
     if (mode === "issues") {
       openWorkspaceIssue(null);
-    } else if (parseIssueAppPath(resolveCurrentAppPathname()).matched) {
-      pushAppPathState("/");
-    }
-    if (mode === "mindmaps") {
-      pushMindMapAppPath(null);
-    } else if (getCurrentMindMapAppRoute().matched) {
-      pushAppPathState("/");
+    } else {
+      navigateToModulePath(mode);
     }
     actions.setViewMode(mode);
     actions.setSelectedNotebook(null);

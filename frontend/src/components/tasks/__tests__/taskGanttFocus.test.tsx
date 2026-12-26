@@ -48,8 +48,8 @@ async function ganttWindow(): Promise<string> {
 it("opens the map's space in the timeline, at the week of the new tasks", async () => {
   window.history.replaceState(null, "", MAP_PATH);
   openTaskGantt("team", "2027-01-05");
-  // 切换空间会回到笔记列表，任务中心必须在它之后打开，地址也不能还停在脑图。
-  expect(events).toEqual(["workspace team", "tasks at /"]);
+  // 切换空间会回到笔记列表，任务中心必须在它之后打开，并切到 /tasks 路由。
+  expect(events).toEqual(["workspace team", "tasks at /tasks"]);
   expect(getCurrentWorkspace()).toBe("team");
   expect(loadTaskViewMode()).toBe("timeline");
   expect(await ganttWindow()).toBe("1/3");
@@ -57,12 +57,19 @@ it("opens the map's space in the timeline, at the week of the new tasks", async 
   expect(await ganttWindow()).toBe("12/6");
 });
 
-it("stays in the current space, and leaves a note's address alone", async () => {
+it("stays in the current space, flushes active note edits and routes to /tasks", async () => {
   setCurrentWorkspace("team");
   window.history.replaceState(null, "", "/notes/22222222-2222-4222-8222-222222222222");
-  openTaskGantt("team");
-  expect(events).toEqual(["tasks at /notes/22222222-2222-4222-8222-222222222222"]);
-  expect(await ganttWindow()).toBe("12/6");
-  openTaskGantt(null);
-  expect(events[1]).toBe("workspace personal");
+  const flushed = vi.fn();
+  window.addEventListener("nowen:before-note-switch", flushed);
+  try {
+    openTaskGantt("team");
+    expect(flushed).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(["tasks at /tasks"]);
+    expect(await ganttWindow()).toBe("12/6");
+    openTaskGantt(null);
+    expect(events[1]).toBe("workspace personal");
+  } finally {
+    window.removeEventListener("nowen:before-note-switch", flushed);
+  }
 });

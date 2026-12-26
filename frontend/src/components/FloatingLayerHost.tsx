@@ -16,6 +16,7 @@ import {
 import { useApp, useAppActions } from "@/store/AppContext";
 import type { ViewMode } from "@/types";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
+import { navigateToModulePath } from "@/lib/moduleNavigation";
 import {
   PLUGIN_CONTRIBUTIONS_CHANGED_EVENT,
   pluginApi,
@@ -154,6 +155,7 @@ export default function FloatingLayerHost() {
     if (destination.kind === "settings") {
       window.dispatchEvent(new Event("nowen:open-settings"));
     } else {
+      navigateToModulePath(destination.view);
       actions.setViewMode(destination.view);
       actions.setMobileSidebar(false);
       actions.setMobileView("list");

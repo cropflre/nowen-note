@@ -30,10 +30,8 @@ import { openAICollaboration } from "@/lib/aiCollaboration";
 import { openAIMemory } from "@/lib/aiMemory";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
-import { openWorkspaceIssue, OPEN_NOTIFICATIONS_EVENT, parseIssueAppPath } from "@/lib/workspaceIssueNavigation";
-import { resolveCurrentAppPathname } from "@/lib/appPathNavigation";
-import { pushAppPathState } from "@/lib/appPathNavigation";
-import { getCurrentMindMapAppRoute, pushMindMapAppPath } from "@/lib/mindMapDeepLink";
+import { openWorkspaceIssue, OPEN_NOTIFICATIONS_EVENT } from "@/lib/workspaceIssueNavigation";
+import { navigateToModulePath } from "@/lib/moduleNavigation";
 import { useRailMode } from "@/hooks/useRailMode";
 import { KNOWLEDGE_TREE_CLEAR_SEARCH_EVENT, type KnowledgeTreeClearSearchDetail } from "@/lib/knowledgeTreeCreateVisibility";
 import { useSidebarTextStyle } from "@/hooks/useSidebarTextStyle";
@@ -261,16 +259,8 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
 
     if (mode === "issues") {
       openWorkspaceIssue(null);
-    } else if (parseIssueAppPath(resolveCurrentAppPathname()).matched) {
-      pushAppPathState("/");
-    }
-
-    if (mode === "mindmaps") {
-      // 点击模块入口回到 /mindmaps 列表；具体导图选择后再进入 /mindmaps/:id。
-      pushMindMapAppPath(null);
-    } else if (getCurrentMindMapAppRoute().matched) {
-      // 用户主动离开脑图模块时保留一条可 Back 返回的历史记录。
-      pushAppPathState("/");
+    } else {
+      navigateToModulePath(mode);
     }
 
     actions.setViewMode(mode);
