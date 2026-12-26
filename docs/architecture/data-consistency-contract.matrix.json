@@ -1525,6 +1525,8 @@
       "title": "Native independent SQLite clients preserve durable edits across sync failures",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/localDatabaseRelease.test.ts", "case": "DCC-012: 界面销毁时先收掉本机库，再停数据库所在的线程" },
+        { "file": "frontend/src/lib/__tests__/localDatabaseRelease.test.ts", "case": "DCC-012: 没提交的事务在原来的线程上回滚以后才关连接" },
         { "file": "backend/tests/sync-v2-attachment-recovery.test.ts", "case": "DCC-012: interrupted attachment upload survives restart and full restore on a fresh device" },
         { "file": "backend/tests/sync-v2-mobile-multidevice.test.ts", "case": "DCC-012: a delayed Pull cannot reopen a native keep both choice or unblock unrelated conflicts" },
         { "file": "backend/tests/sync-v2-mobile-multidevice.test.ts", "case": "DCC-012: native keep both resumes the original and preserves the cloud copy across devices" },

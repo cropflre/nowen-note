@@ -90,6 +90,7 @@ public class MainActivity extends BridgeActivity {
   @Override
   public void onDestroy() {
     WebView webView = getBridge() == null ? null : getBridge().getWebView();
+    LocalDatabaseConnections.close(getBridge());
     super.onDestroy();
     // Capacitor 等窗口分离的回调才销毁网页，而界面重建时收不到它，旧网页会一直留在应用里。
     if (webView == null) return;
