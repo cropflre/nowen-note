@@ -62,7 +62,7 @@ electron.dialog.showErrorBox = function patchedShowErrorBox(title, content) {
 
   const nativeFailure = excerpt.some((line) => nativeFailurePattern.test(line));
   const diagnosis = nativeFailure
-    ? '检测到 SQLite 原生模块加载失败。安装包中的 better_sqlite3.node 与当前 Linux 运行环境不兼容。\n\n'
+    ? '检测到 SQLite 原生模块加载失败。程序里的 better_sqlite3.node 与当前系统或程序版本不兼容，请重新安装与系统匹配的完整安装包。\n\n'
     : '';
   const enhanced = `${content}\n\n— 后端原始错误 —\n${diagnosis}${excerpt.join('\n')}`;
   return originalShowErrorBox(title, enhanced);
