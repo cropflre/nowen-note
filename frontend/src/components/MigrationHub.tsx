@@ -491,7 +491,7 @@ export default function MigrationHub({ workspaceId, disabled, localOnly = false,
         {job.rootNotebookId && job.counts.imported > 0 && phase !== "undone" && <Button type="button" variant="outline" onClick={() => openNotes(job)}>{t("migration.smart.viewNotes")}</Button>}
         {phase === "failed" && job.error && importErrorKind(job.error) === "nowen-package" && <Button type="button" onClick={onNowenPackageImport ?? onLegacyImport}>{t("migration.smart.useNowenPackageImport")}</Button>}
         <Button type="button" variant="outline" onClick={reset}>{t("migration.smart.startOver")}</Button>
-        {phase === "failed" && job.error && importErrorKind(job.error) === "format" && <Button type="button" variant="outline" onClick={openAssistant}>{t("migration.smart.useAssistant")}</Button>}
+        {aiAvailable && phase === "failed" && job.error && importErrorKind(job.error) === "format" && <Button type="button" variant="outline" onClick={openAssistant}>{t("migration.smart.useAssistant")}</Button>}
         {job.undo?.available && <Button type="button" variant="ghost" disabled={busy} onClick={() => undo(job)}>{t("migration.undo")}</Button>}
       </div>
     </>}

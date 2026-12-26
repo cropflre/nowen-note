@@ -233,6 +233,15 @@ describe("Import notes: one drop area, one summary, one import button", () => {
     expect(host.textContent).not.toContain("migration.smart.failedTitle");
   });
 
+  it("does not offer AI help after a failed check when no AI connection could open it", async () => {
+    mocks.aiAvailable = false;
+    mocks.upload.mockResolvedValueOnce({ ...baseJob, status: "FAILED", previewDigest: null, error: "MIGRATION_INVALID_ZIP" });
+    await render(); await choose([zip("broken.zip")]);
+    expect(host.textContent).toContain("migration.smart.failedTitle");
+    expect(button("smart.startOver")).toBeDefined();
+    expect(button("smart.useAssistant")).toBeUndefined();
+  });
+
   it("sends Nowen's own exports to their import without uploading them first", async () => {
     const archive = new JSZip();
     for (const name of ["manifest.json", "notebooks.json", "notes.json"]) archive.file(name, "{}");
