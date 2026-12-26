@@ -41,6 +41,12 @@ function normalizeNativeNoteType(value: unknown): NonNullable<Note["noteType"]> 
 // Bulk AI tags also consume the first 2000 characters from list items.
 const NOTE_PREVIEW_COLUMN = "substr(n.contentText,1,2000) AS contentText";
 
+/** 没有指定条数就全部返回：悄悄截断会让人以为旧笔记丢了。SQLite 里 -1 表示不限。 */
+const rowLimit = (limit?: number) => limit === undefined ? -1 : Math.max(1, limit);
+
+export interface NoteListPage { sortBy: string; descending: boolean; pinnedFirst: boolean; size: number }
+export interface NoteListPosition { id: string; isPinned: number; time: string }
+
 interface NativeRepositoryOptions {
   db: NativeDatabase;
   attachments: NativeAttachmentStore;
@@ -178,6 +184,27 @@ export class NativeLocalRepository implements LocalRepository {
     return this.listNotes(query, this.scopeFromWorkspace(workspaceId).scopeKey);
   }
 
+  /** 列表翻页：顺序和界面的排序规则一致（置顶、所选时间、编号），从上一页最后一篇之后接着读。 */
+  async listNotesPage(workspaceId: string | undefined, page: NoteListPage, after?: NoteListPosition): Promise<NoteListItem[]> {
+    const { where, values } = this.noteConditions(this.scopeFromWorkspace(workspaceId).scopeKey, {});
+    const time = page.sortBy === "createdAt" ? "n.createdAt" : "n.updatedAt";
+    const beyond = page.descending ? "<" : ">";
+    let next = "";
+    if (after) {
+      const inGroup = `(${time}${beyond}? OR (${time}=? AND n.id>?))`;
+      next = page.pinnedFirst ? `AND (n.isPinned<? OR (n.isPinned=? AND ${inGroup}))` : `AND ${inGroup}`;
+      values.push(...(page.pinnedFirst ? [after.isPinned, after.isPinned] : []), after.time, after.time, after.id);
+    }
+    return this.db.query<NoteListItem>(`SELECT ${this.noteColumns},${NOTE_PREVIEW_COLUMN} FROM notes n WHERE ${where} ${next}
+      ORDER BY ${page.pinnedFirst ? "n.isPinned DESC," : ""}${time} ${page.descending ? "DESC" : "ASC"},n.id LIMIT ?`, [...values, page.size]);
+  }
+
+  /** 存放本机文件的归档笔记按标题直接找，不用先读出全部笔记。 */
+  async findNoteIdByTitle(title: string): Promise<string | null> {
+    return (await this.db.query<{ id: string }>("SELECT id FROM notes WHERE scopeKey=? AND title=? ORDER BY isTrashed,isArchived DESC,createdAt LIMIT 1",
+      [this.scope().scopeKey, title]))[0]?.id ?? null;
+  }
+
   /**
    * 仅用服务端已下发的目录元数据回补本地历史缺失的 noteType（如升级前已同步的 Excel/表格笔记），
    * 不修改 version、updatedAt、正文或 Outbox，避免产生伪编辑或触发冲突。
@@ -250,7 +277,7 @@ export class NativeLocalRepository implements LocalRepository {
     return this.listTags(this.scopeFromWorkspace(workspaceId).scopeKey);
   }
 
-  async listNotesWithTags(tagIds:string[],workspaceId?:string,limit=500):Promise<NoteListItem[]> {
+  async listNotesWithTags(tagIds:string[],workspaceId?:string,limit?:number):Promise<NoteListItem[]> {
     const uniqueTagIds=[...new Set(tagIds)];
     if(!uniqueTagIds.length)return this.listNotesForWorkspace(workspaceId,{limit});
     const scopeKey=this.scopeFromWorkspace(workspaceId).scopeKey;
@@ -259,7 +286,7 @@ export class NativeLocalRepository implements LocalRepository {
       ON nt.scopeKey=n.scopeKey AND nt.noteId=n.id
       WHERE n.scopeKey=? AND n.isTrashed=0 AND n.isArchived=0 AND nt.tagId IN (${placeholders})
       GROUP BY n.scopeKey,n.id HAVING COUNT(DISTINCT nt.tagId)=?
-      ORDER BY n.isPinned DESC,n.updatedAt DESC LIMIT ?`,[scopeKey,...uniqueTagIds,uniqueTagIds.length,Math.max(1,limit)]);
+      ORDER BY n.isPinned DESC,n.updatedAt DESC LIMIT ?`,[scopeKey,...uniqueTagIds,uniqueTagIds.length,rowLimit(limit)]);
   }
 
   /** filter 与列表的筛选条件相同，在条数上限之前生效；不筛选时归档的笔记也能搜到。after 是上一页最后一篇。 */
@@ -731,7 +758,7 @@ export class NativeLocalRepository implements LocalRepository {
   private async listNotes(query: NoteQuery = {}, requestedScopeKey?: string): Promise<NoteListItem[]> {
     const { where, values } = this.noteConditions(requestedScopeKey || this.scope().scopeKey, query);
     if (query.noteIds && !query.noteIds.length) return [];
-    values.push(Math.max(1, query.limit ?? 500), Math.max(0, query.offset ?? 0));
+    values.push(rowLimit(query.limit), Math.max(0, query.offset ?? 0));
     const columns = `${this.noteColumns},${query.metadataOnly ? "'' AS contentText" : NOTE_PREVIEW_COLUMN}`;
     return await this.db.query<NoteListItem>(`
       SELECT ${columns} FROM notes n WHERE ${where}

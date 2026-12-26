@@ -63,8 +63,8 @@ function parseArray<T>(value: unknown): T[] {
 
 /** 文件库里的文件挂在一篇归档的「本地文件」笔记名下；没有就先建好，返回它的编号。 */
 export async function ensureFileLibraryNote(repository: NativeLocalRepository): Promise<string> {
-  const holder = (await repository.notes.list({ includeArchived: true, includeTrashed: true })).find((note) => note.title === "本地文件");
-  if (holder) return holder.id;
+  const holder = await repository.findNoteIdByTitle("本地文件");
+  if (holder) return holder;
   let notebookId = (await repository.notebooks.list())[0]?.id;
   if (!notebookId) {
     notebookId = newLocalId();

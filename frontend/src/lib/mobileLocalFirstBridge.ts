@@ -103,6 +103,7 @@ export function installMobileLocalFirstBridge(
     reorderNotebooks: target.reorderNotebooks,
     moveNotebook: target.moveNotebook,
     getNotes: target.getNotes,
+    getNotesPage: target.getNotesPage,
     getNote: target.getNote,
     getNoteSlim: target.getNoteSlim,
     createNote: target.createNote,
@@ -241,6 +242,21 @@ export function installMobileLocalFirstBridge(
   target.getNotes = async (params: Record<string, string> = {}) => {
     const workspaceId = params.workspaceId || currentWorkspace();
     return readNotes(params, workspaceId, (query) => repository.listNotesForWorkspace(workspaceId, query));
+  };
+  target.getNotesPage = async ({ sortBy, sortOrder, pinnedFirst, atLeast = 0 }, cursor) => {
+    const workspaceId = currentWorkspace();
+    const size = Math.max(500, atLeast);
+    let nextCursor: string | null = null;
+    const items = await readNotes({}, workspaceId, async () => {
+      // 多读一篇，只用来判断后面还有没有。
+      const rows = await repository.listNotesPage(workspaceId, { sortBy, descending: sortOrder !== "asc", pinnedFirst, size: size + 1 }, cursor ? JSON.parse(cursor) : undefined);
+      if (rows.length <= size) return rows;
+      // 锁着的目录里的笔记随后会被去掉，所以位置按去掉之前的最后一篇算。
+      const last = rows[size - 1];
+      nextCursor = JSON.stringify({ id: last.id, isPinned: last.isPinned, time: sortBy === "createdAt" ? last.createdAt : last.updatedAt });
+      return rows.slice(0, size);
+    });
+    return { items, nextCursor };
   };
   // Advanced tree operations still create on the server before native Pull.
   // Read missing content through live authorization, then persist personal
@@ -461,6 +477,7 @@ export function installMobileLocalFirstBridge(
       reorderNotebooks: originals.reorderNotebooks,
       moveNotebook: originals.moveNotebook,
       getNotes: originals.getNotes,
+      getNotesPage: originals.getNotesPage,
       getNote: originals.getNote,
       getNoteSlim: originals.getNoteSlim,
       createNote: originals.createNote,

@@ -94,15 +94,16 @@ export function useNoteListQuery({
     return () => { active = false; };
   }, [accountScope, workspaceId, state.notesRefreshToken, contextShareNote]);
 
-  // 原生端读本机仓库；浏览器（包括手机上的）和本机仓库还没打开的原生端只按页读取。
-  const paged = !(isNativeCapacitor() && getLocalRepository()) && state.viewMode === "all" && !dateFilter
+  const paged = state.viewMode === "all" && !dateFilter
     && (effectiveSortPref.by === "updatedAt" || effectiveSortPref.by === "createdAt");
   const searching = state.viewMode === "search" && Boolean(state.searchQuery);
   const [pageCursor, setPageCursor] = useState<string | null>(null);
   const [pageStatus, setPageStatus] = useState<"idle" | "loading" | "failed">("idle");
   const loadingPage = useRef(false);
+  // 手机的本机数据打开以后不再读服务器，已经取到的页和位置都不能接着用。
+  const local = isNativeCapacitor() && Boolean(getLocalRepository());
   const notesQueryKey = useMemo(() => JSON.stringify({
-    accountScope, workspaceId, paged, pinnedFirst: paged && pinnedFirst,
+    accountScope, workspaceId, local, paged, pinnedFirst: paged && pinnedFirst,
     viewMode: state.viewMode,
     selectedNotebookId: state.selectedNotebookId,
     selectedKnowledgeTreeParentId,
@@ -117,7 +118,7 @@ export function useNoteListQuery({
     unlockedFolderIds: [...unlockedFolderIds].sort(),
     folderPasswordSessionRevision,
   }), [
-    accountScope, workspaceId, paged, pinnedFirst,
+    accountScope, workspaceId, local, paged, pinnedFirst,
     state.viewMode,
     state.selectedNotebookId,
     selectedKnowledgeTreeParentId,
@@ -199,7 +200,7 @@ export function useNoteListQuery({
         const rows = new Map<string, NoteListItem>();
         let cursor: string | undefined;
         do {
-          const result = await api.getNotesPage(params, cursor);
+          const result = await api.getNotesPage({ ...params, atLeast: target }, cursor);
           if (!isCurrent()) return;
           for (const note of result.items) rows.set(note.id, note);
           cursor = result.nextCursor || undefined;

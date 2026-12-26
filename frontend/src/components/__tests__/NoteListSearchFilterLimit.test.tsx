@@ -10,6 +10,7 @@ import { setLocalRepository } from "@/lib/localRepository";
 import { installMobileLocalFirstBridge } from "@/lib/mobileLocalFirstBridge";
 import type { NativeDatabase } from "@/lib/nativeDatabase";
 import { NativeLocalRepository } from "@/lib/nativeLocalRepository";
+import { ensureFileLibraryNote } from "@/lib/mobileLocalModuleBridge";
 import type { NoteListItem } from "@/types";
 import { EMPTY_SEARCH_FILTERS, type MobileSearchFilters } from "../noteList/mobileSearchFilters";
 import { useNoteListQuery } from "../noteList/useNoteListQuery";
@@ -26,6 +27,7 @@ let SQLite: Awaited<ReturnType<typeof initSqlJs>>;
 let sqlite: SqliteDatabase;
 let db: NativeDatabase;
 let install: () => void;
+let repository: NativeLocalRepository;
 let restore: (() => void) | undefined;
 let nodes: KnowledgeTreeNode[];
 let root: Root;
@@ -36,7 +38,7 @@ const node = (id: string, parentId: string | null, resourceId: string, resourceT
 }) as KnowledgeTreeNode;
 
 const FOLDERS: Record<string, string> = { folder: "book", other: "other-book", contract: "contract-book", locked: "locked-book" };
-/** 手机本机库的列表最多返回最近 500 篇，这里准备 600 篇更新的笔记。 */
+/** 手机本机库一页 500 篇，这里准备 600 篇更新的笔记。 */
 const NEWER = 600;
 async function add(id: string, text: string, updatedAt: string, options: { favorite?: boolean; tags?: string[]; parent?: string } = {}) {
   await db.run(`INSERT INTO notes (id,userId,notebookId,title,content,contentText,createdAt,updatedAt)
@@ -72,7 +74,7 @@ beforeEach(async () => {
   for (const book of Object.values(FOLDERS)) await db.run("INSERT INTO notebooks (id,userId,name,createdAt,updatedAt) VALUES (?,'user',?,'now','now')", [book, book]);
   for (const tag of ["t1", "t2"]) await db.run("INSERT INTO tags (id,userId,name,color,createdAt,updatedAt) VALUES (?,'user',?,'#000','now','now')", [tag, tag]);
   nodes = [node("folder", null, "book", "notebook"), node("other", null, "other-book", "notebook")];
-  const repository = new NativeLocalRepository({ db, attachments: {} as never, accountId: "account", userId: "user", getScopeKey: () => "personal" });
+  repository = new NativeLocalRepository({ db, attachments: {} as never, accountId: "account", userId: "user", getScopeKey: () => "personal" });
   vi.spyOn(knowledgeTreeApi, "listForWorkspace").mockImplementation(async () => ({ nodes }));
   vi.spyOn(knowledgeTreeApi, "list").mockImplementation(async () => ({ nodes }));
   vi.spyOn(knowledgeTreeApi, "listShared").mockResolvedValue({ nodes: [] });
@@ -181,6 +183,85 @@ describe("手机本机库的搜索筛选", () => {
     expect(await shown("合同", { resource: "note" })).toEqual(await shown("合同", {}));
     expect(await shown("合同", { resource: "note" })).toEqual(["archived"]);
     expect(await shown("合同", { resource: "diagram" })).toEqual([]);
+  });
+});
+
+describe("手机本机库的笔记列表", () => {
+  beforeEach(async () => {
+    install();
+    for (let index = 0; index < NEWER; index++) {
+      await add(`n${String(index).padStart(3, "0")}`, "普通内容", `2026-12-${String(1 + (index % 28)).padStart(2, "0")}`, { favorite: true, tags: ["t1", "t2"] });
+    }
+    await add("old", "合同正文", "2024-01-01", { favorite: true, tags: ["t1", "t2"] });
+  });
+
+  it("超过 500 篇时标明后面还有，继续往下能读到最旧的一篇，刷新后仍停在读到的位置", async () => {
+    let query!: ReturnType<typeof useNoteListQuery>, notes: NoteListItem[] = [];
+    const notesRef = { current: notes };
+    const actions = { setNotes: (next: NoteListItem[]) => { notes = notesRef.current = next; }, setLoading: () => undefined };
+    const base = { viewMode: "all", searchQuery: "", selectedNotebookId: null, selectedTagIds: [], notes: [], activeNote: null, isLoading: false };
+    const pref = { by: "updatedAt", dir: "desc" }, none = new Set<string>(), treeRef = { current: [] }, t = (key: string) => key;
+    function List({ token }: { token: number }) {
+      query = useNoteListQuery({
+        contextShareNote: null, state: useMemo(() => ({ ...base, notesRefreshToken: token }), [token]), actions, searchFilters: EMPTY_SEARCH_FILTERS,
+        dateFilter: null, pinnedFirst: true, selectedKnowledgeTreeParentId: undefined, effectiveSortPref: pref, currentFolderOnly: false,
+        unlockedFolderIds: none, folderPasswordSessionRevision: 0, notesRef, visibleFolderTreeNodesRef: treeRef, t,
+      } as unknown as Parameters<typeof useNoteListQuery>[0]);
+      return null;
+    }
+    await act(async () => root.render(<List token={0} />));
+    await vi.waitFor(() => expect(notes).toHaveLength(500));
+    expect(query.pageCursor).not.toBeNull();
+    await act(async () => query.loadMore());
+    expect(notes).toHaveLength(NEWER + 1);
+    expect(notes[NEWER].id).toBe("old");
+    expect(query.pageCursor).toBeNull();
+
+    const reads = vi.spyOn(repository, "listNotesPage");
+    await act(async () => root.render(<List token={1} />));
+    await vi.waitFor(() => expect(reads).toHaveBeenCalled());
+    await vi.waitFor(() => expect(notes).toHaveLength(NEWER + 1));
+    // 已经滑到很后面时一次读完，不用一页页重新核对目录密码。
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(query.pageCursor).toBeNull();
+  });
+
+  it("DCC-009: 各种排序下一页页读出来的顺序都和一次读完相同，锁着的目录里的笔记不出现", async () => {
+    await db.run("UPDATE notes SET isPinned=1 WHERE id IN ('old','n007','n300')");
+    await db.run("UPDATE notes SET createdAt=CASE WHEN rowid%2 THEN '2025-01-01' ELSE '2025-02-01' END");
+    nodes.push(node("locked", "folder", "locked-book", "notebook", { title: "保密", isPasswordProtected: 1 }));
+    for (let index = 0; index < 30; index++) await add(`secret${index}`, "普通内容", "2026-12-15", { parent: "locked" });
+    const all = await api.getNotes();
+    expect(all).toHaveLength(NEWER + 1);
+    for (const sortBy of ["updatedAt", "createdAt"] as const) for (const sortOrder of ["desc", "asc"]) for (const pinnedFirst of [true, false]) {
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await api.getNotesPage({ sortBy, sortOrder, pinnedFirst }, cursor);
+        seen.push(...page.items.map((item) => item.id));
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor && seen.length <= NEWER + 1);
+      const direction = sortOrder === "asc" ? 1 : -1;
+      const expected = [...all].sort((a, b) => (pinnedFirst ? Number(b.isPinned) - Number(a.isPinned) : 0)
+        || (a[sortBy] < b[sortBy] ? -1 : a[sortBy] > b[sortBy] ? 1 : 0) * direction || (a.id < b.id ? -1 : 1));
+      expect(seen, `${sortBy} ${sortOrder} ${pinnedFirst}`).toEqual(expected.map((item) => item.id));
+    }
+  });
+
+  it("目录、收藏、标签和日历用的列表不会悄悄少掉 500 篇以外的笔记", async () => {
+    for (const params of [{ notebookId: "book" }, { treeParentId: "folder" }, { isFavorite: "1" }, { projection: "metadata" }] as Record<string, string>[]) {
+      expect((await api.getNotes(params)).map((item) => item.id), JSON.stringify(params)).toContain("old");
+    }
+    expect((await api.getNotesWithTag("t1")).map((item) => item.id)).toContain("old");
+    expect((await api.getNotesWithTags(["t1", "t2"])).map((item) => item.id)).toContain("old");
+    expect(await api.getNotes({ limit: "10" })).toHaveLength(10);
+  });
+
+  it("DCC-007: 笔记很多时，存放本机文件的隐藏笔记也只建一篇", async () => {
+    const holder = await ensureFileLibraryNote(repository);
+    await db.run("UPDATE notes SET updatedAt='2020-01-01' WHERE id=?", [holder]);
+    expect(await ensureFileLibraryNote(repository)).toBe(holder);
+    expect(await db.query("SELECT id,isArchived FROM notes WHERE title='本地文件'")).toEqual([{ id: holder, isArchived: 1 }]);
   });
 });
 

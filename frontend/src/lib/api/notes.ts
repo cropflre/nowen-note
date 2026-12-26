@@ -48,11 +48,12 @@ function protectNoteMutationPayload<T extends Partial<Note>>(
 export const notesApi = {
   // Notes
   // 旧服务端忽略 listPageSize 并返回完整数组，不能发送会被旧版截断的 limit。
-  getNotesPage: async (params: { sortBy: string; sortOrder: string; pinnedFirst: boolean }, cursor?: string) => {
+  // atLeast 是刷新时界面已经读到的篇数，只有手机的本机数据用它一次读够；服务器仍按页给。
+  getNotesPage: async ({ sortBy, sortOrder, pinnedFirst }: { sortBy: string; sortOrder: string; pinnedFirst: boolean; atLeast?: number }, cursor?: string) => {
     const workspace = getCurrentWorkspace();
     const size = 150;
     const query = new URLSearchParams({
-      sortBy: params.sortBy, sortOrder: params.sortOrder, pinnedFirst: params.pinnedFirst ? "1" : "0",
+      sortBy, sortOrder, pinnedFirst: pinnedFirst ? "1" : "0",
       listPageSize: String(size),
     });
     if (workspace !== "personal") query.set("workspaceId", workspace);
@@ -62,7 +63,7 @@ export const notesApi = {
         items: NoteListItem[]; nextCursor: string | null;
       }>(`/notes?${query}`);
       return Array.isArray(page) ? { items: page, nextCursor: null } : page;
-    }, { ...params, workspace, size }, cursor);
+    }, { sortBy, sortOrder, pinnedFirst, workspace, size }, cursor);
   },
   /**
    * 同步补拉用的完整列表：带上已有的分组标记，服务端只回有变化的组。

@@ -1320,7 +1320,8 @@
         { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004 / DCC-007: 别处移进回收站、这边还在写，写的内容不会跟着消失，选保留就恢复成一篇正常的笔记" },
         { "file": "frontend/src/lib/__tests__/mobileFileFilters.test.ts", "case": "DCC-007: 手机上选“未引用”时，只列正文、回收站和脑图都没用到的文件" },
         { "file": "backend/tests/unreferenced-attachments.test.ts", "case": "DCC-007: 只列正文、脑图、别的空间都没用到，且上传满一天的文件" },
-        { "file": "frontend/src/components/__tests__/AndroidShareImportCenterFiles.test.tsx", "case": "DCC-007: 分享的图片放进新笔记时先存在手机里，不去找还不认识这篇笔记的服务器" }
+        { "file": "frontend/src/components/__tests__/AndroidShareImportCenterFiles.test.tsx", "case": "DCC-007: 分享的图片放进新笔记时先存在手机里，不去找还不认识这篇笔记的服务器" },
+        { "file": "frontend/src/components/__tests__/NoteListSearchFilterLimit.test.tsx", "case": "DCC-007: 笔记很多时，存放本机文件的隐藏笔记也只建一篇" }
       ]
     },
     {
@@ -1450,7 +1451,8 @@
         { "file": "frontend/src/lib/__tests__/mobileExcelNoteTypeSync.test.ts", "case": "读目录时只改类型真正不同的笔记，类型都对就不写本机库" },
         { "file": "frontend/src/lib/__tests__/mobileLocalKnowledgeTreeBridge.test.ts", "case": "目录没变化时不再整份读写离线快照，快照被别处改过或删掉时重新存" },
         { "file": "frontend/src/lib/__tests__/nativeTreeSnapshot.test.ts", "case": "DCC-009: 大目录按列去重后读回来和原来完全一样，小目录保持旧版本也能读的数组" },
-        { "file": "frontend/src/lib/__tests__/nativeAttachmentStore.test.ts", "case": "DCC-009: 分享进来的文件原样复制成附件，不读进网页内存，原件留给失败后重试" }
+        { "file": "frontend/src/lib/__tests__/nativeAttachmentStore.test.ts", "case": "DCC-009: 分享进来的文件原样复制成附件，不读进网页内存，原件留给失败后重试" },
+        { "file": "frontend/src/components/__tests__/NoteListSearchFilterLimit.test.tsx", "case": "DCC-009: 各种排序下一页页读出来的顺序都和一次读完相同，锁着的目录里的笔记不出现" }
       ]
     },
     {

@@ -205,7 +205,6 @@ export function installMobileLocalKnowledgeTreeBridge(
         includeTrashed: includeDeleted,
         includeArchived: includeDeleted,
         metadataOnly: true,
-        limit: 10_000,
       }),
     ]);
     let mindMaps: LocalMindMapRow[] = [];

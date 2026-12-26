@@ -157,15 +157,16 @@ describe("three-column note list reveal", () => {
   it("手机登录后本机数据还没准备好时先向服务器要一页，准备好以后只读本机", async () => {
     mock.native = true;
     update({ viewMode: "all", selectedNotebookId: null, selectedKnowledgeTreeParentId: undefined });
-    mock.getNotesPage.mockResolvedValue({ items: [note(0)], nextCursor: "more" });
-    mock.getNotes.mockResolvedValue([note(1), note(2)]);
+    mock.getNotesPage.mockResolvedValueOnce({ items: [note(0)], nextCursor: "server-position" })
+      .mockResolvedValue({ items: [note(1), note(2)], nextCursor: null });
     await act(async () => root.render(<NoteList />));
     expect(mock.getNotesPage).toHaveBeenCalledTimes(1);
     expect(mock.getNotes).not.toHaveBeenCalled();
     setLocalRepository({} as LocalRepository);
     try {
       await act(async () => update({ notesRefreshToken: 1 }));
-      expect(mock.getNotesPage).toHaveBeenCalledTimes(1);
+      // 本机数据打开后这个函数换成读本机，服务器给的位置不能带过去。
+      expect(mock.getNotesPage.mock.calls.map((call) => call[1])).toEqual([undefined, undefined]);
       expect(mock.state.notes.map((item) => item.id)).toEqual(["note-1", "note-2"]);
     } finally { setLocalRepository(null); }
   });
