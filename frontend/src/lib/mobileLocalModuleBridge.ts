@@ -22,6 +22,7 @@ import { api } from "./api";
 import { getCurrentWorkspace } from "./api.impl";
 import { isFlowchartData } from "./diagram/flowData";
 import { assertNativeAttachmentSize } from "./attachmentUploadPolicy";
+import { parseServerTime } from "./dateTime";
 import { assetFileKind } from "./fileExplorerModel";
 import { knowledgeTreeApi } from "./knowledgeTreeApi";
 import { hideLockedFolderDescendants } from "./knowledgeTreePassword";
@@ -583,10 +584,33 @@ export function installMobileLocalModuleBridge(
   /** 默认只列手机上有内容的；includeMissing 时带上还没下载到手机的。 */
   const fileRows = async (includeMissing = false): Promise<Array<Record<string, unknown>>> => {
     assertPersonalFileScope();
-    return db.query(`SELECT a.*,n.title AS noteTitle,n.notebookId,n.isTrashed,b.name AS notebookName,b.icon AS notebookIcon
+    return db.query(`SELECT a.*,n.title AS noteTitle,n.notebookId,n.isTrashed,n.isArchived AS noteIsArchived,b.name AS notebookName,b.icon AS notebookIcon
     FROM attachments a LEFT JOIN notes n ON n.scopeKey=a.scopeKey AND n.id=a.noteId
     LEFT JOIN notebooks b ON b.scopeKey=n.scopeKey AND b.id=n.notebookId
     WHERE a.scopeKey='personal' ${includeMissing ? "" : "AND a.available=1 "}AND a.assetTrashedAt IS NULL`);
+  };
+  /** 从文件页上传的：服务器都挂在「文件管理（自动）/未归档文件」下，手机挂在归档的「本地文件」下。 */
+  const isManualUpload = (row: Record<string, unknown>) => row.noteTitle === "未归档文件"
+    ? row.notebookName === "文件管理（自动）" : row.noteTitle === "本地文件" && Boolean(row.noteIsArchived);
+  /** 与服务器的“未引用”同一口径：笔记（含回收站）和脑图都没用到，并且放了一天以上。 */
+  const unreferencedRows = async (rows: Array<Record<string, unknown>>) => {
+    const ids = new Set((await db.query<{ id: string }>(`SELECT a.id FROM attachments a WHERE a.scopeKey='personal'
+      AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.scopeKey='personal' AND n.id=a.noteId AND n.content LIKE '%'||a.id||'%')
+      AND NOT EXISTS (SELECT 1 FROM mindmaps m WHERE m.scopeKey='personal' AND m.data LIKE '%'||a.id||'%')`)).map(({ id }) => id));
+    // 所属笔记没用到的，可能被别的笔记用到。分批在库里截出附件地址后面那一段，正文不必传到网页里，也不会一直占着数据库。
+    // 先用 LIKE 筛：长正文里没有要找的字时，它比 instr 快好几倍。
+    const last = (await db.query<{ last: number | null }>("SELECT max(rowid) AS last FROM notes"))[0]?.last ?? 0;
+    for (let from = 0; ids.size && from < last; from += 200) {
+      const tails = await db.query<{ tail: string }>(`WITH RECURSIVE rest(t) AS (
+        SELECT substr(content,instr(content,'/attachments/')+13) FROM notes
+          WHERE rowid>? AND rowid<=? AND scopeKey='personal' AND content LIKE '%/attachments/%'
+        UNION ALL SELECT substr(t,instr(t,'/attachments/')+13) FROM rest WHERE t LIKE '%/attachments/%'
+      ) SELECT DISTINCT substr(t,1,53) AS tail FROM rest`, [from, from + 200]);
+      // 旧版写进正文的本机路径，编号前面多一段 16 位的账号标识。
+      for (const { tail } of tails) for (const id of ids) if (tail.startsWith(id) || tail.startsWith(id, 17)) ids.delete(id);
+    }
+    const dayAgo = Date.now() - 86_400_000;
+    return rows.filter((row) => ids.has(String(row.id)) && (parseServerTime(String(row.createdAt))?.getTime() ?? 0) <= dayAgo);
   };
   const noteReferences = async (noteId: string): Promise<Set<string>> => {
     const note = (await db.query<{ content: string | null }>("SELECT content FROM notes WHERE scopeKey='personal' AND id=?", [noteId]))[0];
@@ -625,11 +649,13 @@ export function installMobileLocalModuleBridge(
     // Keep persisted content portable; the attachment bridge resolves this ID locally.
     return { ...await toFileItem(row), url: `/api/attachments/${id}` };
   };
-  target.files.stats = async ():Promise<FileStats>=>{const rows=await fileRows();const images=rows.filter((row)=>String(row.mimeType).startsWith("image/"));const files=rows.filter((row)=>!String(row.mimeType).startsWith("image/"));const sum=(items:Array<Record<string,unknown>>)=>items.reduce((total,row)=>total+(Number(row.size)||0),0);const byMime=[...new Set(rows.map((row)=>String(row.mimeType)))].map((mime)=>{const items=rows.filter((row)=>row.mimeType===mime);return {mime,count:items.length,bytes:sum(items)};});return {total:rows.length,totalBytes:sum(rows),images:{count:images.length,bytes:sum(images)},files:{count:files.length,bytes:sum(files)},unreferenced:{count:0,bytes:0},myUploads:{total:rows.length,referenced:rows.length,unreferenced:0},storage:{mode:"local",driver:"local",source:"default"},byMime};};
+  target.files.stats = async ():Promise<FileStats>=>{const rows=await fileRows();const uploads=rows.filter(isManualUpload).length;const images=rows.filter((row)=>String(row.mimeType).startsWith("image/"));const files=rows.filter((row)=>!String(row.mimeType).startsWith("image/"));const sum=(items:Array<Record<string,unknown>>)=>items.reduce((total,row)=>total+(Number(row.size)||0),0);const byMime=[...new Set(rows.map((row)=>String(row.mimeType)))].map((mime)=>{const items=rows.filter((row)=>row.mimeType===mime);return {mime,count:items.length,bytes:sum(items)};});return {total:rows.length,totalBytes:sum(rows),images:{count:images.length,bytes:sum(images)},files:{count:files.length,bytes:sum(files)},unreferenced:{count:0,bytes:0},myUploads:{total:uploads,referenced:uploads,unreferenced:0},storage:{mode:"local",driver:"local",source:"default"},byMime};};
   target.files.list = async (params:Record<string,unknown>={}):Promise<FileListResponse>=>{
     if (["tagIds", "minSize", "maxSize", "createdBefore", "referenceState", "duplicateOnly"].some((key) => params[key] !== undefined)) await unsupportedOrganization();
     let rows=await fileRows(!!params.noteId);
     if(params.noteId){const noteId=String(params.noteId),referenced=await noteReferences(noteId);rows=rows.filter((row)=>row.noteId===noteId||referenced.has(String(row.id).toLowerCase()));}
+    if(params.filter==="myUploads")rows=rows.filter(isManualUpload);
+    if(params.filter==="unreferenced")rows=await unreferencedRows(rows);
     if(params.category)rows=rows.filter((row)=>(String(row.mimeType).startsWith("image/")?"image":"file")===params.category);
     if(params.fileKind)rows=rows.filter((row)=>assetFileKind(String(row.mimeType))===params.fileKind);
     if(params.q)rows=rows.filter((row)=>String(row.filename).toLowerCase().includes(String(params.q).toLowerCase()));

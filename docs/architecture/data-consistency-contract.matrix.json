@@ -1311,7 +1311,9 @@
         { "file": "backend/tests/share-guest-edit.test.ts", "case": "笔记移到回收站后分享链接打不开也存不进去，恢复后照常" },
         { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-007: 删除本机账号不会让服务器也删除数据" },
         { "file": "backend/tests/sync-v2-account-isolation.test.ts", "case": "DCC-007: 删除账号并转移数据时，转给同步账号的会上传，从同步账号转走的不会删掉服务器上的" },
-        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004 / DCC-007: 别处移进回收站、这边还在写，写的内容不会跟着消失，选保留就恢复成一篇正常的笔记" }
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-004 / DCC-007: 别处移进回收站、这边还在写，写的内容不会跟着消失，选保留就恢复成一篇正常的笔记" },
+        { "file": "frontend/src/lib/__tests__/mobileFileFilters.test.ts", "case": "DCC-007: 手机上选“未引用”时，只列正文、回收站和脑图都没用到的文件" },
+        { "file": "backend/tests/unreferenced-attachments.test.ts", "case": "DCC-007: 只列正文、脑图、别的空间都没用到，且上传满一天的文件" }
       ]
     },
     {
