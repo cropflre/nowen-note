@@ -34,15 +34,16 @@
  *   import { TextStyleKit } from "@/components/FontSizeExtension";
  *   useEditor({ extensions: [..., ...TextStyleKit] })
  */
-import { Extension, type CommandProps, type RawCommands } from "@tiptap/core";
+import { Extension, type CommandProps, type GlobalAttributes, type RawCommands } from "@tiptap/core";
 import { DOMSerializer } from "@tiptap/pm/model";
 import {
   TextStyle,
-  Color,
+  Color as ColorBase,
   FontFamily as FontFamilyBase,
   FontSize as FontSizeBase,
 } from "@tiptap/extension-text-style";
 import { hasLowContrastOnDark } from "@/lib/pasteForegroundColor";
+import { withoutThemeStyles } from "@/lib/themeTextStyle";
 import { TableFidelityExtension } from "@/components/extensions/TableFidelityExtensions";
 import { RichTextLayoutExtensions } from "@/components/extensions/RichTextLayoutExtensions";
 
@@ -71,6 +72,13 @@ const EditorTextStyle = TextStyle.extend({
   },
 });
 
+/** Tiptap 运行时把父扩展的定义放在 this.parent 上，类型里没有声明。 */
+function ownStylesOnly(this: { name: string; parent?: () => GlobalAttributes }) {
+  return withoutThemeStyles(this.parent?.() ?? []);
+}
+
+const Color = ColorBase.extend({ addGlobalAttributes: ownStylesOnly });
+
 /** 字体族值合法性校验：阻止 CSS 注入与超长属性，仅允许标准字体名与逗号分隔回退栈 */
 const FORBIDDEN_FONT_FAMILY_RE = /[;{}<>\\]|url\s*\(|expression\s*\(|import\b|[\r\n\t]/i;
 const SAFE_FONT_FAMILY_RE = /^[\p{L}\p{N}\s,'"\-_]+$/u;
@@ -89,6 +97,8 @@ export function normalizeSafeFontFamily(raw: unknown): string | null {
 }
 
 const FontFamily = FontFamilyBase.extend({
+  addGlobalAttributes: ownStylesOnly,
+
   addCommands() {
     const parentCommands = (this as any).parent?.() ?? {};
     return {
@@ -131,6 +141,8 @@ export function isValidFontSize(raw: string): boolean {
  *   - 注册 Mod-Shift-X 清除全部 inline 文本格式快捷键
  */
 const FontSize = FontSizeBase.extend({
+  addGlobalAttributes: ownStylesOnly,
+
   addCommands() {
     // Tiptap 运行时注入父扩展命令，但此处的 this 类型未声明 parent。
     const parentCommands = (this as typeof this & { parent?: () => Partial<RawCommands> }).parent?.() ?? {};

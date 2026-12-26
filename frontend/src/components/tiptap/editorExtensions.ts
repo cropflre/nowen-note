@@ -6,6 +6,7 @@ import VoiceMemoBlock from "@/components/VoiceMemoBlock";
 import { VoiceMemo } from "@/components/VoiceMemoExtension";
 import StarterKit from "@tiptap/starter-kit";
 import { EmptyEditorPlaceholder } from "../extensions/EmptyEditorPlaceholder";
+import { SoftKeyboardExtension } from "../extensions/SoftKeyboardExtension";
 import Image from "@tiptap/extension-image";
 import { createResizableImageNodeView } from "../ResizableImageView";
 import { CodeBlock, type CodeBlockOptions } from "@tiptap/extension-code-block";
@@ -88,6 +89,7 @@ if (!(ProseMirrorNode.prototype as any)[RESOLVE_PATCHED]) {
 export function createEditorExtensions(keyboard: Extension, slash: Extension, t: TFunction): Extensions {
   return [
     AiProvenanceMark,
+    SoftKeyboardExtension,
     keyboard,
     StarterKit.configure({
       codeBlock: false,

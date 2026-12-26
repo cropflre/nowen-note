@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { VirtualRichTextSection, VirtualTiptapNode } from "@/lib/virtualRichTextDocument";
+import { SoftKeyboardExtension } from "@/components/extensions/SoftKeyboardExtension";
 import { cn } from "@/lib/utils";
 
 interface VirtualRichTextSectionEditorProps {
@@ -61,6 +62,7 @@ export default function VirtualRichTextSectionEditor({
 
   const editor = useEditor({
     extensions: [
+      SoftKeyboardExtension,
       StarterKit.configure({
         heading: { levels: [1, 2, 3, 4, 5, 6] },
       }),

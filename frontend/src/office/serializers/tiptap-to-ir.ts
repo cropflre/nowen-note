@@ -43,6 +43,7 @@ import type {
   HyperlinkNode,
   ImageNode,
 } from "../ir/document";
+import { isThemeStyle } from "../../lib/themeTextStyle";
 
 // ---------------------------------------------------------------------------
 // Tiptap JSON 形态（结构化但不保证字段全有，所以用 any 派生 + 防御性读取）
@@ -498,7 +499,7 @@ function textRunFromTip(node: TipNode): RunNode | HyperlinkNode {
         if (fontSize) props.fontSize = fontSize;
         // 字体
         const ff = m.attrs?.fontFamily as string | undefined;
-        if (ff) props.fontFamily = ff;
+        if (ff && !isThemeStyle(ff)) props.fontFamily = ff;
         break;
       }
       case "link":

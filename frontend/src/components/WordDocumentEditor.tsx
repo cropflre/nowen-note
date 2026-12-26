@@ -59,6 +59,7 @@ import type {
 import { useFlushOnUnmount } from "@/components/editors/useFlushOnUnmount";
 import { useNarrowEditor } from "@/components/editors/useNarrowEditor";
 import { TableRowWithHeight } from "@/components/extensions/TableRowResizable";
+import { SoftKeyboardExtension } from "@/components/extensions/SoftKeyboardExtension";
 import {
   DEFAULT_WORD_PAGE_SETUP,
   WordImage,
@@ -280,6 +281,7 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
   const extensions = useMemo(
     () => [
       ...getRichTextExtensions(),
+      SoftKeyboardExtension,
       StarterKit.configure({
         heading: { levels: [1, 2, 3, 4, 5, 6] },
         underline: false,

@@ -3,6 +3,8 @@ package com.nowen.note;
 import android.content.Context;
 import android.util.AttributeSet;
 import android.view.ActionMode;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
 import com.getcapacitor.CapacitorWebView;
 
 /**
@@ -26,5 +28,11 @@ public class NoSelectionActionModeWebView extends CapacitorWebView {
     @Override
     public ActionMode startActionMode(ActionMode.Callback callback, int type) {
         return super.startActionMode(callback, type);
+    }
+
+    @Override
+    public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
+        InputConnection connection = super.onCreateInputConnection(outAttrs);
+        return connection == null ? null : new StartBackspaceConnection(connection);
     }
 }

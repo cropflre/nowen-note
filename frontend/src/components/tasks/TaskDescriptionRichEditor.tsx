@@ -29,6 +29,7 @@ import {
   Table2,
   Undo2,
 } from "lucide-react";
+import { SoftKeyboardExtension } from "@/components/extensions/SoftKeyboardExtension";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import {
@@ -98,6 +99,7 @@ export default function TaskDescriptionRichEditor({ taskId, value, placeholder, 
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
+      SoftKeyboardExtension,
       StarterKit.configure({ codeBlock: false }),
       Placeholder.configure({ placeholder }),
       Image.configure({ inline: false, allowBase64: false }),
