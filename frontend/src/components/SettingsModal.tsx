@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { Activity, Palette, Shield, Database, X, Camera, Save, Loader2, Trash2, Upload, Type, Check, ChevronDown, Globe, Bot, Users, Info, ExternalLink, Heart, Sparkles, RefreshCw, ZoomIn, Key, Keyboard, Building2, BookOpen, SlidersHorizontal, Download, FolderSync, Mail, Workflow, Blocks, Star, Share2, Copy, Server, WifiOff, Layers, Compass, ArrowUpRight, FileText, Rocket, Clock, ScrollText } from "lucide-react";
+import { Activity, Palette, Shield, Database, X, Camera, Save, Loader2, Trash2, Upload, Type, Check, ChevronDown, Globe, Bot, Users, Info, ExternalLink, Heart, Sparkles, RefreshCw, ZoomIn, Key, Keyboard, Building2, SlidersHorizontal, Download, FolderSync, Mail, Workflow, Blocks, Star, Share2, Copy, Server, WifiOff, Layers, Compass, ArrowUpRight, FileText, Rocket, Clock, ScrollText } from "lucide-react";
 import PluginManagementPanel from "@/components/PluginManagementPanel";
 import LanguageSelect from "@/components/LanguageSelect";
 import { useTranslation } from "react-i18next";
@@ -959,33 +959,7 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
         </button>
       )}
 
-      {/* 6. 作者故事 */}
-
-      <button
-        type="button"
-        onClick={() => setShowAuthorStory(true)}
-        className="nowen-settings-card nowen-settings-card--interactive group/story flex w-full items-start justify-between gap-3 rounded-2xl border-amber-500/20 bg-gradient-to-br from-amber-500/[0.08] via-white to-orange-500/[0.04] p-3 text-left hover:border-amber-400/50 dark:from-amber-500/[0.10] dark:via-zinc-900/70 dark:to-orange-500/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-      >
-        <div className="flex items-start gap-3 min-w-0">
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400/25 to-orange-500/15 text-amber-700 ring-1 ring-inset ring-amber-500/25 transition-transform duration-200 motion-safe:group-hover/story:scale-110 motion-safe:group-hover/story:-rotate-6 dark:text-amber-300">
-            <BookOpen size={17} aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              {t('about.authorStory')}
-              <ArrowUpRight size={13} className="text-amber-600 transition-transform motion-safe:group-hover/story:translate-x-0.5 motion-safe:group-hover/story:-translate-y-0.5 dark:text-amber-300/70" aria-hidden />
-            </div>
-            <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-              {t('about.authorStoryDesc')}
-            </p>
-            <span className="mt-1 inline-flex items-center text-[11px] font-medium text-amber-700 dark:text-amber-300">
-              {t('about.authorStoryAction')} →
-            </span>
-          </div>
-        </div>
-      </button>
-
-      {/* 7. 温暖情感高光卡：支持持续开源 / 打赏 */}
+      {/* 6. 支持持续开源 / 打赏 */}
       <div className="relative overflow-hidden rounded-2xl border border-rose-500/25 bg-gradient-to-br from-rose-500/[0.08] via-white to-amber-500/[0.06] shadow-xs dark:from-rose-500/[0.12] dark:via-zinc-900/75 dark:to-amber-500/[0.08]">
         <button
           type="button"
@@ -1106,7 +1080,7 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
         </div>
       </a>
 
-      {/* 8. 开源协议与底部收尾 */}
+      {/* 7. 开源协议与作者感言 */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200/70 bg-zinc-50/50 px-4 py-3 text-xs dark:border-zinc-800/70 dark:bg-zinc-900/40">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-zinc-500 dark:text-zinc-400">
           <span className="font-medium text-zinc-700 dark:text-zinc-300">{t('about.openSource')}</span>
@@ -1121,6 +1095,16 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
           </a>
           <span>·</span>
           <SourceLink />
+          <span className="inline-flex items-center gap-2">
+            <span aria-hidden>·</span>
+            <button
+              type="button"
+              onClick={() => setShowAuthorStory(true)}
+              className="-my-1 rounded py-1 text-[11px] underline-offset-2 transition-colors hover:text-accent-primary hover:underline focus-visible:ring-2 focus-visible:ring-accent-primary"
+            >
+              {t('about.authorStory')}
+            </button>
+          </span>
         </div>
         <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
           {t('about.madeWith')}
