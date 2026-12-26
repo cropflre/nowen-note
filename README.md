@@ -501,6 +501,8 @@ npm run build:all
 
 Nowen Note 基于 [GNU General Public License v3.0](./LICENSE) 开源。
 
+未来双许可证方向：[AGPLv3 + 独立商业授权提案（尚未生效）](./docs/LICENSING-PROPOSAL.md)。现行 GPLv3 不变。
+
 <!-- CHANGELOG:BEGIN -->
 <!-- 详细版本记录请查看 CHANGELOG.md；README 仅维护稳定能力与近期重点增强。 -->
 <!-- CHANGELOG:END -->
