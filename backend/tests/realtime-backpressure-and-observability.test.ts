@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import {
   EPHEMERAL_DROP_BUFFERED_BYTES,
   MAX_WS_BUFFERED_BYTES,
+  MAX_WS_PENDING_BYTES,
   evaluateRealtimeBackpressure,
 } from "../src/services/realtime.js";
 import {
@@ -13,16 +14,31 @@ import {
 } from "../src/services/runtime-observability.js";
 
 test("E10 realtime backpressure drops ephemeral frames above 256KiB and closes stalled sockets above 4MiB", () => {
-  assert.equal(evaluateRealtimeBackpressure(0, "y:awareness"), "send");
-  assert.equal(evaluateRealtimeBackpressure(EPHEMERAL_DROP_BUFFERED_BYTES + 1, "y:awareness"), "drop_ephemeral");
-  assert.equal(evaluateRealtimeBackpressure(EPHEMERAL_DROP_BUFFERED_BYTES + 1, "presence"), "drop_ephemeral");
-  assert.equal(evaluateRealtimeBackpressure(EPHEMERAL_DROP_BUFFERED_BYTES + 1, "pong"), "drop_ephemeral");
-  // Real document edits must NOT be dropped between 256KiB and 4MiB
-  assert.equal(evaluateRealtimeBackpressure(EPHEMERAL_DROP_BUFFERED_BYTES + 1, "y:update"), "send");
-  assert.equal(evaluateRealtimeBackpressure(EPHEMERAL_DROP_BUFFERED_BYTES + 1, "y:ack"), "send");
+  const cursor = { type: "presence", noteId: "n", cursorUpdate: {} } as const;
+  const people = { type: "presence", noteId: "n", users: [] } as const;
+  assert.equal(evaluateRealtimeBackpressure(0, { type: "y:awareness" }), "send");
+  for (const msg of [{ type: "y:awareness" }, { type: "pong" }, cursor] as const) {
+    assert.equal(evaluateRealtimeBackpressure(EPHEMERAL_DROP_BUFFERED_BYTES + 1, msg), "drop_ephemeral", msg.type);
+  }
+  // Real document edits must NOT be dropped between 256KiB and 4MiB, nor the list of people on the note:
+  // nothing sends it again until someone comes or goes.
+  for (const msg of [{ type: "y:update" }, { type: "y:ack" }, people] as const) {
+    assert.equal(evaluateRealtimeBackpressure(EPHEMERAL_DROP_BUFFERED_BYTES + 1, msg), "send", msg.type);
+  }
   // Any frame above 4MiB closes the stalled socket so server RSS stays bounded
-  assert.equal(evaluateRealtimeBackpressure(MAX_WS_BUFFERED_BYTES + 1, "y:update"), "close_stalled");
-  assert.equal(evaluateRealtimeBackpressure(MAX_WS_BUFFERED_BYTES + 1, "y:awareness"), "close_stalled");
+  assert.equal(evaluateRealtimeBackpressure(MAX_WS_BUFFERED_BYTES + 1, { type: "y:update" }), "close_stalled");
+  assert.equal(evaluateRealtimeBackpressure(MAX_WS_BUFFERED_BYTES + 1, { type: "y:awareness" }), "close_stalled");
+});
+
+test("a requested whole document on its way is no backlog, what waits behind it is", () => {
+  const document = 20 * 1024 * 1024;
+  assert.equal(evaluateRealtimeBackpressure(document, { type: "y:awareness" }, 0), "send");
+  assert.equal(evaluateRealtimeBackpressure(document, { type: "y:awareness" }, EPHEMERAL_DROP_BUFFERED_BYTES + 1), "drop_ephemeral");
+  assert.equal(evaluateRealtimeBackpressure(document, { type: "y:update" }, MAX_WS_BUFFERED_BYTES + 1), "close_stalled");
+  // Once the document has arrived, what was sent since no longer counts.
+  assert.equal(evaluateRealtimeBackpressure(0, { type: "y:update" }, document), "send");
+  // Asking again and again without reading has a limit as well.
+  assert.equal(evaluateRealtimeBackpressure(MAX_WS_PENDING_BYTES + 1, { type: "y:sync" }, 0), "close_stalled");
 });
 
 test("E11 runtime observability redacts query params and enforces admin-only access on /runtime", async () => {

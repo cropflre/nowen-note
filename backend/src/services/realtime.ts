@@ -92,11 +92,19 @@ const rooms = new Map<string, Set<string>>();
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const CLIENT_TIMEOUT_MS = 60_000;
-/** 慢客户端发送缓冲超过 256 KiB 时丢弃可丢弃的临时态帧（presence/awareness/pong），避免拖垮协同正文。 */
+/** 慢客户端积压超过 256 KiB 时丢弃可丢弃的临时态帧（光标/awareness/pong），避免拖垮协同正文。 */
 export const EPHEMERAL_DROP_BUFFERED_BYTES = 256 * 1024;
-/** 发送缓冲超过 4 MiB 视为僵尸/卡死连接，主动断开由客户端重连后按 Yjs stateVector 无损补齐。 */
+/** 积压超过 4 MiB 视为僵尸/卡死连接，主动断开由客户端重连后按 Yjs stateVector 无损补齐。 */
 export const MAX_WS_BUFFERED_BYTES = 4 * 1024 * 1024;
-const EPHEMERAL_FRAME_TYPES = new Set<ServerMessage["type"]>(["y:awareness", "presence", "pong"]);
+/** 连同页面自己要的整篇内容在内，一个连接最多占用这么多发送缓冲。 */
+export const MAX_WS_PENDING_BYTES = 64 * 1024 * 1024;
+/**
+ * 整篇协同内容可能有几 MiB，外网慢的时候要传一阵子。它是页面自己要的，还在路上不算积压，
+ * 只算排在它后面的消息；否则大篇笔记每次都传到一半就被断开，重连后又从头传，永远打不开。
+ */
+const REQUESTED_REPLY_TYPES = new Set<ServerMessage["type"]>(["y:sync", "y:sync-step2"]);
+/** 每个连接最近一次整篇应答之后又送出的字节数；没有应答过就是送出的总数。 */
+const bytesAfterReply = new WeakMap<WebSocket, number>();
 
 let heartbeatTimer: NodeJS.Timeout | null = null;
 let droppedEphemeralFrames = 0;
@@ -104,14 +112,18 @@ let backpressureClosed = 0;
 
 export type BackpressureAction = "send" | "drop_ephemeral" | "close_stalled";
 
+/** 光标、心跳这类消息过后还会再来，少一条没有影响。完整的在线名单不行：丢了就一直显示错的人。 */
+const isEphemeral = (msg: ServerMessage) =>
+  msg.type === "y:awareness" || msg.type === "pong" || (msg.type === "presence" && !msg.users);
+
 export function evaluateRealtimeBackpressure(
   bufferedAmount: number,
-  type: ServerMessage["type"],
+  msg: ServerMessage,
+  afterReply = bufferedAmount,
 ): BackpressureAction {
-  if (bufferedAmount > MAX_WS_BUFFERED_BYTES) return "close_stalled";
-  if (bufferedAmount > EPHEMERAL_DROP_BUFFERED_BYTES && EPHEMERAL_FRAME_TYPES.has(type)) {
-    return "drop_ephemeral";
-  }
+  const backlog = Math.min(bufferedAmount, afterReply);
+  if (bufferedAmount > MAX_WS_PENDING_BYTES || backlog > MAX_WS_BUFFERED_BYTES) return "close_stalled";
+  if (backlog > EPHEMERAL_DROP_BUFFERED_BYTES && isEphemeral(msg)) return "drop_ephemeral";
   return "send";
 }
 
@@ -119,9 +131,11 @@ function genId(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
-function sendSerialized(ws: WebSocket, type: ServerMessage["type"], serialized: string, connectionId?: string) {
+/** 广播给多人时先序列化一次，由 serialized 传进来。 */
+function send(ws: WebSocket, msg: ServerMessage, connectionId?: string, serialized = JSON.stringify(msg)) {
   if (ws.readyState !== WebSocket.OPEN) return;
-  const action = evaluateRealtimeBackpressure(ws.bufferedAmount || 0, type);
+  const afterReply = bytesAfterReply.get(ws) ?? 0;
+  const action = evaluateRealtimeBackpressure(ws.bufferedAmount, msg, afterReply);
   if (action === "drop_ephemeral") {
     droppedEphemeralFrames += 1;
     return;
@@ -132,28 +146,9 @@ function sendSerialized(ws: WebSocket, type: ServerMessage["type"], serialized: 
     if (connectionId) cleanupClient(connectionId);
     return;
   }
+  bytesAfterReply.set(ws, REQUESTED_REPLY_TYPES.has(msg.type) ? 0 : afterReply + Buffer.byteLength(serialized));
   try {
     ws.send(serialized);
-  } catch (e) {
-    console.warn("[realtime] send failed:", e);
-  }
-}
-
-function send(ws: WebSocket, msg: ServerMessage, connectionId?: string) {
-  if (ws.readyState !== WebSocket.OPEN) return;
-  const action = evaluateRealtimeBackpressure(ws.bufferedAmount || 0, msg.type);
-  if (action === "drop_ephemeral") {
-    droppedEphemeralFrames += 1;
-    return;
-  }
-  if (action === "close_stalled") {
-    backpressureClosed += 1;
-    try { ws.close(1008, "backpressure"); } catch {}
-    if (connectionId) cleanupClient(connectionId);
-    return;
-  }
-  try {
-    ws.send(JSON.stringify(msg));
   } catch (e) {
     console.warn("[realtime] send failed:", e);
   }
@@ -220,7 +215,7 @@ function broadcastRoom(room: string, msg: ServerMessage, excludeConnectionId?: s
       continue;
     }
     serialized ??= JSON.stringify(msg);
-    sendSerialized(client.ws, msg.type, serialized, cid);
+    send(client.ws, msg, cid, serialized);
   }
 }
 
@@ -815,7 +810,7 @@ export function broadcastToUser(userId: string, msg: ServerMessage) {
       outgoing = hideLockedNoteText(msg);
       serialized = JSON.stringify(outgoing);
     }
-    sendSerialized(client.ws, outgoing.type, serialized!, cid);
+    send(client.ws, outgoing, cid, serialized!);
   }
 }
 
