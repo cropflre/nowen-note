@@ -1,0 +1,397 @@
+{
+  "kind": "browser",
+  "cpuSlowdown": 1,
+  "network": "none",
+  "environment": {
+    "measuredAt": "2026-12-26T11:01:32.488Z",
+    "commit": "8d89e9088a7a8b6087cb1072971d5b78e1a0020e",
+    "dirty": false,
+    "version": "1.6.7",
+    "node": "v24.22.1",
+    "os": "Darwin 27.4.0 arm64",
+    "cpu": "Apple M5",
+    "cores": 10,
+    "memoryGB": 16,
+    "load": [
+      3.19,
+      3.79,
+      3.81
+    ],
+    "browser": "153.0.8010.12",
+    "viewport": "1440x960"
+  },
+  "library": {
+    "notes": 10028,
+    "notebooks": 1007,
+    "knowledge_tree_nodes": 11035,
+    "tags": 2003,
+    "note_tags": 14993,
+    "favorites": 201,
+    "note_versions": 3000,
+    "attachments": 300
+  },
+  "startup": {
+    "cold": {
+      "fcp": {
+        "n": 7,
+        "p50": 464,
+        "p95": 524,
+        "p99": 524,
+        "max": 524
+      },
+      "splashGone": {
+        "n": 7,
+        "p50": 1072.3,
+        "p95": 1101.2,
+        "p99": 1101.2,
+        "max": 1101.2
+      },
+      "treeReady": {
+        "n": 7,
+        "p50": 1563.7,
+        "p95": 1793,
+        "p99": 1793,
+        "max": 1793
+      },
+      "settled": {
+        "n": 7,
+        "p50": 3585.9,
+        "p95": 3989.7,
+        "p99": 3989.7,
+        "max": 3989.7
+      },
+      "blocking": {
+        "n": 7,
+        "p50": 2,
+        "p95": 7,
+        "p99": 7,
+        "max": 7
+      },
+      "longest": {
+        "n": 7,
+        "p50": 52,
+        "p95": 57,
+        "p99": 57,
+        "max": 57
+      },
+      "script": {
+        "n": 7,
+        "p50": 219.6,
+        "p95": 249.3,
+        "p99": 249.3,
+        "max": 249.3
+      },
+      "scripts": {
+        "n": 7,
+        "p50": 146,
+        "p95": 146,
+        "p99": 146,
+        "max": 146
+      },
+      "scriptKB": {
+        "n": 7,
+        "p50": 2170.1,
+        "p95": 2170.1,
+        "p99": 2170.1,
+        "max": 2170.1
+      },
+      "requests": {
+        "n": 7,
+        "p50": 198,
+        "p95": 199,
+        "p99": 199,
+        "max": 199
+      },
+      "api": {
+        "n": 7,
+        "p50": 40,
+        "p95": 41,
+        "p99": 41,
+        "max": 41
+      },
+      "apiKB": {
+        "n": 7,
+        "p50": 13033.3,
+        "p95": 13034.3,
+        "p99": 13034.3,
+        "max": 13034.3
+      },
+      "commits": {
+        "n": 7,
+        "p50": 39,
+        "p95": 46,
+        "p99": 46,
+        "max": 46
+      },
+      "nodes": {
+        "n": 7,
+        "p50": 1339,
+        "p95": 1339,
+        "p99": 1339,
+        "max": 1339
+      },
+      "heapMB": {
+        "n": 7,
+        "p50": 30.2,
+        "p95": 30.4,
+        "p99": 30.4,
+        "max": 30.4
+      }
+    },
+    "warm": {
+      "fcp": {
+        "n": 7,
+        "p50": 436,
+        "p95": 480,
+        "p99": 480,
+        "max": 480
+      },
+      "splashGone": {
+        "n": 7,
+        "p50": 1074.5,
+        "p95": 1105.3,
+        "p99": 1105.3,
+        "max": 1105.3
+      },
+      "treeReady": {
+        "n": 7,
+        "p50": 1105.4,
+        "p95": 1744.2,
+        "p99": 1744.2,
+        "max": 1744.2
+      },
+      "settled": {
+        "n": 7,
+        "p50": 1230.1,
+        "p95": 1859.5,
+        "p99": 1859.5,
+        "max": 1859.5
+      },
+      "blocking": {
+        "n": 7,
+        "p50": 0,
+        "p95": 10,
+        "p99": 10,
+        "max": 10
+      },
+      "longest": {
+        "n": 7,
+        "p50": 0,
+        "p95": 60,
+        "p99": 60,
+        "max": 60
+      },
+      "script": {
+        "n": 7,
+        "p50": 212.2,
+        "p95": 255.3,
+        "p99": 255.3,
+        "max": 255.3
+      },
+      "scripts": {
+        "n": 7,
+        "p50": 146,
+        "p95": 146,
+        "p99": 146,
+        "max": 146
+      },
+      "scriptKB": {
+        "n": 7,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0,
+        "max": 0
+      },
+      "requests": {
+        "n": 7,
+        "p50": 195,
+        "p95": 195,
+        "p99": 195,
+        "max": 195
+      },
+      "api": {
+        "n": 7,
+        "p50": 37,
+        "p95": 37,
+        "p99": 37,
+        "max": 37
+      },
+      "apiKB": {
+        "n": 7,
+        "p50": 2551.3,
+        "p95": 2551.3,
+        "p99": 2551.3,
+        "max": 2551.3
+      },
+      "commits": {
+        "n": 7,
+        "p50": 31,
+        "p95": 36,
+        "p99": 36,
+        "max": 36
+      },
+      "nodes": {
+        "n": 7,
+        "p50": 1339,
+        "p95": 1339,
+        "p99": 1339,
+        "max": 1339
+      },
+      "heapMB": {
+        "n": 7,
+        "p50": 29,
+        "p95": 29.3,
+        "p99": 29.3,
+        "max": 29.3
+      }
+    }
+  },
+  "editor": {
+    "rich10k": {
+      "openMs": {
+        "n": 5,
+        "p50": 85.4,
+        "p95": 100.3,
+        "p99": 100.3,
+        "max": 100.3
+      },
+      "keyToPaintMs": {
+        "n": 60,
+        "p50": 9.6,
+        "p95": 19.7,
+        "p99": 21,
+        "max": 21
+      },
+      "perKey": {
+        "taskMs": 4.93,
+        "scriptMs": 2.17,
+        "layoutMs": 0.19,
+        "styleMs": 0.11
+      },
+      "longTasks": 0,
+      "commitsPerKey": 0.1,
+      "componentsPerKey": 0.1,
+      "typed": true,
+      "nodes": 1951
+    },
+    "rich100k": {
+      "openMs": {
+        "n": 5,
+        "p50": 149.6,
+        "p95": 189.5,
+        "p99": 189.5,
+        "max": 189.5
+      },
+      "keyToPaintMs": {
+        "n": 60,
+        "p50": 16.1,
+        "p95": 19.8,
+        "p99": 21.4,
+        "max": 21.4
+      },
+      "perKey": {
+        "taskMs": 8.3,
+        "scriptMs": 3.93,
+        "layoutMs": 0.55,
+        "styleMs": 0.13
+      },
+      "longTasks": 0,
+      "commitsPerKey": 0.1,
+      "componentsPerKey": 0.1,
+      "typed": true,
+      "nodes": 2963
+    },
+    "markdown100k": {
+      "openMs": {
+        "n": 5,
+        "p50": 102.3,
+        "p95": 207.5,
+        "p99": 207.5,
+        "max": 207.5
+      },
+      "keyToPaintMs": {
+        "n": 60,
+        "p50": 18.4,
+        "p95": 21.4,
+        "p99": 23.8,
+        "max": 23.8
+      },
+      "perKey": {
+        "taskMs": 14.13,
+        "scriptMs": 8.52,
+        "layoutMs": 0.47,
+        "styleMs": 0.85
+      },
+      "longTasks": 0,
+      "commitsPerKey": 4,
+      "componentsPerKey": 43,
+      "typed": true,
+      "nodes": 1866
+    },
+    "complexRich": {
+      "openMs": {
+        "n": 5,
+        "p50": 210,
+        "p95": 273.6,
+        "p99": 273.6,
+        "max": 273.6
+      },
+      "keyToPaintMs": {
+        "n": 60,
+        "p50": 18.4,
+        "p95": 19.8,
+        "p99": 20.5,
+        "max": 20.5
+      },
+      "perKey": {
+        "taskMs": 8.36,
+        "scriptMs": 4.73,
+        "layoutMs": 0.29,
+        "styleMs": 0.11
+      },
+      "longTasks": 0,
+      "commitsPerKey": 0.1,
+      "componentsPerKey": 0.1,
+      "typed": true,
+      "nodes": 8295
+    }
+  },
+  "switch": {
+    "openMs": {
+      "n": 100,
+      "p50": 65.6,
+      "p95": 95,
+      "p99": 137.2,
+      "max": 170.6
+    },
+    "heapMB": [
+      58.7,
+      59.3,
+      59.5,
+      60.1,
+      60.9
+    ],
+    "apiPerSwitch": 7,
+    "commitsPerSwitch": 15.4,
+    "componentsPerSwitch": 1782
+  },
+  "idle": {
+    "seconds": 5,
+    "api": 0,
+    "commits": 0,
+    "rendered": 0
+  },
+  "treeScroll": {
+    "frameMs": {
+      "n": 120,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 16.8,
+      "max": 16.8
+    },
+    "slowFrames": 0,
+    "scrollHeight": 1284,
+    "mountedRows": 39
+  },
+  "pageErrors": []
+}
