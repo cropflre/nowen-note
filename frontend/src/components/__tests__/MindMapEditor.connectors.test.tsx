@@ -237,6 +237,20 @@ describe("mind map markers, relations and boundaries", () => {
     expect(data.boundaries).toEqual(mapData().boundaries);
   });
 
+  it("deletes a node from the toolbar menu, for phones without a Delete key", async () => {
+    const menuItem = (label: string) => [...host.querySelectorAll("[data-mindmap-floating-toolbar] button")].find((item) => item.textContent?.includes(label));
+    await click(node("root"));
+    await click(button("common.more"));
+    expect(menuItem("mindMap.copyNode")).toBeTruthy();
+    expect(menuItem("mindMap.deleteNode")).toBeUndefined();
+    await click(node("a"));
+    if (!menuItem("mindMap.deleteNode")) await click(button("common.more"));
+    await click(menuItem("mindMap.deleteNode"));
+    const data = await saved();
+    expect(data.root.children.map((item) => item.id)).toEqual(["b", "c"]);
+    expect(data.relations).toEqual([]);
+  });
+
   it("removes stale references after cut and paste", async () => {
     await click(node("a"));
     await clipboardEvent("cut");

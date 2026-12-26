@@ -1,6 +1,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { consumeMobileBack } from "@/lib/mobileBackNavigation";
 import { TaskSchedulePlanEditor } from "../TaskSchedulePlanEditor";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -128,5 +129,24 @@ describe("TaskSchedulePlanEditor", () => {
 
     expect(dialog.querySelector("[role='alert']")).toBeTruthy();
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("手机返回键和 Esc 只关掉计划窗口，正在保存时不关", async () => {
+    const onClose = vi.fn();
+    const show = (saving: boolean) => act(async () => {
+      root.render(<TaskSchedulePlanEditor open saving={saving} onClose={onClose} onSubmit={vi.fn()} />);
+    });
+    const escape = () => act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    await show(true);
+    expect(consumeMobileBack()).toBe(true);
+    await escape();
+    expect(onClose).not.toHaveBeenCalled();
+    await show(false);
+    expect(consumeMobileBack()).toBe(true);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await escape();
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

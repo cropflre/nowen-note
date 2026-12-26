@@ -1140,6 +1140,12 @@ function FloatingToolbar({
               onClick={(e) => { e.stopPropagation(); onCreateBoundary(); setShowMore(false); }}>
               <Square size={14} className="text-cyan-500" /> {t("mindMap.addBoundary")}
             </button>
+            {!isRoot && (
+              <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-500 hover:bg-red-500/10 transition-colors duration-150 ease-out"
+                onClick={(e) => { e.stopPropagation(); onDelete(); }}>
+                <Trash2 size={14} /> {t("mindMap.deleteNode")}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -2401,7 +2407,7 @@ export default function MindMapCenter({
         const key = resolveNodeAttachments(attachments).find(item => item.id === file.id)?.noteKey ?? Math.random().toString(36).slice(2, 12);
         return {
           attachments: attachments.map(item => item?.id === file.id ? { ...item, noteKey: key } : item),
-          note: note.slice(0, offset) + `![${file.name.replace(/[\[\]\\\r\n]/g, "")}](#${key})` + note.slice(offset),
+          note: note.slice(0, offset) + `![${file.name.replace(/[[\]\\\r\n]/g, "")}](#${key})` + note.slice(offset),
         };
       }
       if (!attachments) result = "limit";

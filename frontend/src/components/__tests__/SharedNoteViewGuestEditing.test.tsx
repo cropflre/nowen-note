@@ -473,6 +473,15 @@ describe("分享页访客编辑", () => {
       expect(await leave("beforeunload")).toBe(false);
     });
 
+    it("访客改了节点的字，原来的重点标记仍落在原来的字上", async () => {
+      content.mindmapData = JSON.stringify({ root: { id: "root", text: "二次函数", children: [], textMarks: [{ start: 2, end: 4, bold: true }] } });
+      await startEditing();
+      await rename("复习二次函数");
+      await press("保存修改");
+      const root = JSON.parse(content.mindmapData!).root;
+      expect(root).toMatchObject({ text: "复习二次函数", textMarks: [{ start: 4, end: 6, bold: true }] });
+    });
+
     it("导图保存期间接着改的不会丢，存完还能再存一次", async () => {
       await startEditing();
       await rename("第一次改");

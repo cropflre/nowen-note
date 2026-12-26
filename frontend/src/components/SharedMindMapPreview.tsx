@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Download, FileImage, Loader2, Maximize2, Plus, RotateCcw, Save, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import { buildMindMapSnapshot, parseMindMapSnapshotData, renderMindMapSnapshotBody } from "@/lib/mindMapSnapshot";
 import { getMindMapNodeStyle } from "@/lib/mindMapAppearance";
+import { rebaseMarks } from "@/lib/diagram/nodeContent";
 import { FLOW_EXPORT_TEXT_COLOR } from "@/lib/diagram/flowSnapshot";
 import { saveExportFile, svgToPngBlob } from "@/lib/diagram/exportImage";
 import { parseAiProvenance } from "@/lib/aiContentProvenance";
@@ -29,7 +30,7 @@ function cloneMindMapNode(node: MindMapNode): MindMapNode {
 }
 
 function updateNodeText(node: MindMapNode, targetId: string, text: string): MindMapNode {
-  if (node.id === targetId) return { ...node, text };
+  if (node.id === targetId) return { ...node, text, textMarks: rebaseMarks(node, text) };
   return {
     ...node,
     children: (node.children || []).map((child) => updateNodeText(child, targetId, text)),

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { CalendarDays, Clock3, Loader2, Plus, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 import { cn } from "@/lib/utils";
 import {
   SCHEDULE_TYPES,
@@ -174,14 +175,7 @@ export function TaskSchedulePlanEditor({
     }
   }, [initialPlan, open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !saving) onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, open, saving]);
+  const panelRef = useOverlayEscape<HTMLDivElement>(open, () => { if (!saving) onClose(); });
 
   if (!open) return null;
 
@@ -351,10 +345,12 @@ export function TaskSchedulePlanEditor({
       }}
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="schedule-plan-editor-title"
-        className="flex max-h-[min(88vh,820px)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-app-border/90 bg-app-surface shadow-2xl"
+        className="outline-none flex max-h-[min(88vh,820px)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-app-border/90 bg-app-surface shadow-2xl"
       >
         {/* Fixed Header */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-app-border px-5 py-4">

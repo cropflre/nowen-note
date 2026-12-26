@@ -62,7 +62,9 @@ export function applyMark(node: MindMapNode, range: Range, key: keyof MarkStyle 
   const selected = (run: Range) => run.start >= range.start && run.end <= range.end;
   const unset = key !== "clear" && runs.filter(selected).every(run => run[key] === (key === "color" ? color : true));
   const result: MindMapTextMark[] = [];
-  for (const { text: _, ...run } of runs) {
+  for (const piece of runs) {
+    const run: MindMapTextMark & { text?: string } = { ...piece };
+    delete run.text;
     if (selected(run)) {
       if (key === "clear") continue;
       if (unset) delete run[key];
@@ -70,7 +72,7 @@ export function applyMark(node: MindMapNode, range: Range, key: keyof MarkStyle 
       else run[key] = true;
     }
     if (!run.color && !flags.some(flag => run[flag])) continue;
-    const prev = result.at(-1);
+    const prev = result[result.length - 1];
     if (prev && prev.end === run.start && prev.color === run.color && flags.every(flag => prev[flag] === run[flag])) prev.end = run.end;
     else result.push(run);
   }
