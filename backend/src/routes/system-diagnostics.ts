@@ -11,6 +11,7 @@ import { isDesktopRuntime } from "../runtime/desktop-runtime.js";
 import { probeAttachmentStorage } from "../services/attachment-storage.js";
 import { getBackupManager } from "../services/backup.js";
 import { checkDatabase } from "../services/database-check.js";
+import { getRuntimeObservabilitySnapshot } from "../services/runtime-observability.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -68,6 +69,11 @@ app.get("/server", async (c) => {
     },
     legacyDesktopSync: legacyDesktopSync(),
   });
+});
+
+app.get("/runtime", (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.json(getRuntimeObservabilitySnapshot());
 });
 
 app.post("/database-check", async (c) => {

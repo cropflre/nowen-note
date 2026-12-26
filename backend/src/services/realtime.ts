@@ -92,14 +92,66 @@ const rooms = new Map<string, Set<string>>();
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const CLIENT_TIMEOUT_MS = 60_000;
+/** 慢客户端发送缓冲超过 256 KiB 时丢弃可丢弃的临时态帧（presence/awareness/pong），避免拖垮协同正文。 */
+export const EPHEMERAL_DROP_BUFFERED_BYTES = 256 * 1024;
+/** 发送缓冲超过 4 MiB 视为僵尸/卡死连接，主动断开由客户端重连后按 Yjs stateVector 无损补齐。 */
+export const MAX_WS_BUFFERED_BYTES = 4 * 1024 * 1024;
+const EPHEMERAL_FRAME_TYPES = new Set<ServerMessage["type"]>(["y:awareness", "presence", "pong"]);
+
 let heartbeatTimer: NodeJS.Timeout | null = null;
+let droppedEphemeralFrames = 0;
+let backpressureClosed = 0;
+
+export type BackpressureAction = "send" | "drop_ephemeral" | "close_stalled";
+
+export function evaluateRealtimeBackpressure(
+  bufferedAmount: number,
+  type: ServerMessage["type"],
+): BackpressureAction {
+  if (bufferedAmount > MAX_WS_BUFFERED_BYTES) return "close_stalled";
+  if (bufferedAmount > EPHEMERAL_DROP_BUFFERED_BYTES && EPHEMERAL_FRAME_TYPES.has(type)) {
+    return "drop_ephemeral";
+  }
+  return "send";
+}
 
 function genId(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
-function send(ws: WebSocket, msg: ServerMessage) {
+function sendSerialized(ws: WebSocket, type: ServerMessage["type"], serialized: string, connectionId?: string) {
   if (ws.readyState !== WebSocket.OPEN) return;
+  const action = evaluateRealtimeBackpressure(ws.bufferedAmount || 0, type);
+  if (action === "drop_ephemeral") {
+    droppedEphemeralFrames += 1;
+    return;
+  }
+  if (action === "close_stalled") {
+    backpressureClosed += 1;
+    try { ws.close(1008, "backpressure"); } catch {}
+    if (connectionId) cleanupClient(connectionId);
+    return;
+  }
+  try {
+    ws.send(serialized);
+  } catch (e) {
+    console.warn("[realtime] send failed:", e);
+  }
+}
+
+function send(ws: WebSocket, msg: ServerMessage, connectionId?: string) {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  const action = evaluateRealtimeBackpressure(ws.bufferedAmount || 0, msg.type);
+  if (action === "drop_ephemeral") {
+    droppedEphemeralFrames += 1;
+    return;
+  }
+  if (action === "close_stalled") {
+    backpressureClosed += 1;
+    try { ws.close(1008, "backpressure"); } catch {}
+    if (connectionId) cleanupClient(connectionId);
+    return;
+  }
   try {
     ws.send(JSON.stringify(msg));
   } catch (e) {
@@ -151,6 +203,7 @@ function broadcastRoom(room: string, msg: ServerMessage, excludeConnectionId?: s
   const set = rooms.get(room);
   if (!set) return;
   const noteId = room.startsWith("note:") ? room.slice(5) : null;
+  let serialized: string | null = null;
   for (const cid of Array.from(set)) {
     if (cid === excludeConnectionId) continue;
     const client = clients.get(cid);
@@ -166,7 +219,8 @@ function broadcastRoom(room: string, msg: ServerMessage, excludeConnectionId?: s
       }
       continue;
     }
-    send(client.ws, msg);
+    serialized ??= JSON.stringify(msg);
+    sendSerialized(client.ws, msg.type, serialized, cid);
   }
 }
 
@@ -754,10 +808,14 @@ export function broadcastWorkspaceUpdated(
 
 export function broadcastToUser(userId: string, msg: ServerMessage) {
   let outgoing: ServerMessage | null = null;
-  for (const [, client] of clients.entries()) {
+  let serialized: string | null = null;
+  for (const [cid, client] of clients.entries()) {
     if (client.info.userId !== userId) continue;
-    outgoing ??= hideLockedNoteText(msg);
-    send(client.ws, outgoing);
+    if (!outgoing) {
+      outgoing = hideLockedNoteText(msg);
+      serialized = JSON.stringify(outgoing);
+    }
+    sendSerialized(client.ws, outgoing.type, serialized!, cid);
   }
 }
 
@@ -765,6 +823,8 @@ export function getRealtimeStats() {
   return {
     clients: clients.size,
     rooms: rooms.size,
+    droppedEphemeralFrames,
+    backpressureClosed,
     roomDetails: Array.from(rooms.entries()).map(([name, set]) => ({
       name,
       size: set.size,

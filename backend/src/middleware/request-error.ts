@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { performance } from "node:perf_hooks";
 import type { Context, MiddlewareHandler } from "hono";
 import { safeErrorLog, toPublicApiError } from "../lib/app-error";
 import { safeRequestRoute } from "./request-logging";
 import { recordErrorLog } from "../services/error-logs";
+import { recordSlowRequest } from "../services/runtime-observability";
 import { redactLogStack, redactLogText } from "../lib/log-redaction";
 
 declare module "hono" {
@@ -26,8 +28,16 @@ export const requestErrorTracing: MiddlewareHandler = async (c, next) => {
   c.set("requestId", requestId);
   // Set before downstream execution so all normal and error responses have it.
   c.header("X-Request-Id", requestId);
+  const startedAt = performance.now();
   await next();
   c.header("X-Request-Id", requestId);
+  recordSlowRequest({
+    method: c.req.method,
+    route: c.req.routePath || c.req.path,
+    status: c.res?.status ?? 200,
+    durationMs: performance.now() - startedAt,
+    requestId,
+  });
 };
 
 export function handleUnhandledRequestError(error: Error, c: Context): Response {
