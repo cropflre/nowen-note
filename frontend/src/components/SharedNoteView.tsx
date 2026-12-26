@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { SourceLink } from "./SourceLink";
 import i18n from "@/i18n";
 import { Globe, Lock, AlertCircle, Loader2, FileText, MessageCircle, Send, RefreshCw, Edit3, Check, UserCircle2, ListTree, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -1660,6 +1661,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
           <Globe size={12} className="inline mr-1" />
           {siteConfig.shareFooterText?.trim() || t("sharedReader.footer")}
         </p>
+        <SourceLink />
       </footer>
 
       {/* 访客昵称输入弹窗：首次点击"开始编辑"或服务端要求昵称时出现 */}

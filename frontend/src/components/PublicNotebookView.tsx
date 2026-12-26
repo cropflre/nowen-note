@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
+import { SourceLink } from "./SourceLink";
 import appI18n from "@/i18n";
 import type { TFunction } from "i18next";
 import { formatAppDateTime } from "@/lib/dateTime";
@@ -212,6 +213,7 @@ function PublicNotebookIndex() {
             ))}
           </div>
         )}
+        <footer className="py-4 text-center"><SourceLink /></footer>
       </main>
     </div>
   );
@@ -774,6 +776,7 @@ function PublicNotebookReader({ token }: { token: string }) {
             </div>
           </aside>
         </div>
+        <footer className="py-4 text-center"><SourceLink /></footer>
       </main>
     </div>
   );

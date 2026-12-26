@@ -7,6 +7,7 @@ import { Activity, Palette, Shield, Database, X, Camera, Save, Loader2, Trash2, 
 import PluginManagementPanel from "@/components/PluginManagementPanel";
 import LanguageSelect from "@/components/LanguageSelect";
 import { useTranslation } from "react-i18next";
+import { SourceLink } from "./SourceLink";
 import defaultAppIcon from "@/assets/nowen-note-icon.svg";
 import { Browser } from "@capacitor/browser";
 import wechatSponsorQr from "@/assets/sponsor/weixin.jpg";
@@ -1108,13 +1109,15 @@ function AboutPanel({ onOpenEcosystem }: { onOpenEcosystem?: () => void }) {
           <span className="font-medium text-zinc-700 dark:text-zinc-300">{t('about.openSource')}</span>
           <span>·</span>
           <a
-            href="https://github.com/cropflre/nowen-note/blob/main/LICENSE"
+            href="https://www.gnu.org/licenses/agpl-3.0.html"
             target="_blank"
             rel="noopener noreferrer"
             className="hover:text-accent-primary hover:underline transition-colors"
           >
             {t('about.license')}
           </a>
+          <span>·</span>
+          <SourceLink />
         </div>
         <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
           {t('about.madeWith')}

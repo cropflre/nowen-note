@@ -73,7 +73,7 @@ To be honest, I have a day job. But in this era where AI tools amplify developer
 
 New users often ask me: *Will this project ever charge money? Is my data safe with you?*
 
-My answer hasn't changed: **`nowen-note` is fully open-sourced under GPL-3.0. It does not belong to any company. It belongs to you and the community.**
+**The Nowen Note Community Edition remains open source and free to self-host for individuals and organizations.** The project's own code is now available under AGPLv3 or a separate commercial agreement. Earlier GPLv3 grants remain valid.
 
 What it advocates is **purely self-hosted deployment**. All your journals, ideas, daily ramblings, and knowledge live inside the SQLite database on *your* NAS or server. No cloud vendor can peek at your data, and no one can lock you out of your own assets.
 
