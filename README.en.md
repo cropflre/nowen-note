@@ -497,6 +497,8 @@ Read the [author's note](./AUTHOR_STORY.md).
 
 Nowen Note is licensed under the [GNU General Public License v3.0](./LICENSE).
 
+Future licensing direction: [AGPLv3 + separate commercial licensing proposal (not effective)](./docs/LICENSING-PROPOSAL.md). The current GPLv3 license remains unchanged.
+
 <!-- CHANGELOG:BEGIN -->
 <!-- Detailed release history lives in CHANGELOG.md. Keep the README focused on stable capabilities and recent highlights. -->
 <!-- CHANGELOG:END -->
