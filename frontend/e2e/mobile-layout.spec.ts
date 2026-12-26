@@ -14,8 +14,10 @@ async function withinViewport(page: Page, locator: Locator) {
 async function navigate(page: Page, name: string) {
   if (page.viewportSize()!.width < 768) {
     const back = page.getByRole("button", { name: "返回", exact: true });
+    const menu = page.locator("button:visible").filter({ has: page.locator("svg.lucide-menu") }).first();
+    await expect(back.or(menu).first()).toBeVisible();
     if (await back.isVisible()) await back.click();
-    await page.locator("button:visible").filter({ has: page.locator("svg.lucide-menu") }).first().click();
+    await menu.click();
   }
   await page.getByRole("button", { name, exact: true }).click();
   if (name !== "设置") await expect(page.locator(".fixed.inset-y-0.left-0.z-50.w-screen")).toHaveCount(0);
@@ -137,7 +139,7 @@ for (const width of [320, 390, 430, 1280]) {
         localStorage.setItem("nowen-seen-version", version);
       }, { tokens, version });
       await page.goto("/");
-      await expect(page.getByRole("button", { name: "插入加密内容", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^(展开侧栏|返回|设置)$/ }).filter({ visible: true }).first()).toBeVisible();
     });
 
     test("files: compact grid, filters and list actions fit", async ({ page }) => {
@@ -174,8 +176,15 @@ for (const width of [320, 390, 430, 1280]) {
       expect((await breadcrumb.boundingBox())!.height).toBeLessThanOrEqual(40);
     });
 
-    test("AI: conversation drawer leaves chat width intact and composer remains visible", async ({ page }) => {
+    test("AI: conversation drawer leaves chat width intact and composer remains visible", async ({ page, request }) => {
       const title = "长对话标题".repeat(20);
+      // The entry appears only for a saved model that answers.
+      const saved = await request.put("/api/ai/settings", { headers: { Authorization: `Bearer ${tokens.token}` }, data: {
+        ai_provider: "openai", ai_api_url: "http://127.0.0.1:9/v1", ai_api_key: "fixture-only-key", ai_model: "layout-fixture",
+      } });
+      expect(saved.ok()).toBe(true);
+      await page.route("**/api/ai/test*", route => route.fulfill({ json: { success: true } }));
+      await page.reload();
       await page.route("**/api/ai/conversations", route => route.fulfill({ json: { conversations: [{ id: "layout-history", title, messageCount: 1, updatedAt: "2026-10-16T00:00:00Z" }] } }));
       await page.route("**/api/ai/chat-history?*", route => route.fulfill({ json: { conversationId: "layout-history", messages: [{ id: "layout-answer", role: "assistant", content: "长内容回归\n\nhttps://example.com/" + "a".repeat(240) + "\n\n```txt\n" + "wide-code".repeat(80) + "\n```\n\n| Column | Value |\n| --- | --- |\n| text | " + "wide-table".repeat(50) + " |", createdAt: "2026-10-16T00:00:00Z" }] } }));
       await navigate(page, "AI 问答");
@@ -214,6 +223,7 @@ for (const width of [320, 390, 430, 1280]) {
       await page.getByRole("button", { name: "用户管理", exact: true }).click();
       const card = page.locator("li").filter({ has: page.getByTitle("重置密码", { exact: true }) }).first();
       await expect(card).toBeVisible();
+      await card.getByTitle("删除用户", { exact: true }).scrollIntoViewIfNeeded();
       for (const title of ["编辑", "重置密码", "禁用账号", "删除用户"]) await withinViewport(page, card.getByTitle(title, { exact: true }));
       expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       await page.screenshot({ path: `node_modules/.cache/mobile-layout-results/user-cards-${width}.png` });

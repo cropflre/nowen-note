@@ -18,7 +18,7 @@ test("real product explorer: folders, masonry, details, move, upload queue and r
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "插入加密内容", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(展开侧栏|返回|设置)$/ }).filter({ visible: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "文件管理", exact: true }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.locator("main footer")).toContainText("103 个文件");
@@ -104,7 +104,7 @@ test("real product explorer: folders, masonry, details, move, upload queue and r
   }, { ...account, version: (JSON.parse(fs.readFileSync(path.resolve("../package.json"), "utf8")) as { version: string }).version });
   const english = await englishContext.newPage();
   await english.goto("http://127.0.0.1:4197/");
-  await expect(english.getByRole("button", { name: /Insert encrypted content|插入加密内容/, exact: true })).toBeVisible();
+  await expect(english.getByRole("button", { name: /^(Expand sidebar|Back|Settings)$/ }).filter({ visible: true }).first()).toBeVisible();
   await english.getByLabel("Files", { exact: true }).click();
   await expect(english.getByRole("heading", { name: "All files", exact: true })).toBeVisible();
   await english.screenshot({ path: path.join(evidence, "english-files.png") });

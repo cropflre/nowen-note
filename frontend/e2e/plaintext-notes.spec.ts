@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 
 const root = path.resolve("..");
 const electron = createRequire(import.meta.url)("electron") as string;
+const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version as string;
 const test = base.extend<{ server: string }>({
   server: async ({ browserName }, provide) => {
     void browserName;
@@ -45,12 +46,13 @@ for (const locale of ["zh-CN", "en"]) {
     const account = await accountResponse.json(), headers = { Authorization: `Bearer ${account.token}` };
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.goto(server);
-    await page.evaluate(language => { localStorage.setItem("i18nextLng", language); localStorage.setItem("nowen-seen-version", "1.5.1"); }, locale);
+    await page.evaluate(({ locale, version }) => { localStorage.setItem("i18nextLng", locale); localStorage.setItem("nowen-seen-version", version); }, { locale, version });
     await page.reload();
     await page.getByPlaceholder("admin", { exact: true }).fill("txt_user");
     await page.locator("input[type=password]").fill("txt-browser-test-password");
     await page.locator("button[type=submit]").click();
     await page.locator('[data-nowen-create-scope="root"]').filter({ visible: true }).click();
+    await page.getByRole("menu").getByRole("button", { name: locale === "zh-CN" ? "更多类型" : "More types", exact: true }).click();
     await page.getByRole("menuitem", { name: locale === "zh-CN" ? "纯文本文档（TXT）" : "Plain text document (TXT)", exact: true }).click();
     await page.locator('[data-knowledge-tree-inline-create] input').fill("TXT browser");
     await page.locator('[data-knowledge-tree-inline-create] input').press("Enter");

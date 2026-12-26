@@ -28,8 +28,11 @@ async function open(page: Page) {
     localStorage.setItem("nowen-token", token.token); localStorage.setItem("nowen-refresh-token", token.refreshToken);
     localStorage.setItem("i18nextLng", "zh-CN"); localStorage.setItem("nowen-seen-version", version);
   }, { token, version });
-  await page.goto("/"); await expect(page.getByRole("button", { name: "插入加密内容", exact: true })).toBeVisible();
-  if (page.viewportSize()!.width < 768) await page.getByRole("button", { name: "返回", exact: true }).click();
+  await page.goto("/"); await expect(page.getByRole("button", { name: /^(展开侧栏|返回|设置)$/ }).filter({ visible: true }).first()).toBeVisible();
+  if (page.viewportSize()!.width < 768) {
+    const back = page.getByRole("button", { name: "返回", exact: true });
+    if (await back.isVisible()) await back.click();
+  }
   await page.getByRole("button", { name: "AI 快记", exact: true }).first().click();
   await expect(page.getByRole("dialog", { name: "AI 快记", exact: true })).toBeVisible();
 }
@@ -53,7 +56,7 @@ for (const width of [320, 390, 1280]) {
     await page.screenshot({ path: `node_modules/.cache/mobile-layout-results/ai-capture-saved-${width}.png` });
     await dialog.getByRole("button", { name: "打开笔记", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/notes/${saved.id}$`));
-    await expect(page.getByRole("button", { name: "插入加密内容", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^(展开侧栏|返回|设置)$/ }).filter({ visible: true }).first()).toBeVisible();
   });
 }
 test("configured folder Skills match automatically and use only the chosen project", async ({ page, request }) => {

@@ -74,7 +74,7 @@ try{
   await page.getByRole('button',{name:/^(数据与同步|Data & Sync)$/}).click();
   await page.getByRole('radio').last().click({noWaitAfter:true});
   await page.getByPlaceholder('admin',{exact:true}).fill('native_offline');
-  await page.getByPlaceholder('fnos.net/user:3001 或 192.168.1.10:3001',{exact:true}).fill(new URL(base).host);
+  await page.getByRole('textbox',{name:'服务器地址',exact:true}).fill(new URL(base).host);
   await page.locator('input[type=password]').fill('isolated-native-password');
   await page.getByRole('button',{name:/^(登录工作台|Sign In)$/}).click({noWaitAfter:true});
   await expect(page.getByText('Native Offline Editable',{exact:true}).first()).toBeVisible({timeout:30_000});

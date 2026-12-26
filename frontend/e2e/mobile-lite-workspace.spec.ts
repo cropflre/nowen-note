@@ -53,9 +53,12 @@ test("精简模式在当前工作区浏览、收藏、搜索与新建，重开�
   await expect(list).not.toContainText("个人收藏");
   await page.screenshot({ path: test.info().outputPath("workspace-list.png") });
   await page.locator("[data-mobile-lite-favorites-toggle]").click();
-  await expect(list).toContainText("团队收藏");
-  await expect(list).not.toContainText("团队普通笔记");
-  await expect(list).not.toContainText("个人收藏");
+  const favorites = page.getByRole("main", { name: "收藏", exact: true });
+  await expect(favorites).toContainText("团队收藏");
+  await expect(favorites).not.toContainText("团队普通笔记");
+  await expect(favorites).not.toContainText("个人收藏");
+  await page.getByRole("button", { name: "返回笔记", exact: true }).click();
+  await expect(list).toContainText("团队普通笔记");
 
   await tab("more").click();
   await page.locator("[data-mobile-lite-switch-full]").click();

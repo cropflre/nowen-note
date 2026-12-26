@@ -47,7 +47,7 @@ test("D4 real app: similar images, atomic rename preview, identity and responsiv
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
   await expect(
-    page.getByRole("button", { name: "插入加密内容", exact: true }),
+    page.getByRole("button", { name: /^(展开侧栏|返回|设置)$/ }).filter({ visible: true }).first(),
   ).toBeVisible();
   await page.getByRole("button", { name: "文件管理", exact: true }).click();
   await page.getByRole("button", { name: "图片", exact: true }).click();
@@ -141,12 +141,9 @@ test("D4 real app: similar images, atomic rename preview, identity and responsiv
   await page.evaluate(() => localStorage.setItem("i18nextLng", "en"));
   await page.reload();
   await expect(
-    page.getByRole("button", {
-      name: /Insert encrypted content|插入加密内容/,
-      exact: true,
-    }),
+    page.getByRole("button", { name: /^(Expand sidebar|Back|Settings)$/ }).filter({ visible: true }).first(),
   ).toBeVisible();
-  await page.getByLabel("Files", { exact: true }).click();
+  await page.getByRole("button", { name: "Files", exact: true }).first().click();
   await page.getByRole("button", { name: "Images", exact: true }).click();
   await page
     .getByRole("button", { name: renamed.filename, exact: true })

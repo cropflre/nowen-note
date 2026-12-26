@@ -11,6 +11,7 @@ test("XLSX lazy preview scrolls on desktop and mobile and imports only the chose
   const original = await zip.generateAsync({ type: "nodebuffer" });
   const mutations: unknown[] = [];
   await page.route("**/fixture.xlsx*", route => route.fulfill({ body: original, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  await page.route("**/api/excels/capabilities", route => route.fulfill({ json: { createEnabled: true } }));
   await page.route("**/api/knowledge-tree/**", route => {
     if (route.request().method() === "POST") {
       mutations.push(route.request().postDataJSON());
@@ -33,12 +34,15 @@ test("XLSX lazy preview scrolls on desktop and mobile and imports only the chose
   await page.getByRole("tab", { name: "说明", exact: true }).click();
   await expect(page.getByText("第二工作表", { exact: true })).toBeVisible();
   expect(mutations).toHaveLength(0);
-  await page.getByRole("button", { name: "导入为轻量表格", exact: true }).click();
+  await page.getByRole("button", { name: "导入为 Excel 表格", exact: true }).click();
   await page.getByRole("combobox", { name: "目标目录", exact: true }).selectOption("folder");
   expect(mutations).toHaveLength(0);
   await page.getByRole("button", { name: "导入工作表：说明", exact: true }).click();
   await expect.poll(() => mutations.length).toBe(1);
-  expect(mutations[0]).toMatchObject({ parentId: "folder", nodeType: "sheet", title: "预算 · 说明", sheetData: { cells: { "r1:c1": "第二工作表" } } });
+  expect(mutations[0]).toMatchObject({ parentId: "folder", nodeType: "excel", title: "预算 · 说明" });
+  // The preview shows the header as row 1; the workbook keeps the same two rows.
+  expect(JSON.stringify(mutations[0])).toContain("第二工作表");
+  expect(JSON.stringify(mutations[0])).not.toContain("项目 970");
   await expect(page.getByRole("button", { name: "导入工作表：说明", exact: true })).not.toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("xlsx-preview.png"), fullPage: true });
 });

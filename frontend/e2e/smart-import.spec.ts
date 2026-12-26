@@ -53,6 +53,9 @@ test("imports exports in three steps, keeps Obsidian images and links, never dup
     await expect.poll(() => fetch(`${url}/api/health`).then(response => response.ok).catch(() => false), { timeout: 30000, message: "Disposable backend starts" }).toBe(true);
     const token = (await (await page.request.post(`${url}/api/auth/login`, { data: { username: "v3_browser", password: "v3-browser-test-password" } })).json()).token as string;
     const headers = { Authorization: `Bearer ${token}` };
+    // The AI path only shows with a working AI connection.
+    expect((await page.request.put(`${url}/api/ai/settings`, { headers, data: { ai_provider: "openai", ai_api_url: "https://ai.fixture.test/v1", ai_api_key: "fixture-only-key", ai_model: "fixture" } })).ok()).toBe(true);
+    await page.route("**/api/ai/test*", route => route.fulfill({ json: { success: true, message: "ok" } }));
     expect((await page.request.post(`${url}/api/onboarding/welcome`, { headers })).ok()).toBe(true);
     await page.goto(url);
     await page.evaluate(version => { localStorage.setItem("i18nextLng", "en"); localStorage.setItem("nowen-seen-version", version); }, uiVersion);
@@ -63,7 +66,7 @@ test("imports exports in three steps, keeps Obsidian images and links, never dup
     await expect(page.getByPlaceholder("admin", { exact: true })).not.toBeVisible({ timeout: 30000 });
 
     const openImport = async (target: Page = page) => {
-      await target.getByRole("button", { name: "Settings", exact: true }).filter({ visible: true }).click();
+      await target.getByRole("button", { name: "Settings", exact: true }).filter({ visible: true }).first().click();
       await target.getByRole("button", { name: "Data", exact: true }).filter({ visible: true }).click();
       await target.getByRole("button", { name: "Import notes", exact: true }).click();
       await expect(target.getByRole("heading", { name: "Import notes", exact: true })).toBeVisible();
@@ -142,7 +145,7 @@ test("imports exports in three steps, keeps Obsidian images and links, never dup
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.evaluate(() => localStorage.setItem("i18nextLng", "zh-CN"));
     await page.reload();
-    await page.getByRole("button", { name: "设置", exact: true }).filter({ visible: true }).click();
+    await page.getByRole("button", { name: "设置", exact: true }).filter({ visible: true }).first().click();
     await page.getByRole("button", { name: "数据管理", exact: true }).filter({ visible: true }).click();
     await page.getByRole("button", { name: "导入笔记", exact: true }).click();
     await expect(page.getByRole("heading", { name: "导入笔记", exact: true })).toBeVisible();

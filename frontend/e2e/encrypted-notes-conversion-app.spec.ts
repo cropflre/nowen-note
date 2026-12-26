@@ -22,7 +22,7 @@ for (const format of ["markdown", "tiptap-json"] as const) test(`AppShell conver
   expect(cleared.ok(), await cleared.text()).toBe(true);
   const restored = await page.request.put(`${server}/api/notes/${original.id}`, { headers, data: { version: (await cleared.json()).version, content: body(marker), contentFormat: format } });
   expect(restored.ok(), await restored.text()).toBe(true);
-  await page.getByPlaceholder("fnos.net/user:3001 或 192.168.1.10:3001", { exact: true }).fill(new URL(server).host);
+  await page.getByRole("textbox", { name: "服务器地址", exact: true }).fill(new URL(server).host);
   await page.getByPlaceholder("admin", { exact: true }).fill("convert_product");
   await page.getByPlaceholder("••••••••", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录工作台", exact: true }).click();

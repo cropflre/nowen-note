@@ -39,7 +39,7 @@ test("an AI assistant saves a conversation over MCP into a source the person cre
     await page.locator("button[type=submit]").click();
     await page.getByRole("button", { name: "Chat archive", exact: true }).filter({ visible: true }).click();
     const dialog = page.getByRole("dialog", { name: "AI conversation archive", exact: true });
-    await dialog.getByRole("button", { name: "Connections & sync", exact: true }).click();
+    await dialog.getByRole("navigation").getByRole("button", { name: "Connections & sync", exact: true }).click();
     await dialog.getByText("Create a source", { exact: true }).click();
     await dialog.getByLabel("Source type").selectOption({ label: "AI assistant (MCP)" });
     await dialog.getByLabel("Save to a personal notebook").selectOption(notebook.id);

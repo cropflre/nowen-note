@@ -67,7 +67,7 @@ test("Phase C: real tags, batch changes, saved filters, identical files and resp
   }
   await page.goto("/");
   await expect(
-    page.getByRole("button", { name: "插入加密内容", exact: true }),
+    page.getByRole("button", { name: /^(展开侧栏|返回|设置)$/ }).filter({ visible: true }).first(),
   ).toBeVisible();
   await page.getByRole("button", { name: "文件管理", exact: true }).click();
   await page.getByRole("textbox", { name: "搜索文件名" }).fill(image.filename);
@@ -121,7 +121,7 @@ test("Phase C: real tags, batch changes, saved filters, identical files and resp
   await page.getByRole("dialog").getByRole("textbox").fill("带标签的 PNG");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "确定", exact: true })
+    .getByRole("button", { name: "确认", exact: true })
     .click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await expect(

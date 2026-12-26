@@ -22,6 +22,8 @@ test("Phase D: actual editor reuse, reference navigation and recoverable file li
     await page.getByRole("button", { name: "从文件管理插入", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "从文件管理插入" })).toBeVisible();
     await page.screenshot({ path: path.join(evidence, `${screenshot}.png`) });
+    // The list opens with the newest files; earlier tests in this run upload more than one page of them.
+    await page.getByRole("dialog", { name: "从文件管理插入" }).getByRole("textbox").fill(image.filename);
     await page.getByRole("option").filter({ hasText: image.filename }).click();
     await expect(page.getByRole("dialog", { name: "从文件管理插入" })).toBeHidden();
     await expect.poll(async () => (await (await request.get(`/api/notes/${note.id}`, { headers })).json()).content, { timeout: 20_000 }).toContain(`/api/attachments/${image.id}`);
@@ -64,7 +66,7 @@ test("Phase D: actual editor reuse, reference navigation and recoverable file li
   await page.getByRole("button", { name: "永久删除所选文件" }).click();
   await expect(page.getByText(/永久删除 1 个文件后无法/)).toBeVisible();
   await page.screenshot({ path: path.join(evidence, "permanent-delete-confirmation.png") });
-  await page.getByRole("button", { name: "取消", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: path.join(evidence, "mobile-recycle-bin.png") });

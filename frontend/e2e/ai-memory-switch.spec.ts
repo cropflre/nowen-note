@@ -47,7 +47,7 @@ test("AI navigation requires a connected model and respects the administrator's 
     await settings.click();
     await aiSettings.click();
     const connected = page.waitForResponse(response => response.url().includes("/api/ai/test?chatOnly=1") && response.ok());
-    await modal.getByRole("button", { name: "开启手动 AI 配置", exact: true }).click();
+    await modal.getByRole("button", { name: "Enable manual AI configuration", exact: true }).click();
     expect((await (await connected).json()).success).toBe(true);
     await page.evaluate(() => window.dispatchEvent(new Event("nowen:close-settings")));
     await expect(chat.filter({ visible: true })).toBeVisible();
@@ -74,7 +74,8 @@ test("AI navigation requires a connected model and respects the administrator's 
     await modal.locator('[data-preference-result="ai-memory-archive"]').click();
     await expect(toggle).toBeFocused();
     await expect(toggle).toBeChecked();
-    await toggle.uncheck();
+    // The drawn switch covers the real checkbox inside the same label; people click the drawing.
+    await toggle.uncheck({ force: true });
     await expect.poll(serverFlag).toBe("false");
     await page.screenshot({ path: test.info().outputPath("switch-off.png") });
     await page.evaluate(() => window.dispatchEvent(new Event("nowen:close-settings")));
@@ -90,7 +91,7 @@ test("AI navigation requires a connected model and respects the administrator's 
     await settings.click();
     await aiSettings.click();
     await expect(toggle).not.toBeChecked();
-    await toggle.check();
+    await toggle.check({ force: true });
     await expect.poll(serverFlag).toBe("true");
     await page.evaluate(() => window.dispatchEvent(new Event("nowen:close-settings")));
     await expect(entry.filter({ visible: true })).toBeVisible();

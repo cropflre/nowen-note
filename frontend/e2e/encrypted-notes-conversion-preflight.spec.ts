@@ -5,7 +5,7 @@ test("ordinary note actions hide internal conversion diagnostics while preflight
   const password = "test-only-account-password";
   const registered = await page.request.post(`${server}/api/auth/register`, { data: { username: "preflight_user", password } });
   expect(registered.ok()).toBe(true);
-  await page.getByPlaceholder("fnos.net/user:3001 或 192.168.1.10:3001", { exact: true }).fill(new URL(server).host);
+  await page.getByRole("textbox", { name: "服务器地址", exact: true }).fill(new URL(server).host);
   await page.getByPlaceholder("admin", { exact: true }).fill("preflight_user");
   await page.getByPlaceholder("••••••••", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录工作台", exact: true }).click();

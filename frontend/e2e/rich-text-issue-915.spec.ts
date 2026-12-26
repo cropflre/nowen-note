@@ -88,8 +88,10 @@ test("rich text: Tab spaces, alignment shortcuts and draggable text boxes", asyn
       const { state } = (document.querySelector(".ProseMirror") as unknown as { editor: { state: { doc: { textBetween(from: number, to: number): string }; selection: { from: number; to: number; $from: { parentOffset: number; parent: { textContent: string } } } } } }).editor;
       return { text: state.selection.$from.parent.textContent, offset: state.selection.$from.parentOffset, selected: state.doc.textBetween(state.selection.from, state.selection.to) };
     });
+    // On macOS Home and End scroll a page that can scroll and leave the caret alone; Cmd+Arrow moves it.
+    const lineEdge = process.platform === "darwin" ? { Home: "Meta+ArrowLeft", End: "Meta+ArrowRight" } : { Home: "Home", End: "End" };
     const moveCaret = async (key: "Home" | "End") => {
-      await page.keyboard.press(key);
+      await page.keyboard.press(lineEdge[key]);
       await expect.poll(async () => { const caret = await caretParent(); return caret.offset === (key === "Home" ? 0 : caret.text.length); }).toBe(true);
     };
     const placeCaret = async (text: string) => {

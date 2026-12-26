@@ -77,7 +77,7 @@ try {
   record('real NAS routes seeded',{notes:[editable.id,unread.id]});
   await startDesktop();
   await page.evaluate(()=>localStorage.setItem('nowen-prefer-cloud','1'));
-  await page.getByPlaceholder('fnos.net/user:3001 或 192.168.1.10:3001',{exact:true}).fill(new URL(server).host);
+  await page.getByRole('textbox',{name:'服务器地址',exact:true}).fill(new URL(server).host);
   await page.getByPlaceholder('admin',{exact:true}).fill('offline_acceptance');
   await page.locator('input[type=password]').fill('isolated-offline-password');
   await page.getByRole('button',{name:'登录工作台',exact:true}).click();

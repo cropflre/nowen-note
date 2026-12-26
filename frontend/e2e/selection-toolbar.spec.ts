@@ -35,6 +35,10 @@ for (const format of ["markdown", "tiptap-json"]) {
     const bar = page.locator("[data-selection-toolbar]");
     const select = async (index: number) => {
       await editor.getByText(lines[index], { exact: true }).click({ position: { x: 2, y: 10 } });
+      // The rich text editor reads the caret shortly after a click; a key pressed before that is lost.
+      if (!markdown) await expect.poll(() => editor.evaluate((element) => (
+        element as unknown as { editor: { state: { selection: { $from: { parent: { textContent: string } } } } } }
+      ).editor.state.selection.$from.parent.textContent)).toBe(lines[index]);
       for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowRight");
       await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("Para");
       await expect(bar.locator('[data-selection-toolbar-actions="active"]')).toBeVisible();

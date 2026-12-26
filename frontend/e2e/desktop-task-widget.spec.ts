@@ -52,13 +52,16 @@ test("desktop task widget shares saved tasks, survives a failed write and stays 
       mainWindow?.focus();
     });
     await main.getByRole("button", { name: "待办事项", exact: true }).click();
-    const open = main.getByTestId("open-desktop-task-widget");
+    const openWidget = async () => {
+      await main.getByRole("button", { name: "更多工具", exact: true }).click();
+      await main.getByTestId("open-desktop-task-widget").click();
+    };
     const mainInput = main.locator("[data-task-quick-add]").getByRole("textbox");
     const firstTitle = "Main task fixture";
     await submitTask(mainInput, firstTitle);
     await expect(main.getByText(firstTitle, { exact: true })).toBeVisible();
 
-    await open.click();
+    await openWidget();
     const widget = await findWindow(app, widgetQuery);
     const widgetRoot = widget.getByTestId("desktop-task-widget");
     const widgetTask = (title: string) => widgetRoot.getByRole("checkbox", { name: title, exact: true });
@@ -70,7 +73,7 @@ test("desktop task widget shares saved tasks, survives a failed write and stays 
     await expect(widgetTask(firstTitle)).toBeVisible();
     await expect.poll(nativeWidget).toEqual([{ id: expect.any(Number), pinned: true, visible: true }]);
     const [initial] = await nativeWidget();
-    await open.click();
+    await openWidget();
     await expect.poll(nativeWidget).toEqual([initial]);
 
     await widgetTask(firstTitle).click();
@@ -137,7 +140,7 @@ test("desktop task widget shares saved tasks, survives a failed write and stays 
 
     await mainWindow.evaluate(window => window.restore());
     await main.getByRole("button", { name: "待办事项", exact: true }).click();
-    await open.click();
+    await openWidget();
     await expect.poll(nativeWidget).toEqual([{ id: expect.any(Number), pinned: false, visible: true }]);
     const reopened = await findWindow(app, widgetQuery);
     await expect(reopened.getByRole("checkbox", { name: thirdTitle })).toBeVisible();

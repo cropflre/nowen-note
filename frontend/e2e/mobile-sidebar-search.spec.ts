@@ -22,6 +22,8 @@ async function openMobileSidebar(page: Page) {
   const sidebar = page.locator('[data-sidebar-variant="mobile"]:visible');
   await expect(sidebar).toBeVisible();
   await expect.poll(async () => (await sidebar.boundingBox())?.x ?? -Infinity).toBeGreaterThanOrEqual(-1);
+  // The drawer swings in; measure it only once it rests.
+  await expect.poll(async () => { const at = (await sidebar.boundingBox())!.x; await page.waitForTimeout(100); return at - (await sidebar.boundingBox())!.x; }).toBe(0);
   return sidebar;
 }
 
@@ -98,7 +100,7 @@ for (const width of [320, 390]) {
           const slot = header.locator("[data-mobile-sidebar-search-slot]");
           const visibleSearch = sidebar.locator(searchSelector).filter({ visible: true });
           await expect(header).toHaveAttribute("data-mobile-controls-collapsed", "true");
-          await expect(header.locator("[data-sidebar-title]")).toHaveText("Nowen Note");
+          await expect(header.locator("[data-sidebar-title]")).toHaveText("弄文笔记");
           await expect(slot.locator(searchSelector)).toHaveCount(1);
           await expect(visibleSearch).toHaveCount(1);
           await expect(header.getByRole("button", { name: "展开目录工具区", exact: true })).toHaveAttribute("aria-expanded", "false");
@@ -107,7 +109,7 @@ for (const width of [320, 390]) {
           await expect(sidebar.locator('[data-knowledge-tree-select-id]').filter({ visible: true }).first()).toBeVisible();
           const foldButton = header.getByRole("button", { name: "展开目录工具区", exact: true });
           const actions = header.locator("[data-mobile-sidebar-actions] > button");
-          await expect(actions).toHaveCount(railHidden ? 3 : 1);
+          await expect(actions).toHaveCount(railHidden ? 4 : 2);
           const foldBox = (await foldButton.boundingBox())!;
           const slotBox = (await slot.boundingBox())!;
           const sidebarBox = (await sidebar.boundingBox())!;
@@ -197,7 +199,7 @@ for (const width of [320, 390]) {
 
           // The scope menu remains interactive after relocation, including its portal.
           await visibleSearch.fill("项目开发");
-          await header.getByRole("button", { name: "搜索范围：目录", exact: true }).click();
+          await header.getByRole("button", { name: "搜索范围: 目录", exact: true }).click();
           await page.getByRole("menu", { name: "搜索范围", exact: true })
             .getByRole("menuitemradio", { name: "笔记标题与正文", exact: true }).click();
           await expect(sidebar).toBeHidden();
@@ -209,7 +211,7 @@ for (const width of [320, 390]) {
           await expect(contentSearch).toHaveCount(1);
           await expect(contentSearch).toHaveAttribute("data-search-scope", "content");
           await expect(contentSearch).toHaveValue("项目开发");
-          await reopenedHeader.getByRole("button", { name: "搜索范围：全文", exact: true }).click();
+          await reopenedHeader.getByRole("button", { name: "搜索范围: 全文", exact: true }).click();
           await page.getByRole("menu", { name: "搜索范围", exact: true })
             .getByRole("menuitemradio", { name: "目录与文档名称", exact: true }).click();
           await expect(contentSearch).toHaveAttribute("data-search-scope", "tree");
@@ -234,7 +236,7 @@ test("desktop search stays in its toolbar with the site title in the header", as
   await page.goto("/");
   const sidebar = page.locator('[data-sidebar-variant="desktop"]:visible');
   await expect(sidebar).toBeVisible();
-  await expect(sidebar.locator("header")).toContainText("Nowen Note");
+  await expect(sidebar.locator("header")).toContainText("弄文笔记");
   await expect(sidebar.locator("header").locator(searchSelector)).toHaveCount(0);
   await expect(sidebar.locator("[data-mobile-sidebar-search-slot]")).toHaveCount(0);
   const search = sidebar.locator(searchSelector).filter({ visible: true });

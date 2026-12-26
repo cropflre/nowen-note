@@ -21,7 +21,7 @@ for (const format of ["markdown", "tiptap-json"] as const) test(`Issue 875 perma
   } });
   expect(created.status(), await created.text()).toBe(201);
   const original = await created.json();
-  await page.getByPlaceholder("fnos.net/user:3001 或 192.168.1.10:3001", { exact: true }).fill(new URL(server).host);
+  await page.getByRole("textbox", { name: "服务器地址", exact: true }).fill(new URL(server).host);
   await page.getByPlaceholder("admin", { exact: true }).fill("decrypt_product");
   await page.getByPlaceholder("••••••••", { exact: true }).fill(accountPassword);
   await page.getByRole("button", { name: "登录工作台", exact: true }).click();

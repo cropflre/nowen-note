@@ -11,6 +11,7 @@ import JSZip from "jszip";
 
 const root = path.resolve("..");
 const electron = createRequire(import.meta.url)("electron") as string;
+const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version as string;
 const test = base.extend<{ product: { server: string; provider: string; directory: string; setOutput: (value: unknown) => void } }>({
   product: async ({ browserName }, provide) => {
     void browserName;
@@ -50,7 +51,7 @@ test("Issue 871 creates timed subtasks on desktop and narrow mobile screens", as
   expect(response.ok()).toBe(true);
   const parent = await response.json();
   await page.goto(product.server);
-  await page.evaluate(() => { localStorage.setItem("i18nextLng", "zh-CN"); localStorage.setItem("nowen-seen-version", "1.5.3"); });
+  await page.evaluate(version => { localStorage.setItem("i18nextLng", "zh-CN"); localStorage.setItem("nowen-seen-version", version); }, version);
   await page.reload();
   await page.getByPlaceholder("admin", { exact: true }).fill("issue_871");
   await page.locator("input[type=password]").fill(password);
@@ -75,12 +76,7 @@ test("Issue 871 creates timed subtasks on desktop and narrow mobile screens", as
       const tasks = await (await page.request.get(`${product.server}/api/tasks`, { headers })).json();
       return tasks.find((task: { title: string; dueAt: string | null }) => task.title === `Timed child ${width}`)?.dueAt;
     }).toBe("2099-10-21T09:30");
-    await page.reload();
-    if (width < 768) {
-      await page.getByRole("button", { name: "返回", exact: true }).click();
-      await page.getByRole("banner").getByRole("button").first().click();
-    }
-    await page.getByRole("button", { name: "待办事项", exact: true }).click();
+    await page.reload(); // The task page has its own address, so it is still open.
     const reopenedParent = page.locator(`[data-task-context-id="${parent.id}"]`).first();
     await expect(reopenedParent).toBeVisible();
     const expand = reopenedParent.getByTitle("展开", { exact: true });
@@ -111,7 +107,7 @@ for (const locale of ["zh-CN", "en"] as const) {
     expect((await page.request.patch(`${product.server}/api/tasks/${archived.id}/archive`, { headers, data: { archived: true } })).ok()).toBe(true);
     const before = await (await page.request.get(`${product.server}/api/tasks?filter=history`, { headers })).json();
     await page.goto(product.server);
-    await page.evaluate(language => { localStorage.setItem("i18nextLng", language); localStorage.setItem("nowen-seen-version", "1.5.1"); }, locale);
+    await page.evaluate(({ locale, version }) => { localStorage.setItem("i18nextLng", locale); localStorage.setItem("nowen-seen-version", version); }, { locale, version });
     await page.reload();
     await page.getByPlaceholder("admin", { exact: true }).fill("report_export");
     await page.locator("input[type=password]").fill("report-export-test-password");
@@ -120,8 +116,9 @@ for (const locale of ["zh-CN", "en"] as const) {
     await page.getByRole("button", { name: chinese ? "待办事项" : "Tasks", exact: true }).click();
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 960 });
-      await page.getByRole("button", { name: chinese ? "导出任务" : "Export tasks", exact: true }).filter({ visible: true }).click();
-      const dialog = page.getByRole("dialog", { name: "待办数据导入导出", exact: true });
+      await page.getByRole("button", { name: chinese ? "更多工具" : "More tools", exact: true }).filter({ visible: true }).click();
+      await page.locator("#task-more-tools").getByRole("button", { name: chinese ? "导出任务" : "Export tasks", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: chinese ? "待办数据导入导出" : "Task data import / export", exact: true });
       await expect(dialog).toBeVisible();
       expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
       await dialog.screenshot({ path: test.info().outputPath(`task-export-${locale}-${width}.png`), animations: "disabled" });
@@ -145,7 +142,7 @@ for (const locale of ["zh-CN", "en"] as const) {
           expect(xml).toContain("Archived report fixture");
         }
       }
-      await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+      await dialog.getByRole("button", { name: chinese ? "关闭" : "Close", exact: true }).click();
       const parentRow = page.locator(`[data-task-context-id="${parent.id}"]`).first();
       for (const selected of [parent, child]) {
         if (selected.id === child.id && await parentRow.getByTitle(chinese ? "展开" : "Expand", { exact: true }).count()) {
@@ -189,7 +186,7 @@ for (const locale of ["zh-CN", "en"] as const) {
     expect(created.ok()).toBe(true);
     const task = await created.json();
     await page.goto(product.server);
-    await page.evaluate(language => { localStorage.setItem("i18nextLng", language); localStorage.setItem("nowen-seen-version", "1.5.1"); }, locale);
+    await page.evaluate(({ locale, version }) => { localStorage.setItem("i18nextLng", locale); localStorage.setItem("nowen-seen-version", version); }, { locale, version });
     await page.reload();
     await page.getByPlaceholder("admin", { exact: true }).fill("header_layout");
     await page.locator("input[type=password]").fill("header-layout-test-password");
@@ -200,35 +197,36 @@ for (const locale of ["zh-CN", "en"] as const) {
     const checkHeader = async () => {
       await expect(heading).toBeVisible();
       const geometry = await heading.evaluate(element => {
-        const title = element as HTMLElement;
-        const subtitle = title.nextElementSibling as HTMLElement;
-        const header = title.parentElement!.parentElement!;
-        const toolbar = header.lastElementChild as HTMLElement;
+        const header = element.closest("[data-task-toolbar]") as HTMLElement;
+        const textLines = (target: Element) => {
+          const range = document.createRange(); range.selectNodeContents(target);
+          return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
+        };
+        const edge = header.getBoundingClientRect().right;
         return {
-          titleHeight: title.clientHeight, titleLineHeight: parseFloat(getComputedStyle(title).lineHeight),
-          subtitleHeight: subtitle.clientHeight, subtitleLineHeight: parseFloat(getComputedStyle(subtitle).lineHeight),
-          width: header.clientWidth, scrollWidth: header.scrollWidth,
-          titleBottom: title.parentElement!.getBoundingClientRect().bottom, toolbarTop: toolbar.getBoundingClientRect().top,
+          titleLines: textLines(element), countLines: element.nextElementSibling ? textLines(element.nextElementSibling) : 1,
+          height: header.clientHeight, width: header.clientWidth, scrollWidth: header.scrollWidth,
+          outside: [...header.querySelectorAll("button, input, select")].filter(item => item.getBoundingClientRect().right > edge + 0.5).length,
         };
       });
-      expect(geometry.titleHeight).toBe(Math.round(geometry.titleLineHeight));
-      expect(geometry.subtitleHeight).toBe(Math.round(geometry.subtitleLineHeight));
+      expect(geometry.titleLines).toBe(1);
+      expect(geometry.countLines).toBe(1);
+      expect(geometry.height).toBeLessThanOrEqual(56); // Title and tools share one row at every width.
       expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.width);
-      return geometry;
+      expect(geometry.outside).toBe(0);
     };
     for (const width of [1440, 1200, 1000, 900]) {
       await page.setViewportSize({ width, height: 960 });
-      const geometry = await checkHeader();
-      if (width <= 1200) expect(geometry.toolbarTop).toBeGreaterThanOrEqual(geometry.titleBottom);
+      await checkHeader();
     }
-    await page.getByRole("button", { name: chinese ? "选择模式" : "Select mode", exact: true }).click();
+    await page.getByRole("button", { name: chinese ? "更多工具" : "More tools", exact: true }).filter({ visible: true }).click();
+    await page.locator("#task-more-tools").getByRole("button", { name: chinese ? "选择模式" : "Select mode", exact: true }).click();
     await checkHeader();
     await page.getByRole("button", { name: chinese ? "取消选择" : "Cancel selection", exact: true }).filter({ visible: true }).click();
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.locator(`[data-task-context-id="${task.id}"]`).first().click();
     await expect(page.locator(`[data-task-id="${task.id}"]`)).toBeVisible();
-    const withDetail = await checkHeader();
-    expect(withDetail.toolbarTop).toBeGreaterThanOrEqual(withDetail.titleBottom);
+    await checkHeader();
   });
 }
 
@@ -298,9 +296,8 @@ test("actual task center confirms edited drafts, persists fields, refreshes and 
   await expect(page.getByText("Edited report review", { exact: true }).filter({ visible: true }).first()).toBeVisible();
   // Narrow screens and dark mode exercise the same shared component.
   await page.evaluate(() => { localStorage.setItem("i18nextLng", "zh-CN"); localStorage.setItem("nowen-note-theme", "dark"); });
-  await page.reload();
-  await expect(page.getByRole("textbox", { name: "笔记标题", exact: true })).toHaveValue("欢迎使用 Nowen Note");
-  await page.getByRole("button", { name: "待办事项", exact: true }).filter({ visible: true }).click();
+  await page.reload(); // The task page has its own address, so it is still open.
+  await expect(page.getByText("Edited report review", { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "AI 生成待办", exact: true }).filter({ visible: true }).click();
   const mobile = page.getByRole("dialog", { name: "AI 智能生成待办", exact: true });

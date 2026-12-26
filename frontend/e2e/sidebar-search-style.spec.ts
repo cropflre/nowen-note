@@ -114,14 +114,14 @@ for (const mode of ["tree", "quick"] as const) {
           path: test.info().outputPath("focused-search-strip.png"),
           clip: { x: sidebarBox!.x, y: fieldBox!.y - 8, width: sidebarBox!.width, height: fieldBox!.height + 16 },
         });
-        await field.getByRole("button", { name: "搜索范围：目录", exact: true }).click();
+        await field.getByRole("button", { name: "搜索范围: 目录", exact: true }).click();
         await page.getByRole("menu", { name: "搜索范围", exact: true })
           .getByRole("menuitemradio", { name: "笔记标题与正文", exact: true }).click();
         await expect(input).toHaveAttribute("data-search-scope", "content");
         await assertSingleFocus(field, 36);
         await assertNoOverlap(field);
         await expect(field.locator(":scope > svg.lucide-search")).toHaveCount(1);
-        await field.getByRole("button", { name: "搜索范围：全文", exact: true }).click();
+        await field.getByRole("button", { name: "搜索范围: 全文", exact: true }).click();
         await page.getByRole("menu", { name: "搜索范围", exact: true })
           .getByRole("menuitemradio", { name: "目录与文档名称", exact: true }).click();
         await expect(input).toHaveAttribute("data-search-scope", "tree");

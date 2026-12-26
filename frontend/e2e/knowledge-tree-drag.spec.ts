@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 
 const root = path.resolve("..");
 const electron = createRequire(import.meta.url)("electron") as string;
+const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version as string;
 const test = base.extend<{ server: string }>({
   server: async ({ browserName }, provide) => {
     void browserName;
@@ -58,7 +59,7 @@ test("nested notes keep their position on drag and persist sorting and moves (#8
   };
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(server);
-  await page.evaluate(() => { localStorage.setItem("i18nextLng", "zh-CN"); localStorage.setItem("nowen-seen-version", "1.5.3"); });
+  await page.evaluate(version => { localStorage.setItem("i18nextLng", "zh-CN"); localStorage.setItem("nowen-seen-version", version); }, version);
   await page.reload();
   await page.getByPlaceholder("admin", { exact: true }).fill("drag_user");
   await page.locator("input[type=password]").fill("drag-browser-test-password");

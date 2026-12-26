@@ -135,7 +135,18 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1280, height: 720
     const toolbar = page.locator("[data-task-calendar-toolbar]");
     const toolbarBox = (await toolbar.boundingBox())!;
     expect(toolbarBox.height).toBeLessThanOrEqual(56);
-    await expect(toolbar.getByRole("textbox", { name: "搜索任务" })).toBeVisible();
+    // A toolbar without room for the box shows a search button that opens it, and Escape folds it back.
+    const search = toolbar.getByRole("textbox", { name: "搜索任务" });
+    const searchButton = toolbar.getByRole("button", { name: "搜索任务" });
+    if (await searchButton.isVisible()) {
+      await searchButton.click();
+      await expect(search).toBeFocused();
+      expect((await toolbar.boundingBox())!.height).toBeLessThanOrEqual(56);
+      await page.keyboard.press("Escape");
+      await expect(searchButton).toBeFocused();
+    } else {
+      await expect(search).toBeVisible();
+    }
     await expect(page.locator("details > summary", { hasText: "更多工具" })).toHaveCount(0);
     // Month navigation sits right under it.
     const headerBox = (await page.locator("[data-task-calendar-header]").boundingBox())!;

@@ -204,7 +204,9 @@ test("Markdown uploaded image suffix survives save/reopen and source copy opens 
   await page.keyboard.press("ControlOrMeta+End");
   const chooser = page.waitForEvent("filechooser");
   await page.getByTitle("插入图片", { exact: true }).filter({ visible: true }).click();
+  await page.getByRole("button", { name: /选择文件/ }).click();
   await (await chooser).setFiles({ name: "照片.jpg", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5e0AAAAASUVORK5CYII=", "base64") });
+  await page.getByRole("button", { name: "插入 1 项", exact: true }).click();
   await expect(editor).toContainText(/https?:\/\/[^\s)]+\/api\/attachments\/[0-9a-f-]+\/image\.png/);
   await expect.poll(async () => (await (await page.request.get(`${server}/api/notes/${note.id}`, { headers })).json()).content).toMatch(/https?:\/\/[^\s)]+\/image\.png/);
   await page.reload();
@@ -483,7 +485,8 @@ for (const width of [1440, 390]) {
         await search.fill("代码块自动换行");
         await search.press("Enter");
         const checkbox = settings.getByRole("switch", { name: "代码块自动换行", exact: true });
-        await checkbox.setChecked(enabled);
+        // The drawn switch covers the real checkbox inside the same label; people click the drawing.
+        await checkbox.setChecked(enabled, { force: true });
         await expect.poll(async () => (await (await page.request.get(`${server}/api/user-preferences`, { headers })).json()).codeBlockWordWrap).toBe(enabled);
         await page.evaluate(() => window.dispatchEvent(new CustomEvent("nowen:close-settings")));
         await expect(settings).not.toBeVisible();

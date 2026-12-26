@@ -10,14 +10,20 @@ async function openSidebar(page: Page, mobile: boolean) {
 test("登录前自动识别语言，手动选择刷新后保留，断网时仍可切换", async ({ browser, baseURL }) => {
   const page = await browser.newPage({ baseURL, locale: "zh-HK", viewport: { width: 360, height: 800 } });
   try {
+    // Other languages are downloaded one by one, well after startup, so they also work offline.
+    const packs = new Set<string>();
+    page.on("requestfinished", (request) => { const pack = /\/pack-[^/]+\.js$/.exec(request.url()); if (pack) packs.add(pack[0]); });
     await page.goto("/");
     const picker = page.getByRole("combobox", { name: "介面語言" });
     await expect(picker).toHaveValue("zh-TW");
     expect(await page.evaluate(() => localStorage.getItem("i18nextLng"))).toBeNull();
     await picker.selectOption("ja");
+    // The choice is remembered once its texts have arrived.
+    await expect(page.getByRole("combobox", { name: "言語" })).toHaveValue("ja");
     await page.reload();
     await expect(page.getByRole("combobox", { name: "言語" })).toHaveValue("ja");
     await expect(page.getByText("ユーザー名", { exact: true })).toBeVisible();
+    await expect.poll(() => packs.size, { timeout: 40_000 }).toBe(5);
     await page.context().setOffline(true);
     await page.getByRole("combobox", { name: "言語" }).selectOption("ko");
     await expect(page.getByText("사용자 이름", { exact: true })).toBeVisible();
@@ -65,6 +71,8 @@ for (const { name, width, height, mobile } of [
     let dialog = page.getByRole("dialog", { name: "Manage templates" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("No templates yet")).toBeVisible();
+    // The dialog slides in; measure where it comes to rest.
+    await expect.poll(async () => { const at = await dialog.boundingBox(); await page.waitForTimeout(100); return at!.y - (await dialog.boundingBox())!.y; }).toBe(0);
     const box = await dialog.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.x).toBeGreaterThanOrEqual(0);

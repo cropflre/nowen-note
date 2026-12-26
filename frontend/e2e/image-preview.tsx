@@ -7,7 +7,7 @@ import FullscreenImageViewer from "../src/components/FullscreenImageViewer";
 import EditorImageTransformBridge, { EditorImageTransformControls } from "../src/components/EditorImageTransformBridge";
 import { createResizableImageNodeView } from "../src/components/ResizableImageView";
 import "../src/index.css";
-import "../src/i18n";
+import { appI18nReady } from "../src/i18n";
 
 const source = (id: string) => `${location.origin}/api/attachments/123e4567-e89b-42d3-a456-${id}?w=240&exp=2000000000&sig=fixture&scope=v2.fixture`;
 const images = [
@@ -35,4 +35,4 @@ function Harness() {
     <FullscreenImageViewer open={open} images={single ? images.slice(0, 1) : images} onClose={() => setOpen(false)} onDownload={(item) => setDownloadSource(item.src)} />
   </main>;
 }
-createRoot(document.getElementById("root")!).render(<Harness />);
+void appI18nReady.then(() => createRoot(document.getElementById("root")!).render(<Harness />));
