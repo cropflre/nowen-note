@@ -3,7 +3,7 @@ import type Database from "better-sqlite3";
 import { getDb } from "../db/schema.js";
 import { ensureKnowledgeTreeTables } from "../db/knowledgeTreeMigration.js";
 import { ensureKnowledgeTreePasswordTable } from "../db/knowledgeTreePasswordMigration.js";
-import { resolveKnowledgeNodeAccess } from "./knowledgeCapabilities.js";
+import { resolveLoadedKnowledgeNodeAccess } from "./knowledgeCapabilities.js";
 import type { KnowledgeTreeNode } from "./knowledgeTreeCore.js";
 
 export interface SharedKnowledgeTreeNode extends KnowledgeTreeNode {
@@ -153,7 +153,7 @@ export function listSharedKnowledgeTree(input: {
 
   const selectedById = new Map<string, SelectedCandidate>();
   for (const candidate of candidates) {
-    const access = resolveKnowledgeNodeAccess(candidate.id, input.userId, db);
+    const access = resolveLoadedKnowledgeNodeAccess(candidate, input.userId, db);
     if (!access.capabilities.canView) continue;
     const current = selectedById.get(candidate.id);
     if (!current || isPreferredCandidate(candidate, current)) {

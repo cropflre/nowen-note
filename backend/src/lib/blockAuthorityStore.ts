@@ -17,8 +17,13 @@ interface IndexedBlockRow {
 
 interface PreviousRecord {
   blockId: string;
+  parentBlockId: string | null;
+  blockType: string;
+  blockOrder: number;
+  path: string;
   version: number;
   payloadHash: string;
+  contentHash: string;
 }
 
 interface StoredBlockRecord {
@@ -45,6 +50,8 @@ export interface RebuildBlockAuthorityOptions {
   operationId?: string;
   operationType?: string;
   operationJson?: unknown;
+  /** Caller-provided note_blocks_index rows to avoid re-reading SQLite right after syncNoteBlocks. */
+  indexedBlocks?: IndexedBlockRow[];
 }
 
 export interface BlockAuthorityDocumentState {
@@ -317,15 +324,6 @@ function structureSignature(rows: IndexedBlockRow[]): string {
   }))));
 }
 
-function readPreviousStructureSignature(db: Database.Database, noteId: string): string | null {
-  const rows = db.prepare(`
-    SELECT blockId, parentBlockId, blockOrder, path
-    FROM note_block_records WHERE noteId = ? ORDER BY blockOrder
-  `).all(noteId) as Array<{ blockId: string; parentBlockId: string | null; blockOrder: number; path: string }>;
-  if (rows.length === 0) return null;
-  return hashBlockAuthorityContent(JSON.stringify(rows));
-}
-
 function attachmentIdsFromPayload(payload: string): string[] {
   const ids = new Set<string>();
   for (const match of payload.matchAll(/\/api\/attachments\/([A-Za-z0-9_-]{6,128})/g)) ids.add(match[1]);
@@ -355,7 +353,11 @@ function parseRootOrder(rootOrderJson: string): string[] {
   return rootOrder;
 }
 
-function validateRecordGraph(records: StoredBlockRecord[], rootOrder: string[]): Map<string, StoredBlockRecord> {
+function validateRecordGraph(
+  records: StoredBlockRecord[],
+  rootOrder: string[],
+  verifyPayloadHashes = true,
+): Map<string, StoredBlockRecord> {
   const byId = new Map<string, StoredBlockRecord>();
   const blockOrders = new Set<number>();
   const paths = new Set<string>();
@@ -363,7 +365,7 @@ function validateRecordGraph(records: StoredBlockRecord[], rootOrder: string[]):
     if (byId.has(record.blockId)) throw new Error(`Block ${record.blockId} 重复`);
     if (blockOrders.has(record.blockOrder)) throw new Error(`Block 顺序 ${record.blockOrder} 重复`);
     if (paths.has(record.path)) throw new Error(`Block path ${record.path} 重复`);
-    if (hashBlockAuthorityContent(record.payload) !== record.payloadHash) {
+    if (verifyPayloadHashes && hashBlockAuthorityContent(record.payload) !== record.payloadHash) {
       throw new Error(`Block ${record.blockId} 的 payloadHash 不匹配`);
     }
     byId.set(record.blockId, record);
@@ -451,12 +453,13 @@ function materializeStoredRecords(
   contentFormat: string,
   rootOrderJson: string,
   records: StoredBlockRecord[],
+  verifyPayloadHashes = true,
 ): string {
   if (contentFormat !== "tiptap-json" && contentFormat !== "markdown") {
     throw new Error(`不支持物化 contentFormat=${contentFormat}`);
   }
   const rootOrder = parseRootOrder(rootOrderJson);
-  const byId = validateRecordGraph(records, rootOrder);
+  const byId = validateRecordGraph(records, rootOrder, verifyPayloadHashes);
   if (contentFormat === "markdown") {
     if (records.some((record) => record.parentBlockId != null)) {
       throw new Error("Markdown Block 记录不允许父级引用");
@@ -483,18 +486,36 @@ export function rebuildBlockAuthorityStore(
   options: RebuildBlockAuthorityOptions,
 ): BlockAuthorityDocumentState {
   ensureBlockAuthorityTables(db);
-  const rows = buildAuthorityRows(content, contentFormat, readIndexedBlocks(db, noteId));
+  const rows = buildAuthorityRows(
+    content,
+    contentFormat,
+    options.indexedBlocks ?? readIndexedBlocks(db, noteId),
+  );
   const previousDocument = db.prepare(`
     SELECT blockVersion, structureVersion FROM note_block_documents WHERE noteId = ?
   `).get(noteId) as { blockVersion: number; structureVersion: number } | undefined;
-  const previousRecords = new Map((db.prepare(`
-    SELECT blockId, version, payloadHash FROM note_block_records WHERE noteId = ?
-  `).all(noteId) as PreviousRecord[]).map((row) => [row.blockId, row]));
-  const previousStructure = readPreviousStructureSignature(db, noteId);
+  const previousList = db.prepare(`
+    SELECT blockId, parentBlockId, blockType, blockOrder, path, version, payloadHash, contentHash
+    FROM note_block_records WHERE noteId = ? ORDER BY blockOrder
+  `).all(noteId) as PreviousRecord[];
+  const previousRecords = new Map(previousList.map((row) => [row.blockId, row]));
+  const previousStructure = previousList.length === 0
+    ? null
+    : hashBlockAuthorityContent(JSON.stringify(previousList.map((row) => ({
+        blockId: row.blockId,
+        parentBlockId: row.parentBlockId,
+        blockOrder: row.blockOrder,
+        path: row.path,
+      }))));
   const nextStructure = structureSignature(rows);
   const materialized = buildIndexedPayloads(content, contentFormat, rows);
-  const removed = [...previousRecords.keys()].some((blockId) => !rows.some((row) => row.blockId === blockId));
-  const blockChanged = removed || materialized.some(({ row, payloadHash }) => previousRecords.get(row.blockId)?.payloadHash !== payloadHash);
+  const nextIds = new Set(rows.map((row) => row.blockId));
+  const removedIds: string[] = [];
+  for (const blockId of previousRecords.keys()) {
+    if (!nextIds.has(blockId)) removedIds.push(blockId);
+  }
+  const blockChanged = removedIds.length > 0
+    || materialized.some(({ row, payloadHash }) => previousRecords.get(row.blockId)?.payloadHash !== payloadHash);
   const structureChanged = previousStructure == null || previousStructure !== nextStructure;
   const blockVersion = previousDocument ? previousDocument.blockVersion + (blockChanged ? 1 : 0) : 1;
   const structureVersion = previousDocument ? previousDocument.structureVersion + (structureChanged ? 1 : 0) : 1;
@@ -503,37 +524,79 @@ export function rebuildBlockAuthorityStore(
     .filter((row) => row.path.split(".").length === 1)
     .map((row) => row.blockId));
 
+  // 物化自检直接校验本次将落库的完整记录集，并跳过对刚算出的 payloadHash 的重复 SHA-256。
+  const nextStoredRecords: StoredBlockRecord[] = materialized.map(({ row, payload, payloadHash }) => ({
+    blockId: row.blockId,
+    parentBlockId: row.parentBlockId,
+    blockType: row.blockType,
+    blockOrder: row.blockOrder,
+    path: row.path,
+    payload,
+    payloadHash,
+  }));
+  const materializedContent = materializeStoredRecords(
+    contentFormat,
+    rootOrderJson,
+    nextStoredRecords,
+    false,
+  );
+  const materializedHash = hashBlockAuthorityContent(materializedContent);
+  if (materializedHash !== snapshotHash) {
+    throw new Error("Block 记录物化内容与 notes.content 不一致");
+  }
+
   const write = db.transaction(() => {
-    db.prepare("DELETE FROM note_block_attachment_refs WHERE noteId = ?").run(noteId);
-    db.prepare("DELETE FROM note_block_records WHERE noteId = ?").run(noteId);
-    const insertRecord = db.prepare(`
+    const deleteRecord = db.prepare("DELETE FROM note_block_records WHERE noteId = ? AND blockId = ?");
+    const deleteBlockRefs = db.prepare("DELETE FROM note_block_attachment_refs WHERE noteId = ? AND blockId = ?");
+    const upsertRecord = db.prepare(`
       INSERT INTO note_block_records (
         noteId, blockId, parentBlockId, blockType, blockOrder, path, version,
         payload, payloadHash, plainText, contentHash, createdAt, updatedAt
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+      ON CONFLICT(noteId, blockId) DO UPDATE SET
+        parentBlockId = excluded.parentBlockId,
+        blockType = excluded.blockType,
+        blockOrder = excluded.blockOrder,
+        path = excluded.path,
+        version = excluded.version,
+        payload = excluded.payload,
+        payloadHash = excluded.payloadHash,
+        plainText = excluded.plainText,
+        contentHash = excluded.contentHash,
+        updatedAt = datetime('now')
     `);
     const insertRef = db.prepare(`
       INSERT OR IGNORE INTO note_block_attachment_refs (noteId, blockId, attachmentId)
       VALUES (?, ?, ?)
     `);
+
+    for (const blockId of removedIds) {
+      deleteBlockRefs.run(noteId, blockId);
+      deleteRecord.run(noteId, blockId);
+    }
+
     for (const { row, payload, payloadHash } of materialized) {
       const previous = previousRecords.get(row.blockId);
-      const version = previous ? previous.version + (previous.payloadHash === payloadHash ? 0 : 1) : 1;
-      insertRecord.run(
-        noteId, row.blockId, row.parentBlockId, row.blockType, row.blockOrder, row.path,
-        version, payload, payloadHash, row.plainText, row.contentHash,
-      );
-      for (const attachmentId of attachmentIdsFromPayload(payload)) insertRef.run(noteId, row.blockId, attachmentId);
+      const payloadChanged = !previous || previous.payloadHash !== payloadHash;
+      const metadataChanged = !previous
+        || previous.parentBlockId !== row.parentBlockId
+        || previous.blockType !== row.blockType
+        || previous.blockOrder !== row.blockOrder
+        || previous.path !== row.path
+        || previous.contentHash !== row.contentHash;
+      if (payloadChanged || metadataChanged) {
+        const version = previous ? previous.version + (payloadChanged ? 1 : 0) : 1;
+        upsertRecord.run(
+          noteId, row.blockId, row.parentBlockId, row.blockType, row.blockOrder, row.path,
+          version, payload, payloadHash, row.plainText, row.contentHash,
+        );
+      }
+      if (payloadChanged) {
+        if (previous) deleteBlockRefs.run(noteId, row.blockId);
+        for (const attachmentId of attachmentIdsFromPayload(payload)) insertRef.run(noteId, row.blockId, attachmentId);
+      }
     }
-    const materializedContent = materializeStoredRecords(
-      contentFormat,
-      rootOrderJson,
-      readStoredBlockRecords(db, noteId),
-    );
-    const materializedHash = hashBlockAuthorityContent(materializedContent);
-    if (materializedHash !== snapshotHash) {
-      throw new Error("Block 记录物化内容与 notes.content 不一致");
-    }
+
     db.prepare(`
       INSERT INTO note_block_documents (
         noteId, contentFormat, noteVersion, blockVersion, structureVersion,

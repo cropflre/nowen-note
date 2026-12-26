@@ -11,7 +11,12 @@ import { syncChangeNoticeMiddleware } from "../sync/feedNotifier";
 import { isExcelWorkbookCreationEnabled } from "../services/excelData.js";
 import { ensureKnowledgeTreePasswordTable } from "../db/knowledgeTreePasswordMigration.js";
 import { respondWithTree } from "../lib/treeDelta.js";
-import { resolvePasswordAuthorizedNotes, resolveUnlockedFolderNodeIds, signFolderUnlockToken } from "../lib/knowledgeTreePasswordAccess.js";
+import {
+  hasAnyPasswordProtectedFolders,
+  resolvePasswordAuthorizedNotes,
+  resolveUnlockedFolderNodeIds,
+  signFolderUnlockToken,
+} from "../lib/knowledgeTreePasswordAccess.js";
 import { requireUnlockedBeforeMove } from "../services/folderUnlockRequirement.js";
 import {
   clearKnowledgeNodeRole,
@@ -190,6 +195,15 @@ app.get("/", (c) => {
       ["owned", userId, workspaceId, includeDeleted],
       () => listKnowledgeTree({ userId, workspaceId, includeDeleted, db }),
       (nodes) => {
+        if (!hasAnyPasswordProtectedFolders(db)) {
+          const passwordAuthorizedNotes: Array<{ noteId: string; folderIds: string[] }> = [];
+          for (const node of nodes) {
+            if (node.resourceType === "note") {
+              passwordAuthorizedNotes.push({ noteId: node.resourceId, folderIds: [] });
+            }
+          }
+          return { passwordAuthorizedNotes };
+        }
         const unlocked = resolveUnlockedFolderNodeIds(db, userId, c.req.header("X-Folder-Unlock-Tokens"));
         const authorized = resolvePasswordAuthorizedNotes(db,
           workspaceId ? `workspace:${workspaceId}` : `personal:${userId}`, unlocked);

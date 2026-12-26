@@ -3,7 +3,7 @@ import encryptedNoteConversionRoutes from "./encrypted-note-conversion.js";
 import { inspectEncryptedNoteConversion } from "../services/encryptedNoteConversionPreflight.js";
 import { withEncryptedBlockWrite } from "../lib/encryptedBlockWrites.js";
 import { Hono } from "hono";
-import { collectionVisibility } from "../middleware/knowledgeCapabilityGuard.js";
+import { collectionVisibility, filterVisibleResourceIds } from "../middleware/knowledgeCapabilityGuard.js";
 import { EncryptedNotePayloadError, guardEncryptedBlockWriter, guardEncryptedNoteMutation, isEncryptedNoteFormat, parseEncryptedNote } from "../lib/encryptedNotes.js";
 import { createKnowledgeChild, KnowledgeTreeError } from "../services/knowledgeTree.js";
 import { projectMarkdownNoteForUser } from "../lib/markdownUserContent";
@@ -187,9 +187,10 @@ app.get("/", (c) => {
   //   - LEFT JOIN（而非 INNER JOIN）兜底"用户已被删除但 ON DELETE CASCADE 还没跑完"
   //     的极端窗口期 → 名字给 null，前端按"未知用户"渲染；
   //   - users.username 已有 UNIQUE 索引，单行 join 代价可忽略。
+  const useFavoriteJoin = !search && isTrashed !== "1" && isFavorite === "1";
   const selectNotes = `SELECT notes.id, notes.userId, notes.notebookId, notes.workspaceId, notes.title,
     ${textColumn} AS contentText, notes.isPinned,
-    CASE WHEN EXISTS(SELECT 1 FROM favorites f WHERE f.noteId = notes.id AND f.userId = ?) THEN 1 ELSE 0 END AS isFavorite,
+    ${useFavoriteJoin ? "1" : "CASE WHEN EXISTS(SELECT 1 FROM favorites f WHERE f.noteId = notes.id AND f.userId = ?) THEN 1 ELSE 0 END"} AS isFavorite,
     notes.isLocked, notes.isArchived, notes.isTrashed, notes.version, notes.sortOrder,
     notes.createdAt, notes.updatedAt,
     notes.contentFormat, notes.note_type AS noteType, notes.colorMark,
@@ -199,7 +200,7 @@ app.get("/", (c) => {
       ORDER BY tree.updatedAt DESC
       LIMIT 1) AS treeParentId,
     users.username AS creatorName
-    FROM notes
+    FROM ${useFavoriteJoin ? "favorites fav_filter JOIN notes ON notes.id = fav_filter.noteId AND fav_filter.userId = ?" : "notes"}
     LEFT JOIN users ON users.id = notes.userId`;
   let query = " WHERE 1=1";
   const params: unknown[] = [];
@@ -256,10 +257,8 @@ app.get("/", (c) => {
   } else if (isTrashed === "1") {
     query += " AND notes.isTrashed = 1";
   } else if (isFavorite === "1") {
-    // Y1: 收藏过滤从"notes.isFavorite = 1"改为"当前用户在 favorites 中有该笔记记录"
-    query += ` AND notes.isTrashed = 0
-      AND EXISTS(SELECT 1 FROM favorites f2 WHERE f2.noteId = notes.id AND f2.userId = ?)`;
-    params.push(userId);
+    // Y1: 收藏过滤已前置为 INNER JOIN favorites fav_filter（走 idx_favorites_user 驱动，避免全表扫描数万篇笔记）。
+    query += " AND notes.isTrashed = 0";
   } else if (tagIds.length > 0) {
     query += " AND notes.isTrashed = 0";
     const filteredNoteIds = noteTagsRepository.listNoteIdsByTagFilter(tagIds, tagMode as "and" | "or");
@@ -324,15 +323,19 @@ app.get("/", (c) => {
       params.push(time, time, id);
     }
 
-    // 先检查候选 ID，隐藏行不占页、不出现在游标或计数中，也不读取正文。
-    const canView = collectionVisibility(c, "note");
+    // 先批量检查候选 ID，隐藏行不占页、不出现在游标或计数中，也不读取正文。
     const candidates = db.prepare(`SELECT notes.id FROM notes ${query} ${order} LIMIT ? OFFSET ?`);
     const ids: string[] = [];
     const batchSize = Math.max(pageSize + 1, 128);
     for (let offset = 0; ids.length <= pageSize; offset += batchSize) {
       const batch = candidates.all(...params, batchSize, offset) as Array<{ id: string }>;
+      const visible = filterVisibleResourceIds(
+        c,
+        "note",
+        batch.map((row) => ({ id: row.id, includeDeleted: false })),
+      );
       for (const row of batch) {
-        if (canView(row.id)) ids.push(row.id);
+        if (visible.has(`${row.id}:0`)) ids.push(row.id);
         if (ids.length > pageSize) break;
       }
       if (batch.length < batchSize) break;
@@ -1496,13 +1499,17 @@ app.put("/:id", async (c) => {
   if (body.content !== undefined && typeof body.content === "string") {
     let normalizedLinkContent = body.content;
     try {
-      const stored = db.prepare("SELECT content, contentFormat, version FROM notes WHERE id = ?").get(id) as
-        | { content: string; contentFormat: string; version: number }
+      const stored = db.prepare("SELECT content, contentText, contentFormat, version FROM notes WHERE id = ?").get(id) as
+        | { content: string; contentText: string; contentFormat: string; version: number }
         | undefined;
       if (stored) {
         const synced = syncNoteBlocks(db, id, stored.content || "", stored.contentFormat || "tiptap-json");
-        db.prepare("UPDATE notes SET content = ?, contentText = ? WHERE id = ?")
-          .run(synced.content, synced.contentText, id);
+        // syncNoteBlocks 在 synced.changed=true 时已把规范化正文与 contentText 落库；
+        // 仅当正文未变但 contentText 存在差异时再补写，避免无意义重复触发 FTS5 触发器。
+        if (!synced.changed && (synced.content !== stored.content || synced.contentText !== stored.contentText)) {
+          db.prepare("UPDATE notes SET content = ?, contentText = ? WHERE id = ?")
+            .run(synced.content, synced.contentText, id);
+        }
         normalizedLinkContent = synced.content;
         body.content = synced.content;
         body.contentText = synced.contentText;
@@ -1510,6 +1517,7 @@ app.put("/:id", async (c) => {
           rebuildBlockAuthorityStore(db, id, synced.content, stored.contentFormat || "tiptap-json", {
             noteVersion: stored.version,
             operationType: "whole-save",
+            indexedBlocks: synced.blocks,
           });
           rebuildYjsSubdocumentsIfEnabled(db, id, synced.content, stored.contentFormat || "tiptap-json");
         }

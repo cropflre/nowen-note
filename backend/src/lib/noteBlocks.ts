@@ -602,7 +602,10 @@ function parseMarkdown(noteId: string, content: string): {
   return { normalizedContent, candidates, changed: normalizedContent !== content };
 }
 
+const initializedNoteBlockDatabases = new WeakSet<Database.Database>();
+
 export function ensureNoteBlockTables(db: Database.Database): void {
+  if (initializedNoteBlockDatabases.has(db)) return;
   db.exec(`
     CREATE TABLE IF NOT EXISTS note_blocks_index (
       noteId TEXT NOT NULL,
@@ -635,22 +638,37 @@ export function ensureNoteBlockTables(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_block_operations_note ON block_operations(noteId, createdAt DESC);
   `);
+  if (!db.inTransaction) initializedNoteBlockDatabases.add(db);
 }
+
+type ExistingBlockIndexRow = {
+  blockId: string;
+  blockType: string;
+  parentBlockId: string | null;
+  blockOrder: number;
+  plainText: string;
+  contentHash: string;
+  path: string;
+  startOffset: number | null;
+  endOffset: number | null;
+};
 
 function assignCandidateIds(
   db: Database.Database,
   noteId: string,
   candidates: BlockCandidate[],
-): void {
+): Map<string, ExistingBlockIndexRow> {
   const previous = db.prepare(`
-    SELECT blockId, blockType, contentHash, blockOrder
+    SELECT blockId, blockType, parentBlockId, blockOrder, plainText, contentHash, path, startOffset, endOffset
     FROM note_blocks_index
     WHERE noteId = ?
     ORDER BY blockOrder ASC
-  `).all(noteId) as Array<{ blockId: string; blockType: string; contentHash: string; blockOrder: number }>;
+  `).all(noteId) as ExistingBlockIndexRow[];
 
+  const previousById = new Map<string, ExistingBlockIndexRow>();
   const reusable = new Map<string, string[]>();
   for (const row of previous) {
+    previousById.set(row.blockId, row);
     const key = `${row.blockType}:${row.contentHash}`;
     const list = reusable.get(key) || [];
     list.push(row.blockId);
@@ -674,6 +692,7 @@ function assignCandidateIds(
     candidate.blockId = reused || makeBlockId();
     used.add(candidate.blockId);
   }
+  return previousById;
 }
 
 function applyMarkdownIds(content: string, candidates: BlockCandidate[]): string {
@@ -740,7 +759,7 @@ export function syncNoteBlocks(
   const parsed = contentFormat === "tiptap-json"
     ? parseTiptap(noteId, content)
     : parseMarkdown(noteId, content);
-  assignCandidateIds(db, noteId, parsed.candidates);
+  const previousById = assignCandidateIds(db, noteId, parsed.candidates);
 
   let normalizedContent = parsed.normalizedContent;
   if (contentFormat === "markdown") normalizedContent = applyMarkdownIds(normalizedContent, parsed.candidates);
@@ -762,35 +781,66 @@ export function syncNoteBlocks(
   // Parent blocks already contain all descendant text. Including child rows here would
   // duplicate tables, lists and blockquotes in contentText and break DOCX save verification.
   const contentText = contentTextFromCandidates(candidates);
-  const insert = db.prepare(`
-    INSERT INTO note_blocks_index (
-      noteId, blockId, blockType, parentBlockId, blockOrder, plainText,
-      contentHash, path, startOffset, endOffset, createdAt, updatedAt
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
-  `);
-  const tx = db.transaction(() => {
-    db.prepare("DELETE FROM note_blocks_index WHERE noteId = ?").run(noteId);
-    for (const row of rows) {
-      insert.run(
-        row.noteId,
-        row.blockId,
-        row.blockType,
-        row.parentBlockId,
-        row.blockOrder,
-        row.plainText,
-        row.contentHash,
-        row.path,
-        row.startOffset,
-        row.endOffset,
-      );
-    }
-    if (changed) {
-      withEncryptedBlockWrite(db, noteId, normalizedContent, contentFormat, () =>
-        db.prepare("UPDATE notes SET content = ?, contentText = ? WHERE id = ?")
-          .run(normalizedContent, contentText, noteId));
-    }
+  const nextIds = new Set(rows.map((row) => row.blockId));
+  const removedIds: string[] = [];
+  for (const existingId of previousById.keys()) {
+    if (!nextIds.has(existingId)) removedIds.push(existingId);
+  }
+  const changedRows = rows.filter((row) => {
+    const prev = previousById.get(row.blockId);
+    if (!prev) return true;
+    return prev.blockType !== row.blockType
+      || prev.parentBlockId !== row.parentBlockId
+      || prev.blockOrder !== row.blockOrder
+      || prev.plainText !== row.plainText
+      || prev.contentHash !== row.contentHash
+      || prev.path !== row.path
+      || prev.startOffset !== row.startOffset
+      || prev.endOffset !== row.endOffset;
   });
-  tx();
+
+  if (removedIds.length > 0 || changedRows.length > 0 || changed) {
+    const upsert = db.prepare(`
+      INSERT INTO note_blocks_index (
+        noteId, blockId, blockType, parentBlockId, blockOrder, plainText,
+        contentHash, path, startOffset, endOffset, createdAt, updatedAt
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+      ON CONFLICT(noteId, blockId) DO UPDATE SET
+        blockType = excluded.blockType,
+        parentBlockId = excluded.parentBlockId,
+        blockOrder = excluded.blockOrder,
+        plainText = excluded.plainText,
+        contentHash = excluded.contentHash,
+        path = excluded.path,
+        startOffset = excluded.startOffset,
+        endOffset = excluded.endOffset,
+        updatedAt = datetime('now')
+    `);
+    const removeOne = db.prepare("DELETE FROM note_blocks_index WHERE noteId = ? AND blockId = ?");
+    const tx = db.transaction(() => {
+      for (const blockId of removedIds) removeOne.run(noteId, blockId);
+      for (const row of changedRows) {
+        upsert.run(
+          row.noteId,
+          row.blockId,
+          row.blockType,
+          row.parentBlockId,
+          row.blockOrder,
+          row.plainText,
+          row.contentHash,
+          row.path,
+          row.startOffset,
+          row.endOffset,
+        );
+      }
+      if (changed) {
+        withEncryptedBlockWrite(db, noteId, normalizedContent, contentFormat, () =>
+          db.prepare("UPDATE notes SET content = ?, contentText = ? WHERE id = ?")
+            .run(normalizedContent, contentText, noteId));
+      }
+    });
+    tx();
+  }
   return { content: normalizedContent, contentText, blocks: rows, changed };
 }
 

@@ -18,6 +18,7 @@ export {
 } from "./knowledgeCapabilitiesCore.js";
 
 export {
+  resolveBatchResourceViewable,
   resolveKnowledgeNodeAccess,
   resolveLoadedKnowledgeNodeAccess,
   resolveResourceKnowledgeAccess,

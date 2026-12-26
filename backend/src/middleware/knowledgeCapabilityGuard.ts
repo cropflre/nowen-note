@@ -3,10 +3,12 @@ import type { Context, Next } from "hono";
 import { getDb } from "../db/schema.js";
 import {
   canViewNoteThroughFolderPasswords,
+  hasAnyPasswordProtectedFolders,
   resolveUnlockedFolderNodeIds,
 } from "../lib/knowledgeTreePasswordAccess.js";
 import {
   hasKnowledgeCapability,
+  resolveBatchResourceViewable,
   resolveResourceKnowledgeAccess,
   resolveResourceKnowledgeAccessForTombstone,
   type KnowledgeCapabilityName,
@@ -96,6 +98,47 @@ export function collectionVisibility(c: Context, resourceType: GuardedResourceTy
 }
 
 /**
+ * 批量判定一组资源 ID 的可见性（单次 SQL 批量校验 + 密码目录短路 + 仅对未通过条目回退投影自愈）。
+ */
+export function filterVisibleResourceIds(
+  c: Context,
+  resourceType: GuardedResourceType,
+  items: ReadonlyArray<{ id: string; includeDeleted?: boolean }>,
+): Set<string> {
+  const visible = new Set<string>();
+  if (items.length === 0) return visible;
+  const userId = c.req.header("X-User-Id") || "";
+  const db = getDb();
+  const normalized = items.map((item) => ({ id: item.id, includeDeleted: Boolean(item.includeDeleted) }));
+  const batch = resolveBatchResourceViewable(resourceType, normalized, userId, db);
+  const unlockedFolderNodeIds = resourceType === "note"
+    ? resolveUnlockedFolderNodeIds(db, userId, c.req.header("X-Folder-Unlock-Tokens"))
+    : new Set<string>();
+  const hasFolderPasswords = resourceType === "note"
+    && Boolean(db.prepare("SELECT 1 FROM notebook_passwords LIMIT 1").get());
+
+  for (const item of normalized) {
+    const key = `${item.id}:${item.includeDeleted ? 1 : 0}`;
+    let allowed = batch.get(key) === true;
+    if (!allowed) {
+      // 仅对批量未通过的极少数条目回退单条解析与历史投影自愈，避免热路径 N+1 查询。
+      allowed = resourceAccess(resourceType, item.id, userId, "canView", { includeDeleted: item.includeDeleted }).allowed;
+    }
+    if (!allowed) continue;
+    if (hasFolderPasswords && !canViewNoteThroughFolderPasswords(
+      db,
+      item.id,
+      unlockedFolderNodeIds,
+      { includeDeleted: item.includeDeleted },
+    )) {
+      continue;
+    }
+    visible.add(key);
+  }
+  return visible;
+}
+
+/**
  * Legacy list routes query by workspace membership. Post-filter their JSON arrays
  * through the unified knowledge capability resolver so restricted descendants do
  * not leak into sidebar caches, search results or offline synchronization.
@@ -122,14 +165,25 @@ async function filterCollectionResponse(
   }
   if (!Array.isArray(payload)) return;
 
-  const canView = collectionVisibility(c, resourceType);
+  const candidates: Array<{ id: string; includeDeleted: boolean }> = [];
+  for (const row of payload) {
+    const id = row && typeof row === "object" && typeof (row as any).id === "string"
+      ? (row as any).id
+      : "";
+    if (!id) continue;
+    candidates.push({
+      id,
+      includeDeleted: resourceType === "note" && Number((row as any).isTrashed) === 1,
+    });
+  }
+  const visible = filterVisibleResourceIds(c, resourceType, candidates);
   const filtered = payload.filter((row) => {
     const id = row && typeof row === "object" && typeof (row as any).id === "string"
       ? (row as any).id
       : "";
     if (!id) return false;
     const includeDeleted = resourceType === "note" && Number((row as any).isTrashed) === 1;
-    return canView(id, includeDeleted);
+    return visible.has(`${id}:${includeDeleted ? 1 : 0}`);
   });
 
   if (filtered.length === payload.length) return;
@@ -179,6 +233,7 @@ export async function enforceKnowledgeNoteCapabilities(c: Context, next: Next) {
     const checked = resourceAccess("note", noteId, userId, "canView");
     if (!checked.allowed) return hiddenResource(c);
     const db = getDb();
+    if (!hasAnyPasswordProtectedFolders(db)) return next();
     const unlockedFolderNodeIds = resolveUnlockedFolderNodeIds(
       db,
       userId,

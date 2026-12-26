@@ -93,12 +93,26 @@ export function resolveUnlockedFolderNodeIds(
   return unlocked;
 }
 
+export function hasAnyPasswordProtectedFolders(db: Database.Database): boolean {
+  return Boolean(prepareCached(db, "SELECT 1 FROM notebook_passwords LIMIT 1").get());
+}
+
 /** 一次查询整棵树的真实保护链，避免导航树提升共享节点后丢失密码祖先。 */
 export function resolvePasswordAuthorizedNotes(
   db: Database.Database,
   scopeKey: string,
   unlockedFolderNodeIds: Set<string>,
 ): Map<string, string[]> {
+  if (!hasAnyPasswordProtectedFolders(db)) {
+    const noteIds = prepareCached(db, `
+      SELECT resourceId
+        FROM knowledge_tree_nodes
+       WHERE resourceType = 'note' AND scopeKey = ? AND isDeleted = 0
+    `).pluck().all(scopeKey) as string[];
+    const authorized = new Map<string, string[]>();
+    for (const noteId of noteIds) authorized.set(noteId, []);
+    return authorized;
+  }
   const rows = db.prepare(`
     WITH RECURSIVE ancestors(noteId, id, parentId, resourceType, resourceId) AS (
       SELECT resourceId, id, parentId, resourceType, resourceId

@@ -44,6 +44,26 @@ type AclRow = {
   depth: number;
 };
 
+type KnowledgeAccessTreeLookup = {
+  parentById: Map<string, string | null>;
+  explicitAclByNodeId: Map<string, Omit<AclRow, "depth">>;
+  deniedNodeIds: Set<string>;
+  restrictedNodeIds: Set<string>;
+};
+
+export type KnowledgeAccessPreload = {
+  /** Whether the canonical resource row was already resolved in a batch query. */
+  hasCanonicalIdentity?: boolean;
+  /** Canonical owner/workspace from the underlying resource table, or null if absent. */
+  canonicalIdentity?: ResourceIdentity | null;
+  /** Cached workspaces.ownerId values by workspaceId for the current batch. */
+  workspaceOwners?: Map<string, string | null>;
+  /** Cached workspace_members.role values for the current user by workspaceId. */
+  workspaceRoles?: Map<string, string | null>;
+  /** Optional in-memory ancestor/ACL/deny/restricted maps for a single-scope listing. */
+  treeLookup?: KnowledgeAccessTreeLookup;
+};
+
 type KnowledgeAccessResolveOptions = {
   /**
    * Evaluate the ACL attached to a soft-deleted knowledge-tree node.
@@ -52,6 +72,11 @@ type KnowledgeAccessResolveOptions = {
    * only recycle-bin listing, restore and permanent-delete flows should enable it.
    */
   includeDeleted?: boolean;
+  /**
+   * Optional batch-preloaded ownership/ACL context to eliminate per-node SQL N+1
+   * lookups when listing thousands of knowledge-tree nodes.
+   */
+  preloaded?: KnowledgeAccessPreload;
 };
 
 const NONE: KnowledgeCapabilities = {
@@ -128,8 +153,14 @@ function readCanonicalResourceIdentity(
   return null;
 }
 
-function effectiveResourceIdentity(db: Database.Database, node: KnowledgeAccessNode): ResourceIdentity {
-  const canonical = readCanonicalResourceIdentity(db, node);
+function effectiveResourceIdentity(
+  db: Database.Database,
+  node: KnowledgeAccessNode,
+  preloaded?: KnowledgeAccessPreload,
+): ResourceIdentity {
+  const canonical = preloaded?.hasCanonicalIdentity
+    ? (preloaded.canonicalIdentity ?? null)
+    : readCanonicalResourceIdentity(db, node);
   if (!canonical) return { userId: node.userId, workspaceId: node.workspaceId };
 
   if (canonical.userId !== node.userId || canonical.workspaceId !== node.workspaceId) {
@@ -149,6 +180,45 @@ function effectiveResourceIdentity(db: Database.Database, node: KnowledgeAccessN
   }
 
   return canonical;
+}
+
+function resolvePreloadedAncestors(
+  nodeId: string,
+  lookup: KnowledgeAccessTreeLookup,
+): {
+  complete: boolean;
+  explicit: AclRow | null;
+  denial: { nodeId: string; depth: number } | null;
+  restricted: { nodeId: string; depth: number } | null;
+} {
+  let explicit: AclRow | null = null;
+  let denial: { nodeId: string; depth: number } | null = null;
+  let restricted: { nodeId: string; depth: number } | null = null;
+  const visited = new Set<string>();
+  let current: string | null = nodeId;
+  let depth = 0;
+
+  while (current !== null) {
+    if (visited.has(current)) break;
+    if (!lookup.parentById.has(current)) {
+      return { complete: false, explicit: null, denial: null, restricted: null };
+    }
+    visited.add(current);
+    if (!explicit) {
+      const acl = lookup.explicitAclByNodeId.get(current);
+      if (acl) explicit = { ...acl, depth };
+    }
+    if (!denial && lookup.deniedNodeIds.has(current)) {
+      denial = { nodeId: current, depth };
+    }
+    if (!restricted && lookup.restrictedNodeIds.has(current)) {
+      restricted = { nodeId: current, depth };
+    }
+    current = lookup.parentById.get(current) ?? null;
+    depth += 1;
+  }
+
+  return { complete: true, explicit, denial, restricted };
 }
 
 function nearestExplicitAcl(db: Database.Database, nodeId: string, userId: string): AclRow | null {
@@ -271,12 +341,22 @@ export function resolveLoadedKnowledgeNodeAccess(
   const nodeId = node.id;
   if (node.isDeleted && !options.includeDeleted) return noAccess(nodeId);
 
-  const identity = effectiveResourceIdentity(db, node);
+  const preloaded = options.preloaded;
+  const identity = effectiveResourceIdentity(db, node, preloaded);
   const ownsPersonalNode = !identity.workspaceId && identity.userId === userId;
-  const ownsWorkspace = !!identity.workspaceId && workspaceOwnerId(db, identity.workspaceId) === userId;
+  const ownsWorkspace = !!identity.workspaceId && (
+    preloaded?.workspaceOwners?.has(identity.workspaceId)
+      ? preloaded.workspaceOwners.get(identity.workspaceId) === userId
+      : workspaceOwnerId(db, identity.workspaceId) === userId
+  );
   const workspaceRole = identity.workspaceId
-    ? prepareCached(db, "SELECT role FROM workspace_members WHERE workspaceId = ? AND userId = ?")
-        .get(identity.workspaceId, userId) as { role: string } | undefined
+    ? (preloaded?.workspaceRoles?.has(identity.workspaceId)
+        ? (() => {
+            const role = preloaded.workspaceRoles!.get(identity.workspaceId!);
+            return role ? { role } : undefined;
+          })()
+        : prepareCached(db, "SELECT role FROM workspace_members WHERE workspaceId = ? AND userId = ?")
+            .get(identity.workspaceId, userId) as { role: string } | undefined)
     : undefined;
   const administersWorkspace = workspaceRole?.role === "owner" || workspaceRole?.role === "admin";
   if (ownsPersonalNode || ownsWorkspace || administersWorkspace) {
@@ -289,13 +369,22 @@ export function resolveLoadedKnowledgeNodeAccess(
     };
   }
 
-  const explicit = nearestExplicitAcl(db, nodeId, userId);
-  const denial = findNearestKnowledgeDenial(nodeId, userId, db);
+  const preloadedAncestors = preloaded?.treeLookup
+    ? resolvePreloadedAncestors(nodeId, preloaded.treeLookup)
+    : null;
+  const explicit = preloadedAncestors?.complete
+    ? preloadedAncestors.explicit
+    : nearestExplicitAcl(db, nodeId, userId);
+  const denial = preloadedAncestors?.complete
+    ? preloadedAncestors.denial
+    : findNearestKnowledgeDenial(nodeId, userId, db);
   if (denial && (!explicit || denial.depth <= explicit.depth)) {
     return noAccess(nodeId, denial.nodeId);
   }
 
-  const restricted = findNearestRestrictedKnowledgePolicy(nodeId, db);
+  const restricted = preloadedAncestors?.complete
+    ? preloadedAncestors.restricted
+    : findNearestRestrictedKnowledgePolicy(nodeId, db);
   const explicitIsInsideBoundary = Boolean(
     explicit && (!restricted || explicit.depth <= restricted.depth),
   );
@@ -364,4 +453,84 @@ export function resolveResourceKnowledgeAccessForTombstone(
   return node
     ? resolveLoadedKnowledgeNodeAccess(node, userId, db, { includeDeleted: true })
     : noAccess("");
+}
+
+/**
+ * 批量判定一组 note/notebook 资源对当前用户的 canView 权限。
+ * 一次查询 knowledge_tree_nodes 与对应权威资源表的所有权字段，消除列表中间件里
+ * 逐条 2×N 次 SQL 查询；对返回 false 的条目调用方仍可触发原有投影自愈兜底。
+ */
+export function resolveBatchResourceViewable(
+  resourceType: "note" | "notebook",
+  items: ReadonlyArray<{ id: string; includeDeleted: boolean }>,
+  userId: string,
+  db: Database.Database = getDb(),
+): Map<string, boolean> {
+  ensureKnowledgeTreeTables(db);
+  const result = new Map<string, boolean>();
+  if (items.length === 0) return result;
+
+  const uniqueIds = Array.from(new Set(items.map((item) => item.id)));
+  const resourceTable = resourceType === "note" ? "notes" : "notebooks";
+  const rows = prepareCached(db, `
+    SELECT node.id, node.userId, node.workspaceId, node.parentId,
+           node.resourceType, node.resourceId, node.isDeleted, node.updatedAt,
+           CASE WHEN res.id IS NOT NULL THEN 1 ELSE 0 END AS canonicalFound,
+           res.userId AS canonicalUserId,
+           res.workspaceId AS canonicalWorkspaceId
+    FROM knowledge_tree_nodes node
+    LEFT JOIN ${resourceTable} res ON res.id = node.resourceId
+    WHERE node.resourceType = ?
+      AND node.resourceId IN (SELECT value FROM json_each(?))
+    ORDER BY node.isDeleted ASC, node.updatedAt DESC
+  `).all(resourceType, JSON.stringify(uniqueIds)) as Array<KnowledgeAccessNode & {
+    canonicalFound: number;
+    canonicalUserId: string | null;
+    canonicalWorkspaceId: string | null;
+  }>;
+
+  const nodeByResourceId = new Map<string, typeof rows[number]>();
+  const workspaceOwners = new Map<string, string | null>();
+  const workspaceRoles = new Map<string, string | null>();
+  const workspaceIds = new Set<string>();
+  for (const row of rows) {
+    if (!nodeByResourceId.has(row.resourceId)) {
+      nodeByResourceId.set(row.resourceId, row);
+      if (row.workspaceId) workspaceIds.add(row.workspaceId);
+      if (row.canonicalFound && row.canonicalWorkspaceId) workspaceIds.add(row.canonicalWorkspaceId);
+    }
+  }
+  for (const wsId of workspaceIds) {
+    const ownerRow = prepareCached(db, "SELECT ownerId FROM workspaces WHERE id = ?")
+      .get(wsId) as { ownerId: string } | undefined;
+    workspaceOwners.set(wsId, ownerRow?.ownerId || null);
+    const memberRow = prepareCached(db, "SELECT role FROM workspace_members WHERE workspaceId = ? AND userId = ?")
+      .get(wsId, userId) as { role: string } | undefined;
+    workspaceRoles.set(wsId, memberRow?.role || null);
+  }
+
+  const preloaded: KnowledgeAccessPreload = {
+    hasCanonicalIdentity: true,
+    canonicalIdentity: null,
+    workspaceOwners,
+    workspaceRoles,
+  };
+  for (const item of items) {
+    const key = `${item.id}:${item.includeDeleted ? 1 : 0}`;
+    if (result.has(key)) continue;
+    const node = nodeByResourceId.get(item.id);
+    if (!node) {
+      result.set(key, false);
+      continue;
+    }
+    preloaded.canonicalIdentity = node.canonicalFound && node.canonicalUserId !== null
+      ? { userId: node.canonicalUserId, workspaceId: node.canonicalWorkspaceId }
+      : null;
+    const access = resolveLoadedKnowledgeNodeAccess(node, userId, db, {
+      includeDeleted: item.includeDeleted,
+      preloaded,
+    });
+    result.set(key, access.capabilities.canView);
+  }
+  return result;
 }

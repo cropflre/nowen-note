@@ -37,43 +37,42 @@ export const tagsRepository = {
     includeEmpty: boolean = false,
   ): TagWithCount[] {
     const db = getDb();
-    const havingClause = includeEmpty ? "" : 'HAVING COUNT(nt."noteId") > 0';
+    const joinType = includeEmpty ? "LEFT JOIN" : "INNER JOIN";
 
     if (workspaceId) {
-      // 工作区视角
+      // 工作区视角：先按 tagId 聚合 note_tags，避免在标签列表查询中逐条回表扫描 notes。
       return db
         .prepare(
           `
-          SELECT t.*, COUNT(nt."noteId") AS noteCount
+          SELECT t.*, COALESCE(c.noteCount, 0) AS noteCount
           FROM tags t
-          LEFT JOIN note_tags nt ON nt."tagId" = t.id
-          LEFT JOIN notes n ON n.id = nt."noteId" AND n."workspaceId" = ? AND n."isTrashed" = 0
+          ${joinType} (
+            SELECT nt."tagId" AS tagId, COUNT(*) AS noteCount
+            FROM note_tags nt
+            GROUP BY nt."tagId"
+          ) c ON c.tagId = t.id
           WHERE t."workspaceId" = ?
-          GROUP BY t.id
-          ${havingClause}
           ORDER BY t.name ASC
           `,
         )
-        .all(workspaceId, workspaceId) as TagWithCount[];
+        .all(workspaceId) as TagWithCount[];
     } else {
       // 个人空间：仅看自己的、且 workspaceId IS NULL 的标签
       return db
         .prepare(
           `
-          SELECT t.*, COUNT(nt."noteId") AS noteCount
+          SELECT t.*, COALESCE(c.noteCount, 0) AS noteCount
           FROM tags t
-          LEFT JOIN note_tags nt ON nt."tagId" = t.id
-          LEFT JOIN notes n ON n.id = nt."noteId"
-                            AND (n."workspaceId" IS NULL)
-                            AND n."userId" = ?
-                            AND n."isTrashed" = 0
+          ${joinType} (
+            SELECT nt."tagId" AS tagId, COUNT(*) AS noteCount
+            FROM note_tags nt
+            GROUP BY nt."tagId"
+          ) c ON c.tagId = t.id
           WHERE t."userId" = ? AND t."workspaceId" IS NULL
-          GROUP BY t.id
-          ${havingClause}
           ORDER BY t.name ASC
           `,
         )
-        .all(userId, userId) as TagWithCount[];
+        .all(userId) as TagWithCount[];
     }
   },
 
@@ -194,33 +193,32 @@ export const tagsRepository = {
     workspaceId: string | null = null,
     includeEmpty: boolean = false,
   ): Promise<TagWithCount[]> {
-    const havingClause = includeEmpty ? "" : 'HAVING COUNT(nt."noteId") > 0';
+    const joinType = includeEmpty ? "LEFT JOIN" : "INNER JOIN";
     if (workspaceId) {
       return getAdapter().queryMany<TagWithCount>(
-        `SELECT t.*, COUNT(nt."noteId") AS noteCount
+        `SELECT t.*, COALESCE(c.noteCount, 0) AS noteCount
          FROM tags t
-         LEFT JOIN note_tags nt ON nt."tagId" = t.id
-         LEFT JOIN notes n ON n.id = nt."noteId" AND n."workspaceId" = ? AND n."isTrashed" = 0
+         ${joinType} (
+           SELECT nt."tagId" AS tagId, COUNT(*) AS noteCount
+           FROM note_tags nt
+           GROUP BY nt."tagId"
+         ) c ON c.tagId = t.id
          WHERE t."workspaceId" = ?
-         GROUP BY t.id
-         ${havingClause}
          ORDER BY t.name ASC`,
-        [workspaceId, workspaceId],
+        [workspaceId],
       );
     } else {
       return getAdapter().queryMany<TagWithCount>(
-        `SELECT t.*, COUNT(nt."noteId") AS noteCount
+        `SELECT t.*, COALESCE(c.noteCount, 0) AS noteCount
          FROM tags t
-         LEFT JOIN note_tags nt ON nt."tagId" = t.id
-         LEFT JOIN notes n ON n.id = nt."noteId"
-                           AND (n."workspaceId" IS NULL)
-                           AND n."userId" = ?
-                           AND n."isTrashed" = 0
+         ${joinType} (
+           SELECT nt."tagId" AS tagId, COUNT(*) AS noteCount
+           FROM note_tags nt
+           GROUP BY nt."tagId"
+         ) c ON c.tagId = t.id
          WHERE t."userId" = ? AND t."workspaceId" IS NULL
-         GROUP BY t.id
-         ${havingClause}
          ORDER BY t.name ASC`,
-        [userId, userId],
+        [userId],
       );
     }
   },
