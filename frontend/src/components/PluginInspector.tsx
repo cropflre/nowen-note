@@ -1,11 +1,12 @@
-import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ScanSearch, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { pluginApi, PLUGIN_CONTRIBUTIONS_CHANGED_EVENT, type PluginInspector as Inspector, type PluginInspectorResource } from "@/lib/pluginApi";
 import { currentUiPlatform } from "@/lib/pluginUiRegistry";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
-const PluginAppFrame = lazy(() => import("./PluginApps").then(module => ({ default: module.PluginAppFrame })));
+import { LoadOnDemand } from "./LoadOnDemand";
+const loadPluginAppFrame = () => import("./PluginApps").then(module => ({ default: module.PluginAppFrame }));
 
 function InspectorDialog({ inspectors, resource, workspaceId, onClose }: { inspectors: Inspector[]; resource: PluginInspectorResource; workspaceId: string; onClose: () => void }) {
   const { t } = useTranslation();
@@ -29,9 +30,9 @@ function InspectorDialog({ inspectors, resource, workspaceId, onClose }: { inspe
         <button type="button" aria-label={t("pluginApps.closeInspector")} onClick={onClose} className="rounded p-1 hover:bg-app-hover"><X size={18} /></button>
       </div>
       <p className="px-3 py-2 text-xs text-tx-secondary">{t("pluginApps.inspectorReadOnly")}</p>
-      <Suspense fallback={<p role="status" className="p-3">{t("pluginApps.loading")}</p>}>
-        {page && <PluginAppFrame key={`${page.pluginId}/${page.inspectorId}`} page={page} compact workspaceId={workspaceId} inspector={{ id: page.inspectorId, resource }} />}
-      </Suspense>
+      {page && <LoadOnDemand key={`${page.pluginId}/${page.inspectorId}`} id="plugin-inspector" name={page.title} load={loadPluginAppFrame}
+        placeholder={<p role="status" className="p-3">{t("pluginApps.loading")}</p>}
+        page={page} compact workspaceId={workspaceId} inspector={{ id: page.inspectorId, resource }} />}
     </div>
   </dialog>, document.body);
 }

@@ -8,7 +8,7 @@ import { explorerAssetFilters } from "@/lib/assetFilters";
 import AssetTagEditor from "./AssetTagEditor";
 import AssetFilterPanel from "./AssetFilterPanel";
 import AssetOrganizationSidebar from "./AssetOrganizationSidebar";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
 import {
@@ -55,6 +55,7 @@ import { downloadAttachment } from "@/lib/downloadFile";
 import { copyText } from "@/lib/clipboard";
 import { createStableFileShareUrl } from "@/lib/fileShareClipboard";
 import { formatImageHostSnippet, type ImageHostFormat } from "@/lib/imageHostFormats";
+import { lazyDialog } from "@/lib/lazyDialog";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
 import type { FileItem, FileSortKey, AssetFilters, AssetOrganization, AssetSmartFolder } from "@/types";
 import AttachmentDetailDrawer from "@/components/attachmentDetail/AttachmentDetailDrawer";
@@ -66,7 +67,7 @@ import FileUploadQueue from "./FileUploadQueue";
 import ImageHostView from "./ImageHostView";
 import StorageToolsView from "./StorageToolsView";
 
-const AssetAIDialog = lazy(() => import("./AssetAIDialog"));
+const AssetAIDialog = lazyDialog(() => import("./AssetAIDialog"));
 type FilePageView = "files" | "imageHost" | "storage";
 const pageViews: FilePageView[] = ["files", "imageHost", "storage"];
 const identity = () => `${getOfflineQueueStorageKey()}:${getServerUrl()}:${getCurrentWorkspace()}`;
@@ -1206,16 +1207,14 @@ function FileExplorerContent({ scope }: { scope: string }) {
       )}
       {similar && <SimilarImages key={similar.id} source={similar} isCurrent={isCurrent} onClose={() => setSimilar(null)} onOpen={setDetail} />}
       {aiAvailable && aiMode && (
-        <Suspense fallback={null}>
-          <AssetAIDialog
-            mode={aiMode}
-            files={(selection.length ? selection : items).filter((file) => file.canManage !== false).slice(0, 50)}
-            isCurrent={isCurrent}
-            onClose={() => setAIMode(null)}
-            onApplied={() => { handleClearSelection(); refresh(); }}
-            onOpen={setDetail}
-          />
-        </Suspense>
+        <AssetAIDialog
+          mode={aiMode}
+          files={(selection.length ? selection : items).filter((file) => file.canManage !== false).slice(0, 50)}
+          isCurrent={isCurrent}
+          onClose={() => setAIMode(null)}
+          onApplied={() => { handleClearSelection(); refresh(); }}
+          onOpen={setDetail}
+        />
       )}
       {batchRename && <BatchRenameDialog files={selection} isCurrent={isCurrent} onClose={() => setBatchRename(false)} onRenamed={() => { handleClearSelection(); refresh(); }} />}
       {(moveIds || moveFolder) && (

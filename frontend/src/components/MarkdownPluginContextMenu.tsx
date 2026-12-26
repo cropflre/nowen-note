@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useImperativeHandle, useState } from "react";
+import React, { useImperativeHandle, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { ClipboardPaste, Copy, Scissors } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -7,12 +7,13 @@ import { useContextMenu } from "@/hooks/useContextMenu";
 import { copyText } from "@/lib/clipboard";
 import { readClipboardText } from "@/lib/clipboardRead";
 import { readEditorExperiencePrefs } from "@/lib/editorExperiencePreferences";
+import { lazyDialog } from "@/lib/lazyDialog";
 import { projectMarkdownForUser } from "@/lib/markdownUserContent";
 import { toast } from "@/lib/toast";
 import { getHostContextState, runPluginMenuAction, usePluginSlots } from "@/lib/unrestrictedPluginHost";
 
 // The shared menu brings the export code with it, which the editor does not need until someone opens this.
-const ContextMenu = lazy(() => import("@/components/ContextMenu"));
+const ContextMenu = lazyDialog(() => import("@/components/ContextMenu"));
 
 export interface MarkdownPluginContextMenuHandle {
   /** True when the menu takes the event; false leaves it to the browser's own menu. */
@@ -60,12 +61,12 @@ const MarkdownPluginContextMenu = React.forwardRef<MarkdownPluginContextMenuHand
       view.dispatch({ changes: { from: context.from, to: context.to }, userEvent: "delete.cut" });
     }
   };
-  return <Suspense fallback={null}><ContextMenu {...menu} menuRef={menuRef} onAction={(action) => { void onAction(action); }} items={[
+  return <ContextMenu {...menu} menuRef={menuRef} onClose={closeMenu} onAction={(action) => { void onAction(action); }} items={[
     { id: "cut", label: t("slash.actionCut"), icon: <Scissors size={14} />, disabled: !context.selectionText },
     { id: "copy", label: t("slash.actionCopy"), icon: <Copy size={14} />, disabled: !context.selectionText },
     { id: "paste", label: t("slash.actionPaste"), icon: <ClipboardPaste size={14} /> },
     ...pluginContextMenuItems("editor", context, contextMenuItems),
-  ]} /></Suspense>;
+  ]} />;
 });
 
 export default MarkdownPluginContextMenu;

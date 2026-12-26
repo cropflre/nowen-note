@@ -1,17 +1,18 @@
 import { useAttachmentTranslator } from "@/lib/attachmentI18n";
 // 附件文本预览：所有附件只读，Markdown 视图复用笔记的 MarkdownPreview / KaTeX，HTML 视图使用隔离沙箱 iframe 渲染。
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, AlertTriangle, Download, Copy, Check, Eye, Code2 } from "lucide-react";
 import DOMPurify from "dompurify";
 import { common, createLowlight } from "lowlight";
 import { decodeHtmlAttachmentBytes, prepareAttachmentHtmlPreview } from "@/lib/attachmentHtmlPreview";
+import { LoadOnDemand } from "@/components/LoadOnDemand";
 import { copyText } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 // 不增加文件管理首页的 ReactMarkdown/KaTeX 初始体积：只在打开 Markdown 的视图时加载。
-const MarkdownPreview = lazy(() => import("@/components/MarkdownPreview").then((mod) => ({ default: mod.MarkdownPreview })));
+const loadMarkdownPreview = () => import("@/components/MarkdownPreview").then((mod) => ({ default: mod.MarkdownPreview }));
 const lowlight = createLowlight(common);
 
 interface Props {
@@ -303,8 +304,14 @@ function HtmlPane({ text, filename, minHeightClass, onShowSource }: {
 function MarkdownPane({ text }: { text: string }) {
   const t = useAttachmentTranslator();
   return <div className="min-w-0 max-w-full overflow-x-auto [&_.math-view-block]:max-w-full [&_.math-view-block]:overflow-x-auto [&_.katex-display]:overflow-x-auto">
-    <Suspense fallback={<div className="flex items-center justify-center py-10 text-tx-tertiary text-xs"><Loader2 size={14} className="animate-spin mr-2" />{t("attachmentUi.renderLoading")}</div>}>
-      <MarkdownPreview markdown={text} compact className="!mx-0 !max-w-none !p-4 break-words" />
-    </Suspense>
+    <LoadOnDemand
+      id="markdown-preview"
+      name={t("coreUiI18n.markdownPreview")}
+      load={loadMarkdownPreview}
+      placeholder={<div className="flex items-center justify-center py-10 text-tx-tertiary text-xs"><Loader2 size={14} className="animate-spin mr-2" />{t("attachmentUi.renderLoading")}</div>}
+      markdown={text}
+      compact
+      className="!mx-0 !max-w-none !p-4 break-words"
+    />
   </div>;
 }

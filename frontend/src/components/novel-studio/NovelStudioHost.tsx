@@ -1,12 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getAccessToken } from "@/lib/authSession";
+import { lazyDialog } from "@/lib/lazyDialog";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { NOVEL_STUDIO_PLUGIN_ID, PLUGIN_CONTRIBUTIONS_CHANGED_EVENT, pluginApi } from "@/lib/pluginApi";
 import type { NovelStudioPanelProps } from "./NovelStudioPanel";
 
 import { ensureTranslationModule } from "@/i18n";
-const NovelStudioPanel = React.lazy(async () => { await ensureTranslationModule("novel"); return import("./NovelStudioPanel"); });
+const NovelStudioPanel = lazyDialog(async () => { await ensureTranslationModule("novel"); return import("./NovelStudioPanel"); });
 
 type Chapter = Pick<NovelStudioPanelProps, "note" | "editor" | "canWrite">;
 
@@ -104,9 +105,8 @@ export function NovelStudioHost({
     <HostContext.Provider value={host}>
       {children}
       {available && started.current && chapter && createPortal(
-        <React.Suspense fallback={null}>
-          <NovelStudioPanel {...chapter} open={open && attached} onOpenChange={setOpenGuarded} />
-        </React.Suspense>,
+        // onClose 只在面板下载不了时用到：整个撤下，下次打开再重新下载。
+        <NovelStudioPanel {...chapter} open={open && attached} onOpenChange={setOpenGuarded} onClose={() => { started.current = false; setOpen(false); }} />,
         container,
       )}
     </HostContext.Provider>

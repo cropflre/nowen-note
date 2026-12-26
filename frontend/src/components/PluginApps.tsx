@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppActions } from "@/store/AppContext";
 import { usePluginApps } from "@/hooks/usePluginApps";
@@ -10,13 +10,15 @@ import { pluginApi, pluginAppDocumentUrl, PLUGIN_CONTRIBUTIONS_CHANGED_EVENT, ty
 import { currentUiPlatform } from "@/lib/pluginUiRegistry";
 import { connectPluginAppFrame } from "@/lib/pluginAppChannel";
 import type { ViewMode } from "@/types";
-// The workbench is only needed on /apps/dashboard.
-const PluginDashboard = lazy(() => import("./PluginDashboard"));
+import { LoadOnDemand } from "./LoadOnDemand";
 import { PersonalStudio, PersonalStudioRuntime } from "./PersonalStudio";
 import { ExtensionCenterLayout } from "./extension-center/ExtensionCenterLayout";
 import ExtensionDiscover from "./extension-center/ExtensionDiscover";
 import MyPlugins from "./extension-center/MyPlugins";
 import { PluginExtPage } from "./PluginSlotRenderer";
+
+// The workbench is only needed on /apps/dashboard.
+const loadPluginDashboard = () => import("./PluginDashboard");
 
 export function PluginAppFrame({ page, compact = false, inspector, workspaceId }: { page: PluginAppPage; compact?: boolean; inspector?: PluginInspectorContext; workspaceId?: string }) {
   const { t } = useTranslation();
@@ -120,7 +122,7 @@ export default function PluginApps({ pluginId, pageId, dashboard = false, discov
   if (studio && !studioId) return <ExtensionCenterLayout section="create" dashboardEnabled={dashboardEnabled}><PersonalStudio key="new" /></ExtensionCenterLayout>;
   if (studio) return <PersonalStudio key={studioId} appId={studioId} />;
   if (dashboard) return <ExtensionCenterLayout section="dashboard" dashboardEnabled={dashboardEnabled}>
-    <Suspense fallback={<p role="status" className="text-sm text-tx-tertiary">{t("pluginApps.loading")}</p>}><PluginDashboard /></Suspense>
+    <LoadOnDemand id="dashboard" name={t("extensionCenter.nav.dashboard")} load={loadPluginDashboard} placeholder={<p role="status" className="text-sm text-tx-tertiary">{t("pluginApps.loading")}</p>} />
   </ExtensionCenterLayout>;
   if (selected && enabled) return <PluginAppFrame key={selected.runtimeId} page={selected} />;
   const unavailable = <p className="text-sm text-tx-secondary">{t("pluginApps.unavailable")}</p>;

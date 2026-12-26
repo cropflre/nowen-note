@@ -5,6 +5,8 @@
     "openingExcel": "Opening Excel spreadsheet…",
     "openingSheet": "Opening spreadsheet…",
     "loadEditor": "Loading editor…",
+    "editor": "Editor",
+    "noteList": "Note list",
     "splitVertical": "Drag vertically to resize split panes",
     "splitHorizontal": "Drag horizontally to resize split panes",
     "floatDragAria": "Drag floating bar; press Enter to change position",

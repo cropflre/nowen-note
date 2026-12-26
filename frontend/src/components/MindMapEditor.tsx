@@ -76,6 +76,8 @@ import {
 } from "@/lib/diagramTemplates";
 import { prompt as promptDialog } from "@/components/ui/confirm";
 import FlowchartSnapshot from "@/components/flowchart/FlowchartSnapshot";
+import type { FlowchartCanvasProps } from "@/components/flowchart/FlowchartCanvas";
+import { LoadOnDemand } from "@/components/LoadOnDemand";
 import { markFlowDiagramParsed, readFlowDiagram } from "@/components/flowchart/flowCanvasModel";
 import BranchTasksDialog from "@/components/diagram/BranchTasksDialog";
 import DiagramExportMenu from "@/components/diagram/DiagramExportMenu";
@@ -99,7 +101,7 @@ import { openTaskGantt } from "@/components/tasks/taskGanttFocus";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 
 // 画布依赖 React Flow，只在真正打开流程图时下载。
-const FlowchartCanvas = React.lazy(() => import("@/components/flowchart/FlowchartCanvas"));
+const loadFlowchartCanvas = () => import("@/components/flowchart/FlowchartCanvas");
 
 /* ===== macOS-style Mindmap Theme Tokens ===== */
 const MT = {
@@ -4133,20 +4135,22 @@ export default function MindMapCenter({
                 </div>
               )}
             {isFlowchart ? (
-              <React.Suspense fallback={<FlowchartSnapshot data={mapData} title={activeMap.title} />}>
-                <FlowchartCanvas
-                  key={activeMap.id}
-                  data={mapData}
-                  workspaceId={activeMap.workspaceId}
-                  readOnly={activeMap.canEdit === false}
-                  isMobile={isMobile}
-                  matches={searchResults}
-                  activeMatch={searchResults[searchIndex] ?? null}
-                  onChange={handleFlowchartChange}
-                  onOpenAttachments={(nodeId, anchor) => openNodePanel("attachments", nodeId, anchor)}
-                  onOpenNote={openLinkedNote}
-                />
-              </React.Suspense>
+              <LoadOnDemand<FlowchartCanvasProps>
+                key={activeMap.id}
+                id="flowchart"
+                name={activeMap.title}
+                load={loadFlowchartCanvas}
+                placeholder={<FlowchartSnapshot data={mapData} title={activeMap.title} />}
+                data={mapData}
+                workspaceId={activeMap.workspaceId}
+                readOnly={activeMap.canEdit === false}
+                isMobile={isMobile}
+                matches={searchResults}
+                activeMatch={searchResults[searchIndex] ?? null}
+                onChange={handleFlowchartChange}
+                onOpenAttachments={(nodeId, anchor) => openNodePanel("attachments", nodeId, anchor)}
+                onOpenNote={openLinkedNote}
+              />
             ) : (
             <div
               className="flex-1 overflow-hidden cursor-grab active:cursor-grabbing relative"

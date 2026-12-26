@@ -10,6 +10,7 @@ import { formatAppDate, parseServerTime } from "@/lib/dateTime";
 import { parseInternalNoteHref } from "@/lib/noteLinkSyntax";
 import { useLazyNodeView } from "@/hooks/useLazyNodeView";
 import MindMapEmbedCard, { parseMindMapEmbedHref } from "@/components/MindMapEmbedCard";
+import { SilentErrorBoundary } from "@/components/SilentChunkBoundary";
 
 // A stable reference to an independent mind map is stored in the same atom infrastructure as
 // existing note blocks. No mindmap JSON is copied into the note, and deleting the atom is safe.
@@ -164,6 +165,11 @@ function BlockEmbedCard({ href, onResolved }: { href: string; onResolved?: (titl
   const richMarkdown = !embed?.isEncrypted && typeof embed?.markdown === "string" && embed.markdown.trim().length > 0
     ? embed.markdown
     : null;
+  const plainBlock = (
+    <div className="whitespace-pre-wrap text-sm leading-6 text-tx-primary">
+      {state.data.block.plainText || t("editorExtra.emptyBlock")}
+    </div>
+  );
 
   return (
     <div
@@ -211,20 +217,19 @@ function BlockEmbedCard({ href, onResolved }: { href: string; onResolved?: (titl
             </div>
           ) : richMarkdown ? (
             <BlockEmbedDepthContext.Provider value={embedDepth + 1}>
-              <Suspense fallback={<div className="whitespace-pre-wrap text-sm leading-6 text-tx-primary">{state.data.block.plainText || t("editorExtra.emptyBlock")}</div>}>
-                <LazyMarkdownPreview
-                  markdown={richMarkdown}
-                  noteId={state.data.note?.id}
-                  compact
-                  className="nowen-embed-md text-sm"
-                />
-              </Suspense>
+              {/* 排版用的文件下载不了时留着纯文字，不能连带换掉整个编辑器。 */}
+              <SilentErrorBoundary module="block-embed" fallback={plainBlock}>
+                <Suspense fallback={plainBlock}>
+                  <LazyMarkdownPreview
+                    markdown={richMarkdown}
+                    noteId={state.data.note?.id}
+                    compact
+                    className="nowen-embed-md text-sm"
+                  />
+                </Suspense>
+              </SilentErrorBoundary>
             </BlockEmbedDepthContext.Provider>
-          ) : (
-            <div className="whitespace-pre-wrap text-sm leading-6 text-tx-primary">
-              {state.data.block.plainText || t("editorExtra.emptyBlock")}
-            </div>
-          )}
+          ) : plainBlock}
           {embed?.truncated && (
             <div className="mt-2 border-t border-app-border/40 pt-1.5 text-[11px] text-tx-tertiary">
               {t("editorExtra.truncatedEmbed")}

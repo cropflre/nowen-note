@@ -21,14 +21,22 @@ vi.mock("react-i18next", () => ({
     return opts?.count !== undefined ? value.replace("{{count}}", String(opts.count)) : value;
   } }),
 }));
-vi.mock("../NoteList", () => ({
-  default: ({ directorySearchActive }: { directorySearchActive: boolean }) => (
+const downloads = vi.hoisted(() => ({ failing: 0 }));
+vi.mock("../NoteList", () => {
+  if (downloads.failing > 0) {
+    downloads.failing -= 1;
+    return Promise.reject(new TypeError("Failed to fetch dynamically imported module"));
+  }
+  return { default: NoteListStub };
+});
+function NoteListStub({ directorySearchActive }: { directorySearchActive: boolean }) {
+  return (
     <div>
       <div data-note-list-desktop-header><h2>技术学习</h2><button>列表选项</button></div>
       <span data-search-active={String(directorySearchActive)} />
     </div>
-  ),
-}));
+  );
+}
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 describe("directory search in the list header", () => {
@@ -62,6 +70,19 @@ describe("directory search in the list header", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
   }
+
+  // Stays first: once the list has been downloaded it is never asked for again.
+  it("a list that cannot be downloaded shows a retry in its own place, and the retry brings the list", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    downloads.failing = 1;
+    await render();
+    expect(host.querySelector("[data-note-list-desktop-header]")).toBeNull();
+    const retry = host.querySelector<HTMLButtonElement>('[role="alert"] button')!;
+    expect(retry.textContent).toBe("builtinModules.retry");
+    await act(async () => retry.click());
+    expect(host.querySelector("[data-note-list-desktop-header] h2")?.textContent).toBe("技术学习");
+    vi.restoreAllMocks();
+  });
 
   it("mounts search after the title and actions; clearing restores the list and active status", async () => {
     await render();

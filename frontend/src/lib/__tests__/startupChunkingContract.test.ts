@@ -42,11 +42,12 @@ describe("startup chunking contract", () => {
     expect(config).not.toContain("'vendor-lib'");
   });
 
-  it("loads the editor body through React.lazy", () => {
+  it("loads the editor body and the split dialog on demand, a failure stays in its own place", () => {
     const runtime = source("../../components/EditorPaneRuntime.tsx");
 
-    expect(runtime).toContain('React.lazy(() => import("./FormatAwareEditorPane"))');
-    expect(runtime).toContain('React.lazy(() => import("./NoteSplitDialog"))');
+    expect(runtime).toContain('const loadEditorPane = () => import("./FormatAwareEditorPane")');
+    expect(runtime).toContain("load={loadEditorPane}");
+    expect(runtime).toContain('lazyDialog(() => import("./NoteSplitDialog"))');
     expect(runtime).not.toContain('import FormatAwareEditorPane from "./FormatAwareEditorPane"');
   });
 
@@ -77,8 +78,8 @@ describe("startup chunking contract", () => {
   it("downloads the flowchart canvas only when a flowchart is opened", () => {
     const editor = source("../../components/MindMapEditor.tsx");
 
-    expect(editor).toContain('React.lazy(() => import("@/components/flowchart/FlowchartCanvas"))');
-    expect(editor).not.toMatch(/from\s+["'](?:@xyflow\/|@\/components\/flowchart\/FlowchartCanvas)/);
+    expect(editor).toContain('const loadFlowchartCanvas = () => import("@/components/flowchart/FlowchartCanvas")');
+    expect(editor).not.toMatch(/import (?!type )[^;]*["'](?:@xyflow\/|@\/components\/flowchart\/FlowchartCanvas)/);
     // 只读快照在笔记里也会用到，不能顺带把 React Flow 拉进来。
     expect(source("../../components/flowchart/FlowchartSnapshot.tsx")).not.toContain("@xyflow/");
   });

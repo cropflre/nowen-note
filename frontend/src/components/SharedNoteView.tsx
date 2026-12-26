@@ -14,6 +14,7 @@ import SharedMindMapPreview from "@/components/SharedMindMapPreview";
 import { cn } from "@/lib/utils";
 import { sharePageWidthClass } from "@/lib/sharePageWidth";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
+import { lazyDialog } from "@/lib/lazyDialog";
 import { toast } from "@/lib/toast";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -48,7 +49,7 @@ import {
 // Reading a share must not download the image lightbox, slides or tables it does not show.
 const DeckPreview = React.lazy(() => import("@/components/DeckPreview"));
 const SheetTablePreview = React.lazy(() => import("@/components/SheetTablePreview"));
-const FullscreenImageViewer = React.lazy(async () => {
+const FullscreenImageViewer = lazyDialog(async () => {
   await import("@/i18n");
   return import("@/components/FullscreenImageViewer");
 });
@@ -1597,14 +1598,12 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
       )}
 
       {imageViewer && (
-        <React.Suspense fallback={null}>
-          <FullscreenImageViewer
-            open
-            images={imageViewer.images}
-            initialIndex={imageViewer.initialIndex}
-            onClose={() => setImageViewer(null)}
-          />
-        </React.Suspense>
+        <FullscreenImageViewer
+          open
+          images={imageViewer.images}
+          initialIndex={imageViewer.initialIndex}
+          onClose={() => setImageViewer(null)}
+        />
       )}
     </div>
   );

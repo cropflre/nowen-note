@@ -5,6 +5,8 @@
     "openingExcel": "正在開啟 Excel 試算表…",
     "openingSheet": "正在開啟試算表…",
     "loadEditor": "正在載入編輯器…",
+    "editor": "編輯器",
+    "noteList": "筆記列表",
     "splitVertical": "上下拖曳調整分割畫面",
     "splitHorizontal": "左右拖曳調整分割畫面",
     "floatDragAria": "拖曳浮動工具列；按 Enter 切換位置",

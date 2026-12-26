@@ -67,6 +67,7 @@ import { TaskTimePlanner } from "./tasks/TaskTimePlanner";
 import { openTaskQuickCapture } from "@/lib/taskInboxApi";
 import { openTaskDataTransfer } from "@/lib/taskDataTransferBridge";
 import { exportTaskReport } from "@/lib/taskReportExport";
+import { lazyDialog } from "@/lib/lazyDialog";
 import { consumePendingTaskNotificationTaskId } from "@/lib/taskNotifications";
 import { TASK_NOTIFICATION_OPEN_EVENT } from "@/lib/taskNotificationSchedule";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
@@ -75,10 +76,10 @@ import { useElementWidth } from "@/hooks/useElementWidth";
 import { SubtaskInput, type SubtaskSchedule } from "./tasks/SubtaskInput";
 import { isTaskCenterModuleVisible } from "@/lib/navigationVisibility";
 import { MobileBackClose } from "@/hooks/useMobileBackClose";
-const TaskSaveNoteDialog = React.lazy(() => import("./tasks/TaskSaveNoteDialog").then(module => ({ default: module.TaskSaveNoteDialog })));
-const TaskRecurrenceDeleteDialog = React.lazy(() => import("./tasks/TaskRecurrenceDeleteDialog").then(module => ({ default: module.TaskRecurrenceDeleteDialog })));
-const TaskContextMenu = React.lazy(() => import("./tasks/TaskContextMenu"));
-const TaskComposer = React.lazy(() => import("./tasks/TaskComposer"));
+const TaskSaveNoteDialog = lazyDialog(async () => ({ default: (await import("./tasks/TaskSaveNoteDialog")).TaskSaveNoteDialog }));
+const TaskRecurrenceDeleteDialog = lazyDialog(async () => ({ default: (await import("./tasks/TaskRecurrenceDeleteDialog")).TaskRecurrenceDeleteDialog }));
+const TaskContextMenu = lazyDialog(() => import("./tasks/TaskContextMenu"));
+const TaskComposer = lazyDialog(() => import("./tasks/TaskComposer"));
 
 export function formatLocalDateKey(date = new Date()): string {
   const y = date.getFullYear();
@@ -2498,13 +2499,13 @@ export default function TaskCenter() {
         )}
       </div>
 
-      {taskMenu.isOpen && contextTask && <React.Suspense fallback={null}><TaskContextMenu menu={taskMenu} menuRef={taskMenuRef} task={contextTask} projects={projects} canArchive={canArchiveContextTask} onAction={handleTaskMenuAction} /></React.Suspense>}
-      {contextNoteTask && <React.Suspense fallback={null}><TaskSaveNoteDialog task={contextNoteTask} draft={{ title: contextNoteTask.title, description: contextNoteTask.description || "" }} onClose={() => setContextNoteTask(null)} /></React.Suspense>}
-      {recurrenceDeleteTask && <React.Suspense fallback={null}><TaskRecurrenceDeleteDialog task={recurrenceDeleteTask} onClose={() => setRecurrenceDeleteTask(null)} onConfirm={async mode => {
+      {taskMenu.isOpen && contextTask && <TaskContextMenu menu={taskMenu} menuRef={taskMenuRef} task={contextTask} projects={projects} canArchive={canArchiveContextTask} onAction={handleTaskMenuAction} onClose={closeTaskMenu} />}
+      {contextNoteTask && <TaskSaveNoteDialog task={contextNoteTask} draft={{ title: contextNoteTask.title, description: contextNoteTask.description || "" }} onClose={() => setContextNoteTask(null)} />}
+      {recurrenceDeleteTask && <TaskRecurrenceDeleteDialog task={recurrenceDeleteTask} onClose={() => setRecurrenceDeleteTask(null)} onConfirm={async mode => {
         if (mode === "stop") await api.stopTaskRecurrence(recurrenceDeleteTask.id);
         else await api.deleteTask(recurrenceDeleteTask.id,mode);
         setSelectedTaskId(null); await loadTasks(); refreshCounts();
-      }} /></React.Suspense>}
+      }} />}
       {contextChildTask && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-4" onClick={() => setContextChildTask(null)}>
         <MobileBackClose onBack={() => setContextChildTask(null)} />
         <div role="dialog" aria-modal="true" aria-labelledby="task-context-child-title" className="w-full max-w-md rounded-xl border border-app-border bg-app-surface p-4 shadow-xl" onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === "Escape") setContextChildTask(null); }}>
@@ -2553,7 +2554,7 @@ export default function TaskCenter() {
       )}
 
       {/* Right: Detail Panel — direct flex sibling, no AnimatePresence to avoid layout gap */}
-      {aiAvailable && showTaskComposer && <React.Suspense fallback={null}><TaskComposer projects={projects} initialProjectId={selectedProjectId} onClose={() => setShowTaskComposer(false)} onCreated={() => { void loadTasks(); void refreshCounts(); }} onView={selectTaskFilter} /></React.Suspense>}
+      {aiAvailable && showTaskComposer && <TaskComposer projects={projects} initialProjectId={selectedProjectId} onClose={() => setShowTaskComposer(false)} onCreated={() => { void loadTasks(); void refreshCounts(); }} onView={selectTaskFilter} />}
       {centerMode === "tasks" && selectedTask && (
         <TaskDetailPanel
           key={selectedTask.id}

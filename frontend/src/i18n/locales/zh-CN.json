@@ -575,6 +575,8 @@
     "openingExcel": "正在打开 Excel 表格…",
     "openingSheet": "正在打开表格…",
     "loadEditor": "正在加载编辑器…",
+    "editor": "编辑器",
+    "noteList": "笔记列表",
     "splitVertical": "上下拖动调整分屏",
     "splitHorizontal": "左右拖动调整分屏",
     "floatDragAria": "拖动悬浮栏；按 Enter 切换位置",

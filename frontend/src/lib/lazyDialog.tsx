@@ -4,13 +4,13 @@ import { reloadApp } from "@/lib/nativeRuntimeReload";
 import { toast } from "@/lib/toast";
 
 /**
- * 只在打开时才下载的弹窗。调用方照旧按条件渲染；下载失败时提示（附带刷新页面入口）并关闭，
+ * 只在打开时才下载的弹窗或菜单。调用方照旧按条件渲染；下载失败时提示（附带刷新页面入口）并关闭，
  * 再次打开会重新下载。不用 React.lazy：它的下载失败会一路抛到最外层错误边界，把整个界面换掉。
  */
-export function lazyDialog<P extends { onClose: () => void }>(load: () => Promise<{ default: ComponentType<P> }>): ComponentType<P> {
+export function lazyDialog<P extends object>(load: () => Promise<{ default: ComponentType<P> }>): ComponentType<P & { onClose: () => void }> {
   let loaded: ComponentType<P> | null = null;
 
-  return function LazyDialog(props: P) {
+  return function LazyDialog(props: P & { onClose: () => void }) {
     const { t } = useTranslation();
     const [Dialog, setDialog] = useState<ComponentType<P> | null>(() => loaded);
     const latest = useRef({ onClose: props.onClose, message: "", reloadLabel: "" });

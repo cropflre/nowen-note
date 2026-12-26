@@ -11,8 +11,6 @@ import { HeadingFoldExtension, rememberHeadingFolds, revealFoldedContent, reveal
 import "./dragHandle.css";
 import React, {
   forwardRef,
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -25,6 +23,7 @@ import { sanitizeForPaste } from "@/lib/sanitizeHtml";
 import { useEditor, Editor, EditorContent } from "@tiptap/react";
 // 复用的附件详情抽屉（与 FileManager 同一份实现）
 import { AttachmentDetailDrawer, ImageEditDialog } from "@/components/lazyDialogs";
+import { LoadOnDemand } from "@/components/LoadOnDemand";
 import FailedUploads from "@/components/common/FailedUploads";
 import { requestHtmlAttachmentConvert } from "@/lib/htmlAttachmentConvertEvents";
 import AttachmentLibraryPicker from "@/components/AttachmentLibraryPicker";
@@ -233,7 +232,7 @@ import { type NoteLinkMenuState, createPasteHandler } from "./tiptap/pasteHandle
 
 // 懒加载 docx 内联预览：office 解析器（fflate + 自研 OOXML parser）有几十 KB，
 // 而绝大多数会话不会点 docx 附件，所以拆出去按需拉。
-const DocxAttachmentPreview = lazy(() => import("@/office/word/DocxAttachmentPreview"));
+const loadDocxAttachmentPreview = () => import("@/office/word/DocxAttachmentPreview");
 
 
 
@@ -3530,36 +3529,38 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           renderPreview={
             attachmentPreview.isDocx
               ? (detail, expanded) => (
-                  <Suspense fallback={<div className="p-6 text-xs text-tx-tertiary">{t("editorExtra.previewLoading")}</div>}>
-                    <DocxAttachmentPreview
-                      url={detail.url}
-                      filename={detail.filename}
-                      heightClass={expanded ? "min-h-[80vh]" : "min-h-[600px]"}
-                      onReplace={async (file) => {
-                        // 上传新 .docx 覆盖旧附件 + 更新笔记 content 指向新 url。
-                        const oldId = detail.id;
-                        const noteId = noteRef.current?.id || "";
-                        if (!noteId) {
-                          toast.error(t("editorExtra.noteUnknown"));
-                          return;
-                        }
+                  <LoadOnDemand
+                    id="docx-preview"
+                    name={t("note.format.word")}
+                    loadingLabel={t("editorExtra.previewLoading")}
+                    load={loadDocxAttachmentPreview}
+                    url={detail.url}
+                    filename={detail.filename}
+                    heightClass={expanded ? "min-h-[80vh]" : "min-h-[600px]"}
+                    onReplace={async (file: File) => {
+                      // 上传新 .docx 覆盖旧附件 + 更新笔记 content 指向新 url。
+                      const oldId = detail.id;
+                      const noteId = noteRef.current?.id || "";
+                      if (!noteId) {
+                        toast.error(t("editorExtra.noteUnknown"));
+                        return;
+                      }
+                      try {
+                        const { replaceWordAttachment } = await import("@/lib/wordNoteService");
+                        const res = await replaceWordAttachment({ noteId, oldAttachmentId: oldId, file });
+                        toast.success(t("editorExtra.versionUploaded"));
+                        // 关掉预览：旧 id 已失效，再渲染会报错。
+                        setAttachmentPreview(null);
+                        // 触发笔记内容刷新：让外层 EditorPane 拉一次最新 note。
                         try {
-                          const { replaceWordAttachment } = await import("@/lib/wordNoteService");
-                          const res = await replaceWordAttachment({ noteId, oldAttachmentId: oldId, file });
-                          toast.success(t("editorExtra.versionUploaded"));
-                          // 关掉预览：旧 id 已失效，再渲染会报错。
-                          setAttachmentPreview(null);
-                          // 触发笔记内容刷新：让外层 EditorPane 拉一次最新 note。
-                          try {
-                            window.dispatchEvent(new CustomEvent("nowen:note-updated", { detail: { noteId: res.note.id } }));
-                          } catch { /* ignore */ }
-                        } catch (err: any) {
-                          console.error("Replace docx failed:", err);
-                          toast.error(err?.message || t("editorExtra.versionUploadFailed"));
-                        }
-                      }}
-                    />
-                  </Suspense>
+                          window.dispatchEvent(new CustomEvent("nowen:note-updated", { detail: { noteId: res.note.id } }));
+                        } catch { /* ignore */ }
+                      } catch (err: any) {
+                        console.error("Replace docx failed:", err);
+                        toast.error(err?.message || t("editorExtra.versionUploadFailed"));
+                      }
+                    }}
+                  />
                 )
               : undefined
           }

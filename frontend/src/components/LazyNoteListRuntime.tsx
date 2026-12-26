@@ -1,5 +1,4 @@
 import React, {
-  Suspense,
   useDeferredValue,
   useEffect,
   useLayoutEffect,
@@ -10,14 +9,14 @@ import { createPortal } from "react-dom";
 import { Search, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import LazyWorkspaceFallback from "./LazyWorkspaceFallback";
+import { LoadOnDemand } from "./LoadOnDemand";
 import {
   KNOWLEDGE_TREE_CLEAR_SEARCH_EVENT,
 } from "@/lib/knowledgeTreeCreateVisibility";
 import { useApp, useAppActions } from "@/store/AppContext";
 import type { NoteListItem } from "@/types";
 
-const LazyNoteList = React.lazy(() => import("./NoteList"));
+const loadNoteList = () => import("./NoteList");
 
 function normalizeDirectorySearchQuery(query: string): string[] {
   return query
@@ -334,9 +333,13 @@ export default function LazyNoteListRuntime() {
       ref={shellRef}
       className="h-full w-full min-h-0 max-md:select-none max-md:[-webkit-touch-callout:none]"
     >
-      <Suspense fallback={<LazyWorkspaceFallback label={t("coreUiI18n.loadNoteList")} />}>
-        <LazyNoteList directorySearchActive={searchActive} />
-      </Suspense>
+      <LoadOnDemand
+        id="note-list"
+        name={t("coreUiI18n.noteList")}
+        loadingLabel={t("coreUiI18n.loadNoteList")}
+        load={loadNoteList}
+        directorySearchActive={searchActive}
+      />
       {directorySearch}
     </div>
   );

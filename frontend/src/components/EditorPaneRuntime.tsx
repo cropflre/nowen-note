@@ -1,12 +1,13 @@
-import React, { Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import LazyWorkspaceFallback from "./LazyWorkspaceFallback";
+import { LoadOnDemand } from "./LoadOnDemand";
 import TitleDuplicateAssistBridge from "./TitleDuplicateAssistBridge";
 import TitleDuplicateCaretBridge from "./TitleDuplicateCaretBridge";
 import UntitledNoteTitleBridge from "./UntitledNoteTitleBridge";
 import KnowledgeTreeTitleRevealBridge from "./KnowledgeTreeTitleRevealBridge";
 import { useApp, useAppActions } from "@/store/AppContext";
+import { lazyDialog } from "@/lib/lazyDialog";
 import { canWriteNote } from "@/lib/notePermissions";
 import { consumeNewNoteTitleFocus } from "@/lib/noteTitleFocus";
 import type { NoteSplitHeadingLevel } from "@/lib/noteSplit";
@@ -17,8 +18,8 @@ import {
 } from "@/lib/noteSplitAnalysis";
 import type { Note } from "@/types";
 
-const LazyFormatAwareEditorPane = React.lazy(() => import("./FormatAwareEditorPane"));
-const LazyNoteSplitDialog = React.lazy(() => import("./NoteSplitDialog"));
+const loadEditorPane = () => import("./FormatAwareEditorPane");
+const LazyNoteSplitDialog = lazyDialog(() => import("./NoteSplitDialog"));
 
 /**
  * 文档拆分运行时外壳。
@@ -26,7 +27,7 @@ const LazyNoteSplitDialog = React.lazy(() => import("./NoteSplitDialog"));
  * 标题扫描只服务于可选的“拆分文档”入口，不应阻塞每次笔记切换。首次打开把扫描安排
  * 到浏览器空闲阶段；A → B → A 返回同一版本时直接复用缓存结果。
  *
- * 编辑器主体通过 React.lazy 独立成工作区 chunk。未登录时 App 虽然会解析这个轻量壳，
+ * 编辑器主体独立成按需加载的工作区 chunk。未登录时 App 虽然会解析这个轻量壳，
  * 但不会下载 Tiptap、CodeMirror、导出和附件预览等高成本依赖。
  */
 export default function EditorPaneRuntime() {
@@ -155,24 +156,24 @@ export default function EditorPaneRuntime() {
       <TitleDuplicateAssistBridge rootRef={editorRootRef} />
       <TitleDuplicateCaretBridge />
 
-      <Suspense fallback={<LazyWorkspaceFallback label={t("coreUiI18n.loadEditor")} />}>
-        <LazyFormatAwareEditorPane
-          canSplitDocument={canSplit}
-          onSplitDocument={() => setDialogOpen(true)}
-        />
-      </Suspense>
+      <LoadOnDemand
+        id="editor"
+        name={t("coreUiI18n.editor")}
+        loadingLabel={t("coreUiI18n.loadEditor")}
+        load={loadEditorPane}
+        canSplitDocument={canSplit}
+        onSplitDocument={() => setDialogOpen(true)}
+      />
 
       {dialogOpen && activeNote && preferredLevel && (
-        <Suspense fallback={null}>
-          <LazyNoteSplitDialog
-            open
-            note={activeNote}
-            notebooks={state.notebooks || []}
-            preferredLevel={preferredLevel}
-            onClose={() => setDialogOpen(false)}
-            onApplied={handleApplied}
-          />
-        </Suspense>
+        <LazyNoteSplitDialog
+          open
+          note={activeNote}
+          notebooks={state.notebooks || []}
+          preferredLevel={preferredLevel}
+          onClose={() => setDialogOpen(false)}
+          onApplied={handleApplied}
+        />
       )}
     </div>
   );

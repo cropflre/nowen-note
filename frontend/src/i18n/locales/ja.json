@@ -575,6 +575,8 @@
     "openingExcel": "Excel スプレッドシートを開いています…",
     "openingSheet": "スプレッドシートを開いています…",
     "loadEditor": "エディターを読み込み中…",
+    "editor": "エディター",
+    "noteList": "ノート一覧",
     "splitVertical": "上下にドラッグして分割画面のサイズを調整",
     "splitHorizontal": "左右にドラッグして分割画面のサイズを調整",
     "floatDragAria": "フローティングバーをドラッグ。Enter で位置を切り替える",

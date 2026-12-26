@@ -5,6 +5,8 @@
     "openingExcel": "Excel 스프레드시트 여는 중…",
     "openingSheet": "스프레드시트 여는 중…",
     "loadEditor": "편집기 불러오는 중…",
+    "editor": "편집기",
+    "noteList": "노트 목록",
     "splitVertical": "위아래로 끌어 분할 화면 크기 조정",
     "splitHorizontal": "좌우로 끌어 분할 화면 크기 조정",
     "floatDragAria": "플로팅 바 드래그, Enter로 위치 변경",

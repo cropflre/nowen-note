@@ -46,12 +46,14 @@ export interface LoadOptions {
   dialog?: boolean | "background";
   /** 可选自定义加载文案，未传时使用 builtinModules.loading。 */
   loadingLabel?: string;
+  /** 加载时先显示的内容，未传时是转圈提示。 */
+  placeholder?: ReactNode;
   /** 仅用于失败卡片的“关闭”出口，不会透传给目标模块。 */
   onDismiss?: () => void;
 }
 
 /** Downloads a page or dialog on first use, and keeps a failure inside its own place with a retry. */
-export function LoadOnDemand<Props extends object = object>({ id, name, load, dialog = false, loadingLabel, onDismiss, ...props }: {
+export function LoadOnDemand<Props extends object = object>({ id, name, load, dialog = false, loadingLabel, placeholder, onDismiss, ...props }: {
   id: string;
   name: string;
   load: Load;
@@ -80,7 +82,7 @@ export function LoadOnDemand<Props extends object = object>({ id, name, load, di
         </div>
       </div>,
     )}>
-      <Suspense fallback={framed(<LazyWorkspaceFallback label={loadingLabel ?? t("builtinModules.loading", { name })} />)}>
+      <Suspense fallback={framed(placeholder ?? <LazyWorkspaceFallback label={loadingLabel ?? t("builtinModules.loading", { name })} />)}>
         <Module {...props} />
       </Suspense>
     </ModuleErrorBoundary>
