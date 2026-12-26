@@ -46,6 +46,17 @@ export interface UpdateNotebookParams {
   sortOrder?: number;
 }
 
+// ===== 公共错误契约（与 backend/src/lib/app-error.ts 对齐） =====
+export type PublicErrorDetails = Record<string, string | number | boolean | null>;
+
+export interface ApiErrorPayload {
+  error: string;
+  code: string;
+  requestId?: string;
+  retryable?: boolean;
+  details?: PublicErrorDetails;
+}
+
 // ===== 笔记 =====
 export type NoteContentFormat = "markdown" | "tiptap-json" | "html";
 
@@ -53,12 +64,15 @@ export interface Note {
   id: string;
   userId: string;
   notebookId: string;
+  workspaceId?: string | null;
   title: string;
   /** 正文真源；具体编码由 contentFormat 决定。 */
   content: string;
   /** 服务端从 content 派生的纯文本搜索字段，不应作为正文写入来源。 */
   contentText: string;
   contentFormat: NoteContentFormat;
+  noteType?: string | null;
+  colorMark?: string | null;
   isPinned: number;
   isFavorite: number;
   isLocked: number;
@@ -72,9 +86,12 @@ export interface Note {
 export interface NoteSummary {
   id: string;
   notebookId: string;
+  workspaceId?: string | null;
   title: string;
   contentText: string;
   contentFormat?: NoteContentFormat;
+  noteType?: string | null;
+  colorMark?: string | null;
   isPinned: number;
   isFavorite: number;
   isLocked: number;
@@ -84,13 +101,20 @@ export interface NoteSummary {
 }
 
 export interface ListNotesParams {
+  workspaceId?: string;
   notebookId?: string;
   isFavorite?: boolean;
   isTrashed?: boolean;
   tagId?: string;
+  tagIds?: string[];
   search?: string;
   dateFrom?: string;
   dateTo?: string;
+  sortBy?: "manual" | "updatedAt" | "createdAt" | "title" | "recent";
+  sortOrder?: "asc" | "desc";
+  limit?: number;
+  listPageSize?: number;
+  pageAfter?: string;
 }
 
 export interface CreateNoteParams {

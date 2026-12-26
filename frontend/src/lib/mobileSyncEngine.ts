@@ -24,10 +24,15 @@ import {
 import { applyNativeTreeLifecycleProjection, nativeTreeLifecycleKey, nativeTreeLifecycleOverrides, readNativeTreeLifecycleIntents, writeNativePersonalTreeLifecycle } from "./nativePersonalTreeTrash";
 import { fetchSnapshotEntities } from "./mobileSnapshotSeek";
 import { createAttachmentTransferQueue, type AttachmentTransferOptions, type AttachmentTransferQueue } from "./mobileAttachmentTransfer";
+import {
+  isCoreSyncEntityType,
+  normalizeSyncedNoteType,
+  stableSyncPayload,
+  type CoreSyncEntityType,
+} from "./syncCoreContract";
 
 type ScopeStatus = "active" | "replan_required" | "access_revoked";
-type EntityType = "notebook" | "note" | "tag" | "note_tag" | "favorite" | "attachment"
-  | "task" | "task_reminder" | "diary" | "mindmap";
+type EntityType = CoreSyncEntityType;
 type RemoteEntityType = EntityType | "knowledge_tree_node" | "attachment_organization";
 
 interface NativeConflict {
@@ -91,17 +96,7 @@ function workspaceId(scopeKey: string): string | null {
   return scopeKey.startsWith("workspace:") ? scopeKey.slice("workspace:".length) : null;
 }
 
-function stable(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
-  if (value && typeof value === "object") {
-    return `{${Object.entries(value as Record<string, unknown>)
-      // isFavorite 是笔记上停用的旧列，收藏有自己的同步实体。
-      .filter(([key]) => !["updatedAt", "createdAt", "version", "isFavorite"].includes(key))
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, item]) => `${JSON.stringify(key)}:${stable(item)}`).join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "undefined";
-}
+const stable = stableSyncPayload;
 
 /** Fail closed: a same-number remote edit is not proof of a local echo.
  * Only a recorded mutation-specific server ACK may establish provenance. */
@@ -131,17 +126,7 @@ export function isAckedOwnNoteEcho(
   } catch { return false; }
 }
 
-function normalizeSyncedNoteType(value: unknown): "normal" | "word" | "ppt" | "journal" | "sheet" | "excel" {
-  return value === "word" || value === "ppt" || value === "journal" || value === "sheet" || value === "excel"
-    ? value
-    : "normal";
-}
-
-function isCoreEntityType(value:unknown):value is EntityType {
-  return value === "notebook" || value === "note" || value === "tag"
-    || value === "note_tag" || value === "favorite" || value === "attachment"
-    || value === "task" || value === "task_reminder" || value === "diary" || value === "mindmap";
-}
+const isCoreEntityType = isCoreSyncEntityType;
 
 function syncFailure(code:string,message:string):Error&{code:string}{
   return Object.assign(new Error(message),{code});
