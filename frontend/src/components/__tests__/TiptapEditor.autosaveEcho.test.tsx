@@ -235,6 +235,21 @@ describe("TiptapEditor 自动保存的回声不覆盖新输入", () => {
     expect(emitted[0]._noteId).toBe("ime");
   });
 
+  it("DCC-002: 安卓键盘停在单词末尾时没有结束事件，停笔几秒后写的字也会保存", async () => {
+    await mount(makeNote("ime-idle", bodyOf("")));
+    const { view } = editor();
+    await act(async () => {
+      view.dom.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      type("hello");
+    });
+    await autosave();
+    expect(savedTexts()).toEqual([]);
+    // 安卓上 ProseMirror 等 5 秒没有新输入，就自己把组合状态清掉。
+    (view as unknown as { input: { composing: boolean } }).input.composing = false;
+    await autosave();
+    expect(savedTexts()).toEqual(["hello"]);
+  });
+
   it("DCC-002: 输入法结束后继续输入时仅提交最新一版", async () => {
     await mount(makeNote("ime-next", bodyOf("")));
     const { view } = editor();

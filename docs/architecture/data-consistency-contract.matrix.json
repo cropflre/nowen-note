@@ -273,7 +273,8 @@
         { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-002: 关副栏以后保存才失败，内容照样留在待发队列里" },
         { "file": "frontend/src/components/__tests__/EditorSplitView.autosaveEcho.test.tsx", "case": "DCC-002: 上次没存好的草稿先放到一边，副栏写的新草稿不会盖掉它" },
         { "file": "frontend/src/components/__tests__/OpenNoteHandOver.test.tsx", "case": "DCC-002: 打开一篇笔记之前，正在别处改这篇的编辑器先交出最后几个字" },
-        { "file": "frontend/src/components/__tests__/OpenNoteHandOver.test.tsx", "case": "DCC-002: 打开分屏会把主栏的编辑器重新装一遍，装之前先收好刚写的字" }
+        { "file": "frontend/src/components/__tests__/OpenNoteHandOver.test.tsx", "case": "DCC-002: 打开分屏会把主栏的编辑器重新装一遍，装之前先收好刚写的字" },
+        { "file": "frontend/src/components/__tests__/TiptapEditor.autosaveEcho.test.tsx", "case": "DCC-002: 安卓键盘停在单词末尾时没有结束事件，停笔几秒后写的字也会保存" }
       ]
     },
     {

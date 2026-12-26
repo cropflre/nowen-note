@@ -265,7 +265,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     !presentationMode,
   );
   const titleRef = useRef<HTMLTextAreaElement>(null);
-  const pendingSave = useRef<{ timer?: NodeJS.Timeout; run: () => void } | null>(null);
+  const pendingSave = useRef<{ timer: NodeJS.Timeout; run: () => void } | null>(null);
   const derivedTimer = useRef<NodeJS.Timeout | null>(null);
   const analysisControllerRef = useRef<TiptapAnalysisController | null>(null);
   const analysisRequestRef = useRef<{ requestId: number; noteId: string; doc: object } | null>(null);
@@ -648,15 +648,6 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
       //     直接 return false 放行浏览器默认行为，因此更需要在这里拦住。
       // 其他协议（http/https、相对路径等）不处理，保持默认。
       handleDOMEvents: {
-        compositionend: () => {
-          // ProseMirror 在 DOM 事件处理后才结束组合。若还有最终输入事务，
-          // 它会取消本次补存并按最新正文重新计时。
-          const pending = pendingSave.current;
-          if (pending && pending.timer === undefined) {
-            pending.timer = setTimeout(pending.run, 0);
-          }
-          return false;
-        },
         click: (_view, event) => {
           const target = event.target as HTMLElement | null;
           const anchor = target?.closest?.("a") as HTMLAnchorElement | null;
@@ -836,9 +827,10 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
           pendingSave.current = null;
           return;
         }
-        // 组合时间可能超过 500ms。结束时若没有新事务，仍须提交这次输入。
+        // 组合时间可能超过 500ms，结束时不一定有新事务；安卓键盘停在单词末尾时连结束事件都没有
+        // （ProseMirror 等 5 秒后自己结束组合）。所以隔一会儿再看，直到组合结束。
         if (editor.view.composing) {
-          pendingSave.current.timer = undefined;
+          pendingSave.current.timer = setTimeout(run, 500);
           return;
         }
         pendingSave.current = null;
