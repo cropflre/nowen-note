@@ -69,6 +69,58 @@ describe("grouped slash menu command selection", () => {
   });
 });
 
+describe("回车紧跟着输入", () => {
+  const scrollIntoView = Element.prototype.scrollIntoView;
+  let editor: Editor, root: Root, host: HTMLDivElement;
+
+  beforeEach(async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const handlers = createSlashEventHandlers();
+    editor = new Editor({ extensions: [StarterKit, createSlashExtension(handlers.onActivate, handlers.onDeactivate, handlers.onQueryChange)], content: "<p></p>" });
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root.render(<SlashCommandsMenu editor={editor} items={getDefaultSlashCommands((key) => key)} />));
+    await act(async () => editor.commands.insertContent("/"));
+  });
+
+  afterEach(async () => {
+    await act(async () => { root.unmount(); editor.destroy(); });
+    host.remove();
+    Element.prototype.scrollIntoView = scrollIntoView;
+  });
+
+  /** 打字和回车之间不给菜单刷新的机会。 */
+  const typeThenEnter = async (text: string) => {
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    await act(async () => { editor.commands.insertContent(text); document.dispatchEvent(enter); });
+    return enter;
+  };
+
+  it("执行刚输入的命令，不执行菜单刷新前排在第一的那一项", async () => {
+    const enter = await typeThenEnter("h2");
+    expect(enter.defaultPrevented).toBe(true);
+    expect(editor.getHTML()).toMatch(/^<h2><\/h2>/);
+    expect(host.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("往下选过再改输入，也从新结果的第一项开始", async () => {
+    for (let index = 0; index < 3; index += 1) {
+      await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })));
+    }
+    await typeThenEnter("h3");
+    expect(editor.getHTML()).toMatch(/^<h3><\/h3>/);
+  });
+
+  it("没有匹配的命令时不拦回车，照常换行", async () => {
+    expect((await typeThenEnter("etc")).defaultPrevented).toBe(false);
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    await act(async () => { document.dispatchEvent(enter); });
+    expect(enter.defaultPrevented).toBe(false);
+    expect(editor.getText()).toBe("/etc");
+  });
+});
+
 describe("mind map foolproof insertion command", () => {
   it("exposes a searchable /思维导图 command and opens the picker without requiring an ID", () => {
     const commands = getDefaultSlashCommands((key) => key.startsWith("editorExtra.") ? (zhCN.editorExtra as Record<string,string>)[key.slice(12)] || key : key);

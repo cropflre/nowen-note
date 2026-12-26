@@ -3,6 +3,7 @@ import { Editor } from "@tiptap/react";
 import {
   deactivateSlashCommands,
   getSlashEditorId,
+  getSlashPluginState,
 } from "@/components/extensions/SlashCommandExtension";
 export { createSlashExtension } from "@/components/extensions/SlashCommandExtension";
 import {
@@ -41,33 +42,35 @@ interface SlashMenuProps {
   onClose: () => void;
 }
 
+/** 按查询过滤命令，再按分类排成菜单里的显示顺序；菜单和回车处理共用。 */
+function groupSlashItems(items: SlashCommandItem[], query: string) {
+  const q = query.toLowerCase();
+  const matched = items.filter((item) => (
+    !q ||
+    item.label.toLowerCase().includes(q) ||
+    item.description.toLowerCase().includes(q) ||
+    item.keywords.some((kw) => kw.toLowerCase().includes(q)) ||
+    item.id.toLowerCase().includes(q)
+  ));
+  const categories = Array.from(new Set(matched.map((i) => i.category)));
+  return categories.map((category) => ({ category, items: matched.filter((item) => item.category === category) }));
+}
+
 function SlashMenu({ editor, items, query, position, onSelect, onClose }: SlashMenuProps) {
   const { t } = useTranslation();
   const [selectedIndex, setSelectedIndex] = useState(0);
+  // 查询一变就在同一次渲染里回到第一项，不留下“新列表配旧位置”的一瞬间。
+  const [shownQuery, setShownQuery] = useState(query);
+  if (shownQuery !== query) {
+    setShownQuery(query);
+    setSelectedIndex(0);
+  }
   const menuRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  // 根据搜索词过滤命令
-  const filteredItems = items.filter((item) => {
-    if (!query) return true;
-    const q = query.toLowerCase();
-    return (
-      item.label.toLowerCase().includes(q) ||
-      item.description.toLowerCase().includes(q) ||
-      item.keywords.some((kw) => kw.toLowerCase().includes(q)) ||
-      item.id.toLowerCase().includes(q)
-    );
-  });
-
-  // 按分类分组
-  const categories = Array.from(new Set(filteredItems.map((i) => i.category)));
-  const groups = categories.map(category => ({ category, items: filteredItems.filter(item => item.category === category) }));
+  const groups = groupSlashItems(items, query);
   // 键盘索引与分类后的显示顺序保持一致。
   const orderedItems = groups.flatMap(group => group.items);
-
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [query]);
 
   // 滚动选中项到可见区域
   useEffect(() => {
@@ -101,11 +104,16 @@ function SlashMenu({ editor, items, query, position, onSelect, onClose }: SlashM
           setSelectedIndex((prev) => (prev - 1 + orderedItems.length) % orderedItems.length);
         }
       } else if (e.key === "Enter") {
+        // 菜单要等下一次渲染才刷新。输入 /h2 后立刻回车时以编辑器里的内容为准，
+        // 否则会执行刷新前排在第一的命令；没有匹配的命令就照常换行。
+        const live = getSlashPluginState(editor);
+        const item = live.query === query
+          ? orderedItems[selectedIndex]
+          : groupSlashItems(items, live.query)[0]?.items[0];
+        if (!live.active || !item) return;
         e.preventDefault();
         e.stopPropagation();
-        if (orderedItems[selectedIndex]) {
-          onSelect(orderedItems[selectedIndex]);
-        }
+        onSelect(item);
       } else if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -115,7 +123,7 @@ function SlashMenu({ editor, items, query, position, onSelect, onClose }: SlashM
 
     document.addEventListener("keydown", handleKeyDown, true);
     return () => document.removeEventListener("keydown", handleKeyDown, true);
-  }, [editor, orderedItems, selectedIndex, onSelect, onClose]);
+  }, [editor, items, orderedItems, query, selectedIndex, onSelect, onClose]);
 
   useMobileBackClose(true, onClose);
 
@@ -130,7 +138,7 @@ function SlashMenu({ editor, items, query, position, onSelect, onClose }: SlashM
     return () => document.removeEventListener("pointerdown", handlePointerDown, true);
   }, [onClose]);
 
-  if (filteredItems.length === 0) {
+  if (orderedItems.length === 0) {
     return (
       <div
         ref={menuRef}
