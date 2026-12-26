@@ -24,7 +24,7 @@
 [![GitHub Stars](https://img.shields.io/github/stars/cropflre/nowen-note?style=flat&logo=github)](https://github.com/cropflre/nowen-note/stargazers)
 [![GitHub Release](https://img.shields.io/github/v/release/cropflre/nowen-note?display_name=tag&sort=semver)](https://github.com/cropflre/nowen-note/releases/latest)
 [![Docker Pulls](https://img.shields.io/docker/pulls/cropflre/nowen-note?logo=docker&logoColor=white)](https://hub.docker.com/r/cropflre/nowen-note)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPLv3-blue.svg)](./LICENSE)
 [![Node.js 24.22.1+ (24.x LTS)](https://img.shields.io/badge/Node.js-24.22.1%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Docker](https://img.shields.io/badge/Docker-Compose%20v2-2496ED?logo=docker&logoColor=white)](./docker-compose.yml)
 
@@ -495,9 +495,9 @@ Read the [author's note](./AUTHOR_STORY.md).
 
 ## License
 
-Nowen Note is licensed under the [GNU General Public License v3.0](./LICENSE).
+Nowen Note's own code is available under [GNU AGPLv3 only](./LICENSE) or a [separate commercial license](./COMMERCIAL-LICENSE.md). The AGPL permits self-hosting and paid services. Under Section 13, modified versions supporting remote interaction must prominently offer all remote users free access to the corresponding source.
 
-Future licensing direction: [AGPLv3 + separate commercial licensing proposal (not effective)](./docs/LICENSING-PROPOSAL.md). The current GPLv3 license remains unchanged.
+[Scope, earlier GPLv3 versions and source access](./LICENSING.md) · [Commercial inquiries](mailto:nowenlab@qq.com)
 
 <!-- CHANGELOG:BEGIN -->
 <!-- Detailed release history lives in CHANGELOG.md. Keep the README focused on stable capabilities and recent highlights. -->

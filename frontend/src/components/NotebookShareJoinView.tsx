@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { SourceLink } from "./SourceLink";
 import appI18n from "@/i18n";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -121,6 +122,7 @@ export default function NotebookShareJoinView({ token }: NotebookShareJoinViewPr
             </Button>
           </>
         ) : null}
+        <div className="mt-4 text-center"><SourceLink /></div>
       </div>
     </div>
   );

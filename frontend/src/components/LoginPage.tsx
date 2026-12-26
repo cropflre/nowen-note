@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, HardDrive } from "lucide-react";
 import LanguageSelect from "@/components/LanguageSelect";
 import defaultAppIcon from "@/assets/nowen-note-icon.svg";
 import { useTranslation } from "react-i18next";
+import { SourceLink } from "./SourceLink";
 import {
   clearServerUrl,
   discoverNowenApiPath,
@@ -1291,6 +1292,8 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
             {t("auth.clientNote")}
           </motion.p>
         )}
+
+        <div className="mt-4 text-center"><SourceLink /></div>
 
         {showIcpBeian && (
           <a

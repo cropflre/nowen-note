@@ -24,7 +24,7 @@
 [![GitHub Stars](https://img.shields.io/github/stars/cropflre/nowen-note?style=flat&logo=github)](https://github.com/cropflre/nowen-note/stargazers)
 [![GitHub Release](https://img.shields.io/github/v/release/cropflre/nowen-note?display_name=tag&sort=semver)](https://github.com/cropflre/nowen-note/releases/latest)
 [![Docker Pulls](https://img.shields.io/docker/pulls/cropflre/nowen-note?logo=docker&logoColor=white)](https://hub.docker.com/r/cropflre/nowen-note)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPLv3-blue.svg)](./LICENSE)
 [![Node.js 24.22.1+（24.x LTS）](https://img.shields.io/badge/Node.js-24.22.1%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Docker](https://img.shields.io/badge/Docker-Compose%20v2-2496ED?logo=docker&logoColor=white)](./docker-compose.yml)
 
@@ -499,9 +499,9 @@ npm run build:all
 
 ## License
 
-Nowen Note 基于 [GNU General Public License v3.0](./LICENSE) 开源。
+Nowen Note 自有代码采用 [GNU AGPLv3（仅第 3 版）](./LICENSE) 或[独立商业许可](./COMMERCIAL-LICENSE.md)。个人和企业均可按 AGPLv3 自托管、商用或收费。修改后通过网络提供服务时，须按第 13 条向远程交互用户显著提供免费获取对应源码的途径。
 
-未来双许可证方向：[AGPLv3 + 独立商业授权提案（尚未生效）](./docs/LICENSING-PROPOSAL.md)。现行 GPLv3 不变。
+[适用范围、历史 GPLv3 版本及源码提供方式](./LICENSING.md) · [商业授权咨询](mailto:nowenlab@qq.com)
 
 <!-- CHANGELOG:BEGIN -->
 <!-- 详细版本记录请查看 CHANGELOG.md；README 仅维护稳定能力与近期重点增强。 -->

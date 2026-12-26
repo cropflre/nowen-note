@@ -1,5 +1,6 @@
 {
   "name": "nowen-note",
+  "license": "AGPL-3.0-only",
   "version": "1.6.7",
   "description": "Nowen Note - A modern note-taking application",
   "author": "Nowen",

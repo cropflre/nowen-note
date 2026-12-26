@@ -84,6 +84,15 @@ describe("LoginPage ICP 备案号", () => {
     expect(link?.target).toBe("_blank");
   });
 
+  it("未登录访客可以直接访问项目源码", async () => {
+    const rendered = await renderLoginPage();
+    root = rendered.root;
+
+    const link = rendered.host.querySelector<HTMLAnchorElement>("a[href='https://github.com/cropflre/nowen-note']");
+    expect(link?.textContent).toBe("about.sourceCode");
+    expect(link?.rel).toContain("noreferrer");
+  });
+
   it("备案号为空时不展示备案链接", async () => {
     mockIcpBeian = "   ";
 

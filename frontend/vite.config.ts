@@ -1,5 +1,6 @@
 import { inlineBootLocales } from "./inlineBootLocales"
 import path from "path"
+import { sourceUrl } from "./sourceUrl"
 import fs from "node:fs"
 import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin } from "vite"
@@ -85,6 +86,7 @@ export default defineConfig(({ mode }) => ({
     { name: "nowen:boot-locales", transformIndexHtml: inlineBootLocales },
   ],
   define: {
+    "import.meta.env.NOWEN_SOURCE_URL": JSON.stringify(sourceUrl(path.resolve(__dirname, ".."), process.env)),
     // 编译期常量；使用 JSON.stringify 确保是带引号的字符串字面量
     __APP_VERSION__: JSON.stringify(
       (mode === "harmony" && process.env.NOWEN_HARMONY_VERSION) || APP_VERSION,
