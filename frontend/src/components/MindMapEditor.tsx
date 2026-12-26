@@ -1,5 +1,9 @@
 import "./diagram/MindMapCanvas.css";
 import "./diagram/NodeToolbar.css";
+import MindMapThemePicker from "./diagram/MindMapThemePicker";
+import {
+  branchColor, changeMapTheme, findMapTheme, levelStyle, manualStyle, DEFAULT_MAP_THEME, type MindMapTheme,
+} from "@/lib/diagram/mindMapThemes";
 import { useDismissLayer } from "./diagram/useDiagramLayer";
 import { BranchEditor, BranchImage, BranchTitle, NoteBadge } from "./diagram/BranchContent";
 import { isNodeImage, nodePicture, pictureSize, pinPicture, rebaseMarks } from "@/lib/diagram/nodeContent";
@@ -10,7 +14,7 @@ import { aiXmpMetadata } from "@/lib/aiExportMetadata";
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { flushSync } from "react-dom";
 import {
-  BrainCircuit, Plus, PencilLine, ListPlus, Scissors, ClipboardPaste,
+  BrainCircuit, Plus, Palette, PencilLine, ListPlus, Scissors, ClipboardPaste,
   ZoomIn, ZoomOut, Maximize2, Minimize2, Scan,
   Loader2, Check, Map as MapIcon, Image, FileImage, FileDown, MoreHorizontal,
   Undo2, Redo2, PanelLeft, ChevronLeft, ChevronRight, ChevronDown, Link as LinkIcon, StickyNote, ExternalLink, FileText, ArrowDownToLine, Spline, Square, Search as SearchIcon, ChevronUp, AlertTriangle, X, Copy, Sparkles
@@ -497,40 +501,6 @@ function flattenNodes(node: LayoutNode): LayoutNode[] {
   return result;
 }
 
-/* ===== Theme templates ===== */
-interface ThemeTemplate {
-  name: string;
-  nameKey: string;
-  colors: { bg: string; text: string; border: string; accent: string }[];
-}
-const THEME_TEMPLATES: ThemeTemplate[] = [
-  { name: "Indigo", nameKey: "mindMap.themeIndigo", colors: [
-    { bg: "#6366f1", text: "#fff", border: "#4f46e5", accent: "#6366f1" },
-    { bg: "#eef2ff", text: "#374151", border: "#c7d2fe", accent: "#6366f1" },
-    { bg: "#e0e7ff", text: "#374151", border: "#a5b4fc", accent: "#6366f1" },
-  ]},
-  { name: "Emerald", nameKey: "mindMap.themeEmerald", colors: [
-    { bg: "#10b981", text: "#fff", border: "#059669", accent: "#10b981" },
-    { bg: "#ecfdf5", text: "#374151", border: "#a7f3d0", accent: "#10b981" },
-    { bg: "#d1fae5", text: "#374151", border: "#6ee7b7", accent: "#10b981" },
-  ]},
-  { name: "Sunset", nameKey: "mindMap.themeSunset", colors: [
-    { bg: "#f97316", text: "#fff", border: "#ea580c", accent: "#f97316" },
-    { bg: "#fff7ed", text: "#374151", border: "#fed7aa", accent: "#f97316" },
-    { bg: "#ffedd5", text: "#374151", border: "#fdba74", accent: "#f97316" },
-  ]},
-  { name: "Rose", nameKey: "mindMap.themeRose", colors: [
-    { bg: "#f43f5e", text: "#fff", border: "#e11d48", accent: "#f43f5e" },
-    { bg: "#fff1f2", text: "#374151", border: "#fecdd3", accent: "#f43f5e" },
-    { bg: "#ffe4e6", text: "#374151", border: "#fda4af", accent: "#f43f5e" },
-  ]},
-  { name: "Dark", nameKey: "mindMap.themeDark", colors: [
-    { bg: "#18181b", text: "#fafafa", border: "#3f3f46", accent: "#a1a1aa" },
-    { bg: "#27272a", text: "#e4e4e7", border: "#3f3f46", accent: "#a1a1aa" },
-    { bg: "#3f3f46", text: "#fafafa", border: "#52525b", accent: "#a1a1aa" },
-  ]},
-];
-
 /** 与嵌入快照共用渲染；导出不限节点数，也不截断文字。 */
 export function buildMindMapExportSvg(data: MindMapData, images?: ReadonlyMap<string, string>) {
   const snapshot = buildMindMapSnapshot(data, { maxNodes: Infinity, padding: 40, fullText: true, images });
@@ -648,7 +618,7 @@ const NODE_ICON_CLASS = "relative inline-flex items-center mr-1 shrink-0 !min-w-
 
 /* ===== 节点组件 ===== */
 const NodeBox = React.memo(function NodeBox({
-  node, tone, isSelected, isEditing, editValue,
+  node, tone, nodeStyle, isSelected, isEditing, editValue,
   onSelect, onDoubleClick, onEditChange, onEditSubmit,
   onToggleCollapse, isMobile, onContextMenu, nodeData,
   markerIcons, isSearchMatch, isSearchActive, onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd,
@@ -657,6 +627,7 @@ const NodeBox = React.memo(function NodeBox({
 }: {
   node: LayoutNode;
   tone?: number;
+  nodeStyle?: MindMapNode["style"];
   resizeLabel: string;
   isSelected: boolean;
   isEditing: boolean;
@@ -749,9 +720,9 @@ const NodeBox = React.memo(function NodeBox({
             width: "100%",
             height: "100%",
             boxSizing: "border-box",
-            background: nodeData?.style?.bg,
-            color: nodeData?.style?.color,
-            borderColor: nodeData?.style?.border,
+            background: nodeStyle?.bg,
+            color: nodeStyle?.color,
+            borderColor: nodeStyle?.border,
             fontSize: isRoot ? 14 : 13,
             fontWeight: isRoot ? 700 : node.depth === 1 ? 600 : 500,
             touchAction: isMobile ? "none" : undefined,
@@ -917,7 +888,7 @@ const NodeBox = React.memo(function NodeBox({
 /* ===== Floating toolbar: HTML absolute overlay ===== */
 function FloatingToolbar({
   position, canvas, isRoot, isMobile, currentMarkers, onOpenAttachments, onConvertToTasks, convertBlocked,
-  onAddChild, onAddSibling, onEdit, onDelete, onAddMarker, onSetLink, onContent, onSetColor, currentStyle, onApplyTheme, onStartRelation, onCreateBoundary, onFocusNode, onCopy, onCut, onPaste, t,
+  onAddChild, onAddSibling, onEdit, onDelete, onAddMarker, onSetLink, onContent, onSetColor, currentStyle, onOpenThemes, onStartRelation, onCreateBoundary, onFocusNode, onCopy, onCut, onPaste, t,
 }: {
   position: { x: number; top: number; bottom: number };
   canvas: { width: number; height: number };
@@ -937,7 +908,7 @@ function FloatingToolbar({
   onContent: (kind: "note" | "format" | "image", anchor: HTMLElement) => void;
   onSetColor: (style: { bg: string; color: string; border: string } | undefined) => void;
   currentStyle?: { bg?: string; color?: string; border?: string };
-  onApplyTheme: (idx: number) => void;
+  onOpenThemes?: (anchor: HTMLElement) => void;
   onStartRelation: () => void;
   onCreateBoundary: () => void;
   onFocusNode?: () => void;
@@ -1126,15 +1097,18 @@ function FloatingToolbar({
               </span>
             </button>
             <div className="h-px bg-black/[0.06] dark:bg-white/[0.08] my-1" />
-            <div className="px-3 py-1 text-[10px] text-tx-tertiary uppercase tracking-wider">{t("mindMap.themes")}</div>
-            {THEME_TEMPLATES.map((theme, idx) => (
-              <button key={theme.name}
-                onClick={(e) => { e.stopPropagation(); onApplyTheme(idx); setShowMore(false); }}>
-                <span className="flex gap-0.5">{theme.colors.map((c, ci) => <span key={ci} className="w-3 h-3 rounded-full" style={{ background: c.bg }} />)}</span>
-                {t(theme.nameKey)}
+            {onOpenThemes && (
+              <button type="button" data-mm-open-themes aria-haspopup="dialog"
+                onClick={() => {
+                  const anchor = moreRef.current?.querySelector("button");
+                  if (anchor) onOpenThemes(anchor);
+                  setShowMore(false);
+                }}>
+                <Palette size={15} className="text-accent-primary" />
+                {t("mindMap.themes")}
+                <ChevronRight className="ml-auto text-tx-tertiary" size={14} />
               </button>
-            ))}
-            <div className="h-px bg-black/[0.06] dark:bg-white/[0.08] my-1" />
+            )}
             {onFocusNode && (
             <button
               onClick={(e) => { e.stopPropagation(); onFocusNode(); setShowMore(false); }}>
@@ -2628,28 +2602,24 @@ export default function MindMapCenter({
   }, []);
 
 
-  // Theme application
-  const [currentTheme, setCurrentTheme] = useState<string | undefined>(undefined);
+  const [themeAnchor, setThemeAnchor] = useState<HTMLElement | null>(null);
+  const [previewTheme, setPreviewTheme] = useState<MindMapTheme>();
+  const savedTheme = findMapTheme(mapData?.theme) ?? DEFAULT_MAP_THEME;
+  const theme = previewTheme ?? savedTheme;
+  const closeThemes = useCallback(() => {
+    setThemeAnchor(null);
+    setPreviewTheme(undefined);
+  }, []);
+  useEffect(closeThemes, [activeMap?.id, closeThemes]);
 
-  const handleApplyTheme = useCallback((themeIdx: number) => {
-    if (!mapData) return;
-    const theme = THEME_TEMPLATES[themeIdx];
-    if (!theme) return;
-    const rootColor = theme.colors[0];
-    function applyTheme(node: MindMapNode, depth: number): MindMapNode {
-      const colorSet = theme.colors[Math.min(depth, theme.colors.length - 1)];
-      return {
-        ...node,
-        style: { bg: colorSet.bg, color: colorSet.text, border: colorSet.border },
-        children: (node.children || []).map(c => applyTheme(c, depth + 1)),
-      };
-    }
-    const newData = { ...mapData, root: applyTheme(mapData.root, 0), theme: theme.name };
+  const handleApplyTheme = (next: MindMapTheme) => {
+    closeThemes();
+    if (!mapData || !activeMap || activeMap.canEdit === false || isFlowchartData(mapData) || next === savedTheme) return;
+    const newData = changeMapTheme(mapData, next);
     setMapData(newData);
-    setCurrentTheme(theme.name);
     pushHistory(newData);
     triggerSave(newData);
-  }, [mapData, pushHistory, triggerSave]);
+  };
 
   const handleRelationClick = useCallback((nodeId: string) => {
     if (!drawingRelation) return;
@@ -3239,7 +3209,7 @@ export default function MindMapCenter({
     const walk = (node: MindMapNode, tone: number) => {
       nodeById.set(node.id, node);
       tones.set(node.id, tone);
-      node.children?.forEach((child, index) => walk(child, tone || (index % 6) + 1));
+      node.children?.forEach((child, index) => walk(child, tone || (index % DEFAULT_MAP_THEME.branches.length) + 1));
     };
     if (mapData) walk(mapData.root, 0);
     return { nodeById, tones };
@@ -3255,7 +3225,11 @@ export default function MindMapCenter({
     }
     return path;
   }, [layoutNodeById, selectedNodeId, selectedNodeIds]);
-  const branchTheme = THEME_TEMPLATES.find(theme => theme.name === mapData?.theme)?.colors[0].accent;
+  const themeVars = useMemo(() => ({
+    "--mm-root": theme.root,
+    "--mm-root-accent": theme.levels ? theme.branches[0] : theme.root,
+    ...Object.fromEntries(DEFAULT_MAP_THEME.branches.map((_, i) => [`--mm-tone-${i + 1}`, branchColor(theme, i + 1)])),
+  }), [theme]);
 
   const [showMiniMap, setShowMiniMap] = useState(!isMobile);
 
@@ -3814,7 +3788,8 @@ export default function MindMapCenter({
       {/* Center: Mind Map Canvas */}
       <div className={cn("flex-1 flex flex-col overflow-hidden transition-colors duration-150 ease-out", !activeMap && !documentMode && !embeddedMode && "hidden")} ref={containerRef} data-mindmap-id={activeMap?.id}
         data-mm-editor={isFlowchart ? undefined : true}
-        style={{ background: MT.canvasBg, "--mm-theme": branchTheme } as React.CSSProperties}>
+        data-mm-theme={isFlowchart ? undefined : theme.name}
+        style={{ background: MT.canvasBg, ...themeVars }}>
         {parseAiProvenance(mapData?.aiProvenance) && <AiGeneratedNotice />}
         {activeMap && mapData ? (
           <>
@@ -3897,6 +3872,17 @@ export default function MindMapCenter({
                 <div className="w-px h-4 bg-app-border mx-0.5" />
                 {/* View: Outline / Layout / Zoom / Fullscreen / MiniMap */}
                 {!isFlowchart && (<>
+                {activeMap.canEdit !== false && (
+                  <button type="button" data-mm-theme-button aria-haspopup="dialog"
+                    title={t("mindMap.themes")} aria-label={t("mindMap.themes")} aria-expanded={!!themeAnchor}
+                    onKeyDown={event => { if (["Enter", " ", "Tab"].includes(event.key)) event.stopPropagation(); }}
+                    onClick={event => themeAnchor ? closeThemes() : setThemeAnchor(event.currentTarget)}
+                    className={cn(MT.toolbarBtn, "relative")}>
+                    <Palette size={17} />
+                    <span aria-hidden="true" className="absolute bottom-1 right-1 h-2 w-2 rounded-full ring-1 ring-app-elevated"
+                      style={{ backgroundColor: theme.root }} />
+                  </button>
+                )}
                 <button onClick={() => setShowOutline((v) => !v)}
                   className={cn(MT.toolbarBtn, showOutline ? MT.toolbarBtnActive : "")}
                   aria-pressed={showOutline} title={t("mindMap.outline")}><PanelLeft size={16} /></button>
@@ -4117,6 +4103,10 @@ export default function MindMapCenter({
               </div>
             )}
 
+            {themeAnchor && !isFlowchart && activeMap.canEdit !== false && (
+              <MindMapThemePicker anchor={themeAnchor} isMobile={isMobile} current={savedTheme}
+                onPreview={setPreviewTheme} onPick={handleApplyTheme} onClose={closeThemes} />
+            )}
             <div className={cn("flex-1 flex overflow-hidden", !isFlowchart && showOutline && "max-[540px]:flex-col")}>
               {showOutline && !isFlowchart && (
                 <div className="w-[240px] min-w-[200px] border-r border-app-border/40 bg-app-surface/30 shrink-0 overflow-hidden max-[540px]:h-[30%] max-[540px]:w-full max-[540px]:border-b max-[540px]:border-r-0">
@@ -4218,6 +4208,7 @@ export default function MindMapCenter({
                     resizeLabel={t("auditI18n.resizeNode")}
                     node={n}
                     tone={tones.get(n.id)}
+                    nodeStyle={manualStyle(nodeById.get(n.id), savedTheme) ?? levelStyle(theme, n.depth)}
                     isSelected={selectedNodeIds.length > 0 ? selectedNodeIds.includes(n.id) : selectedNodeId === n.id}
                     isSearchMatch={searchResults.includes(n.id)}
                     isSearchActive={searchResults.length > 0 && searchIndex >= 0 && searchResults[searchIndex] === n.id}
@@ -4360,8 +4351,8 @@ export default function MindMapCenter({
                       convertBlocked={activeMap?.canEdit === false ? t("diagram.tasks.readOnly") : tasksDisabled ? t("diagram.tasks.featureDisabled") : undefined}
                       onContent={(kind, anchor) => openNodePanel(kind, toolbarNodeId, anchor)}
                       onSetColor={handleSetColor}
-                      currentStyle={nodeById.get(toolbarNodeId)?.style}
-                      onApplyTheme={handleApplyTheme}
+                      currentStyle={manualStyle(nodeById.get(toolbarNodeId), savedTheme)}
+                      onOpenThemes={activeMap.canEdit === false ? undefined : setThemeAnchor}
                       onStartRelation={() => { setDrawingRelation(true); setRelationStart(toolbarNodeId); toast.success(t("mindMap.relationStart")); }}
                       onCreateBoundary={handleCreateBoundary}
                       onFocusNode={() => setFocusedNodeId(toolbarNodeId)}

@@ -1,3 +1,4 @@
+import { branchColor, findMapTheme, levelStyle, type MindMapTheme } from "./diagram/mindMapThemes";
 import { nodePicture, pictureSize, textRuns } from "./diagram/nodeContent";
 import type { FlowDiagram, MindMapBoundary, MindMapData, MindMapNode, MindMapRelation } from "@/types";
 import { ATTACHMENT_ROW_HEIGHT, getAttachmentNames, layoutAttachmentCaption, renderAttachmentCaption } from "@/lib/diagram/attachments";
@@ -48,6 +49,7 @@ export interface MindMapSnapshotNode {
   depth: number;
   parentId: string | null;
   style?: MindMapNode["style"];
+  branchColor?: string;
   markers?: string[];
   textMarks?: MindMapNode["textMarks"];
   picture?: { width: number; height: number; url: string };
@@ -149,6 +151,18 @@ function flatten(root: MutableLayoutNode): MutableLayoutNode[] {
   return result;
 }
 
+// 静态快照在白底导出，预先混合画布的浅色底与描边，避免 SVG 阅读器依赖 CSS 变量。
+function snapshotStyle(theme: MindMapTheme, depth: number, accent: string) {
+  const level = levelStyle(theme, depth);
+  if (level) return level;
+  if (!depth) return { bg: theme.root, color: "#ffffff", border: theme.root };
+  const tint = (amount: number) => "#" + [1, 3, 5].map(i => {
+    const channel = parseInt(accent.slice(i, i + 2), 16);
+    return Math.round(255 + (channel - 255) * amount).toString(16).padStart(2, "0");
+  }).join("");
+  return { bg: tint(depth === 1 ? .16 : .05), color: "#1f2937", border: tint(depth === 1 ? .46 : .26) };
+}
+
 function buildTree(
   node: MindMapNode,
   depth: number,
@@ -156,6 +170,8 @@ function buildTree(
   budget: { remaining: number; truncated: boolean },
   fullText: boolean,
   images?: ReadonlyMap<string, string>,
+  theme?: MindMapTheme,
+  tone = 0,
 ): MutableLayoutNode | null {
   if (budget.remaining <= 0) {
     budget.truncated = true;
@@ -167,6 +183,7 @@ function buildTree(
   const file = images && nodePicture(node.attachments);
   const url = file && images?.get(file.id);
   const image = url && /^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(url) && pictureSize(node.attachments);
+  const accent = theme && branchColor(theme, tone);
   const current: MutableLayoutNode = {
     ...(node.textMarks ? { textMarks: node.textMarks } : {}),
     ...(image && url ? { picture: { ...image, url } } : {}),
@@ -178,17 +195,18 @@ function buildTree(
     height: measured.height + (image ? image.height + 8 : 0),
     depth,
     parentId,
-    style: node.style,
+    style: theme && accent ? { ...snapshotStyle(theme, depth, accent), ...node.style } : node.style,
+    branchColor: accent,
     markers: node.markers,
     ...(attachmentNames.length > 0 ? { attachmentNames } : {}),
     children: [],
   };
   if (!node.collapsed && Array.isArray(node.children)) {
-    for (const child of node.children) {
-      const built = buildTree(child, depth + 1, current.id, budget, fullText, images);
+    for (const [index, child] of node.children.entries()) {
+      const built = buildTree(child, depth + 1, current.id, budget, fullText, images, theme, tone || index + 1);
       if (built) current.children.push(built);
       if (budget.remaining <= 0) {
-        if (node.children.indexOf(child) < node.children.length - 1) budget.truncated = true;
+        if (index < node.children.length - 1) budget.truncated = true;
         break;
       }
     }
@@ -241,7 +259,7 @@ export function buildMindMapSnapshot(
       : Math.max(1, Math.min(options.maxNodes ?? DEFAULT_MAX_NODES, 1000)),
     truncated: false,
   };
-  const root = buildTree(data.root, 0, null, budget, fullText, options.images);
+  const root = buildTree(data.root, 0, null, budget, fullText, options.images, findMapTheme(data.theme));
   if (!root) throw new Error("Mind map root is missing");
 
   root.x = 0;
@@ -397,7 +415,7 @@ export function renderMindMapSnapshotBody(
     const from = byId.get(edge.fromId);
     const to = byId.get(edge.toId);
     return from && to
-      ? `<path d="${edgePath(from, to)}" fill="none" stroke="#94a3b8" stroke-opacity="0.58" stroke-width="1.6"${strokeScaling}/>`
+      ? `<path d="${edgePath(from, to)}" fill="none" stroke="${safeColor(to.branchColor, "#94a3b8")}" stroke-opacity="0.58" stroke-width="1.6"${strokeScaling}/>`
       : "";
   }).join("");
 

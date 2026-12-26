@@ -57,6 +57,7 @@
       "title": "本地业务写入与 Outbox 变更应在持久化后可恢复",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/components/__tests__/MindMapEditor.attachments.test.tsx", "case": "DCC-002: reopens the selected map theme and preserves manual node colors" },
         { "file": "frontend/src/components/__tests__/MindMapEditor.attachments.test.tsx", "case": "DCC-002: reopen a saved multiline branch note without losing earlier text" },
         { "file": "backend/tests/sync-v2-favorites-convergence.test.ts", "case": "DCC-002: 断网时的收藏重启后还在，联网后推上去，第二台手机也能看到" },
         { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-002: 目录里的星标以本机收藏为准，不用等推送" },

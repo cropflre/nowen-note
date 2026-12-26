@@ -5,22 +5,35 @@
   --mm-violet: #8065e9;
 }
 
-[data-mm-tone] {
-  --mm-hue: var(--mm-violet);
-  --mm-branch: var(--mm-theme, var(--mm-hue));
+[data-mm-tone] { --mm-branch: var(--mm-root-accent); }
+[data-mm-tone="1"] { --mm-branch: var(--mm-tone-1); }
+[data-mm-tone="2"] { --mm-branch: var(--mm-tone-2); }
+[data-mm-tone="3"] { --mm-branch: var(--mm-tone-3); }
+[data-mm-tone="4"] { --mm-branch: var(--mm-tone-4); }
+[data-mm-tone="5"] { --mm-branch: var(--mm-tone-5); }
+[data-mm-tone="6"] { --mm-branch: var(--mm-tone-6); }
+
+.mm-theme-card {
+  border-color: var(--color-border);
+  background: var(--color-bg);
+  transition: border-color 150ms, background-color 150ms;
 }
-[data-mm-tone="1"] { --mm-hue: #4684ef; }
-[data-mm-tone="2"] { --mm-hue: #0eae90; }
-[data-mm-tone="3"] { --mm-hue: #f37a54; }
-[data-mm-tone="4"] { --mm-hue: #a064ea; }
-[data-mm-tone="5"] { --mm-hue: #e85492; }
-[data-mm-tone="6"] { --mm-hue: #13a5ce; }
+.mm-theme-card:hover, .mm-theme-card:focus-visible, .mm-theme-card[aria-pressed="true"] {
+  border-color: var(--color-accent-primary);
+  background: color-mix(in srgb, var(--color-accent-primary) 8%, var(--color-elevated-solid));
+}
+.mm-theme-card:focus-visible { outline: 2px solid var(--color-accent-primary); outline-offset: 1px; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .mm-theme-card svg { transition: transform 170ms cubic-bezier(.2, 1.55, .4, 1); }
+  .mm-theme-card:hover svg { transform: scale(1.06) rotate(-2deg); }
+}
 
 .mm-board {
+  background-image: radial-gradient(circle, var(--mm-canvas-dot) 1px, transparent 1.25px);
   background-image:
     radial-gradient(circle, var(--mm-canvas-dot) 1px, transparent 1.25px),
-    radial-gradient(ellipse at 0 0, rgb(133 99 250 / 6%), transparent 52%),
-    radial-gradient(ellipse at 100% 100%, rgb(21 193 169 / 5%), transparent 52%);
+    radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--mm-root) 6%, transparent), transparent 52%),
+    radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--mm-tone-2) 5%, transparent), transparent 52%);
   background-size: 20px 20px, cover, cover;
   background-color: color-mix(in srgb, var(--mm-paper) 36%, transparent);
 }
@@ -52,10 +65,11 @@
 
 .mm-board [data-mindmap-node-depth="0"] {
   color: white;
-  background: linear-gradient(120deg, #5853db, #8554db);
+  background: var(--mm-root);
+  background: linear-gradient(120deg, var(--mm-root), color-mix(in srgb, var(--mm-root) 76%, var(--mm-tone-4)));
   border-color: transparent;
   border-radius: 18px;
-  --mm-shadow: 0 4px 12px rgb(103 83 210 / 24%);
+  --mm-shadow: 0 4px 12px color-mix(in srgb, var(--mm-root) 24%, transparent);
 }
 
 .mm-board [data-mindmap-node-surface]:not(.ring-2) {
