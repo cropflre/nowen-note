@@ -24,7 +24,8 @@
 [![GitHub Stars](https://img.shields.io/github/stars/cropflre/nowen-note?style=flat&logo=github)](https://github.com/cropflre/nowen-note/stargazers)
 [![GitHub Release](https://img.shields.io/github/v/release/cropflre/nowen-note?display_name=tag&sort=semver)](https://github.com/cropflre/nowen-note/releases/latest)
 [![Docker Pulls](https://img.shields.io/docker/pulls/cropflre/nowen-note?logo=docker&logoColor=white)](https://hub.docker.com/r/cropflre/nowen-note)
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPLv3-blue.svg)](./LICENSE)
+[![开源许可 · AGPLv3](https://img.shields.io/badge/%E5%BC%80%E6%BA%90%E8%AE%B8%E5%8F%AF-AGPLv3-blue.svg)](./LICENSE)
+[![商业授权 · 联系作者](https://img.shields.io/badge/%E5%95%86%E4%B8%9A%E6%8E%88%E6%9D%83-%E8%81%94%E7%B3%BB%E4%BD%9C%E8%80%85-teal.svg)](./COMMERCIAL.md)
 [![Node.js 24.22.1+（24.x LTS）](https://img.shields.io/badge/Node.js-24.22.1%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Docker](https://img.shields.io/badge/Docker-Compose%20v2-2496ED?logo=docker&logoColor=white)](./docker-compose.yml)
 
@@ -499,7 +500,7 @@ npm run build:all
 
 ## License
 
-Nowen Note 自有代码采用 [GNU AGPLv3（仅第 3 版）](./LICENSE) 或[独立商业许可](./COMMERCIAL-LICENSE.md)。个人和企业均可按 AGPLv3 自托管、商用或收费。修改后通过网络提供服务时，须按第 13 条向远程交互用户显著提供免费获取对应源码的途径。
+Nowen Note 自有代码采用 [GNU AGPLv3（仅第 3 版）](./LICENSE) 或[独立商业许可](./COMMERCIAL.md)。个人和企业均可按 AGPLv3 自托管、商用或收费。修改后通过网络提供服务时，须按第 13 条向远程交互用户显著提供免费获取对应源码的途径。
 
 [适用范围、历史 GPLv3 版本及源码提供方式](./LICENSING.md) · [商业授权咨询](mailto:nowenlab@qq.com)
 

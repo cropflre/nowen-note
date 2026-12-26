@@ -4,7 +4,7 @@
 
 本仓库首次引入本说明并将根 [LICENSE](./LICENSE) 改为 GNU AGPLv3 的提交，是本次许可变更的起点。以所取得的代码快照及其许可文件为准。同一版本号下可能有不同快照。此前已按 GPLv3 取得的副本仍可按原许可使用和再分发。[查看变更前的许可](https://github.com/cropflre/nowen-note/blob/5b72aa85b9bb6fcb978f7a5da5d7bf27884ca6d8/LICENSE)。
 
-未另行标明的 Nowen Note 自有代码默认按 **GNU AGPL 第 3 版（AGPL-3.0-only）** 提供。需要其他条款时，可向权利人申请[独立商业许可](./COMMERCIAL-LICENSE.md)。无需同时取得两种许可。
+未另行标明的 Nowen Note 自有代码默认按 **GNU AGPL 第 3 版（AGPL-3.0-only）** 提供。需要其他条款时，可向权利人申请[独立商业许可](./COMMERCIAL.md)。无需同时取得两种许可。
 
 | 使用场景 | 社区许可下的安排 |
 | --- | --- |
@@ -31,7 +31,7 @@
 
 This change starts with the commit introducing this document and replacing the root [LICENSE](./LICENSE) with GNU AGPLv3. Check the license in the exact snapshot you received. Earlier [GPLv3 grants](https://github.com/cropflre/nowen-note/blob/5b72aa85b9bb6fcb978f7a5da5d7bf27884ca6d8/LICENSE) remain valid.
 
-Unless separately licensed, Nowen Note's own code is available under **GNU AGPL version 3 only**. A [separate commercial agreement](./COMMERCIAL-LICENSE.md) can offer alternative terms for specified code. Either applicable license suffices.
+Unless separately licensed, Nowen Note's own code is available under **GNU AGPL version 3 only**. A [separate commercial agreement](./COMMERCIAL.md) can offer alternative terms for specified code. Either applicable license suffices.
 
 Self-hosting, business use and paid hosting are allowed. Under Section 13, operators of modified versions supporting remote interaction must prominently offer all remote users free network access to the corresponding source of that version. When distributing software, follow applicable notice, license, modification and source requirements, including Sections 4–6. See Sections 15–17 for warranty and liability terms.
 
