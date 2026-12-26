@@ -53,7 +53,8 @@ describe("EditorPane mobile header", () => {
     const header = mobileHeaderSource().split("</header>")[0];
     const indicator = indicatorSource.split("function SyncIndicator(")[1].split("</button>")[0];
     expect(header).toMatch(/<SyncStatusBadge[^>]*className="min-w-0 shrink /);
-    expect(indicator).toContain("min-w-0 md:shrink-0");
+    // 桌面端分屏时主栏也会很窄，同样由保存状态让位，不能把菜单挤出去。
+    expect(indicator).toContain('className="flex min-w-0 items-center');
     expect(indicator).toMatch(/hidden sm:inline[^"]*">· \{formatAppTime/);
     expect(header).toMatch(/data-mobile-note-menu-trigger[\s\S]*?className=\{cn\("shrink-0"/);
   });

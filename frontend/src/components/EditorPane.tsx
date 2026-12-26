@@ -2556,7 +2556,8 @@ const moveToTrash = useCallback(async () => {
         data-desktop-drag-region=""
         className="hidden md:flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 xl:px-4 py-2 border-b border-app-border bg-app-surface/30 transition-colors"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        {/* 两组的最小宽度正好放得下各自的按钮：分屏变窄时先缩短保存状态，再放不下就换行，不和对面叠在一起。 */}
+        <div className={cn("flex flex-1 items-center gap-1.5", navHistory.canGoBack || navHistory.canGoForward ? "min-w-[12.75rem]" : "min-w-[9rem]")}>
           {(navHistory.canGoBack || navHistory.canGoForward) && (
             <div className="flex shrink-0 items-center gap-0.5 mr-0.5" data-note-nav-history="">
               <button
@@ -2764,7 +2765,7 @@ const moveToTrash = useCallback(async () => {
         </div>
 
         {/* Sync Indicator + Grouped Actions */}
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="ml-auto flex min-w-0 max-w-max flex-[1_1_19.5rem] items-center gap-1.5">
           {/* ͬ��״̬ */}
           <SyncIndicator
             syncStatus={syncStatus}

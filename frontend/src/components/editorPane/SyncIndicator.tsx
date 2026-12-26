@@ -62,7 +62,7 @@ export function SyncIndicator({
       onClick={onManualSync}
       disabled={syncStatus === "saving" || syncStatus === "offline"}
       title={getTooltip()}
-      className="flex min-w-0 md:shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-1 rounded-md text-[11px] transition-colors hover:bg-app-hover group"
+      className="flex min-w-0 items-center gap-1.5 whitespace-nowrap px-2 py-1 rounded-md text-[11px] transition-colors hover:bg-app-hover group"
     >
       <AnimatePresence mode="wait">
         {displayStatus === "saving" && (

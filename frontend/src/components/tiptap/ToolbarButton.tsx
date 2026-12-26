@@ -4,6 +4,8 @@ import { cn } from "@/lib/utils";
 interface ToolbarButtonProps {
   onClick: () => void;
   isActive?: boolean;
+  /** 按钮控制的那部分是否已展开。 */
+  expanded?: boolean;
   disabled?: boolean;
   children: React.ReactNode;
   title?: string;
@@ -13,7 +15,7 @@ interface ToolbarButtonProps {
   editorMedia?: "image" | "video" | "link";
 }
 
-export function ToolbarButton({ onClick, isActive, disabled, children, title, compact, className, editorMedia }: ToolbarButtonProps) {
+export function ToolbarButton({ onClick, isActive, expanded, disabled, children, title, compact, className, editorMedia }: ToolbarButtonProps) {
   return (
     <button
       type="button"
@@ -21,6 +23,7 @@ export function ToolbarButton({ onClick, isActive, disabled, children, title, co
       onMouseDown={(event) => event.preventDefault()}
       disabled={disabled}
       title={title}
+      aria-expanded={expanded}
       data-editor-media={editorMedia}
       className={cn(
         // nowen-press：按下轻微缩放；onMouseDown 已 preventDefault，不影响编辑器选区。

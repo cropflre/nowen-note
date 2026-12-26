@@ -5,6 +5,7 @@ import RichTextBlockControls from "./RichTextBlockControls";
 import RichTextContextMenu, { type RichTextContextMenuState } from "./RichTextContextMenu";
 import RichTextToolbarCustomizer from "./RichTextToolbarCustomizer";
 import { useEditorExperiencePrefs, type SelectionMenuGroupId, type ToolbarGroupId } from "@/lib/editorExperiencePreferences";
+import { useToolbarOverflow } from "./tiptap/useToolbarOverflow";
 import { getSlashEditorId } from "./extensions/SlashCommandExtension";
 import { HeadingFoldExtension, rememberHeadingFolds, revealFoldedContent, revealFoldedPosition } from "./extensions/HeadingFoldExtension";
 import "./dragHandle.css";
@@ -318,7 +319,9 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   const { t, i18n } = useTranslation();
   const { prefs: userPrefs } = useUserPreferences();
   const { prefs: editorExperience } = useEditorExperiencePrefs();
-  const showToolbarGroup = (group: ToolbarGroupId) => !editorExperience.hiddenToolbarGroups.includes(group);
+  const outlineToolbarRef = useRef<HTMLDivElement | null>(null);
+  const toolbarOverflow = useToolbarOverflow(outlineToolbarRef, editorExperience.hiddenToolbarGroups);
+  const showToolbarGroup = (group: ToolbarGroupId) => !editorExperience.hiddenToolbarGroups.includes(group) && !toolbarOverflow.isTucked(group);
   const isMenuGroupHidden = (group: SelectionMenuGroupId) => editorExperience.hiddenSelectionMenuGroups.includes(group);
   const [contextMenu, setContextMenu] = useState<RichTextContextMenuState>({
     open: false,
@@ -519,7 +522,6 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
   useEffect(() => dismissPasteToast(), [note.id, dismissPasteToast]);
 
   const editorScrollRef = useRef<HTMLDivElement | null>(null);
-  const outlineToolbarRef = useRef<HTMLDivElement | null>(null);
   const outlineScrollRequestRef = useRef(0);
   // 防止 setContent 触发 onUpdate 导致无限循环
   const isSettingContent = useRef(false);
@@ -2275,13 +2277,13 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
             )}
           </div>
           <MobileEditorToolbarSlot location="trailing" />
-          <ToolbarButton compact onClick={() => setMobileToolbarExpanded((value) => !value)} isActive={mobileToolbarExpanded} title={t('common.more')}>
+          <ToolbarButton compact onClick={() => setMobileToolbarExpanded((value) => !value)} isActive={mobileToolbarExpanded} expanded={mobileToolbarExpanded} title={t('common.more')}>
             <ChevronDown size={16} className={cn("transition-transform", mobileToolbarExpanded && "rotate-180")} />
           </ToolbarButton>
         </div>
         <CollapsibleEditorToolbar>
         <div
-          ref={outlineToolbarRef}
+          ref={toolbarOverflow.toolbarRef}
           data-mobile-editor-toolbar="expanded"
           className={cn(
             "editor-toolbar-scroll-fade hide-scrollbar z-30 flex-nowrap items-center gap-0.5 overflow-x-auto touch-pan-x border-b border-app-border bg-app-elevated px-3 py-2 transition-shadow duration-200 md:flex md:flex-wrap md:overflow-visible md:touch-auto md:bg-app-surface/95 md:px-4 md:pr-12 md:backdrop-blur md:supports-[backdrop-filter]:bg-app-surface/70",
@@ -2717,6 +2719,14 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
         )}
 
         <ToolbarDivider className="max-md:hidden" />
+        {toolbarOverflow.canExpand && (
+          <ToolbarButton onClick={toolbarOverflow.toggle} expanded={toolbarOverflow.open} title={t("common.more")}>
+            <span className="inline-flex items-center gap-0.5 text-xs font-medium">
+              {t("common.more")}
+              <ChevronDown size={12} className={cn("transition-transform", toolbarOverflow.open && "rotate-180")} />
+            </span>
+          </ToolbarButton>
+        )}
         <span className="hidden md:inline-flex">
           <RichTextToolbarCustomizer iconSize={iconSize} aiAvailable={aiAvailable} />
         </span>
