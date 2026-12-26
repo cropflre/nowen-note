@@ -44,6 +44,7 @@ import {
   crosshairCursor,
   lineNumbers,
   placeholder,
+  type ViewUpdate,
 } from "@codemirror/view";
 import {
   defaultKeymap,
@@ -1262,6 +1263,21 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       },
     ]);
 
+    // 每按一个键都查全文太慢：没见过加密标记时只看改到的几行，见过以后才查全文。
+    let encryptedSeen = false;
+    const holdsEncryptedRegion = (update: ViewUpdate, docText: () => string) => {
+      const marker = /nowen-encrypted/i;
+      if (!encryptedSeen) {
+        const { doc } = update.state;
+        encryptedSeen = marker.test(noteRef.current.content || "");
+        update.changes.iterChangedRanges((_fromA, _toA, from, to) => {
+          encryptedSeen ||= marker.test(doc.sliceString(doc.lineAt(from).from, doc.lineAt(to).to));
+        });
+      }
+      if (encryptedSeen) encryptedSeen = marker.test(docText());
+      return encryptedSeen;
+    };
+
     const updateListener = EditorView.updateListener.of((update) => {
       if (!update.docChanged) return;
       notifyEditorContentChanged(noteRef.current.id);
@@ -1279,19 +1295,7 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
       });
       scanWhenIdle(update.view);
       // Encrypted regions use the normal ciphertext save path; Yjs rejects them.
-      if (!sharedText.isShared()) {
-        scheduleSave();
-      } else {
-        let insertedEncryptedMarker = false;
-        update.changes.iterChanges((_fromA, _toA, _fromB, _toB, inserted) => {
-          if (!insertedEncryptedMarker && inserted.length > 0 && /nowen-encrypted/i.test(inserted.toString())) {
-            insertedEncryptedMarker = true;
-          }
-        });
-        if (insertedEncryptedMarker || /nowen-encrypted/i.test(noteRef.current.content || "")) {
-          if (/nowen-encrypted/i.test(docText())) scheduleSave();
-        }
-      }
+      if (!sharedText.isShared() || holdsEncryptedRegion(update, docText)) scheduleSave();
 
       const cursor = update.state.selection.main.head;
       const line = update.state.doc.lineAt(cursor);

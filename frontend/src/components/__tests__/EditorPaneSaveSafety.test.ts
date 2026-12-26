@@ -127,7 +127,7 @@ describe("EditorPane save safety", () => {
     const fetchNoteSyncReceipt = vi.fn(async () => ({ phase: "conflict" }));
     const run = runInNewContext(ts.transpile(source + "\nhandleManualSync", { target: ts.ScriptTarget.ES2022 }), {
       useCallback: (fn: unknown) => fn, editorModeRef: { current: "tiptap" }, editorHandleRef: { current: editor }, activeNoteRef: { current: old },
-      syncStatus: "idle", saveInflightRef, savedTimerRef: { current: null }, collabYDocRef: { current: null }, cleanBaselineRef: { current: null }, isOpen: () => true, scope: "account",
+      readSyncStatus: () => "idle", saveInflightRef, savedTimerRef: { current: null }, collabYDocRef: { current: null }, cleanBaselineRef: { current: null }, isOpen: () => true, scope: "account",
       actions: { setActiveNote: vi.fn(), updateNoteTab: vi.fn(), updateNoteInList: vi.fn(), setSyncStatus: vi.fn(), setLastSynced: vi.fn() },
       api, triggerSyncNow, isMobileSyncEnabled, fetchNoteSyncReceipt, hasNativeSyncLocalAdminAdapter: () => true,
       reconcileActiveNoteFromStore: vi.fn(), toast, t: (key: string) => key,
@@ -208,8 +208,9 @@ describe("EditorPane save safety", () => {
       "const scheduleSave = useCallback",
     );
 
-    expect(updateListener).toContain('if (!sharedText.isShared() || /nowen-encrypted/i.test(text))');
-    expect(updateListener).toContain("scheduleSave();");
+    // 加密内容照样保存的实际效果见 MarkdownEditor.collaboration.test.tsx。
+    expect(updateListener).toContain("if (!sharedText.isShared() || holdsEncryptedRegion(update, docText)) scheduleSave();");
+    expect(updateListener.match(/scheduleSave\(\)/g)).toHaveLength(1);
     expect(emitSave).toContain("title !== noteRef.current.title");
   });
 
@@ -310,9 +311,9 @@ describe("正文走协同时", () => {
       getNote: vi.fn(),
     };
     const saveInflightRef: { current: Promise<void> | null } = { current: null };
-    const syncStatusRef = { current: "saving" };
+    const appStateRef = { current: { syncStatus: "saving" } };
     const context = {
-      activeNoteRef: { current: note }, viewLockedIdsRef: { current: new Set() }, saveInflightRef, syncStatusRef,
+      activeNoteRef: { current: note }, viewLockedIdsRef: { current: new Set() }, saveInflightRef, appStateRef,
       collabYDocRef: { current: doc }, collabSyncedRef: { current: true },
       collabProviderRef: { current: { followsNotes: () => followsNotes, requestResync: vi.fn(), getStatus: () => "synced" } },
       editorHandleRef: { current: { isShared: () => shared, getSnapshot: () => ({ content: body.toString(), contentText: body.toString(), title }) } },
@@ -333,7 +334,7 @@ describe("正文走协同时", () => {
     );
     const leavePage = run<() => void>(guards + sourceBetween(editorPaneSource, "const flushToLocal = () => {", "const onPageHide"), "flushToLocal");
     return {
-      ...calls, body, saveInflightRef, syncStatusRef, leavePage,
+      ...calls, body, saveInflightRef, appStateRef, leavePage,
       /** 服务器说这篇有了新的一版。 */
       receive: async (fresh: Partial<typeof note>) => {
         calls.getNote.mockResolvedValue({ ...note, version: 4, ...fresh });
@@ -373,7 +374,7 @@ describe("正文走协同时", () => {
     expect(page.deferRemoteReconcile).toHaveBeenCalledTimes(1);
     expect(page.body.toString()).toBe(note.content);
 
-    page.syncStatusRef.current = "idle";
+    page.appStateRef.current.syncStatus = "idle";
     await page.receive({ content: theirs });
     expect(page.body.toString()).toBe(theirs);
     expect(Y.createAbsolutePositionFromRelativePosition(place, page.body.doc!)?.index).toBe("开头多一段\n\n".length + 2);

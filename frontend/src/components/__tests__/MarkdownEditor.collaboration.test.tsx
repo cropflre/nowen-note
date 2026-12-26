@@ -233,6 +233,25 @@ describe.each([
     expect(shared.text.toString()).toBe("正文");
   });
 
+  it("DCC-002: 加密内容不进共享文档，逐字打出来的也走普通保存，还没写回来时接着写的字照样再存", async () => {
+    await open(makeNote("encrypted", "正文\n"));
+    await connect(sharedText("正文\n"));
+    for (const character of "```nowen-encrypted-v1") await type(character);
+    await wait(autosaveMs + 100);
+    expect(savedContents()).toEqual(["正文\n```nowen-encrypted-v1"]);
+    await type("\n密文");
+    await wait(autosaveMs + 100);
+    expect(savedContents().at(-1)).toBe("正文\n```nowen-encrypted-v1\n密文");
+
+    // 加密区删掉以后，正文又只从共享文档走。
+    const saved = savedContents().length;
+    await act(async () => view().dispatch({ changes: { from: 0, to: text().length, insert: "换成普通正文" } }));
+    await wait(autosaveMs + 100);
+    await type("，接着写");
+    await wait(autosaveMs + 100);
+    expect(savedContents()).toHaveLength(saved);
+  });
+
   it("接上以后，写回来的旧正文不会盖住共享文档", async () => {
     await open(makeNote("echo", "正文"));
     const shared = sharedText("正文");
