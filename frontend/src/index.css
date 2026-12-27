@@ -2791,9 +2791,12 @@ html[data-electron="darwin"][data-fullscreen="1"] .nav-rail:not([data-mobile-dra
   padding-top: 4px !important;
 }
 
-/* Electron 的拖动区也会截获覆盖在上面的弹窗点击。只标记各页面的标题栏，
-   不把滚动内容、弹窗内的 main 元素当作标题栏。 */
+/* Electron 的拖动区不看层级，会截获覆盖在上面的浮层点击，所以能点的浮层（菜单、提示条、侧面板）都要排除。
+   只标记各页面的标题栏，不把滚动内容、弹窗内的 main 元素当作标题栏。 */
 html[data-electron="darwin"] .nowen-settings-shell,
+html[data-electron="darwin"] .fixed:not(.pointer-events-none),
+html[data-electron="darwin"] .fixed .pointer-events-auto,
+html[data-electron="darwin"] [style*="position: fixed"],
 html[data-electron="darwin"] [role="dialog"] {
   -webkit-app-region: no-drag;
 }
