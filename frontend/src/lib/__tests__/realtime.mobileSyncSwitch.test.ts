@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { realtime } from "../realtime";
 import { setMobileSyncEnabled } from "../mobileSyncStatus";
-vi.mock("../authSession", () => ({ clearAuthTokens: vi.fn() }));
+vi.mock("../authSession", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../authSession")>(),
+  clearAuthTokens: vi.fn(),
+}));
 const sockets: Socket[] = [];
 class Socket extends EventTarget {
   static OPEN = 1;

@@ -14,7 +14,12 @@
  */
 
 import { getBaseUrl, getServerUrl } from "@/lib/api/connection";
-import * as authSession from "@/lib/authSession";
+import {
+  clearAuthTokens,
+  getRefreshToken,
+  isAccessTokenExpiredOrNearExpiry,
+  refreshAccessToken,
+} from "@/lib/authSession";
 import {
   getResolvedWebSocketUrl,
   inferBrowserServerBaseUrl,
@@ -27,30 +32,6 @@ import { isMobileSyncEnabled, MOBILE_SYNC_SETTINGS_CHANGED_EVENT } from "@/lib/m
 import { reloadApp } from "./nativeRuntimeReload";
 
 type Listener = (payload: any) => void;
-
-function isJwtExpiredOrNearExpiry(token: string | null | undefined, skewSeconds = 15): boolean {
-  if (!token) return false;
-  const parts = token.split(".");
-  if (parts.length !== 3) return false;
-  try {
-    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
-    const payload = JSON.parse(atob(padded)) as { exp?: unknown };
-    if (typeof payload.exp !== "number" || !Number.isFinite(payload.exp)) return false;
-    return payload.exp * 1000 <= Date.now() + skewSeconds * 1000;
-  } catch {
-    return false;
-  }
-}
-
-function getAuthSessionFn<K extends keyof typeof authSession>(key: K): (typeof authSession)[K] | null {
-  try {
-    const candidate = authSession[key];
-    return typeof candidate === "function" ? candidate : null;
-  } catch {
-    return null;
-  }
-}
 
 const WS_PATH = "/ws";
 const RECONNECT_MIN_DELAY = 1000;
@@ -122,13 +103,8 @@ class RealtimeClient {
     this.manualClosed = false;
     this.connecting = true;
     const epoch = ++this.connectEpoch;
-    const token = localStorage.getItem("nowen-token");
-    const refreshToken = localStorage.getItem("nowen-refresh-token");
-    const refreshFn = isJwtExpiredOrNearExpiry(token) && refreshToken
-      ? getAuthSessionFn("refreshAccessToken")
-      : null;
-    if (refreshFn) {
-      void refreshFn(getBaseUrl())
+    if (isAccessTokenExpiredOrNearExpiry(localStorage.getItem("nowen-token")) && getRefreshToken()) {
+      void refreshAccessToken(getBaseUrl())
         .then(() => {
           if (this.manualClosed || this.connectEpoch !== epoch) return;
           const refreshedUrl = this.resolveWsUrl();
@@ -206,7 +182,7 @@ class RealtimeClient {
             // L10: 广播给其他 tab 一起下线（这里避免 import api.ts 产生循环依赖，手动内联 broadcast）
             try {
               if (isAndroidNativeRuntime()) requestMobileAccountLogin();
-              getAuthSessionFn("clearAuthTokens")?.();
+              clearAuthTokens();
               localStorage.setItem("nowen-logout-broadcast", `${Date.now()}|force-logout`);
               localStorage.removeItem("nowen-logout-broadcast");
             } catch {}
