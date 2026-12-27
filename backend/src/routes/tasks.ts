@@ -732,7 +732,8 @@ tasks.put("/:id", (c) => {
       }
       isCompleted = status === "done" ? 1 : 0;
     } else if (body.isCompleted !== undefined) {
-      // isCompleted takes precedence
+      // MCP sends booleans, but SQLite and the recurrence check below use 0/1.
+      if (typeof isCompleted === "boolean") isCompleted = Number(isCompleted);
       status = isCompleted ? "done" : (existing.status === "done" ? "todo" : existing.status);
     }
 
