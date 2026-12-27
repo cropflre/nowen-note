@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -140,7 +140,8 @@ export default function ShareModal({ noteId, noteTitle, resourceType = "note", i
   useEffect(() => {
     setOriginDraft(siteConfig.publicWebOrigin);
   }, [siteConfig.publicWebOrigin]);
-  useEffect(() => {
+  // 按需加载完成的第一帧就要能响应 Escape。
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

@@ -112,6 +112,24 @@ afterEach(() => {
 });
 
 describe("ShareModal below the sm breakpoint", () => {
+  it("handles Escape as soon as the lazy dialog is mounted", async () => {
+    function FirstFrame() {
+      React.useLayoutEffect(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      }, []);
+      return null;
+    }
+
+    root = createRoot(host);
+    await act(async () => root.render(
+      <>
+        <ShareModal noteId="note-a" noteTitle="Welcome" onClose={mocks.close} />
+        <FirstFrame />
+      </>,
+    ));
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+  });
+
   it("collapses the public-origin panel into a one-line summary that keeps the warning", async () => {
     mocks.getMe.mockResolvedValue({ role: "admin" });
     await render();

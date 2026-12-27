@@ -272,11 +272,16 @@ export function useSelectionBubbles({
       }
     };
 
+    let blurFrame: number | undefined;
     const onBlur = () => {
       // 延迟一帧关闭，避免点击气泡菜单按钮时因 blur 而菜单消失
-      requestAnimationFrame(() => {
+      if (blurFrame !== undefined) cancelAnimationFrame(blurFrame);
+      blurFrame = requestAnimationFrame(() => {
+        blurFrame = undefined;
+        // 切换笔记时，Tiptap 可能在 React 清理监听器前就已卸载视图。
+        if (editor.isDestroyed) return;
         if (!editor.view.hasFocus()) {
-        // 如果焦点移到了弹窗内（如字号/颜色选择器），不关闭气泡菜单
+          // 如果焦点移到了弹窗内（如字号/颜色选择器），不关闭气泡菜单
           const ae = document.activeElement;
           if (ae && ae !== document.body && (ae as Element).closest?.('[data-popover]')) return;
           setBubble(b => b.open ? { ...b, open: false } : b);
@@ -372,6 +377,7 @@ export function useSelectionBubbles({
     return () => {
       editor.off("selectionUpdate", updateBubble);
       editor.off("blur", onBlur);
+      if (blurFrame !== undefined) cancelAnimationFrame(blurFrame);
       editorDom.removeEventListener("mouseover", onMouseOver);
       editorDom.removeEventListener("mouseout", onMouseOut);
       if (linkHoverCloseTimer.current) {
