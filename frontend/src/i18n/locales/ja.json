@@ -2166,7 +2166,6 @@
     "directServerHint": "このアプリはサーバー上のデータを直接操作するため、同期を別途有効にする必要はありません。"
   },
   "desktopSyncPanel": {
-    "blockedLibrary": "同期先のアカウントを特定できないため、同期を停止しました。バックアップしてから別のライブラリで接続してください。",
     "localLibrary": "現在のローカルライブラリ",
     "defaultLibrary": "既定のライブラリ",
     "addLibrary": "アカウント別ライブラリを追加",
@@ -2179,6 +2178,7 @@
     "replicaRole": "自分の権限 · {{role}} · メンバーはサーバーで確認",
     "replicaMembers": "所有者とメンバーはサーバーで確認",
     "rerunNotice": "同期中です。完了後の再確認を要求しました。",
+    "blockedLibrary": "同期先のアカウントを特定できないため、同期を停止しました。バックアップしてから別のライブラリで接続してください。",
     "accountDisplay": {
       "localOnly": "ローカルモード",
       "localSync": "ローカル同期",
@@ -3597,6 +3597,10 @@
     "copyReadablePath": "パスをコピー",
     "pinTab": "タブを固定",
     "unpinTab": "タブの固定を解除",
+    "pinnedBadge": "固定済み",
+    "tabActions": "タブ操作",
+    "moreCopy": "その他のコピー",
+    "batchClose": "まとめて閉じる",
     "copySuccess": "コピーしました",
     "copyFailed": "コピー失敗",
     "sameDocumentMirror": "重複保存を防ぐため、同じ文書を読み取り専用で表示します",

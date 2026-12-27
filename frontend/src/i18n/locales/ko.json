@@ -2166,7 +2166,6 @@
     "directServerHint": "이 앱은 서버의 데이터를 직접 사용하므로 동기화를 따로 켤 필요가 없습니다."
   },
   "desktopSyncPanel": {
-    "blockedLibrary": "기존 라이브러리의 계정을 확인할 수 없어 동기화를 일시 중지했습니다. 백업한 후 별도 라이브러리로 연결하세요.",
     "localLibrary": "현재 로컬 라이브러리",
     "defaultLibrary": "기본 라이브러리",
     "addLibrary": "계정별 라이브러리 추가",
@@ -2179,6 +2178,7 @@
     "replicaRole": "내 권한 · {{role}} · 구성원은 서버에서 확인",
     "replicaMembers": "서버에서 소유자와 구성원을 확인하세요",
     "rerunNotice": "동기화 중입니다. 완료 후 다시 확인하도록 요청했습니다.",
+    "blockedLibrary": "기존 라이브러리의 계정을 확인할 수 없어 동기화를 일시 중지했습니다. 백업한 후 별도 라이브러리로 연결하세요.",
     "accountDisplay": {
       "localOnly": "로컬 모드",
       "localSync": "로컬 동기화",
@@ -3597,6 +3597,10 @@
     "copyReadablePath": "경로 복사",
     "pinTab": "탭 고정",
     "unpinTab": "탭 고정 해제",
+    "pinnedBadge": "고정됨",
+    "tabActions": "탭 작업",
+    "moreCopy": "더 복사하기",
+    "batchClose": "일괄 닫기",
     "copySuccess": "복사됨",
     "copyFailed": "복사 실패",
     "sameDocumentMirror": "두 편집기에서 중복 저장하지 않도록 같은 문서를 읽기 전용으로 표시합니다",

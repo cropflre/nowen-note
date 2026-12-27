@@ -2166,7 +2166,6 @@
     "directServerHint": "This app works directly with the data on the server, so there is no sync to turn on."
   },
   "desktopSyncPanel": {
-    "blockedLibrary": "Sync paused because this library has no unique verified account. Back it up and connect using a separate library.",
     "localLibrary": "Local library",
     "defaultLibrary": "Default library",
     "addLibrary": "Add account library",
@@ -2179,6 +2178,7 @@
     "replicaRole": "My role · {{role}} · View members on the server",
     "replicaMembers": "View the owner and members on the server",
     "rerunNotice": "Sync is running. Another check was requested after this one.",
+    "blockedLibrary": "Sync paused because this library has no unique verified account. Back it up and connect using a separate library.",
     "accountDisplay": {
       "localOnly": "Local mode",
       "localSync": "Local sync",
@@ -3597,6 +3597,10 @@
     "copyReadablePath": "Copy readable path",
     "pinTab": "Pin tab",
     "unpinTab": "Unpin tab",
+    "pinnedBadge": "Pinned",
+    "tabActions": "Tab actions",
+    "moreCopy": "More copy options",
+    "batchClose": "Close multiple",
     "copySuccess": "Copied",
     "copyFailed": "Copy failed",
     "sameDocumentMirror": "Read-only mirror of the same document to prevent duplicate saves from two editors",

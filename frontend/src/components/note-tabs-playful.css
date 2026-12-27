@@ -1,0 +1,273 @@
+/*
+ * 标签栏与右键浮层灵动层（nowen-ui）
+ * - 全部消费语义 Token（--color-elevated / --color-surface / --color-accent-primary / --motion-*）
+ * - 兼顾 Deep Space 深色与 Solar Clarity 浅色双模式，支持不支持 color-mix 的旧版 WebView 回退
+ * - 灵动俏皮集中在弹层入场、快捷胶囊手感与图标语义小动作，不打扰下方编辑专注区
+ * - prefers-reduced-motion 下关闭全部弹跳、旋转与位移
+ */
+
+@keyframes nowen-tab-menu-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.95);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(1px) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nowen-tab-menu-pop-up {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.95);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-1px) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nowen-tab-accordion-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nowen-tab-wiggle {
+  0%, 100% { transform: rotate(0deg); }
+  28% { transform: rotate(-10deg) scale(1.07); }
+  65% { transform: rotate(7deg) scale(1.04); }
+}
+
+@keyframes nowen-tab-pin-pop {
+  0% { opacity: 0; transform: scale(0.55) rotate(-22deg); }
+  68% { opacity: 1; transform: scale(1.16) rotate(6deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+/* 灵动浮层表面（标签右键菜单 / 全部标签列表 / 笔记本选择器共用） */
+.nowen-tab-popover {
+  background: var(--color-elevated);
+  background:
+    radial-gradient(280px circle at 0% 0%, color-mix(in srgb, var(--color-accent-primary) 9%, transparent), transparent 62%),
+    var(--color-elevated);
+  box-shadow: var(--shadow-popover);
+  transform-origin: top left;
+  animation: nowen-tab-menu-pop 190ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
+.nowen-tab-popover[data-placement="top"] {
+  transform-origin: bottom left;
+  animation-name: nowen-tab-menu-pop-up;
+}
+
+.nowen-tab-popover[data-align="right"] {
+  transform-origin: top right;
+}
+
+.nowen-tab-popover[data-align="right"][data-placement="top"] {
+  transform-origin: bottom right;
+}
+
+/* 顶部小徽章：轻质感 + 悬停俏皮歪头 */
+.nowen-tab-emblem {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 2px 6px -3px color-mix(in srgb, var(--color-accent-primary) 35%, transparent);
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.dark .nowen-tab-emblem {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 3px 10px -4px rgba(0, 0, 0, 0.55);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nowen-tab-menu-header:hover .nowen-tab-emblem {
+    animation: nowen-tab-wiggle 480ms ease-in-out;
+  }
+}
+
+/* 快捷胶囊卡片（固定 / 关闭 / 向右分屏 / 向下分屏） */
+.nowen-tab-quick-tile {
+  transition:
+    transform 170ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow 180ms ease,
+    color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.nowen-tab-quick-tile .nowen-tab-icon-pin,
+.nowen-tab-quick-tile .nowen-tab-icon-close,
+.nowen-tab-quick-tile .nowen-tab-icon-right,
+.nowen-tab-quick-tile .nowen-tab-icon-down {
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nowen-tab-quick-tile:hover:not(:disabled) {
+    transform: translateY(-1.5px);
+    box-shadow: 0 8px 18px -12px color-mix(in srgb, var(--color-accent-primary) 48%, transparent);
+  }
+
+  .nowen-tab-quick-tile--danger:hover:not(:disabled) {
+    box-shadow: 0 8px 18px -12px color-mix(in srgb, var(--color-accent-danger) 42%, transparent);
+  }
+
+  .nowen-tab-quick-tile:hover:not(:disabled) .nowen-tab-icon-pin {
+    transform: rotate(-14deg) scale(1.12);
+  }
+
+  .nowen-tab-quick-tile:hover:not(:disabled) .nowen-tab-icon-close {
+    transform: rotate(90deg) scale(1.08);
+  }
+
+  .nowen-tab-quick-tile:hover:not(:disabled) .nowen-tab-icon-right {
+    transform: translateX(2.5px) scale(1.06);
+  }
+
+  .nowen-tab-quick-tile:hover:not(:disabled) .nowen-tab-icon-down {
+    transform: translateY(2.5px) scale(1.06);
+  }
+}
+
+.nowen-tab-quick-tile:active:not(:disabled) {
+  transform: scale(0.95);
+  transition-duration: var(--motion-duration-instant);
+}
+
+/* 核心功能行与折叠开关 */
+.nowen-tab-row {
+  transition:
+    transform var(--motion-duration-instant) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.nowen-tab-row .nowen-tab-icon-tilt,
+.nowen-tab-row .nowen-tab-icon-ne {
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nowen-tab-row:hover:not(:disabled) .nowen-tab-icon-tilt {
+    transform: rotate(-10deg) scale(1.08);
+  }
+
+  .nowen-tab-row:hover:not(:disabled) .nowen-tab-icon-ne {
+    transform: translate(2px, -2px) scale(1.06);
+  }
+}
+
+.nowen-tab-row:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* 手风琴展开内容 */
+.nowen-tab-accordion-body {
+  transform-origin: top center;
+  animation: nowen-tab-accordion-in 160ms var(--motion-ease-enter) both;
+}
+
+/* 标签栏本体的轻灵手感 */
+.nowen-tab-item .nowen-tab-doc-icon {
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.nowen-tab-pin-pop {
+  animation: nowen-tab-pin-pop 280ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.nowen-tab-close-btn {
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color var(--motion-duration-fast) ease,
+    color var(--motion-duration-fast) ease,
+    opacity var(--motion-duration-fast) ease;
+}
+
+.nowen-tab-add-btn .nowen-tab-add-icon {
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.nowen-tab-add-btn[data-open="true"] .nowen-tab-add-icon {
+  transform: rotate(45deg);
+}
+
+.nowen-tab-switcher-btn {
+  transition:
+    transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color var(--motion-duration-fast) ease,
+    color var(--motion-duration-fast) ease,
+    border-color var(--motion-duration-fast) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nowen-tab-item:hover .nowen-tab-doc-icon {
+    transform: rotate(-6deg) scale(1.08);
+  }
+
+  .nowen-tab-close-btn:hover {
+    transform: rotate(90deg);
+  }
+
+  .nowen-tab-add-btn:not([data-open="true"]):hover:not(:disabled) .nowen-tab-add-icon {
+    transform: rotate(90deg) scale(1.08);
+  }
+
+  .nowen-tab-switcher-btn:hover {
+    transform: translateY(-1px);
+  }
+}
+
+.nowen-tab-close-btn:active {
+  transform: rotate(90deg) scale(0.88);
+}
+
+.nowen-tab-switcher-btn:active {
+  transform: scale(0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nowen-tab-popover,
+  .nowen-tab-popover[data-placement="top"],
+  .nowen-tab-accordion-body,
+  .nowen-tab-pin-pop,
+  .nowen-tab-menu-header:hover .nowen-tab-emblem {
+    animation: none !important;
+  }
+
+  .nowen-tab-quick-tile:hover,
+  .nowen-tab-quick-tile:active,
+  .nowen-tab-quick-tile:hover .nowen-tab-icon-pin,
+  .nowen-tab-quick-tile:hover .nowen-tab-icon-close,
+  .nowen-tab-quick-tile:hover .nowen-tab-icon-right,
+  .nowen-tab-quick-tile:hover .nowen-tab-icon-down,
+  .nowen-tab-row:hover .nowen-tab-icon-tilt,
+  .nowen-tab-row:hover .nowen-tab-icon-ne,
+  .nowen-tab-row:active,
+  .nowen-tab-item:hover .nowen-tab-doc-icon,
+  .nowen-tab-close-btn:hover,
+  .nowen-tab-close-btn:active,
+  .nowen-tab-add-btn:hover .nowen-tab-add-icon,
+  .nowen-tab-switcher-btn:hover,
+  .nowen-tab-switcher-btn:active {
+    transform: none !important;
+  }
+}

@@ -1,23 +1,81 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
-import { Check, ChevronDown, FileCode, FileText, Folder, List, Lock, Pin, Plus, X } from "lucide-react";
+import {
+  ArrowLeftToLine,
+  ArrowRightToLine,
+  Brackets,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Columns2,
+  Copy,
+  ExternalLink,
+  FileCode,
+  FileText,
+  Folder,
+  FolderTree,
+  Hash,
+  Link2,
+  List,
+  ListX,
+  LocateFixed,
+  Lock,
+  Pin,
+  PinOff,
+  Plus,
+  Rows2,
+  SquareX,
+  Type,
+  X,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
+import "@/components/note-tabs-playful.css";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
-import { useApp, useAppActions, type OpenNoteTab } from "@/store/AppContext";
-import { api } from "@/lib/api";
+import { useApp, useAppActions, useAppStateRef, type OpenNoteTab } from "@/store/AppContext";
+import { api, getCurrentWorkspace } from "@/lib/api";
 import { markNewNoteForImmediateEdit } from "@/lib/newNoteImmediateEdit";
 import { requestNewNoteTitleFocus } from "@/lib/noteTitleFocus";
-import { createNoteWithoutNotebook } from "@/lib/rootDocumentCreate";
+import { createNoteWithoutNotebook, createRootDocument } from "@/lib/rootDocumentCreate";
+import { isRootDocumentNotebookId } from "@/lib/rootDocumentCreatePolicy";
 import { cn } from "@/lib/utils";
 import { MOTION_SPRING } from "@/lib/motion";
 import { toast } from "@/lib/toast";
 import { useNoteLoader } from "@/hooks/useNoteLoader";
 import type { Notebook, NoteListItem } from "@/types";
 import { EditorToolbarExpandSlot } from "@/components/CollapsibleEditorToolbar";
+import {
+  KnowledgeTreeCreateDropdown,
+  type KnowledgeTreeCreateMenuState,
+} from "@/components/KnowledgeTreeCreateDropdown";
+import NoteTemplatePickerDialog from "@/components/NoteTemplatePickerDialog";
+import EncryptedNoteCreateDialog from "@/components/EncryptedNoteCreateDialog";
+import {
+  importHtmlIntoKnowledgeTree,
+  importMarkdownIntoKnowledgeTree,
+  importMarkdownZipIntoKnowledgeTree,
+  importPptIntoKnowledgeTree,
+  importSheetIntoKnowledgeTree,
+  importWeChatArticleIntoKnowledgeTree,
+  importWordIntoKnowledgeTree,
+  type KnowledgeTreeImportKind,
+} from "@/components/knowledgeTreeImport";
+import { prompt } from "@/components/ui/confirm";
+import { knowledgeTreeApi, type KnowledgeTreeNode } from "@/lib/knowledgeTreeApi";
+import { defaultInlineCreateTitle, type KnowledgeTreeInlineCreateKind } from "@/lib/knowledgeTreeInlineCreate";
+import { isFolderUnlocked, loadUnlockedFolderIds } from "@/lib/knowledgeTreePassword";
+import { pushMindMapAppPath } from "@/lib/mindMapDeepLink";
+import { pushSheetAppPath } from "@/lib/sheetDeepLink";
+import { pushExcelAppPath } from "@/lib/excelDeepLink";
+import { noteTemplatesApi } from "@/lib/noteTemplatesApi";
+import { pluginApi } from "@/lib/pluginApi";
+import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { buildNoteDeepLinkUrl } from "@/lib/noteDeepLink";
 import NoteColorMarkDot from "@/components/NoteColorMarkDot";
-import { revealKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
+import {
+  revealCreatedKnowledgeTreeNote,
+  revealKnowledgeTreeNote,
+} from "@/lib/knowledgeTreeCreateVisibility";
 
 type TabContextMenuState = {
   tabId: string;
@@ -25,18 +83,63 @@ type TabContextMenuState = {
   y: number;
 } | null;
 
-type CreateMenuState = {
-  x: number;
-  y: number;
-} | null;
+type TabContextExpandedSection = "copy" | "close" | null;
+
+type ContextMenuLayout = {
+  left: number;
+  top: number;
+  width: number;
+  maxHeight: number;
+  placement: "bottom" | "top";
+};
+
+const TAB_CONTEXT_MENU_WIDTH = 252;
+const CLOSE_TAB_SHORTCUT = typeof navigator !== "undefined"
+  && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)
+  ? "⌘W"
+  : "Ctrl+W";
+
+function computeContextMenuLayout(
+  x: number,
+  y: number,
+  measuredHeight: number,
+): ContextMenuLayout {
+  const viewportWidth = typeof window === "undefined" ? 1024 : window.innerWidth;
+  const viewportHeight = typeof window === "undefined" ? 768 : window.innerHeight;
+  const maxHeight = Math.max(160, viewportHeight - 16);
+  const effectiveHeight = Math.min(measuredHeight > 0 ? measuredHeight : 320, maxHeight);
+  const fitsBelow = y + effectiveHeight <= viewportHeight - 8;
+  const placement: "bottom" | "top" = fitsBelow ? "bottom" : "top";
+  const top = fitsBelow
+    ? Math.max(8, y)
+    : Math.max(8, Math.min(viewportHeight - effectiveHeight - 8, y - effectiveHeight));
+  const left = Math.max(8, Math.min(x, viewportWidth - TAB_CONTEXT_MENU_WIDTH - 8));
+  return { left, top, width: TAB_CONTEXT_MENU_WIDTH, maxHeight, placement };
+}
 
 type CreateNoteFormat = "tiptap-json" | "markdown" | "plaintext";
+
+type TabBarPendingCreateAction =
+  | { type: "create"; kind: KnowledgeTreeInlineCreateKind }
+  | { type: "template" }
+  | { type: "encrypted" }
+  | { type: "import"; kind: KnowledgeTreeImportKind };
 
 type CreateNotebookMenuState = {
   x: number;
   y: number;
-  contentFormat: CreateNoteFormat;
+  pendingAction: TabBarPendingCreateAction;
 } | null;
+
+type TabTreeTarget = {
+  parent: KnowledgeTreeNode | null;
+  nodes: KnowledgeTreeNode[];
+  fallbackNotebookId: string | null;
+};
+
+type TabTreeTargetResolution =
+  | { status: "resolved"; target: TabTreeTarget }
+  | { status: "pick-notebook" };
 
 type TabListMenuState = {
   x: number;
@@ -145,19 +248,19 @@ function NoteTabVisual({
   return (
     <>
       <NoteColorMarkDot value={colorMark} />
-      {tab.pinned && <Pin size={11} className="shrink-0 text-accent-primary fill-accent-primary/20" />}
+      {tab.pinned && <Pin size={11} className="nowen-tab-pin-pop shrink-0 text-accent-primary fill-accent-primary/20" />}
       {tab.isLocked ? (
-        <Lock size={12} className="shrink-0 text-orange-500" />
+        <Lock size={12} className="nowen-tab-doc-icon shrink-0 text-orange-500" />
       ) : tab.contentFormat === "markdown" ? (
-        <FileCode size={12} className="shrink-0 text-emerald-500" />
+        <FileCode size={12} className="nowen-tab-doc-icon shrink-0 text-emerald-500" />
       ) : (
-        <FileText size={12} className="shrink-0 text-tx-tertiary" />
+        <FileText size={12} className="nowen-tab-doc-icon shrink-0 text-tx-tertiary" />
       )}
       <span className="min-w-0 flex-1 truncate text-left">{title}</span>
       {active && loading ? (
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-primary animate-pulse" />
       ) : tab.contentFormat === "markdown" ? (
-        <span className="shrink-0 rounded border border-emerald-500/30 px-1 text-[9px] font-mono text-emerald-600">
+        <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 text-[9px] font-mono font-medium text-emerald-600">
           MD
         </span>
       ) : null}
@@ -167,7 +270,7 @@ function NoteTabVisual({
         aria-label={onClose ? closeLabel : undefined}
         title={onClose ? closeLabel : undefined}
         onClick={onClose}
-        className="ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded text-tx-tertiary opacity-60 hover:bg-app-active hover:text-tx-primary group-hover:opacity-100"
+        className="nowen-tab-close-btn ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-tx-tertiary opacity-60 hover:bg-app-active hover:text-tx-primary group-hover:opacity-100"
       >
         <X size={11} />
       </span>
@@ -175,17 +278,18 @@ function NoteTabVisual({
         <motion.span
           layoutId={indicatorLayoutId}
           transition={MOTION_SPRING.snappy}
-          className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-accent-primary"
+          className="absolute inset-x-1.5 bottom-0 h-0.5 rounded-full bg-accent-primary"
         />
       ) : (
-        <span className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-accent-primary" />
+        <span className="absolute inset-x-1.5 bottom-0 h-0.5 rounded-full bg-accent-primary" />
       ))}
     </>
   );
 }
 
 export default function NoteTabsBar() {
-  const { state } = useApp("openNoteTabs", "activeNote", "noteLoading", "noteLoadingState", "notebooks", "selectedNotebookId", "notes");
+  const { state } = useApp("openNoteTabs", "activeNote", "noteLoading", "noteLoadingState", "notebooks", "selectedNotebookId", "notes", "editorSplit");
+  const stateRef = useAppStateRef();
   const actions = useAppActions();
   const { loadNote, cancelNoteLoad } = useNoteLoader();
   const { t } = useTranslation();
@@ -194,15 +298,18 @@ export default function NoteTabsBar() {
   const tabIndicatorLayoutId = `note-tab-indicator-${useId()}`;
   const noteLoadingState = state.noteLoadingState ?? { pendingNoteId: null };
   const [contextMenu, setContextMenu] = useState<TabContextMenuState>(null);
-  const [createMenu, setCreateMenu] = useState<CreateMenuState>(null);
+  const [expandedMenuSection, setExpandedMenuSection] = useState<TabContextExpandedSection>(null);
+  const [contextMenuLayout, setContextMenuLayout] = useState<ContextMenuLayout | null>(null);
+  const [createMenu, setCreateMenu] = useState<KnowledgeTreeCreateMenuState | null>(null);
   const [createNotebookMenu, setCreateNotebookMenu] = useState<CreateNotebookMenuState>(null);
+  const [templateParent, setTemplateParent] = useState<{ parentId: string | null } | null>(null);
+  const [encryptedParent, setEncryptedParent] = useState<{ parentId: string | null } | null>(null);
   const [tabListMenu, setTabListMenu] = useState<TabListMenuState>(null);
   const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
   const [dragInsertTarget, setDragInsertTarget] = useState<DragInsertTarget>(null);
   const [creating, setCreating] = useState(false);
   const [visibleTabIds, setVisibleTabIds] = useState<string[]>(() => openNoteTabs.map((tab) => tab.id));
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const createMenuRef = useRef<HTMLDivElement | null>(null);
   const createNotebookMenuRef = useRef<HTMLDivElement | null>(null);
   const tabListMenuRef = useRef<HTMLDivElement | null>(null);
   const tabListTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -210,6 +317,7 @@ export default function NoteTabsBar() {
   const tabsMeasureRef = useRef<HTMLDivElement | null>(null);
   const newTabButtonRef = useRef<HTMLButtonElement | null>(null);
   const suppressClickRef = useRef(false);
+  const creatingRef = useRef(false);
 
   const notebookOptions = useMemo(() => {
     return state.notebooks
@@ -330,95 +438,345 @@ export default function NoteTabsBar() {
     actions.splitEditor({ noteId: tab.id, direction });
   }, [actions]);
 
-  const createNote = useCallback(async (contentFormat: CreateNoteFormat, notebookId: string | null) => {
-    if (creating) return;
+  const openNoteInTabs = useCallback((
+    note: Awaited<ReturnType<typeof api.getNote>>,
+    newlyCreated: boolean,
+  ) => {
+    if (newlyCreated) {
+      requestNewNoteTitleFocus();
+      markNewNoteForImmediateEdit(note.id);
+      actions.setActiveNote(note);
+    } else {
+      actions.setActiveNote(note);
+    }
+    actions.setMobileView("editor");
+    actions.openNoteTab({
+      id: note.id,
+      title: note.title,
+      notebookId: note.notebookId,
+      workspaceId: note.workspaceId,
+      contentFormat: note.contentFormat,
+      colorMark: note.colorMark,
+      isLocked: note.isLocked,
+      isTrashed: note.isTrashed,
+      updatedAt: note.updatedAt,
+    });
+    actions.addNoteToList({
+      id: note.id,
+      userId: note.userId,
+      title: note.title,
+      contentText: note.contentText || "",
+      notebookId: note.notebookId,
+      workspaceId: note.workspaceId ?? null,
+      isPinned: note.isPinned || 0,
+      isFavorite: note.isFavorite || 0,
+      isLocked: note.isLocked || 0,
+      isArchived: note.isArchived || 0,
+      isTrashed: note.isTrashed || 0,
+      version: note.version || 1,
+      sortOrder: note.sortOrder || 0,
+      updatedAt: note.updatedAt,
+      createdAt: note.createdAt,
+      contentFormat: note.contentFormat,
+      noteType: note.noteType,
+      colorMark: note.colorMark ?? null,
+    } as NoteListItem);
+  }, [actions]);
 
+  const refreshAfterCreate = useCallback((parentId?: string | null, nodeId?: string) => {
+    if (parentId !== undefined) revealCreatedKnowledgeTreeNote(parentId, nodeId);
+    emitKnowledgeTreeRefresh("content-created-from-tabs");
+    actions.refreshNotebooks();
+    actions.refreshNotes({ treeNotified: true });
+  }, [actions]);
+
+  const openNotebookPicker = useCallback((pendingAction: TabBarPendingCreateAction) => {
+    const anchorRect = newTabButtonRef.current?.getBoundingClientRect();
+    setCreateMenu(null);
+    setCreateNotebookMenu({
+      pendingAction,
+      x: anchorRect?.left ?? Math.max(8, window.innerWidth / 2 - 144),
+      y: anchorRect ? anchorRect.bottom + 6 : 48,
+    });
+  }, []);
+
+  const resolveDirectNotebookId = useCallback((): string | null => {
+    const candidateIds = [activeNote?.notebookId, state.selectedNotebookId].filter(Boolean) as string[];
+    return candidateIds.find((id) => validNotebookIds.has(id)) ?? null;
+  }, [activeNote?.notebookId, state.selectedNotebookId, validNotebookIds]);
+
+  const resolveTreeTarget = useCallback(async (
+    explicitNotebookId?: string | null,
+  ): Promise<TabTreeTargetResolution> => {
+    const [owned, shared] = await Promise.allSettled([
+      knowledgeTreeApi.list(),
+      knowledgeTreeApi.listShared(),
+    ]);
+    if (owned.status === "rejected") throw owned.reason;
+    const nodes = [
+      ...owned.value.nodes,
+      ...(shared.status === "fulfilled" ? shared.value.nodes : []),
+    ];
+
+    let parent: KnowledgeTreeNode | null = null;
+    let expectsParent = false;
+    const directNotebookId = resolveDirectNotebookId();
+
+    if (explicitNotebookId !== undefined) {
+      if (explicitNotebookId) {
+        parent = nodes.find((node) => node.resourceType === "notebook" && node.resourceId === explicitNotebookId) || null;
+        expectsParent = true;
+      }
+    } else if (directNotebookId) {
+      parent = nodes.find((node) => node.resourceType === "notebook" && node.resourceId === directNotebookId) || null;
+      expectsParent = true;
+    } else if (isRootDocumentNotebookId(activeNote?.notebookId)) {
+      parent = null;
+      expectsParent = false;
+    } else {
+      const activeTreeNode = activeNote?.id
+        ? nodes.find((node) => node.resourceType === "note" && node.resourceId === activeNote.id && node.isDeleted !== 1) || null
+        : null;
+      const selectedTreeParentId = stateRef.current.selectedKnowledgeTreeParentId;
+      if (activeTreeNode) {
+        parent = activeTreeNode.parentId
+          ? nodes.find((node) => node.id === activeTreeNode.parentId) || null
+          : null;
+        expectsParent = Boolean(activeTreeNode.parentId);
+      } else if (selectedTreeParentId !== undefined) {
+        parent = selectedTreeParentId
+          ? nodes.find((node) => node.id === selectedTreeParentId) || null
+          : null;
+        expectsParent = selectedTreeParentId !== null;
+      } else if (isRootDocumentNotebookId(state.selectedNotebookId) || state.notebooks.length === 0) {
+        parent = null;
+        expectsParent = false;
+      } else {
+        return { status: "pick-notebook" };
+      }
+    }
+
+    if (expectsParent && !parent) throw new Error(t("knowledgeTreeUi.targetMissing"));
+    if (parent && !parent.access.capabilities.canCreate) throw new Error(t("knowledgeTreeUi.cannotCreate"));
+    if (parent && !isFolderUnlocked(parent, loadUnlockedFolderIds())) throw new Error(t("knowledgeTreeUi.unlockFirst"));
+
+    return {
+      status: "resolved",
+      target: {
+        parent,
+        nodes,
+        fallbackNotebookId: explicitNotebookId ?? directNotebookId ?? state.selectedNotebookId ?? state.notebooks[0]?.id ?? null,
+      },
+    };
+  }, [activeNote?.id, activeNote?.notebookId, resolveDirectNotebookId, state.notebooks, state.selectedNotebookId, stateRef, t]);
+
+  const createDirectNote = useCallback(async (
+    contentFormat: CreateNoteFormat,
+    notebookId: string | null,
+    options?: { rootOnly?: boolean },
+  ) => {
+    const input = {
+      title: t("common.untitledNote"),
+      contentFormat,
+      ...(contentFormat === "markdown" || contentFormat === "plaintext" ? { content: "", contentText: "" } : {}),
+    };
+    const note = notebookId
+      ? await api.createNote({ notebookId, ...input })
+      : options?.rootOnly
+        ? await createRootDocument(input)
+        : await createNoteWithoutNotebook(input);
+    openNoteInTabs(note, true);
+    const parentId = notebookId
+      ? `notebook:${notebookId}`
+      : isRootDocumentNotebookId(note.notebookId)
+        ? null
+        : note.notebookId
+          ? `notebook:${note.notebookId}`
+          : null;
+    refreshAfterCreate(parentId, `note:${note.id}`);
+  }, [openNoteInTabs, refreshAfterCreate, t]);
+
+  const createFromTabMenu = useCallback(async (
+    kind: KnowledgeTreeInlineCreateKind,
+    explicitNotebookId?: string | null,
+  ) => {
+    if (creatingRef.current) return;
+    creatingRef.current = true;
     setCreating(true);
     setCreateMenu(null);
     setCreateNotebookMenu(null);
     try {
-      const input = {
-        title: t("common.untitledNote"),
-        contentFormat,
-        ...(contentFormat === "markdown" || contentFormat === "plaintext" ? { content: "", contentText: "" } : {}),
-      };
-      const note = notebookId ? await api.createNote({ notebookId, ...input }) : await createNoteWithoutNotebook(input);
-      requestNewNoteTitleFocus();
-      markNewNoteForImmediateEdit(note.id);
-      actions.setActiveNote(note);
-      actions.setMobileView("editor");
-      actions.openNoteTab({
-        id: note.id,
-        title: note.title,
-        notebookId: note.notebookId,
-        workspaceId: note.workspaceId,
-        contentFormat: note.contentFormat,
-        isLocked: note.isLocked,
-        isTrashed: note.isTrashed,
-        updatedAt: note.updatedAt,
+      // 富文本 / Markdown / 纯文本优先走直建路径，兼顾离线队列与零笔记本场景。
+      if (kind === "note" || kind === "markdown" || kind === "plaintext") {
+        const contentFormat: CreateNoteFormat = kind === "note" ? "tiptap-json" : kind;
+        if (explicitNotebookId !== undefined) {
+          await createDirectNote(contentFormat, explicitNotebookId);
+          return;
+        }
+        const directNotebookId = resolveDirectNotebookId();
+        if (directNotebookId) {
+          await createDirectNote(contentFormat, directNotebookId);
+          return;
+        }
+        if (isRootDocumentNotebookId(activeNote?.notebookId)) {
+          await createDirectNote(contentFormat, null, { rootOnly: true });
+          return;
+        }
+        if (state.notebooks.length === 0) {
+          await createDirectNote(contentFormat, null);
+          return;
+        }
+        const resolution = await resolveTreeTarget();
+        if (resolution.status === "pick-notebook") {
+          openNotebookPicker({ type: "create", kind });
+          return;
+        }
+        const targetParentId = resolution.target.parent?.id ?? null;
+        const node = await knowledgeTreeApi.create({
+          parentId: targetParentId,
+          nodeType: kind === "plaintext" ? "note" : kind,
+          ...(kind === "plaintext" ? { contentFormat: "plaintext" as const } : {}),
+          title: t("common.untitledNote"),
+        });
+        refreshAfterCreate(targetParentId, node.id);
+        openNoteInTabs(await api.getNote(node.resourceId), true);
+        return;
+      }
+
+      const resolution = await resolveTreeTarget(explicitNotebookId);
+      if (resolution.status === "pick-notebook") {
+        openNotebookPicker({ type: "create", kind });
+        return;
+      }
+      let title = defaultInlineCreateTitle(kind);
+      if (kind === "folder" || kind === "mindmap" || kind === "sheet" || kind === "excel") {
+        const entered = await prompt({
+          title: t("note.contextMenu.create"),
+          defaultValue: title,
+          confirmText: t("encryptedCreate.create"),
+        });
+        if (!entered?.trim()) return;
+        title = entered.trim();
+      }
+      const targetParentId = resolution.target.parent?.id ?? null;
+      const node = await knowledgeTreeApi.create({
+        parentId: targetParentId,
+        nodeType: kind,
+        title,
       });
-      actions.addNoteToList({
-        id: note.id,
-        userId: note.userId,
-        title: note.title,
-        contentText: note.contentText || "",
-        notebookId: note.notebookId,
-        workspaceId: note.workspaceId ?? null,
-        isPinned: note.isPinned || 0,
-        isFavorite: note.isFavorite || 0,
-        isLocked: note.isLocked || 0,
-        isArchived: note.isArchived || 0,
-        isTrashed: note.isTrashed || 0,
-        version: note.version || 1,
-        sortOrder: note.sortOrder || 0,
-        updatedAt: note.updatedAt,
-        createdAt: note.createdAt,
-        contentFormat: note.contentFormat,
-      } as NoteListItem);
-      actions.refreshNotebooks();
-      actions.refreshNotes();
-    } catch (err: any) {
-      toast.error(err?.message || t("noteList.createFailed"));
+      refreshAfterCreate(targetParentId, node.id);
+      if (kind === "folder") toast.success(t("mobileLite.directory.folderCreated"));
+      else if (kind === "mindmap") pushMindMapAppPath(node.resourceId);
+      else if (kind === "sheet") pushSheetAppPath(node.resourceId);
+      else if (kind === "excel") pushExcelAppPath(node.resourceId);
+      else openNoteInTabs(await api.getNote(node.resourceId), true);
+    } catch (caughtError: unknown) {
+      const error = caughtError as Error & { code?: string };
+      toast.error(error?.message || t("noteList.createFailed"));
     } finally {
+      creatingRef.current = false;
       setCreating(false);
     }
   }, [
-    actions,
     activeNote?.notebookId,
-    creating,
-    openNoteTabs,
-    state.notebooks,
-    state.selectedNotebookId,
+    createDirectNote,
+    openNoteInTabs,
+    openNotebookPicker,
+    refreshAfterCreate,
+    resolveDirectNotebookId,
+    resolveTreeTarget,
+    state.notebooks.length,
     t,
   ]);
 
-  const startCreateNote = useCallback((contentFormat: CreateNoteFormat) => {
-    const candidateIds = [activeNote?.notebookId, state.selectedNotebookId].filter(Boolean) as string[];
-    const notebookId = candidateIds.find((id) => validNotebookIds.has(id));
-    if (notebookId) {
-      void createNote(contentFormat, notebookId);
-      return;
-    }
-    if (state.notebooks.length === 0) {
-      void createNote(contentFormat, null);
-      return;
-    }
+  const openCreateDialogFromTabMenu = useCallback(async (
+    dialogKind: "template" | "encrypted",
+    explicitNotebookId?: string | null,
+  ) => {
+    if (creatingRef.current) return;
+    creatingRef.current = true;
+    setCreating(true);
     setCreateMenu(null);
-    setCreateNotebookMenu({
-      contentFormat,
-      x: createMenu?.x ?? Math.max(8, window.innerWidth / 2 - 144),
-      y: createMenu?.y ?? 48,
-    });
-  }, [
-    activeNote?.notebookId,
-    createMenu?.x,
-    createMenu?.y,
-    createNote,
-    state.notebooks.length,
-    state.selectedNotebookId,
-    t,
-    validNotebookIds,
-  ]);
+    setCreateNotebookMenu(null);
+    try {
+      const resolution = await resolveTreeTarget(explicitNotebookId);
+      if (resolution.status === "pick-notebook") {
+        openNotebookPicker({ type: dialogKind });
+        return;
+      }
+      const selection = { parentId: resolution.target.parent?.id ?? null };
+      if (dialogKind === "template") setTemplateParent(selection);
+      else setEncryptedParent(selection);
+    } catch (caughtError: unknown) {
+      const error = caughtError as Error & { code?: string };
+      toast.error(error?.message || t("knowledgeTreeUi.invalidTarget"));
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
+    }
+  }, [openNotebookPicker, resolveTreeTarget, t]);
+
+  const importFromTabMenu = useCallback(async (
+    kind: KnowledgeTreeImportKind,
+    explicitNotebookId?: string | null,
+  ) => {
+    if (creatingRef.current) return;
+    creatingRef.current = true;
+    setCreating(true);
+    setCreateMenu(null);
+    setCreateNotebookMenu(null);
+    try {
+      const resolution = await resolveTreeTarget(explicitNotebookId);
+      if (resolution.status === "pick-notebook") {
+        openNotebookPicker({ type: "import", kind });
+        return;
+      }
+      const { target } = resolution;
+      const targetParentId = target.parent?.id ?? null;
+      if (kind === "sheet") {
+        const sheetNode = await importSheetIntoKnowledgeTree(target);
+        if (!sheetNode) return;
+        refreshAfterCreate(targetParentId, sheetNode.id);
+        if (sheetNode.noteType === "excel") pushExcelAppPath(sheetNode.resourceId);
+        else pushSheetAppPath(sheetNode.resourceId);
+        return;
+      }
+      const importer = kind === "markdown" ? importMarkdownIntoKnowledgeTree
+        : kind === "markdown-zip" ? importMarkdownZipIntoKnowledgeTree
+          : kind === "word" ? importWordIntoKnowledgeTree
+            : kind === "ppt" ? importPptIntoKnowledgeTree
+              : kind === "html" ? importHtmlIntoKnowledgeTree
+                : importWeChatArticleIntoKnowledgeTree;
+      const note = await importer(target);
+      if (!note) return;
+      refreshAfterCreate(targetParentId, `note:${note.id}`);
+      openNoteInTabs(note, false);
+    } catch (caughtError: unknown) {
+      const error = caughtError as Error & { code?: string };
+      toast.error(error?.message || t("knowledgeTreeUi.importFailed"));
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
+    }
+  }, [openNoteInTabs, openNotebookPicker, refreshAfterCreate, resolveTreeTarget, t]);
+
+  const executePendingCreateInNotebook = useCallback((
+    pendingAction: TabBarPendingCreateAction,
+    notebookId: string,
+  ) => {
+    if (pendingAction.type === "create") {
+      void createFromTabMenu(pendingAction.kind, notebookId);
+    } else if (pendingAction.type === "import") {
+      void importFromTabMenu(pendingAction.kind, notebookId);
+    } else {
+      void openCreateDialogFromTabMenu(pendingAction.type, notebookId);
+    }
+  }, [createFromTabMenu, importFromTabMenu, openCreateDialogFromTabMenu]);
+
+  const openTemplateNote = useCallback(async (result: { noteId: string; node: KnowledgeTreeNode }) => {
+    refreshAfterCreate(templateParent?.parentId ?? null, result.node.id);
+    openNoteInTabs(await api.getNote(result.noteId), true);
+  }, [openNoteInTabs, refreshAfterCreate, templateParent?.parentId]);
 
   const copyFromTab = useCallback(async (
     tab: OpenNoteTab,
@@ -465,13 +823,12 @@ export default function NoteTabsBar() {
     setCreateNotebookMenu(null);
     setTabListMenu(null);
   }, []);
-  useMobileBackClose(!!(contextMenu || createMenu || createNotebookMenu || tabListMenu), closeMenus);
+  useMobileBackClose(!!(contextMenu || createNotebookMenu || tabListMenu), closeMenus);
 
   useEffect(() => {
-    if (!contextMenu && !createMenu && !createNotebookMenu && !tabListMenu) return;
+    if (!contextMenu && !createNotebookMenu && !tabListMenu) return;
     const onPointerDown = (event: MouseEvent) => {
       if (menuRef.current?.contains(event.target as Node)) return;
-      if (createMenuRef.current?.contains(event.target as Node)) return;
       if (createNotebookMenuRef.current?.contains(event.target as Node)) return;
       if (tabListMenuRef.current?.contains(event.target as Node)) return;
       if (tabListTriggerRef.current?.contains(event.target as Node)) return;
@@ -491,11 +848,58 @@ export default function NoteTabsBar() {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [closeMenus, contextMenu, createMenu, createNotebookMenu, tabListMenu]);
+  }, [closeMenus, contextMenu, createNotebookMenu, tabListMenu]);
 
   useEffect(() => {
     if (contextMenu && !targetTab) setContextMenu(null);
   }, [contextMenu, targetTab]);
+
+  useEffect(() => {
+    setExpandedMenuSection(null);
+  }, [contextMenu]);
+
+  useLayoutEffect(() => {
+    if (!contextMenu || !targetTab || !menuRef.current) {
+      setContextMenuLayout(null);
+      return;
+    }
+    const next = computeContextMenuLayout(contextMenu.x, contextMenu.y, menuRef.current.scrollHeight);
+    setContextMenuLayout((current) => (
+      current
+      && current.left === next.left
+      && current.top === next.top
+      && current.width === next.width
+      && current.maxHeight === next.maxHeight
+      && current.placement === next.placement
+        ? current
+        : next
+    ));
+  }, [contextMenu, targetTab, expandedMenuSection, openNoteTabs.length, state.editorSplit]);
+
+  const handleContextMenuKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") {
+      return;
+    }
+    const buttons = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
+    );
+    if (buttons.length === 0) return;
+    event.preventDefault();
+    const currentIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "Home") {
+      buttons[0]?.focus();
+      return;
+    }
+    if (event.key === "End") {
+      buttons[buttons.length - 1]?.focus();
+      return;
+    }
+    const delta = event.key === "ArrowDown" ? 1 : -1;
+    const nextIndex = currentIndex === -1
+      ? (delta > 0 ? 0 : buttons.length - 1)
+      : (currentIndex + delta + buttons.length) % buttons.length;
+    buttons[nextIndex]?.focus();
+  }, []);
 
   const recomputeVisibleTabs = useCallback(() => {
     const viewport = tabsViewportRef.current;
@@ -604,16 +1008,58 @@ export default function NoteTabsBar() {
     ? [activeTab, ...overflowTabs].filter((tab): tab is OpenNoteTab => !!tab)
     : openNoteTabs;
 
-  if (openNoteTabs.length === 0) return null;
+  const dialogs = (
+    <>
+      {templateParent && (
+        <NoteTemplatePickerDialog
+          open
+          onClose={() => setTemplateParent(null)}
+          parentId={templateParent.parentId}
+          onCreate={async (templateId) => {
+            await openTemplateNote(await noteTemplatesApi.createNote(templateId, templateParent.parentId));
+          }}
+          onCreatePlugin={async (pluginId, templateId, values) => {
+            const result = await pluginApi.createNoteFromTemplate(pluginId, templateId, {
+              workspaceId: getCurrentWorkspace(),
+              parentId: templateParent.parentId,
+              values,
+            });
+            await openTemplateNote({ noteId: result.noteId, node: result.node as KnowledgeTreeNode });
+          }}
+        />
+      )}
+      {encryptedParent && (
+        <EncryptedNoteCreateDialog
+          parentId={encryptedParent.parentId}
+          onClose={() => setEncryptedParent(null)}
+        />
+      )}
+    </>
+  );
 
-  const menuX = contextMenu ? Math.max(8, Math.min(contextMenu.x, window.innerWidth - 236)) : 0;
-  const menuY = contextMenu ? Math.max(8, Math.min(contextMenu.y, window.innerHeight - 536)) : 0;
-  const createMenuX = createMenu ? Math.max(8, Math.min(createMenu.x, window.innerWidth - 252)) : 0;
-  const createMenuY = createMenu ? Math.max(8, Math.min(createMenu.y, window.innerHeight - 180)) : 0;
+  if (openNoteTabs.length === 0) {
+    return templateParent || encryptedParent ? dialogs : null;
+  }
+
+  const resolvedContextLayout = contextMenuLayout
+    ?? (contextMenu ? computeContextMenuLayout(contextMenu.x, contextMenu.y, 320) : null);
   const createNotebookMenuX = createNotebookMenu ? Math.max(8, Math.min(createNotebookMenu.x, window.innerWidth - 300)) : 0;
   const createNotebookMenuY = createNotebookMenu ? Math.max(8, Math.min(createNotebookMenu.y, window.innerHeight - 360)) : 0;
   const tabListMenuX = tabListMenu ? Math.max(8, Math.min(tabListMenu.x, window.innerWidth - 296)) : 0;
   const tabListMenuY = tabListMenu ? Math.max(8, Math.min(tabListMenu.y, window.innerHeight - 96)) : 0;
+
+  const targetTabIndex = targetTab ? openNoteTabs.findIndex((tab) => tab.id === targetTab.id) : -1;
+  const leftTabCount = targetTabIndex > 0 ? targetTabIndex : 0;
+  const rightTabCount = targetTabIndex >= 0 ? Math.max(0, openNoteTabs.length - 1 - targetTabIndex) : 0;
+  const otherTabCount = Math.max(0, openNoteTabs.length - 1);
+  const hasBatchClose = otherTabCount > 0;
+  const hasActiveSplit = Boolean(state.editorSplit);
+  const targetTabTitle = targetTab ? (targetTab.title || t("editorTabs.noTitle")) : "";
+  const targetTabColorMark = targetTab
+    ? (activeNote?.id === targetTab.id
+      ? activeNote?.colorMark
+      : (state.notes?.find((note) => note.id === targetTab.id)?.colorMark ?? targetTab.colorMark))
+    : null;
 
   return (
     <div
@@ -690,10 +1136,10 @@ export default function NoteTabsBar() {
               }}
               className={cn(
                 // 拖拽中的标签半透明需要过渡，否则拖起 / 放下时会闪一下。
-                "group relative my-1 mr-1 flex max-w-[180px] min-w-[108px] shrink-0 items-center gap-1.5 rounded-t-md px-2.5 text-xs transition-[color,background-color,box-shadow,opacity] duration-fast ease-standard",
+                "nowen-tab-item group relative my-1 mr-1 flex max-w-[180px] min-w-[108px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs transition-[color,background-color,box-shadow,opacity,border-color] duration-fast ease-standard",
                 active
-                  ? "bg-app-bg text-tx-primary shadow-sm"
-                  : "text-tx-secondary hover:bg-app-hover hover:text-tx-primary",
+                  ? "bg-app-bg text-tx-primary shadow-sm ring-1 ring-app-border/70"
+                  : "text-tx-secondary hover:bg-app-hover/90 hover:text-tx-primary",
                 draggingTabId === tab.id && "opacity-45"
               )}
               title={`${title}\n${t("knowledgeTreeUi.locateByDoubleClick", { defaultValue: "双击在目录中定位" })}`}
@@ -723,18 +1169,25 @@ export default function NoteTabsBar() {
         <button
           ref={newTabButtonRef}
           type="button"
-          className="my-1 mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary disabled:cursor-not-allowed disabled:opacity-50"
+          data-open={createMenu ? "true" : undefined}
+          className={cn(
+            "nowen-tab-add-btn my-1 mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-tx-tertiary transition-[color,background-color,transform] duration-fast ease-standard hover:bg-app-hover hover:text-tx-primary active:scale-[0.94] focus-visible:outline-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50",
+            createMenu && "bg-accent-primary/12 text-accent-primary",
+          )}
           onClick={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
+            const anchor = e.currentTarget.getBoundingClientRect();
             setContextMenu(null);
             setCreateNotebookMenu(null);
-            setCreateMenu((menu) => menu ? null : { x: rect.left, y: rect.bottom + 6 });
+            setTabListMenu(null);
+            setCreateMenu((menu) => menu ? null : { parentId: null, anchor });
           }}
           disabled={creating}
           title={t("editorTabs.newDocument")}
           aria-label={t("editorTabs.newDocument")}
+          aria-haspopup="menu"
+          aria-expanded={Boolean(createMenu)}
         >
-          <Plus size={16} className={creating ? "animate-pulse" : undefined} />
+          <Plus size={16} className={cn("nowen-tab-add-icon", creating && "animate-pulse")} />
         </button>
       </div>
 
@@ -750,7 +1203,7 @@ export default function NoteTabsBar() {
             <div
               key={tab.id}
               data-note-tab-measure-id={tab.id}
-              className="group relative my-1 mr-1 flex max-w-[180px] min-w-[108px] shrink-0 items-center gap-1.5 rounded-t-md px-2.5 text-xs"
+              className="group relative my-1 mr-1 flex max-w-[180px] min-w-[108px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs"
             >
               <NoteTabVisual
                 tab={tab}
@@ -770,7 +1223,10 @@ export default function NoteTabsBar() {
         <button
           ref={tabListTriggerRef}
           type="button"
-          className="flex h-7 items-center gap-1 rounded-md px-2 text-xs text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
+          className={cn(
+            "nowen-tab-switcher-btn flex h-7 items-center gap-1.5 rounded-lg border border-transparent px-2 text-xs text-tx-tertiary hover:border-app-border/70 hover:bg-app-hover hover:text-tx-primary",
+            tabListMenu && "border-accent-primary/30 bg-accent-primary/10 text-accent-primary",
+          )}
           onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect();
             setContextMenu(null);
@@ -791,67 +1247,63 @@ export default function NoteTabsBar() {
           {overflowTabs.length > 0 ? (
             <>
               <span>{t("editorTabs.moreTabs")}</span>
-              <ChevronDown size={12} />
+              <ChevronDown size={12} className={cn("transition-transform duration-fast", tabListMenu && "rotate-180")} />
             </>
           ) : (
             <>
-              <List size={14} />
-              <span className="min-w-3 text-center tabular-nums">{openNoteTabs.length}</span>
+              <List size={13} />
+              <span className="min-w-4 rounded-full bg-app-hover px-1.5 py-0.5 text-center text-[10px] font-mono font-medium tabular-nums text-tx-secondary">
+                {openNoteTabs.length}
+              </span>
             </>
           )}
         </button>
       </div>
 
-      {createMenu && createPortal(
-        <div
-          ref={createMenuRef}
-          className="fixed z-[80] w-60 rounded-xl border border-app-border bg-white py-1.5 shadow-xl dark:bg-zinc-950"
-          style={{ left: createMenuX, top: createMenuY }}
-          role="menu"
-        >
-          <CreateMenuItem
-            icon={<FileText size={15} />}
-            label={t("editorTabs.newRichTextNote")}
-            description={t("editorTabs.richTextEditor")}
-            onClick={() => startCreateNote("tiptap-json")}
-          />
-          <CreateMenuItem
-            icon={<FileCode size={15} />}
-            label={t("editorTabs.newMarkdownNote")}
-            description={t("editorTabs.markdownEditor")}
-            onClick={() => startCreateNote("markdown")}
-          />
-          <CreateMenuItem icon={<FileText size={15} />} label={t("note.format.plainTextDocument")} description={t("note.format.plainTextDescription")} onClick={() => startCreateNote("plaintext")} />
-        </div>,
-        document.body
+      {createMenu && (
+        <KnowledgeTreeCreateDropdown
+          menu={createMenu}
+          align="left"
+          ignoreTriggerRef={newTabButtonRef}
+          ariaLabel={t("editorTabs.newDocument")}
+          onClose={() => setCreateMenu(null)}
+          onCreate={(_parentId, kind) => { void createFromTabMenu(kind); }}
+          onCreateFromTemplate={() => { void openCreateDialogFromTabMenu("template"); }}
+          onCreateEncrypted={() => { void openCreateDialogFromTabMenu("encrypted"); }}
+          onImport={(_parentId, kind) => { void importFromTabMenu(kind); }}
+        />
       )}
+
+      {dialogs}
 
       {createNotebookMenu && createPortal(
         <div
           ref={createNotebookMenuRef}
-          className="fixed z-[80] w-72 overflow-hidden rounded-xl border border-app-border bg-white shadow-xl dark:bg-zinc-950"
+          className="nowen-tab-popover fixed z-[80] w-72 overflow-hidden rounded-2xl border border-app-border/85 p-1.5"
           style={{ left: createNotebookMenuX, top: createNotebookMenuY }}
           role="menu"
         >
-          <div className="border-b border-app-border px-3 py-2">
-            <div className="flex items-center gap-2 text-sm font-medium text-tx-primary">
-              <Folder size={15} className="shrink-0 text-accent-primary" />
+          <div className="nowen-tab-menu-header mb-1 rounded-xl border border-app-border/60 bg-app-surface/70 px-2.5 py-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-tx-primary">
+              <span className="nowen-tab-emblem flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-accent-primary/12 text-accent-primary">
+                <Folder size={13} />
+              </span>
               <span className="truncate">{t("common.selectNotebook")}</span>
             </div>
-            <p className="mt-1 text-xs text-tx-tertiary">{t("common.selectNotebookHint")}</p>
+            <p className="mt-1 pl-8 text-[11px] leading-snug text-tx-tertiary">{t("common.selectNotebookHint")}</p>
           </div>
-          <div className="max-h-72 overflow-y-auto py-1">
+          <div className="max-h-72 space-y-0.5 overflow-y-auto overscroll-contain py-0.5">
             {notebookOptions.map(({ notebook, label }) => (
               <button
                 key={notebook.id}
                 type="button"
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-tx-secondary transition-colors hover:bg-app-hover hover:text-tx-primary"
-                onClick={() => void createNote(createNotebookMenu.contentFormat, notebook.id)}
+                className="nowen-tab-row flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-tx-secondary hover:bg-app-hover hover:text-tx-primary focus-visible:outline-2 focus-visible:outline-accent-primary focus:outline-none"
+                onClick={() => executePendingCreateInNotebook(createNotebookMenu.pendingAction, notebook.id)}
                 role="menuitem"
                 title={label}
               >
-                <span className="shrink-0">{notebook.icon || "📁"}</span>
-                <span className="min-w-0 flex-1 truncate">{label}</span>
+                <span className="shrink-0 text-sm">{notebook.icon || "📁"}</span>
+                <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
               </button>
             ))}
           </div>
@@ -862,19 +1314,30 @@ export default function NoteTabsBar() {
       {tabListMenu && createPortal(
         <div
           ref={tabListMenuRef}
-          className="fixed z-[80] w-72 overflow-hidden rounded-xl border border-app-border bg-white shadow-xl dark:bg-zinc-950"
+          data-align="right"
+          className="nowen-tab-popover fixed z-[80] w-72 overflow-hidden rounded-2xl border border-app-border/85 p-1.5"
           style={{ left: tabListMenuX, top: tabListMenuY }}
           role="dialog"
           aria-modal="false"
           aria-label={overflowTabs.length > 0 ? t("editorTabs.moreTabs") : t("editorTabs.allOpenedTabs")}
           data-testid="note-tabs-switcher"
         >
-          <div className="border-b border-app-border px-3 py-2 text-xs font-medium text-tx-tertiary">
-            {overflowTabs.length > 0
-              ? t("editorTabs.overflowTabCount", { count: overflowTabs.length })
-              : t("editorTabs.openedTabCount", { count: openNoteTabs.length })}
+          <div className="nowen-tab-menu-header mb-1 flex items-center justify-between gap-2 rounded-xl border border-app-border/60 bg-app-surface/70 px-2.5 py-1.5">
+            <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-tx-primary">
+              <span className="nowen-tab-emblem flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-accent-primary/12 text-accent-primary">
+                <List size={13} />
+              </span>
+              <span className="truncate">
+                {overflowTabs.length > 0
+                  ? t("editorTabs.overflowTabCount", { count: overflowTabs.length })
+                  : t("editorTabs.openedTabCount", { count: openNoteTabs.length })}
+              </span>
+            </span>
+            <span className="shrink-0 rounded-full bg-app-hover px-2 py-0.5 text-[10px] font-mono font-medium tabular-nums text-tx-secondary">
+              {openNoteTabs.length}
+            </span>
           </div>
-          <div className="max-h-[min(28rem,calc(100vh-6rem))] overflow-y-auto py-1">
+          <div className="max-h-[min(28rem,calc(100vh-6rem))] space-y-0.5 overflow-y-auto overscroll-contain py-0.5">
             {tabListTabs.map((tab) => {
               const active = activeNote?.id === tab.id;
               const title = tab.title || t("editorTabs.noTitle");
@@ -882,13 +1345,13 @@ export default function NoteTabsBar() {
                 <div
                   key={tab.id}
                   className={cn(
-                    "group flex items-center px-1.5",
-                    active ? "bg-accent-primary/10" : "hover:bg-app-hover",
+                    "group flex items-center rounded-xl px-1 transition-colors duration-fast",
+                    active ? "bg-accent-primary/10" : "hover:bg-app-hover/90",
                   )}
                 >
                   <button
                     type="button"
-                    className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left text-sm text-tx-secondary transition-colors hover:text-tx-primary"
+                    className="nowen-tab-row flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left text-xs text-tx-secondary hover:text-tx-primary focus-visible:outline-2 focus-visible:outline-accent-primary focus:outline-none"
                     onClick={() => {
                       setTabListMenu(null);
                       void openNote(tab.id);
@@ -898,22 +1361,22 @@ export default function NoteTabsBar() {
                     title={title}
                   >
                     <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                      {active ? <Check size={14} className="text-accent-primary" /> : null}
+                      {active ? <Check size={13} className="text-accent-primary" /> : null}
                     </span>
                     {tab.pinned ? (
-                      <Pin size={12} className="shrink-0 fill-accent-primary/20 text-accent-primary" />
+                      <Pin size={12} className="nowen-tab-icon-tilt shrink-0 fill-accent-primary/20 text-accent-primary" />
                     ) : tab.isLocked ? (
-                      <Lock size={13} className="shrink-0 text-orange-500" />
+                      <Lock size={13} className="nowen-tab-icon-tilt shrink-0 text-orange-500" />
                     ) : tab.contentFormat === "markdown" ? (
-                      <FileCode size={13} className="shrink-0 text-emerald-500" />
+                      <FileCode size={13} className="nowen-tab-icon-tilt shrink-0 text-emerald-500" />
                     ) : (
-                      <FileText size={13} className="shrink-0 text-tx-tertiary" />
+                      <FileText size={13} className="nowen-tab-icon-tilt shrink-0 text-tx-tertiary" />
                     )}
-                    <span className={cn("min-w-0 flex-1 truncate", active && "font-medium text-tx-primary")}>{title}</span>
+                    <span className={cn("min-w-0 flex-1 truncate", active && "font-semibold text-tx-primary")}>{title}</span>
                   </button>
                   <button
                     type="button"
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-tx-tertiary opacity-60 transition-colors hover:bg-app-active hover:text-tx-primary group-hover:opacity-100"
+                    className="nowen-tab-close-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-tx-tertiary opacity-60 hover:bg-app-active hover:text-tx-primary group-hover:opacity-100"
                     onClick={() => closeTab(tab.id)}
                     aria-label={`${t("editorTabs.close")}：${title}`}
                     title={t("editorTabs.close")}
@@ -929,41 +1392,308 @@ export default function NoteTabsBar() {
         document.body
       )}
 
-      {contextMenu && targetTab && createPortal(
-            <div
-              ref={menuRef}
-              className="fixed z-[80] w-56 rounded-xl border border-app-border bg-white py-1 shadow-xl dark:bg-zinc-950"
-              style={{ left: menuX, top: menuY }}
-              role="menu"
+      {contextMenu && targetTab && resolvedContextLayout && createPortal(
+        <div
+          ref={menuRef}
+          data-testid="note-tab-context-menu"
+          data-placement={resolvedContextLayout.placement}
+          className="nowen-tab-popover fixed z-[80] overflow-y-auto overscroll-contain rounded-2xl border border-app-border/85 p-2"
+          style={{
+            left: resolvedContextLayout.left,
+            top: resolvedContextLayout.top,
+            width: resolvedContextLayout.width,
+            maxHeight: resolvedContextLayout.maxHeight,
+          }}
+          role="menu"
+          aria-label={t("editorTabs.tabActions")}
+          onKeyDown={handleContextMenuKeyDown}
+        >
+          {/* 1. 轻巧标签名片：一眼确认当前操作对象 */}
+          <div className="nowen-tab-menu-header mb-2 flex items-center gap-2 rounded-xl border border-app-border/60 bg-app-surface/75 px-2 py-1.5">
+            <span
+              className={cn(
+                "nowen-tab-emblem flex h-6 w-6 shrink-0 items-center justify-center rounded-lg",
+                targetTab.isLocked
+                  ? "bg-orange-500/15 text-orange-600"
+                  : targetTab.contentFormat === "markdown"
+                    ? "bg-emerald-500/15 text-emerald-600"
+                    : "bg-accent-primary/14 text-accent-primary",
+              )}
             >
-          <TabMenuItem label={t("editorTabs.close")} shortcut="Ctrl+W" onClick={() => runMenuAction(() => closeTab(targetTab.id))} />
-          <TabMenuItem label={t("editorTabs.closeOtherTabs")} onClick={() => runMenuAction(() => closeOtherTabs(targetTab))} />
-          <TabMenuItem label={t("editorTabs.closeTabsToRight")} onClick={() => runMenuAction(() => closeTabsToSide(targetTab, "right"))} />
-          <TabMenuItem label={t("editorTabs.closeTabsToLeft")} onClick={() => runMenuAction(() => closeTabsToSide(targetTab, "left"))} />
-          <TabMenuItem label={t("editorTabs.closeAllTabs")} onClick={() => runMenuAction(closeAllTabs)} />
+              {targetTab.isLocked ? (
+                <Lock size={13} />
+              ) : targetTab.contentFormat === "markdown" ? (
+                <FileCode size={13} />
+              ) : (
+                <FileText size={13} />
+              )}
+            </span>
+            <NoteColorMarkDot value={targetTabColorMark} />
+            <span className="min-w-0 flex-1 truncate text-xs font-semibold text-tx-primary" title={targetTabTitle}>
+              {targetTabTitle}
+            </span>
+            {targetTab.pinned ? (
+              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-accent-primary/12 px-1.5 py-0.5 text-[10px] font-medium text-accent-primary">
+                <Pin size={9} className="fill-accent-primary/25" />
+                {t("editorTabs.pinnedBadge")}
+              </span>
+            ) : targetTab.contentFormat === "markdown" ? (
+              <span className="shrink-0 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-mono font-medium text-emerald-600">
+                MD
+              </span>
+            ) : null}
+          </div>
+
+          {/* 2. 顶部高频「傻瓜式」快捷胶囊：固定 / 关闭 + 左右上下分屏 */}
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              role="menuitem"
+              data-tab-action="pin"
+              onClick={() => runMenuAction(() => togglePinned(targetTab))}
+              className={cn(
+                "nowen-tab-quick-tile flex flex-col items-start gap-1 rounded-xl border px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent-primary focus:outline-none",
+                targetTab.pinned
+                  ? "border-accent-primary/35 bg-accent-primary/10 text-accent-primary"
+                  : "border-app-border/70 bg-app-surface/75 text-tx-primary hover:border-accent-primary/35 hover:bg-app-hover/90",
+              )}
+            >
+              <span className="flex w-full items-center justify-between">
+                <span
+                  className={cn(
+                    "flex h-5 w-5 items-center justify-center rounded-md",
+                    targetTab.pinned ? "bg-accent-primary/16 text-accent-primary" : "bg-amber-500/12 text-amber-600",
+                  )}
+                >
+                  {targetTab.pinned
+                    ? <PinOff size={12} className="nowen-tab-icon-pin" />
+                    : <Pin size={12} className="nowen-tab-icon-pin" />}
+                </span>
+                {targetTab.pinned && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-accent-primary" aria-hidden="true" />
+                )}
+              </span>
+              <span className="w-full truncate text-xs font-medium">
+                {targetTab.pinned ? t("editorTabs.unpinTab") : t("editorTabs.pinTab")}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              data-tab-action="close"
+              onClick={() => runMenuAction(() => closeTab(targetTab.id))}
+              className="nowen-tab-quick-tile nowen-tab-quick-tile--danger flex flex-col items-start gap-1 rounded-xl border border-app-border/70 bg-app-surface/75 px-2.5 py-2 text-left text-tx-primary hover:border-accent-danger/35 hover:bg-accent-danger/10 hover:text-accent-danger focus-visible:outline-2 focus-visible:outline-accent-primary focus:outline-none"
+            >
+              <span className="flex w-full items-center justify-between gap-1">
+                <span className="flex h-5 w-5 items-center justify-center rounded-md bg-accent-danger/10 text-accent-danger">
+                  <X size={12} className="nowen-tab-icon-close" />
+                </span>
+                <span className="rounded border border-app-border/80 bg-app-bg/80 px-1 py-0.5 text-[9px] font-mono leading-none text-tx-tertiary">
+                  {CLOSE_TAB_SHORTCUT}
+                </span>
+              </span>
+              <span className="w-full truncate text-xs font-medium">{t("editorTabs.close")}</span>
+            </button>
+          </div>
+
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              role="menuitem"
+              data-tab-action="split-right"
+              onClick={() => runMenuAction(() => splitTab(targetTab, "right"))}
+              className="nowen-tab-quick-tile flex items-center gap-1.5 rounded-xl border border-app-border/70 bg-app-surface/65 px-2.5 py-1.5 text-left text-xs font-medium text-tx-secondary hover:border-accent-primary/35 hover:bg-app-hover/90 hover:text-tx-primary focus-visible:outline-2 focus-visible:outline-accent-primary focus:outline-none"
+            >
+              <Columns2 size={13} className="nowen-tab-icon-right shrink-0 text-sky-600" />
+              <span className="truncate">{t("editorTabs.splitRight")}</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              data-tab-action="split-down"
+              onClick={() => runMenuAction(() => splitTab(targetTab, "down"))}
+              className="nowen-tab-quick-tile flex items-center gap-1.5 rounded-xl border border-app-border/70 bg-app-surface/65 px-2.5 py-1.5 text-left text-xs font-medium text-tx-secondary hover:border-accent-primary/35 hover:bg-app-hover/90 hover:text-tx-primary focus-visible:outline-2 focus-visible:outline-accent-primary focus:outline-none"
+            >
+              <Rows2 size={13} className="nowen-tab-icon-down shrink-0 text-indigo-600" />
+              <span className="truncate">{t("editorTabs.splitDown")}</span>
+            </button>
+          </div>
+
+          {hasActiveSplit && (
+            <button
+              type="button"
+              role="menuitem"
+              data-tab-action="close-split"
+              onClick={() => runMenuAction(actions.closeEditorSplit)}
+              className="nowen-tab-quick-tile mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-600 hover:bg-amber-500/16 focus-visible:outline-2 focus-visible:outline-accent-primary focus:outline-none"
+            >
+              <SquareX size={13} className="shrink-0" />
+              <span className="truncate">{t("editorTabs.closeSplit")}</span>
+            </button>
+          )}
+
           <MenuSeparator />
-          <TabMenuItem label={t("editorTabs.splitRight")} onClick={() => runMenuAction(() => splitTab(targetTab, "right"))} />
-          <TabMenuItem label={t("editorTabs.splitDown")} onClick={() => runMenuAction(() => splitTab(targetTab, "down"))} />
-          <TabMenuItem label={t("editorTabs.closeSplit")} onClick={() => runMenuAction(actions.closeEditorSplit)} />
-          <TabMenuItem label={t("editorTabs.closeAllSplits")} onClick={() => runMenuAction(actions.clearEditorSplits)} />
+
+          {/* 3. 核心直达操作：定位 / 复制链接 / 新标签页打开 */}
+          <div className="space-y-0.5">
+            <TabMenuItem
+              icon={<LocateFixed size={13} className="nowen-tab-icon-tilt" />}
+              iconWrapClass="bg-violet-500/12 text-violet-600"
+              label={t("editorTabs.locateInTree")}
+              disabled={Boolean(targetTab.isTrashed)}
+              onClick={() => runMenuAction(() => revealKnowledgeTreeNote(targetTab.id, true, targetTab.notebookId))}
+            />
+            <TabMenuItem
+              icon={<Link2 size={13} className="nowen-tab-icon-tilt" />}
+              iconWrapClass="bg-sky-500/12 text-sky-600"
+              label={t("editorTabs.copyInternalLink")}
+              onClick={() => runCopyAction(() => copyFromTab(targetTab, "internal"))}
+            />
+            <TabMenuItem
+              icon={<ExternalLink size={13} className="nowen-tab-icon-ne" />}
+              iconWrapClass="bg-emerald-500/12 text-emerald-600"
+              label={t("editorTabs.openInNewTab")}
+              onClick={() => runMenuAction(() => openInNewTab(targetTab))}
+            />
+          </div>
+
           <MenuSeparator />
-          <TabMenuItem label={t("editorTabs.openInNewTab")} onClick={() => runMenuAction(() => openInNewTab(targetTab))} />
-          <TabMenuItem
-            label={t("editorTabs.locateInTree")}
-            disabled={Boolean(targetTab.isTrashed)}
-            onClick={() => runMenuAction(() => revealKnowledgeTreeNote(targetTab.id, true, targetTab.notebookId))}
-          />
-          <TabMenuItem label={t("editorTabs.copyInternalLink")} onClick={() => runCopyAction(() => copyFromTab(targetTab, "internal"))} />
-          <TabMenuItem label={t("editorTabs.copyWikiLink")} onClick={() => runCopyAction(() => copyFromTab(targetTab, "wiki"))} />
-          <TabMenuItem label={t("editorTabs.copyMarkdownLink")} onClick={() => runCopyAction(() => copyFromTab(targetTab, "markdown"))} />
-          <TabMenuItem label={t("editorTabs.copyTitle")} onClick={() => runCopyAction(() => copyFromTab(targetTab, "title"))} />
-          <TabMenuItem label={t("editorTabs.copyNoteId")} onClick={() => runCopyAction(() => copyFromTab(targetTab, "id"))} />
-          <TabMenuItem label={t("editorTabs.copyReadablePath")} onClick={() => runCopyAction(() => copyFromTab(targetTab, "path"))} />
-          <MenuSeparator />
-          <TabMenuItem
-            label={targetTab.pinned ? t("editorTabs.unpinTab") : t("editorTabs.pinTab")}
-            onClick={() => runMenuAction(() => togglePinned(targetTab))}
-          />
+
+          {/* 4. 低频收缩分组：更多复制 + 批量关闭（互斥展开，保持菜单轻巧） */}
+          <div className="space-y-0.5">
+            <button
+              type="button"
+              aria-expanded={expandedMenuSection === "copy"}
+              aria-controls="nowen-tab-menu-copy"
+              onClick={() => setExpandedMenuSection((current) => (current === "copy" ? null : "copy"))}
+              className="nowen-tab-row flex h-8 w-full items-center justify-between gap-2 rounded-xl px-1.5 text-left text-xs font-medium text-tx-secondary hover:bg-app-hover/90 hover:text-tx-primary focus-visible:outline-2 focus-visible:outline-accent-primary focus:outline-none"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-app-surface text-tx-tertiary">
+                  <Copy size={13} className="nowen-tab-icon-tilt" />
+                </span>
+                <span className="truncate">{t("editorTabs.moreCopy")}</span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1">
+                <span className="rounded-full bg-app-surface px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-tx-tertiary">
+                  5
+                </span>
+                <ChevronRight
+                  size={13}
+                  aria-hidden="true"
+                  className={cn(
+                    "text-tx-tertiary transition-transform duration-fast",
+                    expandedMenuSection === "copy" && "rotate-90 text-accent-primary",
+                  )}
+                />
+              </span>
+            </button>
+
+            {expandedMenuSection === "copy" && (
+              <div
+                id="nowen-tab-menu-copy"
+                role="group"
+                aria-label={t("editorTabs.moreCopy")}
+                className="nowen-tab-accordion-body space-y-0.5 rounded-xl border border-app-border/60 bg-app-surface/75 p-1"
+              >
+                <TabMenuSubItem
+                  icon={<Brackets size={13} className="text-violet-600" />}
+                  label={t("editorTabs.copyWikiLink")}
+                  badge="[[]]"
+                  onClick={() => runCopyAction(() => copyFromTab(targetTab, "wiki"))}
+                />
+                <TabMenuSubItem
+                  icon={<FileCode size={13} className="text-emerald-600" />}
+                  label={t("editorTabs.copyMarkdownLink")}
+                  badge="MD"
+                  onClick={() => runCopyAction(() => copyFromTab(targetTab, "markdown"))}
+                />
+                <TabMenuSubItem
+                  icon={<Type size={13} className="text-sky-600" />}
+                  label={t("editorTabs.copyTitle")}
+                  onClick={() => runCopyAction(() => copyFromTab(targetTab, "title"))}
+                />
+                <TabMenuSubItem
+                  icon={<FolderTree size={13} className="text-amber-600" />}
+                  label={t("editorTabs.copyReadablePath")}
+                  onClick={() => runCopyAction(() => copyFromTab(targetTab, "path"))}
+                />
+                <TabMenuSubItem
+                  icon={<Hash size={13} className="text-tx-tertiary" />}
+                  label={t("editorTabs.copyNoteId")}
+                  onClick={() => runCopyAction(() => copyFromTab(targetTab, "id"))}
+                />
+              </div>
+            )}
+
+            {hasBatchClose && (
+              <>
+                <button
+                  type="button"
+                  aria-expanded={expandedMenuSection === "close"}
+                  aria-controls="nowen-tab-menu-close"
+                  onClick={() => setExpandedMenuSection((current) => (current === "close" ? null : "close"))}
+                  className="nowen-tab-row flex h-8 w-full items-center justify-between gap-2 rounded-xl px-1.5 text-left text-xs font-medium text-tx-secondary hover:bg-app-hover/90 hover:text-tx-primary focus-visible:outline-2 focus-visible:outline-accent-primary focus:outline-none"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-accent-danger/10 text-accent-danger">
+                      <ListX size={13} className="nowen-tab-icon-tilt" />
+                    </span>
+                    <span className="truncate">{t("editorTabs.batchClose")}</span>
+                  </span>
+                  <ChevronRight
+                    size={13}
+                    aria-hidden="true"
+                    className={cn(
+                      "shrink-0 text-tx-tertiary transition-transform duration-fast",
+                      expandedMenuSection === "close" && "rotate-90 text-accent-danger",
+                    )}
+                  />
+                </button>
+
+                {expandedMenuSection === "close" && (
+                  <div
+                    id="nowen-tab-menu-close"
+                    role="group"
+                    aria-label={t("editorTabs.batchClose")}
+                    className="nowen-tab-accordion-body space-y-0.5 rounded-xl border border-app-border/60 bg-app-surface/75 p-1"
+                  >
+                    <TabMenuSubItem
+                      icon={<ListX size={13} className="text-tx-secondary" />}
+                      label={t("editorTabs.closeOtherTabs")}
+                      badge={String(otherTabCount)}
+                      onClick={() => runMenuAction(() => closeOtherTabs(targetTab))}
+                    />
+                    {rightTabCount > 0 && (
+                      <TabMenuSubItem
+                        icon={<ArrowRightToLine size={13} className="text-tx-secondary" />}
+                        label={t("editorTabs.closeTabsToRight")}
+                        badge={String(rightTabCount)}
+                        onClick={() => runMenuAction(() => closeTabsToSide(targetTab, "right"))}
+                      />
+                    )}
+                    {leftTabCount > 0 && (
+                      <TabMenuSubItem
+                        icon={<ArrowLeftToLine size={13} className="text-tx-secondary" />}
+                        label={t("editorTabs.closeTabsToLeft")}
+                        badge={String(leftTabCount)}
+                        onClick={() => runMenuAction(() => closeTabsToSide(targetTab, "left"))}
+                      />
+                    )}
+                    <TabMenuSubItem
+                      icon={<X size={13} />}
+                      label={t("editorTabs.closeAllTabs")}
+                      badge={String(openNoteTabs.length)}
+                      danger
+                      onClick={() => runMenuAction(closeAllTabs)}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </div>,
         document.body
       )}
@@ -972,44 +1702,19 @@ export default function NoteTabsBar() {
 }
 
 function MenuSeparator() {
-  return <div className="mx-2 my-1 h-px bg-app-border" />;
-}
-
-function CreateMenuItem({
-  icon,
-  label,
-  description,
-  onClick,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  description: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="flex w-full items-start gap-3 px-3 py-2 text-left transition-colors hover:bg-app-hover"
-      onClick={onClick}
-      role="menuitem"
-    >
-      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-tx-tertiary">{icon}</span>
-      <span className="min-w-0">
-        <span className="block truncate text-sm text-tx-primary">{label}</span>
-        <span className="block truncate text-xs text-tx-tertiary">{description}</span>
-      </span>
-    </button>
-  );
+  return <div className="mx-1 my-1.5 h-px bg-app-border/70" />;
 }
 
 function TabMenuItem({
+  icon,
+  iconWrapClass,
   label,
-  shortcut,
   disabled = false,
   onClick,
 }: {
+  icon: React.ReactNode;
+  iconWrapClass?: string;
   label: string;
-  shortcut?: string;
   disabled?: boolean;
   onClick: () => void;
 }) {
@@ -1017,12 +1722,62 @@ function TabMenuItem({
     <button
       type="button"
       disabled={disabled}
-      className="flex h-8 w-full items-center justify-between gap-3 px-3 text-left text-sm text-tx-secondary transition-colors hover:bg-app-hover hover:text-tx-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-tx-secondary"
+      className="nowen-tab-row flex h-8 w-full items-center gap-2 rounded-xl px-1.5 text-left text-xs font-medium text-tx-secondary hover:bg-app-hover/90 hover:text-tx-primary focus-visible:outline-2 focus-visible:outline-accent-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-tx-secondary"
       onClick={onClick}
       role="menuitem"
     >
-      <span className="truncate">{label}</span>
-      {shortcut && <span className="shrink-0 text-xs text-tx-tertiary">{shortcut}</span>}
+      <span
+        className={cn(
+          "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg",
+          iconWrapClass || "bg-app-surface text-tx-tertiary",
+        )}
+      >
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+    </button>
+  );
+}
+
+function TabMenuSubItem({
+  icon,
+  label,
+  badge,
+  danger = false,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  badge?: string;
+  danger?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "nowen-tab-row flex h-7 w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-xs focus-visible:outline-2 focus-visible:outline-accent-primary focus:outline-none",
+        danger
+          ? "text-accent-danger hover:bg-accent-danger/10"
+          : "text-tx-secondary hover:bg-app-hover hover:text-tx-primary",
+      )}
+      onClick={onClick}
+      role="menuitem"
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center">{icon}</span>
+        <span className="truncate">{label}</span>
+      </span>
+      {badge && (
+        <span
+          className={cn(
+            "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-mono tabular-nums",
+            danger ? "bg-accent-danger/12 text-accent-danger" : "bg-app-bg/90 text-tx-tertiary",
+          )}
+        >
+          {badge}
+        </span>
+      )}
     </button>
   );
 }

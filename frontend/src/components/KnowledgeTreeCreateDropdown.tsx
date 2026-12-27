@@ -68,6 +68,9 @@ export interface KnowledgeTreeCreateMenuState {
 
 interface KnowledgeTreeCreateDropdownProps {
   menu: KnowledgeTreeCreateMenuState | null;
+  align?: "left" | "right";
+  ignoreTriggerRef?: React.RefObject<HTMLElement | null>;
+  ariaLabel?: string;
   onClose: () => void;
   onCreate: (parentId: string | null, kind: KnowledgeTreeInlineCreateKind) => void;
   onCreateFromTemplate: (parentId: string | null) => void;
@@ -77,7 +80,11 @@ interface KnowledgeTreeCreateDropdownProps {
 
 type ExpandedSection = "more" | "import" | null;
 
-function menuPosition(anchor: DOMRect, menuHeight: number): React.CSSProperties {
+function menuPosition(
+  anchor: DOMRect,
+  menuHeight: number,
+  align: "left" | "right" = "right",
+): React.CSSProperties {
   const viewportWidth = typeof window === "undefined" ? 1024 : window.innerWidth;
   const viewportHeight = typeof window === "undefined" ? 768 : window.innerHeight;
   const maxHeight = Math.max(0, viewportHeight - 16);
@@ -86,8 +93,9 @@ function menuPosition(anchor: DOMRect, menuHeight: number): React.CSSProperties 
   const top = below + measuredHeight <= viewportHeight - 8
     ? below
     : Math.max(8, anchor.top - measuredHeight - 6);
+  const preferredLeft = align === "left" ? anchor.left : anchor.right - CREATE_MENU_WIDTH;
   const left = Math.min(
-    Math.max(8, anchor.right - CREATE_MENU_WIDTH),
+    Math.max(8, preferredLeft),
     Math.max(8, viewportWidth - CREATE_MENU_WIDTH - 8),
   );
   return { top, left, width: CREATE_MENU_WIDTH, maxHeight };
@@ -104,6 +112,9 @@ function itemIconClass(kind: string): string {
 
 export function KnowledgeTreeCreateDropdown({
   menu,
+  align = "right",
+  ignoreTriggerRef,
+  ariaLabel,
   onClose,
   onCreate,
   onCreateFromTemplate,
@@ -148,14 +159,24 @@ export function KnowledgeTreeCreateDropdown({
       setPosition(null);
       return;
     }
-    setPosition(menuPosition(menu.anchor, menuRef.current.scrollHeight));
-  }, [menu, canDuplicateAsChild, expandedSection, excelEnabled, t]);
+    const next = menuPosition(menu.anchor, menuRef.current.scrollHeight, align);
+    setPosition((current) => (
+      current
+      && current.top === next.top
+      && current.left === next.left
+      && current.width === next.width
+      && current.maxHeight === next.maxHeight
+        ? current
+        : next
+    ));
+  }, [align, menu, canDuplicateAsChild, expandedSection, excelEnabled, t]);
 
   useEffect(() => {
     if (!menu) return;
     const closeFromPointer = (event: PointerEvent) => {
       const target = event.target;
       if (target instanceof Node && menuRef.current?.contains(target)) return;
+      if (target instanceof Node && ignoreTriggerRef?.current?.contains(target)) return;
       if (event.pointerType !== "mouse") swallowTapClick();
       onClose();
     };
@@ -164,17 +185,22 @@ export function KnowledgeTreeCreateDropdown({
       event.preventDefault();
       onClose();
     };
+    const closeFromScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && menuRef.current?.contains(target)) return;
+      onClose();
+    };
     window.addEventListener("pointerdown", closeFromPointer, true);
     window.addEventListener("keydown", closeFromKeyboard, true);
     window.addEventListener("resize", onClose);
-    window.addEventListener("scroll", onClose, true);
+    window.addEventListener("scroll", closeFromScroll, true);
     return () => {
       window.removeEventListener("pointerdown", closeFromPointer, true);
       window.removeEventListener("keydown", closeFromKeyboard, true);
       window.removeEventListener("resize", onClose);
-      window.removeEventListener("scroll", onClose, true);
+      window.removeEventListener("scroll", closeFromScroll, true);
     };
-  }, [menu, onClose]);
+  }, [ignoreTriggerRef, menu, onClose]);
 
   useMobileBackClose(!!menu, onClose);
 
@@ -212,7 +238,7 @@ export function KnowledgeTreeCreateDropdown({
     <div
       ref={menuRef}
       role="menu"
-      aria-label={menu.parentId ? t("knowledgeTreeUi.createOrCopy") : t("knowledgeTreeUi.createRoot")}
+      aria-label={ariaLabel || (menu.parentId ? t("knowledgeTreeUi.createOrCopy") : t("knowledgeTreeUi.createRoot"))}
       className="fixed z-[420] overflow-y-auto overscroll-contain rounded-lg border border-app-border bg-app-bg p-1.5 shadow-xl"
       style={position || { left: 8, top: 8, width: CREATE_MENU_WIDTH, visibility: "hidden" }}
       onPointerDown={(event) => event.stopPropagation()}
