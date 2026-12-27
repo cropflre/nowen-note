@@ -62,7 +62,10 @@ vi.mock("@/lib/api.impl", () => ({
   setCurrentWorkspace: mocks.setCurrentWorkspace,
   SERVER_URL_CHANGED_EVENT: "nowen:server-url-changed",
 }));
-vi.mock("@/lib/authSession", () => ({ getAccessToken: () => localStorage.getItem("nowen-token") }));
+vi.mock("@/lib/authSession", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/authSession")>()),
+  getAccessToken: () => localStorage.getItem("nowen-token"),
+}));
 vi.mock("@aparajita/capacitor-secure-storage", () => ({ SecureStorage: mocks.secureStorage }));
 vi.mock("@capacitor/app", () => ({ App: { addListener: vi.fn(async () => ({ remove: vi.fn() })) } }));
 vi.mock("@capacitor/network", () => ({ Network: { addListener: mocks.networkListener } }));

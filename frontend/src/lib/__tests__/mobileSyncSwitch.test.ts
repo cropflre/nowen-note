@@ -83,7 +83,7 @@ vi.mock("../api", () => ({ getBaseUrl: () => "/api", api: { attachments: {}, fil
 // itself (covered by mobileSyncEndpoint.test.ts), so delegate to the passed
 // fetch implementation rather than silently dropping transport requests.
 vi.mock("../authSession", async (original) => ({
-  isSameAuthSession: (await original<typeof import("../authSession")>()).isSameAuthSession,
+  ...(await original<typeof import("../authSession")>()),
   getAccessToken: () => localStorage.getItem("nowen-token"),
   fetchWithAuthRefresh: (url: string, init: RequestInit, _apiBase: string, fetchImpl: typeof fetch) =>
     fetchImpl(url, init),
