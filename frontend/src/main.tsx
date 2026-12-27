@@ -267,12 +267,13 @@ function startMainApplication() {
   if (!desktopTaskWidgetRoute && !desktopQuickNoteRoute) {
     void loadImageTransformBootstrap().catch(() => {});
   }
-  // Refresh bridges install DOM/event listeners lazily and do not need to block initial React mount.
-  void import("./lib/noteTransferRefreshBridge").catch((error) => reportBootError("note-transfer-refresh-bridge", error, false));
+  // Only listens to DOM events, and App imports it anyway: no need to block the first React mount.
   void import("./lib/workspaceRefreshBridge").catch((error) => reportBootError("workspace-refresh-bridge", error, false));
   void Promise.all([
     appI18nReady,
     import("./lib/coreRuntimeInstallers"),
+    // Rewrites note creation beside root documents, so it has to be in place before anyone can create one.
+    import("./lib/noteTransferRefreshBridge"),
   ])
     .then(([, { installCoreRuntime }]) => {
       installCoreRuntime(installOptionalRuntime, reportBootError);
@@ -303,5 +304,6 @@ function startMainApplication() {
     );
 }
 
-if (desktopTaskWidgetRoute) renderApplication();
+// 小窗没有别的启动步骤，但也要等文案：先画出来的是一屏键名，文案到了也不会重画。加载失败由 entry.ts 报告。
+if (desktopTaskWidgetRoute) void appI18nReady.then(renderApplication, () => {});
 else startMainApplication();
