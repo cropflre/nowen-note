@@ -74,10 +74,10 @@ describe("sleep / wake recovery: 401 refresh, ERR_NETWORK_IO_SUSPENDED and WS re
 
     // Must NOT resend a second blind PUT without X-Connection-Id on same-origin sleep drop
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect((res as any).__offlineQueued).toBe(true);
+    expect((res as { __offlineQueued?: boolean }).__offlineQueued).toBe(true);
     expect(getQueue().filter((item) => item.noteId === "note-sleep-1")).toHaveLength(1);
     // X-Connection-Id provider must remain intact
-    expect((window as any).__nowenGetConnectionId()).toBe("conn-sleep-1");
+    expect((window as unknown as { __nowenGetConnectionId?: () => string | null }).__nowenGetConnectionId?.()).toBe("conn-sleep-1");
   });
 
   it("does not blindly retry a cross-origin PUT without X-Connection-Id after this origin already accepted X-Connection-Id", async () => {
@@ -103,8 +103,8 @@ describe("sleep / wake recovery: 401 refresh, ERR_NETWORK_IO_SUSPENDED and WS re
 
     // 1 for getMe + 1 for updateNote (NO blind 2nd PUT)
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect((res as any).__offlineQueued).toBe(true);
-    expect((window as any).__nowenGetConnectionId()).toBe("conn-sleep-1");
+    expect((res as { __offlineQueued?: boolean }).__offlineQueued).toBe(true);
+    expect((window as unknown as { __nowenGetConnectionId?: () => string | null }).__nowenGetConnectionId?.()).toBe("conn-sleep-1");
   });
 
   it("enqueues a note save without marking sent when token refresh is transiently unavailable on wakeup", async () => {
@@ -131,7 +131,7 @@ describe("sleep / wake recovery: 401 refresh, ERR_NETWORK_IO_SUSPENDED and WS re
 
     // 1 initial PUT (401) + 1 refresh attempt (network fail), NO blind 2nd PUT
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect((res as any).__offlineQueued).toBe(true);
+    expect((res as { __offlineQueued?: boolean }).__offlineQueued).toBe(true);
     const queued = getQueue().find((item) => item.noteId === "note-refresh-1");
     expect(queued).toBeDefined();
     expect(queued?.body?.content).toBe("trailing-marker-3");
