@@ -1746,7 +1746,8 @@
         "permission": "You do not have permission to import here. Choose another place or ask your administrator.",
         "network": "The connection was interrupted. What was already uploaded is kept, and you can continue.",
         "account": "Your account or server changed. Open the import page again.",
-        "unknown": "The import did not finish. Try again."
+        "unknown": "The import did not finish. Try again.",
+        "unfinished": "Several earlier imports are still unfinished. Continue or cancel them under “Import history” below, then start a new one."
       },
       "assistant": {
         "region": "Let AI move it for me",

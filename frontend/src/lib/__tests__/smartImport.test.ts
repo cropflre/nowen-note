@@ -101,6 +101,9 @@ describe("reading results", () => {
     expect(importErrorKind(Object.assign(new Error("x"), { code: "MIGRATION_PREVIEW_EXPIRED" }))).toBe("changed");
     expect(importErrorKind(new TypeError("Failed to fetch"))).toBe("network");
     expect(importErrorKind(Object.assign(new Error("Bad gateway"), { status: 502 }))).toBe("network");
+    // Three imports left waiting for a decision block the next one; waiting for them to finish never helps.
+    expect(importErrorKind(Object.assign(new Error("x"), { code: "MIGRATION_ACTIVE_LIMIT", status: 429 }))).toBe("unfinished");
+    expect(importErrorKind(Object.assign(new Error("x"), { code: "MIGRATION_UPLOAD_BUSY", status: 409 }))).toBe("busy");
     expect(importErrorKind(new Error("MIGRATION_ACCOUNT_CHANGED"))).toBe("account");
     expect(importErrorKind("SOMETHING_ELSE")).toBe("unknown");
   });

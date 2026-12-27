@@ -155,14 +155,15 @@ export function importPhase(job: MigrationJob | null, preparing: boolean): Impor
   }
 }
 
-export type ImportErrorKind = "format" | "nowen-package" | "encoding" | "size" | "storage" | "busy" | "changed" | "permission" | "network" | "account" | "unknown";
+export type ImportErrorKind = "format" | "nowen-package" | "encoding" | "size" | "storage" | "busy" | "unfinished" | "changed" | "permission" | "network" | "account" | "unknown";
 
 const ERROR_KINDS: Array<[ImportErrorKind, RegExp]> = [
   ["nowen-package", /^MIGRATION_NOWEN_PACKAGE_USE_DIRECT_IMPORT$/],
   ["encoding", /^MIGRATION_INVALID_UTF8$/],
   ["size", /^MIGRATION_(?:UPLOAD_TOO_LARGE|ARCHIVE_LIMIT|CONTENT_TOO_LARGE|NOTE_COUNT_LIMIT|REQUEST_TOO_LARGE|STAGING_QUOTA|ITEM_LIMIT|BATCH_LIMIT|CHUNK_TOO_LARGE|SIYUAN_\w*(?:LIMIT|TOO_LARGE))$/],
   ["storage", /^MIGRATION_STORAGE_(?:FULL|CAPACITY|UNAVAILABLE)$/],
-  ["busy", /^MIGRATION_(?:ACTIVE_LIMIT|UPLOAD_BUSY|UPLOAD_ACTIVE)$/],
+  ["busy", /^MIGRATION_(?:UPLOAD_BUSY|UPLOAD_ACTIVE)$/],
+  ["unfinished", /^MIGRATION_ACTIVE_LIMIT$/],
   ["changed", /^MIGRATION_(?:PREVIEW_EXPIRED|STATE_CONFLICT|TARGET_CHANGED|STAGING_EXPIRED|UPLOAD_EXPIRED|SOURCE_INCOMPLETE|UPLOAD_INCOMPLETE|NEEDS_ATTENTION)$/],
   ["permission", /^(?:MIGRATION_(?:FORBIDDEN|TARGET_FORBIDDEN|TOKEN_REVOKED)|RESOURCE_FORBIDDEN)$/],
   ["network", /^MIGRATION_(?:INTERRUPTED|REQUEST_FAILED|PROCESS_FAILED|UPLOAD_\w+|CHUNK_\w+)$/],
