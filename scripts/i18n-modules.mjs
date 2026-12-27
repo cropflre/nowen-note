@@ -112,7 +112,9 @@ for(const lang of langs){
   }
   assert.deepEqual(sorted(combined),sorted(read(legacy)),lang+" aggregate is stale; run npm run i18n:generate");
   assert.deepEqual(read(sharedFile),shared,lang+" shared copy is stale");
-  assert.equal(fs.readFileSync(path.join(folder,"pack.ts"),"utf8"),pack,lang+" pack is stale");
+  // Git may check out pack.ts with CRLF on Windows. Keep all other differences significant.
+  const checkedInPack=fs.readFileSync(path.join(folder,"pack.ts"),"utf8").replaceAll("\r\n","\n");
+  assert.equal(checkedInPack,pack,lang+" pack is stale");
 }
 // Deferred feature keys may only escape their feature boundary via the explicit shared subset.
 const sourceRoot=path.resolve(dir,"../..");
