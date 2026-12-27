@@ -289,7 +289,8 @@
         { "file": "frontend/src/components/__tests__/MarkdownEditor.collaboration.test.tsx", "case": "DCC-002: 加密内容不进共享文档，逐字打出来的也走普通保存，还没写回来时接着写的字照样再存" },
         { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-002 / DCC-005: 断网时新建并反复修改，恢复后送到的是最后写的内容" },
         { "file": "backend/tests/block-authority-incremental-write.test.ts", "case": "DCC-002 saving step by step leaves the same block records as writing the note at once" },
-        { "file": "frontend/src/components/__tests__/MarkdownEditor.autosaveEcho.test.tsx", "case": "开头是录音、图片等 HTML 的笔记，反复打开和保存都不改动原文" }
+        { "file": "frontend/src/components/__tests__/MarkdownEditor.autosaveEcho.test.tsx", "case": "开头是录音、图片等 HTML 的笔记，反复打开和保存都不改动原文" },
+        { "file": "frontend/src/lib/__tests__/sleepWakeRecovery.test.ts", "case": "DCC-002: preserves page-sent block patch body in offlineQueue knownBodies so reload after sleep does not create a spurious conflict" }
       ]
     },
     {
@@ -462,7 +463,11 @@
         { "file": "backend/tests/sync-v2-bootstrap.test.ts", "case": "DCC-003 / DCC-004: 停用期间的修改重新对账时按原版本排队，只有服务器也改过的才记冲突" },
         { "file": "backend/tests/sync-v2-outbound-guard.test.ts", "case": "DCC-003 / DCC-006: 同步、附件和续期请求都不跟随跳转，待上传内容留在本机等待重试" },
         { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-003: 服务器收下了但回执全丢，重发不会多出一份，也不算冲突" },
-        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-003: 登录失效、没权限、太大、太频繁、服务器出错时修改都留在队列里，恢复后送到" }
+        { "file": "backend/tests/sync-v2-two-engines-contract.test.ts", "case": "DCC-003: 登录失效、没权限、太大、太频繁、服务器出错时修改都留在队列里，恢复后送到" },
+        { "file": "frontend/src/lib/__tests__/sleepWakeRecovery.test.ts", "case": "enqueues a note save without marking sent when token refresh is transiently unavailable on wakeup" },
+        { "file": "frontend/src/lib/__tests__/workspaceRefreshBridge.test.ts", "case": "triggers immediate retryNow after returning from a long sleep/background pause (>=15s)" },
+        { "file": "frontend/src/lib/__tests__/workspaceRefreshBridge.test.ts", "case": "keeps the immediate retry when focus and the desktop poll follow visibilitychange" },
+        { "file": "frontend/src/lib/__tests__/workspaceRefreshBridge.test.ts", "case": "still retries at once when a refresh from before the sleep has not finished" }
       ]
     },
     {
@@ -729,7 +734,9 @@
         { "file": "backend/tests/sync-v2-phone-false-conflicts.test.ts", "case": "DCC-004: 重新下载全部内容时正好在写，而别处已经改过，两份都留给用户选" },
         { "file": "backend/tests/note-version-history.test.ts", "case": "DCC-004: 手机和电脑客户端推送的修改，会把修改前的内容留进版本历史" },
         { "file": "backend/tests/note-version-history.test.ts", "case": "DCC-004: 推送只改置顶、位置，或者被判为冲突时，不往版本历史里添内容" },
-        { "file": "backend/tests/note-version-history.test.ts", "case": "DCC-004: 推送里转换了格式时，五分钟内也单独留一份转换前的内容" }
+        { "file": "backend/tests/note-version-history.test.ts", "case": "DCC-004: 推送里转换了格式时，五分钟内也单独留一份转换前的内容" },
+        { "file": "frontend/src/lib/__tests__/sleepWakeRecovery.test.ts", "case": "does not blindly double-PUT a same-origin note save when lid-close drops the response (prevents spurious 409 and preserves X-Connection-Id)" },
+        { "file": "frontend/src/lib/__tests__/sleepWakeRecovery.test.ts", "case": "does not blindly retry a cross-origin PUT without X-Connection-Id after this origin already accepted X-Connection-Id" }
       ]
     },
     {

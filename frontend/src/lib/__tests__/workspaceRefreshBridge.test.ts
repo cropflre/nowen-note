@@ -149,6 +149,27 @@ describe("workspace refresh button placement", () => {
     expect(syncHarness.syncNow.mock.calls.slice(1)).toEqual([[{ retryNow: false }]]);
   });
 
+  it("still retries at once when a refresh from before the sleep has not finished", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("nowenDesktop", { isDesktop: true });
+    localStorage.setItem("nowen-token", "test-token");
+    let finish!: (result: { ok: boolean }) => void;
+    syncHarness.syncNow.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    await import("@/lib/workspaceRefreshBridge");
+    await vi.advanceTimersByTimeAsync(30_010);
+    expect(syncHarness.syncNow.mock.calls).toEqual([[{ retryNow: false }]]);
+
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(20_000);
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(200);
+    finish({ ok: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(syncHarness.syncNow.mock.calls.slice(1)).toEqual([[{ retryNow: true }]]);
+  });
+
   it("leaves native network recovery to the local-first engine", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("Capacitor", { platform: "android" });

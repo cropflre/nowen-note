@@ -166,9 +166,12 @@ function scheduleAutomaticRefresh(
   if (refreshTimer !== null) window.clearTimeout(refreshTimer);
   refreshTimer = window.setTimeout(() => {
     refreshTimer = null;
-    const options = { retryNow: retryNowRequested };
+    const retryNow = retryNowRequested;
     retryNowRequested = false;
-    void refreshWorkspaceCollections(reason, options).catch((error) => {
+    const refresh = () => refreshWorkspaceCollections(reason, { retryNow, force: retryNow });
+    // 休眠前没跑完的那次不带立即重试，等它结束后再跑一次，不能沿用它的结果。
+    const unfinished = retryNow ? refreshPromise : null;
+    void (unfinished ? unfinished.then(refresh, refresh) : refresh()).catch((error) => {
       console.warn(`[workspaceRefreshBridge] ${reason} refresh failed:`, error);
     });
   }, delay);
