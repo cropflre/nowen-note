@@ -128,6 +128,27 @@ describe("workspace refresh button placement", () => {
     expect(syncHarness.syncNow).toHaveBeenCalledWith({ retryNow: true });
   });
 
+  it("keeps the immediate retry when focus and the desktop poll follow visibilitychange", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("nowenDesktop", { isDesktop: true });
+    localStorage.setItem("nowen-token", "test-token");
+    await import("@/lib/workspaceRefreshBridge");
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("blur"));
+    // The next 30 s poll is due 50 ms after the page is visible again.
+    await vi.advanceTimersByTimeAsync(29_950);
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(syncHarness.syncNow.mock.calls).toEqual([[{ retryNow: true }]]);
+
+    // Only that refresh retries at once; the later polls leave the backoff alone.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(syncHarness.syncNow.mock.calls.slice(1)).toEqual([[{ retryNow: false }]]);
+  });
+
   it("leaves native network recovery to the local-first engine", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("Capacitor", { platform: "android" });

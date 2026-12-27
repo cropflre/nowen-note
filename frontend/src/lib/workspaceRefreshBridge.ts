@@ -34,6 +34,7 @@ let lastAutomaticRefreshAt = 0;
 let lastSnapshotAnnouncementAt = 0;
 let backgroundedAt = 0;
 let refreshTimer: number | null = null;
+let retryNowRequested = false;
 let pollTimer: number | null = null;
 let mutationFrame = 0;
 
@@ -156,13 +157,17 @@ export async function refreshWorkspaceCollections(
 function scheduleAutomaticRefresh(
   reason: Exclude<RefreshReason, "manual" | "sync-snapshot">,
   delay = 180,
-  options?: { retryNow?: boolean },
+  retryNow = false,
 ): void {
   if (!isMainAppRoute() || !isAuthenticated()) return;
   if (isAndroidNativeRuntime() || document.visibilityState === "hidden") return;
+  // 回到页面时可见、聚焦和桌面轮询会接连到来，后一个只顶替计时，不能把前一个要求的立即重试也顶掉。
+  if (retryNow) retryNowRequested = true;
   if (refreshTimer !== null) window.clearTimeout(refreshTimer);
   refreshTimer = window.setTimeout(() => {
     refreshTimer = null;
+    const options = { retryNow: retryNowRequested };
+    retryNowRequested = false;
     void refreshWorkspaceCollections(reason, options).catch((error) => {
       console.warn(`[workspaceRefreshBridge] ${reason} refresh failed:`, error);
     });
@@ -246,12 +251,12 @@ export function installWorkspaceRefreshBridge(): void {
     }
     const hiddenMs = backgroundedAt ? Date.now() - backgroundedAt : 0;
     if (hiddenMs >= BACKGROUND_REFRESH_MIN_MS) {
-      scheduleAutomaticRefresh("visibility", 180, hiddenMs >= SLEEP_WAKE_RETRY_NOW_MIN_MS ? { retryNow: true } : undefined);
+      scheduleAutomaticRefresh("visibility", 180, hiddenMs >= SLEEP_WAKE_RETRY_NOW_MIN_MS);
     }
   };
   // useNetworkStatus owns online recovery after confirming reachability.
   const onPageShow = (event: PageTransitionEvent) => {
-    if (event.persisted) scheduleAutomaticRefresh("pageshow", 60, { retryNow: true });
+    if (event.persisted) scheduleAutomaticRefresh("pageshow", 60, true);
   };
 
   mountDesktopRefreshButton();
