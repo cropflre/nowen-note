@@ -134,11 +134,15 @@ test("macOS 双架构 ZIP 按手动下载资产处理", () => {
   assert.equal(isMacManualDownloadZip("Nowen-Note-1.4.16-setup.exe"), false);
 });
 
-test("Windows Node ZIP 使用 PowerShell Expand-Archive 解压", async () => {
+test("Windows Node ZIP 通过 .NET 只提取目标文件，避免跨版本 PowerShell 模块冲突", async () => {
   const fetchNode = await readRepoFile("scripts/fetch-node.mjs");
   assert.match(fetchNode, /process\.platform === "win32"/);
   assert.match(fetchNode, /powershell\.exe/);
-  assert.match(fetchNode, /Expand-Archive/);
+  assert.doesNotMatch(fetchNode, /Expand-Archive/);
+  assert.match(fetchNode, /ZipFile\]::OpenRead/);
+  assert.match(fetchNode, /\.GetEntry\(\$env:NOWEN_NODE_ENTRY\)/);
+  assert.match(fetchNode, /ZipFileExtensions\]::ExtractToFile/);
+  assert.match(fetchNode, /\$ErrorActionPreference = 'Stop'/);
 });
 
 test("debug Linux artifact names follow electron-builder target-specific architecture expansion", () => {

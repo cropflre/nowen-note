@@ -92,39 +92,42 @@ function download(url, dest) {
   });
 }
 
-function powershellLiteral(value) {
-  return `'${String(value).replaceAll("'", "''")}'`;
-}
-
 async function extractZip(zipPath, entry, outFile) {
   const tmpDir = path.join(path.dirname(outFile), ".tmp-zip");
   fs.rmSync(tmpDir, { recursive: true, force: true });
   ensureDir(tmpDir);
 
   try {
+    const src = path.join(tmpDir, entry);
     let result;
     if (process.platform === "win32") {
-      // GitHub Windows Runner 下 Git Bash 的 tar 会把 D:\... 误解析成远程主机路径，
-      // 出现 `tar: Cannot connect to D: resolve failed`。Windows ZIP 明确交给
-      // PowerShell Expand-Archive，避免路径语义经过 MSYS/tar 二次转换。
+      // 避免 Git Bash 的 tar 解析盘符，以及 Windows PowerShell 加载到 PowerShell 7 的归档模块。
+      // 直接用 .NET 读取指定条目，路径通过环境变量传递，不拼进命令。
+      fs.mkdirSync(path.dirname(src), { recursive: true });
       const command = [
-        "Expand-Archive",
-        "-LiteralPath",
-        powershellLiteral(zipPath),
-        "-DestinationPath",
-        powershellLiteral(tmpDir),
-        "-Force",
-      ].join(" ");
+        "$ErrorActionPreference = 'Stop'",
+        "Add-Type -AssemblyName System.IO.Compression.FileSystem",
+        "$zip = [System.IO.Compression.ZipFile]::OpenRead($env:NOWEN_NODE_ZIP)",
+        "try {",
+        "  $item = $zip.GetEntry($env:NOWEN_NODE_ENTRY)",
+        "  if ($null -eq $item) { throw 'Missing node.exe in Node ZIP' }",
+        "  [System.IO.Compression.ZipFileExtensions]::ExtractToFile($item, $env:NOWEN_NODE_OUTPUT)",
+        "} finally { $zip.Dispose() }",
+      ].join("\n");
       result = spawnSync(
         "powershell.exe",
         ["-NoProfile", "-NonInteractive", "-Command", command],
-        { stdio: "inherit", windowsHide: true },
+        {
+          stdio: "inherit",
+          windowsHide: true,
+          env: { ...process.env, NOWEN_NODE_ZIP: zipPath, NOWEN_NODE_ENTRY: entry, NOWEN_NODE_OUTPUT: src },
+        },
       );
       if (result.error) {
-        throw new Error(`PowerShell Expand-Archive 启动失败：${result.error.message}`);
+        throw new Error(`PowerShell ZIP 解压进程启动失败：${result.error.message}`);
       }
       if (result.status !== 0) {
-        throw new Error(`PowerShell Expand-Archive 失败（exit=${result.status ?? "unknown"}）`);
+        throw new Error(`PowerShell ZIP 解压失败（exit=${result.status ?? "unknown"}）`);
       }
     } else {
       // macOS/Linux 保留系统 tar，bsdtar/gnu tar 都可稳定读取 Node 官方 zip。
@@ -137,7 +140,6 @@ async function extractZip(zipPath, entry, outFile) {
       }
     }
 
-    const src = path.join(tmpDir, entry);
     if (!fs.existsSync(src) || fs.statSync(src).size <= 0) {
       throw new Error(`ZIP 解压成功但未找到目标文件：${entry}`);
     }
