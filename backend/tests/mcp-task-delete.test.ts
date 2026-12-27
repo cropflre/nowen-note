@@ -155,6 +155,34 @@ test("MCP personal task deletion", async (t) => {
       ({ taskId, dryRun: false, expectedRevision, confirmation: "DELETE_TASK", ...extra });
     await configure(settings);
 
+    await t.test("DCC-006: MCP completion and API reopening require write access and persist the task state", async () => {
+      const task = await create("session-owner", { title: "Review draft" });
+      const before = row(task.id);
+      const args = { taskId: task.id };
+      assert.equal((await tool(reader, "nowen_complete_task", args)).isError, true);
+      assert.deepEqual(row(task.id), before);
+
+      const completed = await tool(writer, "nowen_complete_task", args);
+      assert.equal(completed.isError, undefined, text(completed));
+      const state = () => row(task.id) as { isCompleted: number; status: string; completedAt: string | null };
+      const saved = state();
+      assert.equal(saved.isCompleted, 1);
+      assert.equal(saved.status, "done");
+      assert.ok(saved.completedAt);
+
+      const reopen = (auth: string) => api(auth, `/api/tasks/${task.id}`, {
+        method: "PUT", body: { isCompleted: false },
+      });
+      assert.equal((await reopen(reader)).status, 403);
+      assert.deepEqual(state(), saved);
+      const reopened = await reopen(writer);
+      assert.equal(reopened.status, 200, await reopened.clone().text());
+      const pending = state();
+      assert.equal(pending.isCompleted, 0);
+      assert.equal(pending.status, "todo");
+      assert.equal(pending.completedAt, null);
+    });
+
     await t.test("DCC-006: MCP task update rejects extra fields before changing the task", async () => {
       const task = await create("session-owner", { title: "Original task" });
       const before = row(task.id);
