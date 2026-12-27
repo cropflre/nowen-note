@@ -3,6 +3,7 @@ import { EncryptedNotePayloadError, withEncryptedBlocksSupport } from "../lib/en
 import { withExcelDocumentSupport } from "../services/excelData.js";
 import type Database from "better-sqlite3";
 import { Hono } from "hono";
+import { performance } from "node:perf_hooks";
 import { getDb } from "../db/schema";
 import {
   SYNC_CHANGES_PAGE_SIZE,
@@ -897,8 +898,17 @@ app.post("/push", async (c) => {
   // one should produce. Once an earlier one is not applied, that number can equal another
   // device's newer version, so a later one must not be applied either (DCC-004).
   const unappliedNotes = new Map<string, "conflict" | "retry">();
+  // Yield to the event loop between independent per-mutation SQLite transactions whenever
+  // a synchronous batch slice exceeds 20 ms so concurrent reads/heartbeats stay responsive.
+  const SYNC_PUSH_YIELD_SLICE_MS = 20;
+  let sliceStartedAt = performance.now();
 
-  for (const raw of body.mutations) {
+  for (let index = 0; index < body.mutations.length; index += 1) {
+    if (index > 0 && performance.now() - sliceStartedAt >= SYNC_PUSH_YIELD_SLICE_MS) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      sliceStartedAt = performance.now();
+    }
+    const raw = body.mutations[index];
     const parsed = validateMutation(raw);
     if (typeof parsed === "string") {
       results.push({

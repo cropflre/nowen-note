@@ -11,7 +11,7 @@ import { bootDatabaseGate, shouldConfirmHotUpdateBundle } from "./lib/hotUpdate/
 import { initializeDesktopLocalSession } from './lib/desktopLocalSession';
 import { getDesktopQuickNoteBridge, getDesktopTaskWidgetBridge } from "./lib/desktopBridge";
 import "./lib/androidCompat";
-import "./i18n";
+import { appI18nReady } from "./i18n";
 // Must run before App and its import/export/editor schemas are evaluated.
 import { ThemeProvider } from "./components/ThemeProvider";
 import { SiteSettingsProvider } from "./hooks/useSiteSettings";
@@ -262,12 +262,19 @@ function renderEntry() {
 function startMainApplication() {
   if (isAndroidNativeRuntime()) takeOverSystemSplash(hideSplashScreen);
   let coreRuntimeInstalled = false;
+  // Preload the image transform schema patch in parallel with core runtime guards and i18n
+  // so React.lazy(<App />) does not wait for a second serial roundtrip on slow CPUs.
+  if (!desktopTaskWidgetRoute && !desktopQuickNoteRoute) {
+    void loadImageTransformBootstrap().catch(() => {});
+  }
+  // Refresh bridges install DOM/event listeners lazily and do not need to block initial React mount.
+  void import("./lib/noteTransferRefreshBridge").catch((error) => reportBootError("note-transfer-refresh-bridge", error, false));
+  void import("./lib/workspaceRefreshBridge").catch((error) => reportBootError("workspace-refresh-bridge", error, false));
   void Promise.all([
+    appI18nReady,
     import("./lib/coreRuntimeInstallers"),
-    import("./lib/noteTransferRefreshBridge"),
-    import("./lib/workspaceRefreshBridge"),
   ])
-    .then(([{ installCoreRuntime }]) => {
+    .then(([, { installCoreRuntime }]) => {
       installCoreRuntime(installOptionalRuntime, reportBootError);
       coreRuntimeInstalled = true;
     })

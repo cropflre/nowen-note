@@ -1,11 +1,24 @@
 import type Database from "better-sqlite3";
-import { broadcastNoteDeleted, broadcastNoteUpdated, broadcastToUser } from "./realtime";
-import { yFollowStoredContent } from "./yjs";
+import { broadcastNoteDeleted, broadcastNoteUpdated, broadcastToUser, getRealtimeStats } from "./realtime";
+import { getYjsStats, yFollowStoredContent } from "./yjs";
 
 export interface SyncPushedNoteChange {
   noteId: string;
   operation: "upsert" | "delete";
 }
+
+type AnnouncedNoteRow = {
+  id: string;
+  notebookId: string | null;
+  workspaceId: string | null;
+  title: string;
+  contentText: string;
+  isPinned: number;
+  isTrashed: number;
+  version: number;
+  updatedAt: string;
+  colorMark: string | null;
+};
 
 /**
  * Sync V2 Push 落库后，让打开中的 Web / 桌面编辑器得到与 REST 保存相同的实时更新。
@@ -25,12 +38,22 @@ export function announceSyncPushedNotes(
   userId: string,
   changes: SyncPushedNoteChange[],
 ): void {
+  if (!changes.length) return;
+  // 无任何在线实时客户端且无活跃协同房间时，跳过批量查库与空广播（节省批量同步 CPU 与内存）。
+  if (getRealtimeStats().clients === 0 && getYjsStats().rooms === 0) return;
+
+  const selectNote = db.prepare(`
+    SELECT id, notebookId, workspaceId, title, contentText,
+      isPinned, isTrashed, version, updatedAt, colorMark
+    FROM notes WHERE id = ?
+  `);
   const seen = new Set<string>();
-  for (const change of [...changes].reverse()) {
+  for (let i = changes.length - 1; i >= 0; i -= 1) {
+    const change = changes[i];
     if (seen.has(change.noteId)) continue;
     seen.add(change.noteId);
     try {
-      announceOne(db, userId, change);
+      announceOne(selectNote, userId, change);
     } catch (error) {
       console.warn("[sync-v2] push web announce failed:", (error as Error)?.message || error);
     }
@@ -42,16 +65,8 @@ export function announceNoteSaved(db: Database.Database, userId: string, noteId:
   announceSyncPushedNotes(db, userId, [{ noteId, operation: "upsert" }]);
 }
 
-function announceOne(db: Database.Database, userId: string, change: SyncPushedNoteChange): void {
-  const note = db.prepare(`
-    SELECT id, notebookId, workspaceId, title, content, contentText, contentFormat,
-      isPinned, isTrashed, version, updatedAt, colorMark
-    FROM notes WHERE id = ?
-  `).get(change.noteId) as {
-    id: string; notebookId: string | null; workspaceId: string | null; title: string; content: string;
-    contentText: string; contentFormat: string; isPinned: number; isTrashed: number; version: number; updatedAt: string;
-    colorMark: string | null;
-  } | undefined;
+function announceOne(selectNote: Database.Statement, userId: string, change: SyncPushedNoteChange): void {
+  const note = selectNote.get(change.noteId) as AnnouncedNoteRow | undefined;
 
   if (change.operation === "delete" || !note) {
     broadcastNoteDeleted(change.noteId, { actorUserId: userId, trashed: false });
