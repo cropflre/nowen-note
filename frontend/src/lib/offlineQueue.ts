@@ -17,7 +17,7 @@ import { CONVERSION_REPLAY_LOCK, ConversionCleanupError } from "./encryptedNotes
 import { getNoteSyncReceipt, acknowledgeRestNoteReceipt } from "./noteSyncReceipt";
 import { keepEarliestTitleBase } from "./noteTitleBase";
 import {
-  addNoteBodyMark, getServerBodyAt, hasPageBodies, isKnownNoteBody, isPageBody, markNoteBody, PAGE_ID, rememberPageBody, type NoteBodyMark,
+  addNoteBodyMark, getPageBodies, getServerBodyAt, hasPageBodies, isKnownNoteBody, isPageBody, markNoteBody, PAGE_ID, rememberPageBody, type NoteBodyMark,
 } from "./noteBody";
 import { forgetUnsentCollabNote } from "./yjsUnsentNotes";
 import i18n from "i18next";
@@ -342,6 +342,11 @@ export function enqueue(
     retryCount: 0,
   };
   const withText = carriesText(newItem);
+  // 块级保存送出后若因休眠丢了回音，再退回整篇并入队，此前本页在该版本上已经写过的内容要持久记进 knownBodies，
+  // 刷新页面后重放队列时才不会把服务器已经落盘的那份块级修改误判为他端冲突。
+  const priorPageBodies = withText && typeof newItem.body?.version === "number"
+    ? [...getPageBodies(newItem.noteId, newItem.body.version)]
+    : [];
   if (withText) {
     newItem.writer = PAGE_ID;
     // 接着写的内容已经包含这几份，它们从此算本页的。
@@ -352,7 +357,10 @@ export function enqueue(
   const mayMerge = (queued: OfflineQueueItem) => !withText || !carriesText(queued) || queued.writer === PAGE_ID;
   const withKnownBodies = (queued: OfflineQueueItem) => {
     if (queued.type !== "updateNote") return queued;
-    const known = addNoteBodyMark(queued.knownBodies, getServerBodyAt(queued.noteId, queued.body?.version));
+    let known = addNoteBodyMark(queued.knownBodies, getServerBodyAt(queued.noteId, queued.body?.version));
+    if (priorPageBodies.length > 0 && queued.body?.version === newItem.body?.version) {
+      for (const mark of priorPageBodies) known = addNoteBodyMark(known, mark);
+    }
     const next = known.length > 0 ? { ...queued, knownBodies: known } : queued;
     return sent && newItem.body?.version === queued.body?.version ? withSentBody(next, newItem.body) : next;
   };

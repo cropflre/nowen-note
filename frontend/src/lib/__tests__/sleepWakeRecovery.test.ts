@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
-import { getQueue, shouldEnqueue } from "@/lib/offlineQueue";
+import { forgetSeenBodies, rememberPageBody, rememberServerBody } from "@/lib/noteBody";
+import { enqueue, getQueue, isBuiltOn, shouldEnqueue } from "@/lib/offlineQueue";
 import { realtime } from "@/lib/realtime";
 
 function makeJwt(payload: Record<string, unknown>): string {
@@ -176,5 +177,34 @@ describe("sleep / wake recovery: 401 refresh, ERR_NETWORK_IO_SUSPENDED and WS re
 
     // Should wake up immediately instead of waiting for full reconnect backoff
     expect(MockSocket.all).toHaveLength(2);
+  });
+
+  it("DCC-002: preserves page-sent block patch body in offlineQueue knownBodies so reload after sleep does not create a spurious conflict", () => {
+    forgetSeenBodies();
+    const token = makeJwt({ userId: "u1", jti: "s1", tver: 1, exp: Math.floor(Date.now() / 1000) + 900 });
+    localStorage.setItem("nowen-token", token);
+
+    const noteId = "note-block-patch-sleep";
+    const base = { id: noteId, title: "Title", content: "v2-base", contentFormat: "markdown", version: 2 };
+    rememberServerBody(base);
+    // Simulate a blockPatch sent at version 2 whose response was lost during sleep (server committed v3)
+    rememberPageBody(noteId, { title: "Title", content: "v2-block-patch-committed", contentFormat: "markdown", version: 2 });
+
+    // Fallback PUT carries newer local text and gets queued with sent:false due to RefreshUnavailableError
+    enqueue({
+      type: "updateNote",
+      noteId,
+      url: `/notes/${noteId}`,
+      method: "PUT",
+      body: { title: "Title", content: "v2-plus-more-edits", contentText: "v2-plus-more-edits", contentFormat: "markdown", version: 2 },
+    }, { sent: false });
+
+    // Simulate page reload wiping in-memory pageBodies
+    forgetSeenBodies();
+
+    const [queued] = getQueue().filter((item) => item.noteId === noteId);
+    expect(queued).toBeDefined();
+    expect(isBuiltOn(queued, { title: "Title", content: "v2-block-patch-committed", contentFormat: "markdown" })).toBe(true);
+    expect(isBuiltOn(queued, { title: "Title", content: "other-device-edit", contentFormat: "markdown" })).toBe(false);
   });
 });
