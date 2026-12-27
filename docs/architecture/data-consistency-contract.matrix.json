@@ -942,6 +942,7 @@
         { "file": "backend/tests/mcp-team-space.test.ts", "case": "DCC-006: standalone stdio MCP uses the same server-side team grants" },
         { "file": "backend/tests/mcp-team-space.test.ts", "case": "DCC-006: revoked, expired and deleted team tokens stop immediately" },
         { "file": "backend/tests/mcp-team-space.test.ts", "case": "DCC-006: token audit logs record space and result without credentials or note bodies" },
+        { "file": "backend/tests/mcp-task-delete.test.ts", "case": "DCC-006: MCP completion and API reopening require write access and persist the task state" },
         { "file": "backend/tests/mcp-task-delete.test.ts", "case": "DCC-006: MCP task update rejects extra fields before changing the task" },
         { "file": "backend/tests/task-recurrence-delete.test.ts", "case": "invalid and unauthorized lunar recurrence writes leave the original task intact" },
         { "file": "backend/tests/application-v3-runtime.test.ts", "case": "DCC-006: V3 task writes reject missing grants and stay inside account and workspace ACLs" },
