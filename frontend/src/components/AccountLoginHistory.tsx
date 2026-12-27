@@ -14,7 +14,13 @@ import { switchAccountLogin } from "@/lib/accountLoginSwitch";
 import { getServerUrl, setServerUrl, testServerConnection } from "@/lib/api";
 import { normalizeServerBaseUrl } from "@/lib/serverUrl";
 import { DESKTOP_SYNC_CHANGED_EVENT } from "@/lib/desktopSyncEvents";
-import { fetchSyncSettings, type SyncProfileSummary } from "@/lib/syncLocalApi";
+import { getAccountLibraries, type LibraryCatalog } from "@/lib/desktopBridge";
+import {
+  formatServerHostLabel,
+  isLoopbackServerUrl,
+  resolveDesktopAccountDisplay,
+} from "@/lib/desktopAccountDisplay";
+import { fetchSyncSettings, type SyncProfileSummary, type SyncSettingsResponse } from "@/lib/syncLocalApi";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { User } from "@/types";
@@ -24,29 +30,8 @@ import { isAndroidNativeRuntime, requestMobileAccountLogin } from "@/lib/mobileL
 import { reloadApp } from "@/lib/nativeRuntimeReload";
 import { useOverlayEscape } from "@/hooks/useOverlayEscape";
 
-function serverLabel(serverUrl: string): string {
-  try {
-    const url = new URL(serverUrl);
-    return `${url.host}${url.pathname === "/" ? "" : url.pathname}`;
-  } catch {
-    return serverUrl;
-  }
-}
-
 function normalizeServerUrlForCompare(serverUrl: string): string {
   return serverUrl.replace(/\/+$/, "").toLowerCase();
-}
-
-function isLoopbackServerUrl(serverUrl: string): boolean {
-  try {
-    const url = new URL(serverUrl);
-    return url.hostname === "127.0.0.1"
-      || url.hostname === "localhost"
-      || url.hostname === "::1"
-      || url.hostname === "[::1]";
-  } catch {
-    return false;
-  }
 }
 
 function isSyncedRemoteAccount(
@@ -91,7 +76,9 @@ export function AccountLoginHistoryList({
   const items = hideLocalDesktopAccount
     ? savedItems.filter((item) => item.username !== "desktop" || !isLoopbackServerUrl(item.serverUrl))
     : savedItems;
-  const [activeSyncProfile, setActiveSyncProfile] = useState<SyncProfileSummary | null>(null);
+  const [syncSettings, setSyncSettings] = useState<SyncSettingsResponse | null>(null);
+  const [libraryCatalog, setLibraryCatalog] = useState<LibraryCatalog | null>(null);
+  const [online, setOnline] = useState<boolean>(() => (typeof navigator === "undefined" ? true : navigator.onLine !== false));
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState<{ item: AccountLoginHistoryItem; isCurrent: boolean } | null>(null);
@@ -99,12 +86,20 @@ export function AccountLoginHistoryList({
   const [savingServer, setSavingServer] = useState(false);
   const [serverError, setServerError] = useState("");
   const supported = isAccountLoginHistorySupported();
-  const currentServer = getServerUrl().replace(/\/+$/, "").toLowerCase();
+  const rawCurrentServer = getServerUrl();
+  const currentServer = rawCurrentServer.replace(/\/+$/, "").toLowerCase();
   const hasActiveToken = !!localStorage.getItem("nowen-token");
-  const isDesktopLocalWorkspace = !!(window as Window & { nowenDesktop?: { isDesktop?: boolean } }).nowenDesktop?.isDesktop
-    && hasActiveToken
-    && !title
-    && isLoopbackServerUrl(currentServer);
+  const isDesktopRuntime = !!(window as Window & { nowenDesktop?: { isDesktop?: boolean } }).nowenDesktop?.isDesktop;
+  const isDesktopWorkspace = isDesktopRuntime && hasActiveToken && !title;
+  const isDesktopLocalWorkspace = isDesktopWorkspace && isLoopbackServerUrl(currentServer);
+  const activeSyncProfile: SyncProfileSummary | null = syncSettings?.mode === "server"
+    && syncSettings.authorized
+    && syncSettings.engineRunning
+    ? syncSettings.activeProfile
+    : null;
+  const activeLibrary = libraryCatalog && libraryCatalog.activeId !== "default"
+    ? libraryCatalog.libraries.find((item) => item.id === libraryCatalog.activeId) ?? null
+    : null;
 
   const refresh = useCallback(() => {
     if (!supported) return;
@@ -118,17 +113,33 @@ export function AccountLoginHistoryList({
   }, [refresh]);
 
   useEffect(() => {
+    if (!isDesktopWorkspace) return;
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [isDesktopWorkspace]);
+
+  useEffect(() => {
     if (!isDesktopLocalWorkspace) {
-      setActiveSyncProfile(null);
+      setSyncSettings(null);
+      setLibraryCatalog(null);
       return;
     }
     let request = 0;
     const refreshSync = async () => {
       const id = ++request;
-      const settings = await fetchSyncSettings().catch(() => null);
+      const [settings, catalog] = await Promise.all([
+        fetchSyncSettings().catch(() => null),
+        getAccountLibraries()?.list().catch(() => null) ?? Promise.resolve(null),
+      ]);
       if (id === request) {
-        setActiveSyncProfile(settings?.mode === "server" && settings.authorized && settings.engineRunning
-          ? settings.activeProfile : null);
+        setSyncSettings(settings);
+        setLibraryCatalog(catalog);
       }
     };
     void refreshSync();
@@ -155,13 +166,32 @@ export function AccountLoginHistoryList({
   };
   const editorRef = useOverlayEscape<HTMLDivElement>(!!editing, closeEditor);
 
-  if (!supported || items.length === 0) return null;
+  if (!supported || (items.length === 0 && !isDesktopWorkspace)) return null;
 
   const currentHistoryId = localStorage.getItem(CURRENT_ACCOUNT_HISTORY_ID_KEY) || "";
   const isCollapsible = !!title && items.length > 2;
   const visibleItems = isCollapsible && !expanded ? items.slice(0, 2) : items;
-  const syncedAccount = activeSyncProfile
-    ? items.find((item) => isSyncedRemoteAccount(item, activeSyncProfile)) || null
+  const syncProfileForDisplay = syncSettings?.mode === "server" ? syncSettings.activeProfile : null;
+  const syncedAccount = syncProfileForDisplay
+    ? items.find((item) => isSyncedRemoteAccount(item, syncProfileForDisplay)) || null
+    : null;
+  const currentHistoryItem = hasActiveToken
+    ? items.find((item) => (currentHistoryId ? item.id === currentHistoryId : item.serverUrl.replace(/\/+$/, "").toLowerCase() === currentServer)) ?? null
+    : null;
+  let cachedUsername: string | null = null;
+  try {
+    cachedUsername = localStorage.getItem("nowen-self-username");
+  } catch { /* ignore */ }
+  const desktopDisplay = isDesktopWorkspace
+    ? resolveDesktopAccountDisplay({
+      isDesktop: isDesktopRuntime,
+      serverUrl: rawCurrentServer,
+      username: currentHistoryItem?.username || cachedUsername,
+      online,
+      syncSettings,
+      syncedAccountUsername: syncedAccount?.username ?? null,
+      activeLibrary,
+    }, t)
     : null;
   let currentMarked = false;
 
@@ -290,31 +320,60 @@ export function AccountLoginHistoryList({
             )}
           </div>
         )}
-        {activeSyncProfile && !title && (
+        {desktopDisplay && !title && (
           <div
             data-desktop-sync-status
-            className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-2 text-xs text-tx-secondary"
+            data-desktop-account-kind={desktopDisplay.kind}
+            className={cn(
+              "flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs text-tx-secondary",
+              desktopDisplay.kind === "local-sync"
+                ? "border-emerald-500/20 bg-emerald-500/5"
+                : desktopDisplay.kind === "local-auth-expired" || desktopDisplay.kind === "local-sync-error"
+                  ? "border-amber-500/25 bg-amber-500/10"
+                  : "border-app-border bg-app-surface",
+            )}
           >
-            <div className="flex min-w-0 items-center gap-2">
-              <RefreshCw size={13} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <span className="truncate">
-                {t("auth.loginHistory.localSyncBanner", {
-                  target: syncedAccount
-                    ? `@${syncedAccount.username} · ${serverLabel(activeSyncProfile.serverUrl)}`
-                    : activeSyncProfile.remoteUserId && activeSyncProfile.name?.startsWith("@")
-                      ? activeSyncProfile.name + " · " + serverLabel(activeSyncProfile.serverUrl)
-                      : serverLabel(activeSyncProfile.serverUrl),
-                })}
-              </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <RefreshCw
+                  size={13}
+                  className={cn(
+                    "shrink-0",
+                    desktopDisplay.kind === "local-sync"
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : desktopDisplay.kind === "local-auth-expired" || desktopDisplay.kind === "local-sync-error"
+                        ? "text-amber-600 dark:text-amber-400"
+                        : "text-tx-tertiary",
+                  )}
+                />
+                <span className="truncate font-medium text-tx-primary">{desktopDisplay.label}</span>
+              </div>
+              {activeSyncProfile && desktopDisplay.kind === "local-sync" ? (
+                <p className="mt-0.5 truncate pl-5 text-[11px] text-tx-tertiary">
+                  {t("auth.loginHistory.localSyncBanner", {
+                    target: syncedAccount
+                      ? `@${syncedAccount.username} · ${formatServerHostLabel(activeSyncProfile.serverUrl)}`
+                      : activeSyncProfile.remoteUserId && activeSyncProfile.name?.startsWith("@")
+                        ? activeSyncProfile.name + " · " + formatServerHostLabel(activeSyncProfile.serverUrl)
+                        : formatServerHostLabel(activeSyncProfile.serverUrl),
+                  })}
+                </p>
+              ) : desktopDisplay.libraryLabel || desktopDisplay.serverLabel ? (
+                <p className="mt-0.5 truncate pl-5 text-[11px] text-tx-tertiary">
+                  {[desktopDisplay.libraryLabel, desktopDisplay.serverLabel].filter(Boolean).join(" · ")}
+                </p>
+              ) : null}
             </div>
-            <button
-              type="button"
-              data-open-sync-settings
-              onClick={openSyncSettings}
-              className="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-accent-primary transition-colors hover:bg-accent-primary/10"
-            >
-              {t("auth.loginHistory.manageSync")}
-            </button>
+            {isDesktopLocalWorkspace && (
+              <button
+                type="button"
+                data-open-sync-settings
+                onClick={openSyncSettings}
+                className="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-accent-primary transition-colors hover:bg-accent-primary/10"
+              >
+                {t("auth.loginHistory.manageSync")}
+              </button>
+            )}
           </div>
         )}
         <div className={cn("space-y-1.5", isCollapsible && expanded && "max-h-52 overflow-y-auto pr-1")}>
@@ -325,6 +384,19 @@ export function AccountLoginHistoryList({
             );
             if (isCurrent) currentMarked = true;
             const isSyncedRemote = !isCurrent && isSyncedRemoteAccount(item, activeSyncProfile);
+            const hideBuiltInDesktopIdentity = isDesktopLocalWorkspace
+              && item.username === "desktop"
+              && isLoopbackServerUrl(item.serverUrl);
+            const itemTitle = hideBuiltInDesktopIdentity
+              ? (desktopDisplay?.label || t("desktopSyncPanel.accountDisplay.localOnly"))
+              : (item.displayName || item.username);
+            const itemSubtitle = hideBuiltInDesktopIdentity
+              ? ([desktopDisplay?.libraryLabel, desktopDisplay?.serverLabel].filter(Boolean).join(" · ")
+                || t("desktopSyncPanel.accountDisplay.localOnlyHint"))
+              : `@${item.username} · ${formatServerHostLabel(item.serverUrl)}`;
+            const itemInitials = hideBuiltInDesktopIdentity
+              ? (desktopDisplay?.accountHandle ? desktopDisplay.accountHandle.slice(1, 2).toUpperCase() : "L")
+              : initials(item);
             return (
               <div
                 key={item.id}
@@ -337,16 +409,16 @@ export function AccountLoginHistoryList({
                   className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md px-1.5 py-0.5 text-left disabled:cursor-default disabled:opacity-70 sm:min-h-0"
                 >
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-primary/10 text-xs font-semibold text-accent-primary">
-                    {item.avatarUrl ? <img src={item.avatarUrl} alt="" className="h-8 w-8 rounded-lg object-cover" /> : initials(item)}
+                    {item.avatarUrl && !hideBuiltInDesktopIdentity ? <img src={item.avatarUrl} alt="" className="h-8 w-8 rounded-lg object-cover" /> : itemInitials}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
-                      <span className="truncate text-sm font-medium text-tx-primary">{item.displayName || item.username}</span>
+                      <span className="truncate text-sm font-medium text-tx-primary">{itemTitle}</span>
                       {isCurrent && <span className="shrink-0 rounded bg-accent-primary/10 px-1.5 py-0.5 text-[10px] text-accent-primary">{t("common.current")}</span>}
                       {isSyncedRemote && <span className="shrink-0 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-600 dark:text-emerald-400">{t("auth.loginHistory.synced")}</span>}
                       {item.requiresReauth && <span className="shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-600 dark:text-amber-400">{t("auth.loginHistory.reauth")}</span>}
                     </span>
-                    <span className="block truncate text-xs text-tx-tertiary">@{item.username} · {serverLabel(item.serverUrl)}</span>
+                    <span className="block truncate text-xs text-tx-tertiary">{itemSubtitle}</span>
                   </span>
                   {loadingId === item.id ? (
                     <Loader2 size={16} className="shrink-0 animate-spin text-accent-primary" />

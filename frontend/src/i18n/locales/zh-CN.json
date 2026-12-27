@@ -2179,6 +2179,18 @@
     "replicaRole": "我的权限 · {{role}} · 成员请在服务器查看",
     "replicaMembers": "请在服务器查看所有者和成员",
     "rerunNotice": "同步正在进行，已请求在本轮结束后再检查一次。",
+    "accountDisplay": {
+      "localOnly": "本地模式",
+      "localSync": "本地同步",
+      "localOffline": "离线使用",
+      "onlineDirect": "在线模式",
+      "authExpired": "需重新登录",
+      "syncError": "同步异常",
+      "localOnlyHint": "笔记仅保存在此设备",
+      "separateLibrary": "独立本地库",
+      "withAccount": "{{account}} · {{status}}",
+      "withLibrary": "{{account}} · 独立本地库"
+    },
     "stages": {
       "pending": "准备开始首次同步…",
       "preparing": "正在连接服务器并准备同步基线…",

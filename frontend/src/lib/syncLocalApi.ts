@@ -49,6 +49,8 @@ export interface SyncSettingsResponse {
   authorized: boolean;
   authorizationState: "missing" | "ready" | "expired";
   engineRunning: boolean;
+  engineState?: SyncEngineSnapshot["state"];
+  lastError?: string | null;
 }
 
 export interface OfflineReadiness {

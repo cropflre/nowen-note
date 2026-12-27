@@ -349,5 +349,96 @@ describe("账号登录历史列表", () => {
       openSyncBtn?.click();
     });
     expect(onOpenSyncSettings).toHaveBeenCalledTimes(1);
+    // 桌面工作台内不再直接露出内置 desktop 用户名或 127.0.0.1 回环地址
+    expect(accountButtons[0].textContent).not.toContain("@desktop");
+    expect(accountButtons[0].textContent).not.toContain("127.0.0.1");
+  });
+
+  it("桌面工作台未连接服务器、离线使用与在线直连均展示准确身份状态且不露出 desktop", async () => {
+    const desktop = (window as Window & { nowenDesktop?: any }).nowenDesktop;
+    desktop.accountHistory.list = vi.fn(async () => [
+      {
+        id: "history-local",
+        serverUrl: "http://127.0.0.1:57892",
+        userId: "desktop-user",
+        username: "desktop",
+        displayName: "Local Desktop User",
+        avatarUrl: "",
+        lastUsedAt: 300,
+        requiresReauth: false,
+      },
+    ]);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+
+    // 1. 本地模式（未连接 NAS）
+    localStorage.setItem("nowen-token", "local-token");
+    localStorage.setItem("nowen-server-url", "http://127.0.0.1:57892");
+    localStorage.setItem("nowen-account-history-current-id", "history-local");
+    switchHarness.fetchSyncSettings.mockResolvedValue({
+      mode: "device-only",
+      activeProfile: null,
+      profiles: [],
+      authorized: false,
+      authorizationState: "missing",
+      engineRunning: false,
+    });
+    await act(async () => {
+      root?.render(<AccountLoginHistoryList />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const localBanner = host.querySelector("[data-desktop-sync-status]");
+    expect(localBanner?.getAttribute("data-desktop-account-kind")).toBe("local-only");
+    expect(host.textContent).not.toContain("@desktop");
+    expect(host.textContent).not.toContain("Local Desktop User");
+
+    // 2. NAS 离线使用
+    switchHarness.fetchSyncSettings.mockResolvedValue({
+      mode: "server",
+      activeProfile: {
+        id: "profile-1",
+        name: "@zhangsan",
+        serverUrl: "https://nas.example.com",
+        remoteUserId: "u1",
+        enabled: true,
+      },
+      profiles: [],
+      authorized: true,
+      authorizationState: "ready",
+      engineRunning: true,
+      engineState: "offline",
+      lastError: "NETWORK_UNAVAILABLE",
+    });
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("nowen:desktop-sync-changed"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(host.querySelector("[data-desktop-sync-status]")?.getAttribute("data-desktop-account-kind")).toBe("local-offline");
+
+    // 3. 在线直连模式
+    localStorage.setItem("nowen-server-url", "https://nas.example.com");
+    localStorage.setItem("nowen-self-username", "zhangsan");
+    localStorage.removeItem("nowen-account-history-current-id");
+    desktop.accountHistory.list = vi.fn(async () => [
+      {
+        id: "history-online",
+        serverUrl: "https://nas.example.com",
+        userId: "u1",
+        username: "zhangsan",
+        displayName: "Zhang San",
+        avatarUrl: "",
+        lastUsedAt: 400,
+        requiresReauth: false,
+      },
+    ]);
+    await act(async () => {
+      root?.render(<AccountLoginHistoryList key="online" />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(host.querySelector("[data-desktop-sync-status]")?.getAttribute("data-desktop-account-kind")).toBe("online-direct");
   });
 });

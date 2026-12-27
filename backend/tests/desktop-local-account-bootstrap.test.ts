@@ -38,10 +38,14 @@ test("desktop bootstrap creates only a missing account and never changes an exis
   assert.equal((await bootstrap("wrong-secret", true)).status, 403);
   assert.equal(desktop(), undefined);
 
+  // An existing data directory that already belongs to another user must never silently create desktop.
+  db.prepare("INSERT INTO users (id, username, passwordHash, role) VALUES (?, ?, ?, ?)")
+    .run("legacy-owner-787", "legacy-owner", "x", "admin");
   const oldDataDirectory = await bootstrap();
   assert.equal(oldDataDirectory.status, 409);
   assert.equal((await oldDataDirectory.json() as any).code, "LOCAL_ACCOUNT_NOT_FOUND");
   assert.equal(desktop(), undefined);
+  db.prepare("DELETE FROM users WHERE id = 'legacy-owner-787'").run();
 
   const first = await bootstrap(secret, true);
   assert.equal(first.status, 200);

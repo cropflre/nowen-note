@@ -2179,6 +2179,18 @@
     "replicaRole": "My role · {{role}} · View members on the server",
     "replicaMembers": "View the owner and members on the server",
     "rerunNotice": "Sync is running. Another check was requested after this one.",
+    "accountDisplay": {
+      "localOnly": "Local mode",
+      "localSync": "Local sync",
+      "localOffline": "Offline",
+      "onlineDirect": "Online mode",
+      "authExpired": "Sign in required",
+      "syncError": "Sync issue",
+      "localOnlyHint": "Notes stay on this device",
+      "separateLibrary": "Separate library",
+      "withAccount": "{{account}} · {{status}}",
+      "withLibrary": "{{account}} · Separate library"
+    },
     "stages": {
       "pending": "Preparing to start the first sync…",
       "preparing": "Connecting to the server and preparing the sync baseline…",

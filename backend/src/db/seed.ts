@@ -1,6 +1,7 @@
 import { getDb } from "./schema";
 import { v4 as uuid } from "uuid";
 import crypto from "crypto";
+import { isDesktopRuntime } from "../runtime/desktop-runtime";
 
 function syncIcpBeianFromEnv() {
   const db = getDb();
@@ -19,6 +20,11 @@ export function seedDatabase() {
   // ICP 备案号由 Docker/运行时环境变量驱动，不再通过设置页写入。
   // 每次启动都同步一次，避免旧数据库里残留的 site_icp_beian 继续影响登录页展示。
   syncIcpBeianFromEnv();
+
+  // 桌面端由受信任的 Electron 主进程通过 /auth/desktop/bootstrap-local 初始化唯一的
+  // 托管本地管理员（desktop），不再播种带默认口令 admin123 的 admin 账号与示例笔记；
+  // 老库已存在的账号与数据保持原样，Docker / NAS / Web 部署保持原有行为。
+  if (isDesktopRuntime()) return;
 
   const userCount = db.prepare("SELECT COUNT(*) as count FROM users").get() as { count: number };
   if (userCount.count > 0) return;

@@ -2179,6 +2179,18 @@
     "replicaRole": "自分の権限 · {{role}} · メンバーはサーバーで確認",
     "replicaMembers": "所有者とメンバーはサーバーで確認",
     "rerunNotice": "同期中です。完了後の再確認を要求しました。",
+    "accountDisplay": {
+      "localOnly": "ローカルモード",
+      "localSync": "ローカル同期",
+      "localOffline": "オフライン使用",
+      "onlineDirect": "オンラインモード",
+      "authExpired": "再ログインが必要",
+      "syncError": "同期エラー",
+      "localOnlyHint": "ノートはこの端末にのみ保存されます",
+      "separateLibrary": "独立ライブラリ",
+      "withAccount": "{{account}} · {{status}}",
+      "withLibrary": "{{account}} · 独立ライブラリ"
+    },
     "stages": {
       "pending": "初回同期の開始を準備中…",
       "preparing": "サーバーに接続し同期ベースラインを準備中…",

@@ -19,6 +19,8 @@ import { formatAppDateTime } from "@/lib/dateTime";
 import { DESKTOP_SYNC_CHANGED_EVENT, notifyDesktopSyncChanged } from "@/lib/desktopSyncEvents";
 import { allNoteSavesSettled } from "@/lib/noteSaves";
 import { getAccountLibraries, isDesktop, type LibraryCatalog } from "@/lib/desktopBridge";
+import { resolveDesktopAccountDisplay } from "@/lib/desktopAccountDisplay";
+import { getServerUrl } from "@/lib/api";
 import { isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 import { buildSyncDiagnosticReport } from "@/lib/syncDiagnosticReport";
 import * as syncLocalApi from "@/lib/syncLocalApi";
@@ -82,7 +84,19 @@ export function SyncSettingsPanel({ onQueueBlocked }: { onQueueBlocked?: (blocke
 
   const [catalog, setCatalog] = useState<LibraryCatalog | null>(null);
   const [separate, setSeparate] = useState(false);
+  const [online, setOnline] = useState<boolean>(() => (typeof navigator === "undefined" ? true : navigator.onLine !== false));
   const library = catalog?.libraries.find(item => item.id === catalog.activeId);
+
+  useEffect(() => {
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
 
   useEffect(() => {
     if (!settings?.supportsAccountLibraries) return;
@@ -509,6 +523,17 @@ export function SyncSettingsPanel({ onQueueBlocked }: { onQueueBlocked?: (blocke
       .join(" · ")
     : "";
 
+  const accountDisplay = resolveDesktopAccountDisplay({
+    isDesktop: true,
+    serverUrl: getServerUrl() || "http://127.0.0.1",
+    online,
+    syncSettings: {
+      ...settings,
+      lastError: diagnostics?.lastError ?? settings.lastError ?? null,
+    },
+    activeLibrary: library ?? null,
+  }, t);
+
   const statusToneClass = authorizationExpired || hasSyncError
     ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
     : mode === "server" && settings.engineRunning
@@ -540,17 +565,24 @@ export function SyncSettingsPanel({ onQueueBlocked }: { onQueueBlocked?: (blocke
                 )}
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-semibold">{t("desktopSyncPanel.title")}</h3>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${statusToneClass}`} role="status">
                     {status}
                   </span>
+                  {accountDisplay?.libraryLabel ? (
+                    <span className="rounded-full bg-indigo-500/10 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
+                      {accountDisplay.libraryLabel}
+                    </span>
+                  ) : null}
                 </div>
                 {activeProfile ? (
                   <p className="mt-0.5 break-all text-xs text-muted-foreground">
-                    {activeProfile.name?.startsWith("@") && activeProfile.remoteUserId ? activeProfile.name + " · " : ""}
+                    {accountDisplay ? `${accountDisplay.label} · ` : (activeProfile.name?.startsWith("@") && activeProfile.remoteUserId ? activeProfile.name + " · " : "")}
                     {activeProfile.serverUrl}
                   </p>
+                ) : accountDisplay ? (
+                  <p className="mt-0.5 text-xs text-muted-foreground">{accountDisplay.label}</p>
                 ) : null}
               </div>
             </div>

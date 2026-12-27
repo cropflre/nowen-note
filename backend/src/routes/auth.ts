@@ -194,12 +194,15 @@ function extractUserId(c: any): string | null {
 
 auth.get("/register/config", (c) => {
   const db = getDb();
+  const desktopRuntime = isDesktopRuntime();
   const row = db.prepare("SELECT COUNT(*) as c FROM users").get() as { c: number };
   const userCount = Number(row?.c || 0);
+  // 桌面端空库由 Electron 主进程负责初始化托管账号，不开放公开注册，也不提示默认 admin/admin123。
+  const allowRegistration = desktopRuntime && userCount === 0 ? false : getRegistrationOpen();
   return c.json({
-    allowRegistration: getRegistrationOpen(),
+    allowRegistration,
     userCount,
-    hasUsers: userCount > 0,
+    hasUsers: desktopRuntime ? true : userCount > 0,
   });
 });
 
@@ -239,10 +242,19 @@ auth.post("/register", async (c) => {
   }
 
   const db = getDb();
+  const desktopRuntime = isDesktopRuntime();
 
-  // 首个用户允许注册并自动成为 admin（即使关闭注册开关也放行，方便新部署引导）
+  // 首个用户允许注册并自动成为 admin（即使关闭注册开关也放行，方便新部署引导）；
+  // 桌面端内嵌后端严禁走此路径：空库只能由受信任的 Electron 主进程通过
+  // /auth/desktop/bootstrap-local 初始化托管本地管理员，防止空库窗口被本机进程抢注提权。
   const userCountRow = db.prepare("SELECT COUNT(*) as c FROM users").get() as { c: number };
-  const isFirstUser = userCountRow.c === 0;
+  if (desktopRuntime && userCountRow.c === 0) {
+    return c.json({
+      error: "桌面端本地账号正在初始化，请通过桌面应用进入",
+      code: "DESKTOP_BOOTSTRAP_REQUIRED",
+    }, 403);
+  }
+  const isFirstUser = !desktopRuntime && userCountRow.c === 0;
 
   if (!isFirstUser && !getRegistrationOpen()) {
     return c.json({ error: "注册通道已关闭，请联系管理员" }, 403);
@@ -257,6 +269,16 @@ auth.post("/register", async (c) => {
   // 直接 INSERT 依赖 DB 唯一约束（schema 已在 users.username / email 上声明 UNIQUE）。
   // 避免"先 SELECT 再 INSERT"的 TOCTOU 竞态：并发注册同名账号时，只有一个能写入成功，
   // 另一个会抛 SQLITE_CONSTRAINT_UNIQUE。
+  // 桌面端额外在写库前复核非空，避免等待 bcrypt.hash 期间出现空库竞态。
+  if (desktopRuntime) {
+    const recheck = db.prepare("SELECT COUNT(*) as c FROM users").get() as { c: number };
+    if (recheck.c === 0) {
+      return c.json({
+        error: "桌面端本地账号正在初始化，请通过桌面应用进入",
+        code: "DESKTOP_BOOTSTRAP_REQUIRED",
+      }, 403);
+    }
+  }
   try {
     db.prepare(
       `INSERT INTO users (id, username, email, passwordHash, role, displayName)
@@ -346,6 +368,53 @@ function createManagedDesktopUser(userId: string, passwordHash: string): void {
   })();
 }
 
+const DESKTOP_EMPTY_DB_TABLES = [
+  "users",
+  "notes",
+  "notebooks",
+  "tags",
+  "attachments",
+  "tasks",
+  "diaries",
+  "mindmaps",
+  "workspaces",
+  "sync_profiles",
+] as const;
+
+/**
+ * 判断数据库是否处于“尚未创建任何账号与业务数据”的全新/首次启动中断状态。
+ * 只要存在任意用户或业务记录，一律视为已有数据目录，禁止隐式补建 desktop 账号。
+ */
+function isUntouchedEmptyDesktopDatabase(db: ReturnType<typeof getDb>): boolean {
+  for (const table of DESKTOP_EMPTY_DB_TABLES) {
+    const exists = db.prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+    ).get(table);
+    if (!exists) continue;
+    if (db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get()) return false;
+  }
+  return true;
+}
+
+const desktopBootstrapLocks = new WeakMap<object, Promise<void>>();
+
+async function withDesktopBootstrapLock<T>(db: object, fn: () => Promise<T>): Promise<T> {
+  const previous = desktopBootstrapLocks.get(db) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => { release = resolve; });
+  const tail = previous.then(() => current, () => current);
+  desktopBootstrapLocks.set(db, tail);
+  await previous.catch(() => {});
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (desktopBootstrapLocks.get(db) === tail) {
+      desktopBootstrapLocks.delete(db);
+    }
+  }
+}
+
 // Startup may create the managed account, but must never repair an existing one
 // by overwriting its password, role, disabled state, or token version.
 auth.post("/desktop/bootstrap-local", async (c) => {
@@ -355,51 +424,60 @@ auth.post("/desktop/bootstrap-local", async (c) => {
 
   const password = process.env.ELECTRON_LOCAL_ACCOUNT_SECRET!;
   const db = getDb();
-  const existing = db.prepare(`
-    SELECT id, role, isDisabled, mustChangePassword, twoFactorSecret, passwordHash
-    FROM users WHERE username = 'desktop'
-  `).get() as {
-    id: string;
-    role: string;
-    isDisabled: number;
-    mustChangePassword: number;
-    twoFactorSecret: string | null;
-    passwordHash: string;
-  } | undefined;
+  return withDesktopBootstrapLock(db, async () => {
+    const readDesktopUser = () => db.prepare(`
+      SELECT id, role, isDisabled, mustChangePassword, twoFactorSecret, passwordHash
+      FROM users WHERE username = 'desktop'
+    `).get() as {
+      id: string;
+      role: string;
+      isDisabled: number;
+      mustChangePassword: number;
+      twoFactorSecret: string | null;
+      passwordHash: string;
+    } | undefined;
 
-  if (existing) {
-    if (existing.isDisabled) return c.json({ code: "LOCAL_ACCOUNT_DISABLED" }, 403);
-    if (checkAccountLock(db, existing.id)) return c.json({ code: "ACCOUNT_LOCKED" }, 423);
-    if (
-      existing.role !== "admin"
-      || existing.mustChangePassword
-      || existing.twoFactorSecret
-      || !verifyPasswordCompat(password, existing.passwordHash)
-    ) {
-      return c.json({ code: "LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN" }, 409);
+    const verifyExistingDesktop = (existing: NonNullable<ReturnType<typeof readDesktopUser>>) => {
+      if (existing.isDisabled) return c.json({ code: "LOCAL_ACCOUNT_DISABLED" }, 403);
+      if (checkAccountLock(db, existing.id)) return c.json({ code: "ACCOUNT_LOCKED" }, 423);
+      if (
+        existing.role !== "admin"
+        || existing.mustChangePassword
+        || existing.twoFactorSecret
+        || !verifyPasswordCompat(password, existing.passwordHash)
+      ) {
+        return c.json({ code: "LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN" }, 409);
+      }
+      resetLoginFailure(db, existing.id);
+      db.transaction(() => {
+        markOnboardingHandled(db, existing.id);
+        recordOnboardingLogin(db, existing.id);
+      })();
+      return issueDesktopLocalAuth(c, existing.id);
+    };
+
+    const existing = readDesktopUser();
+    if (existing) return verifyExistingDesktop(existing);
+
+    // An existing data directory without a desktop account may belong to a
+    // renamed/older user. Allow creation only on first-database startup or when
+    // the database is completely empty (recovering from an interrupted first boot).
+    const allowCreateHeader = c.req.header("X-Nowen-Desktop-Allow-Create") === "1";
+    if (!allowCreateHeader && !isUntouchedEmptyDesktopDatabase(db)) {
+      return c.json({ code: "LOCAL_ACCOUNT_NOT_FOUND" }, 409);
     }
-    resetLoginFailure(db, existing.id);
-    db.transaction(() => {
-      markOnboardingHandled(db, existing.id);
-      recordOnboardingLogin(db, existing.id);
-    })();
-    return issueDesktopLocalAuth(c, existing.id);
-  }
 
-  // An existing data directory without a desktop account may belong to a
-  // renamed/older user. Only the Electron first-database startup may create it.
-  if (c.req.header("X-Nowen-Desktop-Allow-Create") !== "1") {
-    return c.json({ code: "LOCAL_ACCOUNT_NOT_FOUND" }, 409);
-  }
-
-  const userId = uuid();
-  const passwordHash = await bcrypt.hash(password, 10);
-  // Recheck after hashing; an account created in the meantime must not be changed.
-  if (db.prepare("SELECT id FROM users WHERE username = 'desktop'").get()) {
-    return c.json({ code: "LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN" }, 409);
-  }
-  createManagedDesktopUser(userId, passwordHash);
-  return issueDesktopLocalAuth(c, userId);
+    const userId = uuid();
+    const passwordHash = await bcrypt.hash(password, 10);
+    // Recheck after hashing; an account created in the meantime must not be changed.
+    const raced = readDesktopUser();
+    if (raced) return verifyExistingDesktop(raced);
+    if (!allowCreateHeader && !isUntouchedEmptyDesktopDatabase(db)) {
+      return c.json({ code: "LOCAL_ACCOUNT_NOT_FOUND" }, 409);
+    }
+    createManagedDesktopUser(userId, passwordHash);
+    return issueDesktopLocalAuth(c, userId);
+  });
 });
 
 auth.post("/desktop/reset-local", async (c) => {

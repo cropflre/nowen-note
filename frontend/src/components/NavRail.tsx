@@ -56,6 +56,7 @@ import { clearLocalIdMap, clearQueue, getQueueLength } from "@/lib/offlineQueue"
 import { AccountLoginHistoryDialog } from "@/components/AccountLoginHistory";
 import { choose, confirm } from "@/components/ui/confirm";
 import { isAccountLoginHistorySupported } from "@/lib/accountLoginHistory";
+import { useDesktopAccountDisplay } from "@/lib/desktopAccountDisplay";
 import {
   enterMobileLocalMode,
   hasSavedMobileAccountSession,
@@ -351,6 +352,17 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
   // 本机保留着账号会话时，「登录」只用于换成其他账号；回到原账号走单独的按钮。
   const accountLoginLabel = savedAccountSession ? t("sidebar.loginOtherAccount") : t("sidebar.loginAndSync");
   const accountLoginShortLabel = savedAccountSession ? t("sidebar.loginOtherAccountShort") : t("sidebar.loginAndSync");
+  const cachedUsername = (() => {
+    try { return localStorage.getItem("nowen-self-username"); } catch { return null; }
+  })();
+  const desktopAccountDisplay = useDesktopAccountDisplay({
+    enabled: isDesktopApp() && !localDeviceMode,
+    username: cachedUsername,
+    t,
+  });
+  const accountHistoryButtonTitle = desktopAccountDisplay
+    ? `${t("auth.loginHistory.title")} · ${desktopAccountDisplay.label}`
+    : (showLabel ? undefined : t("auth.loginHistory.title"));
 
   const railWidthClass = showLabel ? "w-16" : "w-12";
   // nowen-press：颜色过渡 + 按下轻微缩放（motion.css，减少动态效果时不缩放）。
@@ -530,7 +542,7 @@ export default function NavRail({ variant = "desktop", notificationCount = 0 }: 
           <button
             data-mobile-drawer-rail-item=""
             onClick={() => setLoginHistoryOpen(true)}
-            title={showLabel ? undefined : t("auth.loginHistory.title")}
+            title={accountHistoryButtonTitle}
             aria-label={t("auth.loginHistory.title")}
             className={cn(itemBaseClass, "text-tx-tertiary hover:bg-app-hover hover:text-accent-primary")}
           >

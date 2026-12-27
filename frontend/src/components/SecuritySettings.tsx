@@ -28,6 +28,7 @@ import { useTranslation } from "react-i18next";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { api, broadcastAuthChanged, withSudo } from "@/lib/api";
 import { getAppInfo } from "@/lib/desktopBridge";
+import { useDesktopAccountDisplay } from "@/lib/desktopAccountDisplay";
 import { MOTION_EASE } from "@/lib/motion";
 import {
   confirm as confirmDialog,
@@ -130,6 +131,16 @@ export default function SecuritySettings() {
   }, []);
 
   const isManagedDesktop = isFullLocalDesktop && currentUsername === "desktop";
+  const desktopDisplay = useDesktopAccountDisplay({
+    enabled: isManagedDesktop,
+    username: currentUsername,
+    t,
+  });
+  const accountBadgeText = isManagedDesktop
+    ? (desktopDisplay?.label || t("desktopSyncPanel.accountDisplay.localOnly"))
+    : currentUsername
+      ? `@${currentUsername}`
+      : null;
 
   const scrollToSection = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -162,9 +173,17 @@ export default function SecuritySettings() {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-bold text-tx-primary">{t("securitySettings.overview.title")}</span>
-              {currentUsername && (
-                <span className="inline-flex items-center rounded-full border border-rose-500/20 bg-rose-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-rose-600 dark:text-rose-300">
-                  @{currentUsername}
+              {accountBadgeText && (
+                <span
+                  data-security-account-badge
+                  className="inline-flex items-center rounded-full border border-rose-500/20 bg-rose-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-rose-600 dark:text-rose-300"
+                >
+                  {accountBadgeText}
+                </span>
+              )}
+              {isManagedDesktop && desktopDisplay?.libraryLabel && (
+                <span className="inline-flex items-center rounded-full border border-indigo-500/20 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-600 dark:text-indigo-300">
+                  {desktopDisplay.libraryLabel}
                 </span>
               )}
             </div>

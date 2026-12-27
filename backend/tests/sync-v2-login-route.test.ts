@@ -410,3 +410,50 @@ test("DCC-006: 旧接口不能伪报账号或在原库保存另一个账号的�
   assert.equal(getRemoteCredential(profileId)?.token, "a");
   assert.deepEqual(db.prepare("SELECT * FROM sync_profiles WHERE localUserId=?").all(localId), before);
 });
+
+test("lite-migration 成功后持久化远端 @username，且 /settings 暴露引擎状态与错误字段", async (t) => {
+  const { stopSyncEngine } = await import("../src/sync/runtime");
+  t.after(() => {
+    stopSyncEngine();
+    globalThis.fetch = originalFetch;
+  });
+  const db = getDb();
+  const localId = "migration-display-user";
+  db.prepare("INSERT OR IGNORE INTO users (id, username, passwordHash, role) VALUES (?, ?, 'x', 'admin')").run(localId, localId);
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.endsWith("/api/me")) return Response.json({ id: "remote-zhangsan", username: "zhangsan" });
+    if (url.endsWith("/api/version")) return Response.json({ serverInstanceId: "nas-display-1" });
+    if (url.includes("/api/sync/v2/plan")) {
+      return Response.json({ serverSequence: 1, minAvailableSequence: 0, resetRequired: false, notebookCount: 0, noteCount: 0, tagCount: 0 });
+    }
+    if (url.includes("/api/sync/v2/snapshot")) {
+      return Response.json({ snapshotSequence: 1, items: [], nextCursor: null });
+    }
+    if (url.includes("/api/sync/v2/changes")) {
+      return Response.json({ serverSequence: 1, nextSequence: 1, hasMore: false, resetRequired: false, items: [] });
+    }
+    if (url.includes("/api/sync/v2/ack")) return Response.json({ ok: true });
+    if (url.includes("/api/sync/v2/scopes")) return Response.json({ items: [] });
+    return Response.json({ error: "unexpected " + url }, { status: 404 });
+  }) as typeof fetch;
+
+  const migration = await app.request("/api/sync/local/lite-migration", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-User-Id": localId },
+    body: JSON.stringify({ serverUrl: "https://nas-display.test", token: "tok-zhangsan" }),
+  });
+  assert.equal(migration.status, 200);
+  const progress = await migration.json() as any;
+  assert.equal(progress.stage, "complete");
+
+  const settingsRes = await app.request("/api/sync/local/settings", {
+    headers: { "X-User-Id": localId },
+  });
+  assert.equal(settingsRes.status, 200);
+  const settings = await settingsRes.json() as any;
+  assert.equal(settings.activeProfile?.name, "@zhangsan");
+  assert.equal(settings.activeProfile?.remoteUserId, "remote-zhangsan");
+  assert.ok(["disabled", "idle", "syncing", "offline", "error", "conflict"].includes(settings.engineState));
+  assert.ok(settings.lastError === null || typeof settings.lastError === "string");
+});

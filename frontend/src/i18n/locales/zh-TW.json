@@ -2179,6 +2179,18 @@
     "replicaRole": "我的權限 · {{role}} · 成員請至伺服器查看",
     "replicaMembers": "請至伺服器查看擁有者和成員",
     "rerunNotice": "正在同步，已要求在本輪結束後再檢查一次。",
+    "accountDisplay": {
+      "localOnly": "本機模式",
+      "localSync": "本機同步",
+      "localOffline": "離線使用",
+      "onlineDirect": "線上模式",
+      "authExpired": "需要重新登入",
+      "syncError": "同步異常",
+      "localOnlyHint": "筆記僅保存在此裝置",
+      "separateLibrary": "獨立本機庫",
+      "withAccount": "{{account}} · {{status}}",
+      "withLibrary": "{{account}} · 獨立本機庫"
+    },
     "stages": {
       "pending": "準備開始首次同步…",
       "preparing": "正在連線伺服器並準備同步基線…",

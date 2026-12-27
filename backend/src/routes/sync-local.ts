@@ -232,6 +232,7 @@ app.get("/settings", (c) => {
   }));
   const active = profiles.find((profile) => profile.enabled) || null;
   const engine = ownEngine(c);
+  const engineStatus = engine?.getStatus() ?? null;
   let libraryBlocked = false;
   if (active) {
     try { assertLibraryOwner(db, { ...active, localUserId: userId }); }
@@ -243,7 +244,7 @@ app.get("/settings", (c) => {
   const credentialPresent = active && !libraryBlocked ? hasRemoteCredential(active.id, active.serverUrl, active.remoteUserId) : false;
   const authorizationState = !credentialPresent
     ? "missing"
-    : engine?.getStatus().lastError === "AUTH_EXPIRED"
+    : engineStatus?.lastError === "AUTH_EXPIRED"
       ? "expired"
       : "ready";
 
@@ -260,6 +261,8 @@ app.get("/settings", (c) => {
     authorized: authorizationState === "ready",
     authorizationState,
     engineRunning: engine !== null,
+    engineState: engineStatus?.state ?? "disabled",
+    lastError: engineStatus?.lastError ?? null,
   });
 });
 
@@ -792,8 +795,9 @@ app.post("/lite-migration", async (c) => {
     const identityResponse = await requestIdentity(token);
     if (!identityResponse.ok) throw new SyncError(classifyHttpStatus(identityResponse.status),
       identityResponse.status === 401 ? '请先重新登录原服务器账号' : `服务器身份核验失败（HTTP ${identityResponse.status}），原数据已保留`);
-    const identity = await identityResponse.json() as {id?: string};
+    const identity = await identityResponse.json() as {id?: string; username?: string};
     if (typeof identity.id !== 'string' || !identity.id) throw new SyncError('INVALID_PAYLOAD', '无法核验迁移账号');
+    const remoteUsername = typeof identity.username === "string" ? identity.username.trim().slice(0, 100) : "";
     const serverInstanceId = await readServerInstanceId(normalized);
     assertLibraryOwner(db, { serverUrl: normalized, remoteUserId: identity.id, localUserId: userId, serverInstanceId });
     const previousProgress = getLiteMigrationProgress(db, userId);
@@ -848,6 +852,10 @@ app.post("/lite-migration", async (c) => {
 
     // 迁移成功后保存凭据并启动引擎，用户无需再手动连接一次。
     if (progress.stage === "complete" && progress.profileId) {
+      if (remoteUsername) {
+        db.prepare("UPDATE sync_profiles SET name = ? WHERE id = ? AND remoteUserId = ?")
+          .run("@" + remoteUsername, progress.profileId, identity.id);
+      }
       saveRemoteCredential({
         profileId: progress.profileId,
         serverUrl: normalized,
