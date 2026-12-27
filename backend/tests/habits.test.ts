@@ -189,6 +189,12 @@ test("client checkin date drives list today status and stats streak", async () =
     assert.equal(stats.json.currentStreak, 2);
     assert.equal(stats.json.successCount, 1);
     assert.equal(stats.json.partialCount, 1);
+
+    // Standalone MCP clients before v1.6.7 sent date instead of checkinDate.
+    assert.equal((await requestJson("GET", `/habits?date=${previousDate}`)).json[0].todayStatus, "success");
+    assert.equal((await requestJson("GET", `/habits/stats?date=${clientDate}`)).json.currentStreak, 2);
+    const explicit = await requestJson("GET", `/habits/stats?checkinDate=${previousDate}&date=${clientDate}`);
+    assert.equal(explicit.json.currentStreak, 1);
 });
 
 test("checkin history filters by date range", async () => {

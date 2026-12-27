@@ -929,6 +929,7 @@
         { "file": "backend/tests/mcp-oauth.test.ts", "case": "DCC-006: ChatGPT OAuth binds PKCE, account, resource, notebook grants and rotating credentials" },
         { "file": "backend/tests/mcp-embedded.test.ts", "case": "DCC-006: embedded MCP isolates concurrent credentials, notebook grants and revocation" },
         { "file": "backend/tests/mcp-embedded.test.ts", "case": "DCC-006: MCP connection expiry persists permanent and custom grants without allowing PAT self-management" },
+        { "file": "backend/tests/mcp-embedded.test.ts", "case": "DCC-006: MCP habit dates and ranges only count the authorized personal check-ins" },
         { "file": "backend/tests/mcp-embedded.test.ts", "case": "DCC-006: restricted MCP grants support multiple selected notebooks without widening user or task access" },
         { "file": "backend/tests/mcp-team-space.test.ts", "case": "DCC-006: token notebook options group spaces and cap read-only team roles" },
         { "file": "backend/tests/mcp-team-space.test.ts", "case": "DCC-006: token creation only delegates the caller's current team permission" },

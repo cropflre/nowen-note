@@ -88,7 +88,7 @@ function normalizeCheckinDate(raw: unknown): string | null {
 }
 
 function getQueryCheckinDate(c: Context): string | null {
-    return normalizeCheckinDate(c.req.query("checkinDate") ?? c.req.query("today"));
+    return normalizeCheckinDate(c.req.query("checkinDate") ?? c.req.query("today") ?? c.req.query("date"));
 }
 
 function invalidDate(c: Context) {

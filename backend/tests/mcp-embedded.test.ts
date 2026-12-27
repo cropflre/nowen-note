@@ -57,6 +57,7 @@ test("DCC-006: embedded MCP isolates concurrent credentials, notebook grants and
     app.use("/api/*", enforceApiTokenAccess);
     app.route("/api/mcp", createMcpSettingsRouter(request => app.fetch(request)));
     app.route("/api/notebooks", notebooks);
+    app.route("/api/habits", (await import("../src/routes/habits")).default);
     app.route("/api/notes", notes);
     const { default: tokenRoutes } = await import("../src/routes/tokens");
     app.route("/api/tokens", tokenRoutes);
@@ -124,6 +125,29 @@ test("DCC-006: embedded MCP isolates concurrent credentials, notebook grants and
     assert.equal(initialized.status, 200, await initialized.clone().text());
     assert.equal((await initialized.json() as any).result.serverInfo.name, "nowen-note");
     assert.equal((await rpc(tokens.a, "tools/list")).status, 200);
+    await t.test("DCC-006: MCP habit dates and ranges only count the authorized personal check-ins", async () => {
+      const reader = "nkn_embedded-habit-reader-12345678";
+      db.prepare(`INSERT INTO api_tokens (id,userId,name,tokenHash,scopes,resourceMode)
+        VALUES ('habit-reader','mcp-a','habits',?,'["tasks:read"]','restricted')`).run(hashApiToken(reader));
+      db.exec(`INSERT INTO habits (id,userId,title) VALUES ('ha','mcp-a','Read'), ('hb','mcp-b','Walk');
+        INSERT INTO habit_checkins (id,habitId,userId,checkinDate,status) VALUES
+          ('a1','ha','mcp-a','2026-12-30','success'), ('a2','ha','mcp-a','2026-12-31','success'),
+          ('a3','ha','mcp-a','2027-01-01','success'), ('b1','hb','mcp-b','2027-01-01','success');`);
+      const read = async (name: string, args: Record<string, string>) => {
+        const result = await tool(reader, name, args);
+        assert.equal(result.isError, undefined, JSON.stringify(result));
+        return JSON.parse(result.content[0].text);
+      };
+      const date = "2027-01-01";
+      const habits = await read("nowen_list_habits", { date });
+      assert.equal(habits.length, 1);
+      assert.equal(habits[0].todayCheckinDate, date);
+      assert.equal(habits[0].todayStatus, "success");
+      assert.equal((await read("nowen_get_habit_stats", { date })).currentStreak, 3);
+      assert.equal((await read("nowen_get_habit_stats", { from: date, to: date })).totalCheckins, 1);
+      assert.equal((await read("nowen_get_habit_stats", { from: "2020-01-01", to: "2020-01-31" })).totalCheckins, 0);
+      assert.equal((await tool(tokens.a, "nowen_get_habit_stats", { date })).isError, true);
+    });
     await t.test("server-side MCP probe validates same-user PAT across LAN/public origins without bypassing ACL", async () => {
       const probe = (body: unknown, bearer = "admin-session", origin = "http://192.168.1.1:3001") => app.request("http://192.168.1.1:3001/api/mcp/probe", {
         method: "POST",
