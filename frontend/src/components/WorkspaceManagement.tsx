@@ -245,6 +245,9 @@ export default function WorkspaceManagement() {
                         </div>
                       )}
                       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        {w.ownerId?.startsWith("sync-remote-") ? (
+                          <span className="text-tx-secondary">{t("desktopSyncPanel.replicaMembers")}</span>
+                        ) : <>
                         <span className="truncate rounded-full bg-app-surface px-2.5 py-0.5 font-medium text-tx-secondary ring-1 ring-app-border/60">
                           {t("workspaceManagement.colOwner")}:{" "}
                           {w.ownerName ||
@@ -258,6 +261,7 @@ export default function WorkspaceManagement() {
                           {t("workspaceManagement.colMembers")}:{" "}
                           {t("workspaceManagement.members", { count: w.memberCount ?? 0 })}
                         </span>
+                        </>}
                         <span className="rounded-full bg-sky-500/10 px-2.5 py-0.5 font-semibold text-sky-700 dark:text-sky-300">
                           {t("workspaceManagement.colNotebooks")}:{" "}
                           {t("workspaceManagement.notebooks", { count: w.notebookCount ?? 0 })}

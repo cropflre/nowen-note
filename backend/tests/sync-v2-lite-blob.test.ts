@@ -275,13 +275,13 @@ test("已完成的迁移重复调用直接返回，不产生网络请求", async
   const remote = new FakeRemote();
   seedRemote(remote, 2);
 
-  await runLiteMigration({ db: db(), remoteUrl: REMOTE, userId: USER_ID, client: remote as never });
+  await runLiteMigration({ db: db(), remoteUrl: REMOTE, userId: USER_ID, remoteUserId: "original-account", client: remote as never });
   const planCallsAfterFirst = remote.planCalls;
 
   const again = await runLiteMigration({
     db: db(),
     remoteUrl: REMOTE,
-    userId: USER_ID,
+    userId: USER_ID, remoteUserId: "original-account",
     client: remote as never,
   });
   assert.equal(again.stage, "complete");

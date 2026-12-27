@@ -44,6 +44,7 @@ interface WorkspaceSwitcherProps {
 
 function workspaceSubtitle(t: TFunction, workspace: Workspace): string {
   const role = workspace.role ? t(`workspaceMembers.roles.${workspace.role}`) : t("workspaceSwitcher.member");
+  if (workspace.ownerId?.startsWith("sync-remote-")) return t("desktopSyncPanel.replicaRole", { role });
   return workspace.memberCount == null
     ? role
     : `${role} · ${t("workspaceMembers.membersCount", { count: workspace.memberCount })}`;

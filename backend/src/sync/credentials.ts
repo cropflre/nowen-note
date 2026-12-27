@@ -145,6 +145,22 @@ export function refreshRemoteCredential(
     if (!stored?.refreshToken) return null;
 
     const refreshed = await exchangeRemoteRefreshToken(stored.serverUrl, stored.refreshToken, fetchImpl);
+    if (refreshed && stored.remoteUserId) {
+      // 旧客户端可能单独提供 refreshToken。核实续期身份后才允许重放原请求。
+      let me: Response;
+      try {
+        me = await fetchImpl(stored.serverUrl + "/api/me", {
+          headers: { Authorization: "Bearer " + refreshed.token },
+          redirect: "manual", signal: AbortSignal.timeout(10_000),
+        });
+      } catch {
+        throw new SyncError("NETWORK_UNAVAILABLE", "无法连接服务器核验续期账号");
+      }
+      if (me.status === 401 || me.status === 403) return null;
+      if (!me.ok) throw redirectError(me) ?? new SyncError("SERVER_ERROR", "无法核验续期账号");
+      const identity = await me.json().catch(() => null) as { id?: unknown } | null;
+      if (identity?.id !== stored.remoteUserId) return null;
+    }
     const current = getRemoteCredential(profileId);
     // 续期在途时退出或重新登录，旧响应不能覆盖当前凭据。
     if (current?.token !== stored.token || current.refreshToken !== stored.refreshToken
@@ -191,15 +207,16 @@ export function clearRemoteCredential(profileId: string): void {
 }
 
 /** 是否已为该 Profile 授权。UI 用它区分"未连接"与"令牌过期"。 */
-export function hasRemoteCredential(profileId: string, serverUrl: string): boolean {
-  return endpointCredentials(profileId, serverUrl) !== null;
+export function hasRemoteCredential(profileId: string, serverUrl: string, remoteUserId?: string | null): boolean {
+  return endpointCredentials(profileId, serverUrl, remoteUserId) !== null;
 }
 
 // 换址后仍在收尾的旧请求，不能读到新地址的令牌（包括并发续期的结果）。
-export function endpointCredentials(profileId: string, serverUrl: string) {
+export function endpointCredentials(profileId: string, serverUrl: string, remoteUserId?: string | null) {
   const endpoint = serverUrl.replace(/\/+$/, "");
   const read = () => {
     const stored = getRemoteCredential(profileId);
+    if (remoteUserId !== undefined && (!remoteUserId || stored?.remoteUserId !== remoteUserId)) return null;
     return stored?.serverUrl === endpoint ? stored : null;
   };
   const stored = read();
@@ -227,8 +244,9 @@ export function endpointCredentials(profileId: string, serverUrl: string) {
 export function createRemoteClientForProfile(
   profileId: string,
   serverUrl: string,
+  remoteUserId?: string | null,
 ): SyncRemoteClient | null {
-  const stored = endpointCredentials(profileId, serverUrl);
+  const stored = endpointCredentials(profileId, serverUrl, remoteUserId);
   if (!stored) return null;
   const credentials: RemoteCredentials = {
     serverUrl: serverUrl.replace(/\/+$/, ""),
@@ -250,9 +268,9 @@ export function createRemoteClientForProfile(
 export function createBlobClientForProfile(
   profileId: string,
   serverUrl: string,
-  options: { timeoutMs?: number } = {},
+  options: { timeoutMs?: number; remoteUserId?: string | null } = {},
 ): SyncBlobClient | null {
-  const stored = endpointCredentials(profileId, serverUrl);
+  const stored = endpointCredentials(profileId, serverUrl, options.remoteUserId);
   if (!stored) return null;
   return new SyncBlobClient({
     serverUrl: serverUrl.replace(/\/+$/, ""),

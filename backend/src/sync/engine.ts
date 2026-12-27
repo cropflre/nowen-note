@@ -374,6 +374,8 @@ export class SyncEngine {
   // 状态查询（设置页诊断信息）
   // -------------------------------------------------------------------------
 
+  isSyncing(): boolean { return this.running; }
+
   getStatus(): SyncEngineStatus {
     const conflicts = countUnresolvedConflicts(this.db,this.profileId);
     const cursor = getSyncState(this.db, this.profileId, SYNC_PERSONAL_SCOPE_KEY);

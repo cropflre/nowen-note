@@ -17,7 +17,8 @@ import {
 import { OfflineAvailability } from "./OfflineAvailability";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { DESKTOP_SYNC_CHANGED_EVENT, notifyDesktopSyncChanged } from "@/lib/desktopSyncEvents";
-import { isDesktop } from "@/lib/desktopBridge";
+import { allNoteSavesSettled } from "@/lib/noteSaves";
+import { getAccountLibraries, isDesktop, type LibraryCatalog } from "@/lib/desktopBridge";
 import { isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 import { buildSyncDiagnosticReport } from "@/lib/syncDiagnosticReport";
 import * as syncLocalApi from "@/lib/syncLocalApi";
@@ -78,6 +79,54 @@ export function SyncSettingsPanel({ onQueueBlocked }: { onQueueBlocked?: (blocke
   const [confirmServerSwitch, setConfirmServerSwitch] = useState(false);
   const [copiedDiagnostic, setCopiedDiagnostic] = useState(false);
   const [bootstrapStage, setBootstrapStage] = useState<SyncBootstrapProgress["status"] | null>(null);
+
+  const [catalog, setCatalog] = useState<LibraryCatalog | null>(null);
+  const [separate, setSeparate] = useState(false);
+  const library = catalog?.libraries.find(item => item.id === catalog.activeId);
+
+  useEffect(() => {
+    if (!settings?.supportsAccountLibraries) return;
+    let cancelled = false;
+    void getAccountLibraries()?.list().then(result => {
+      if (cancelled || !result) return;
+      setCatalog(result);
+      const current = result.libraries.find(item => item.id === result.activeId);
+      if (current) {
+        setServerUrl(value => value || current.serverUrl);
+        setUsername(value => value || current.username);
+      }
+    }).catch(() => { if (!cancelled) setError(t("desktopSyncPanel.libraryError")); });
+    return () => { cancelled = true; };
+  }, [settings?.supportsAccountLibraries, t]);
+
+  const switchLibrary = async (target: string | syncLocalApi.AccountLibrary) => {
+    setAction("login");
+    setError(null);
+    setNotice(null);
+    try {
+      window.dispatchEvent(new CustomEvent("nowen:before-note-switch"));
+      await allNoteSavesSettled();
+      const result = await getAccountLibraries()?.switchTo(target);
+      if (result?.current) setNotice(t("desktopSyncPanel.currentLibrary"));
+      else if (!result?.ok && !result?.canceled) setError(t("desktopSyncPanel.libraryError"));
+    } catch {
+      setError(t("desktopSyncPanel.libraryError"));
+    } finally {
+      setAction(null);
+    }
+  };
+
+  const toggleSeparate = () => {
+    setError(null);
+    setNotice(null);
+    setPassword("");
+    setTwoFactorCode("");
+    setTwoFactorTicket("");
+    setConfirmServerSwitch(false);
+    setUsername(separate ? library?.username || "" : "");
+    setServerUrl(settings?.activeProfile?.serverUrl || settings?.profiles[0]?.serverUrl || library?.serverUrl || "");
+    setSeparate(!separate);
+  };
 
   const reload = useCallback(async () => {
     try {
@@ -179,6 +228,7 @@ export function SyncSettingsPanel({ onQueueBlocked }: { onQueueBlocked?: (blocke
 
   const normalizedTargetUrl = normalizeSyncServerInput(serverUrl).replace(/\/+$/, "").toLowerCase();
   const switchedFromProfile = (() => {
+    if (separate) return null;
     const localNotes = settings?.localNoteCount ?? 0;
     if (!localNotes || !/^https?:\/\//i.test(normalizedTargetUrl)) return null;
     const syncedProfiles = (settings?.profiles || []).filter((p) => Boolean(p.remoteUserId || p.enabled));
@@ -214,9 +264,10 @@ export function SyncSettingsPanel({ onQueueBlocked }: { onQueueBlocked?: (blocke
     setError(null);
     setNotice(null);
     try {
-      const result = await loginSyncServer(twoFactorTicket
+      const input = twoFactorTicket
         ? { serverUrl: trimmed, ticket: twoFactorTicket, code: twoFactorCode.trim() }
-        : { serverUrl: trimmed, username: username.trim(), password });
+        : { serverUrl: trimmed, username: username.trim(), password };
+      const result = separate ? await syncLocalApi.prepareAccountLibrary(input) : await loginSyncServer(input);
       if (result.requiresTwoFactor) {
         setTwoFactorTicket(result.ticket);
         setTwoFactorCode("");
@@ -226,6 +277,11 @@ export function SyncSettingsPanel({ onQueueBlocked }: { onQueueBlocked?: (blocke
       setPassword("");
       setTwoFactorTicket("");
       setTwoFactorCode("");
+      if ("library" in result) {
+        await switchLibrary(result.library);
+        return;
+      }
+      if (separate) throw new Error(t("desktopSyncPanel.libraryError"));
       if (result.bootstrapRequired) {
         await bootstrap();
       } else {
@@ -310,9 +366,12 @@ export function SyncSettingsPanel({ onQueueBlocked }: { onQueueBlocked?: (blocke
     try {
       const result = await triggerSyncNow();
       notifyWorkspaceSyncRefresh("sync-now");
+      const pending = result.status?.pendingMutations ?? result.status?.pendingCount ?? 0;
       if (!result.engineRunning && result.message) {
         setNotice(t("desktopSyncPanel.notEnabledNotice"));
-      } else if (result.inProgress) {
+      } else if (result.rerunRequested) {
+        setNotice(t("desktopSyncPanel.rerunNotice"));
+      } else if (result.inProgress || result.status?.state === "syncing") {
         setNotice(t("desktopSyncPanel.syncRunningNotice"));
       } else if (result.status?.state === "error") {
         const code = result.status.lastError || "SERVER_ERROR";
@@ -321,8 +380,8 @@ export function SyncSettingsPanel({ onQueueBlocked }: { onQueueBlocked?: (blocke
         setNotice(t("desktopSyncPanel.offlineNotice"));
       } else if ((result.status?.conflictCount ?? 0) > 0) {
         setNotice(t("desktopSyncPanel.conflictNotice", { count: result.status?.conflictCount ?? 0 }));
-      } else if ((result.status?.pendingCount ?? 0) > 0) {
-        setNotice(t("desktopSyncPanel.pendingNotice", { count: result.status?.pendingCount ?? 0 }));
+      } else if (pending > 0) {
+        setNotice(t("desktopSyncPanel.pendingNotice", { count: pending }));
       } else {
         setNotice(t("desktopSyncPanel.syncChecked"));
       }
@@ -488,7 +547,10 @@ export function SyncSettingsPanel({ onQueueBlocked }: { onQueueBlocked?: (blocke
                   </span>
                 </div>
                 {activeProfile ? (
-                  <p className="mt-0.5 break-all text-xs text-muted-foreground">{activeProfile.serverUrl}</p>
+                  <p className="mt-0.5 break-all text-xs text-muted-foreground">
+                    {activeProfile.name?.startsWith("@") && activeProfile.remoteUserId ? activeProfile.name + " · " : ""}
+                    {activeProfile.serverUrl}
+                  </p>
                 ) : null}
               </div>
             </div>
@@ -682,16 +744,38 @@ export function SyncSettingsPanel({ onQueueBlocked }: { onQueueBlocked?: (blocke
           )}
         </div>
 
-        {/* 一步登录表单（仅未授权时显示） */}
-        {showLogin ? (
+        {settings.libraryBlocked && (
+          <p role="alert" className="rounded-lg bg-amber-500/10 p-3 text-xs">{t("desktopSyncPanel.blockedLibrary")}</p>
+        )}
+        {catalog && (
+          <div className="space-y-2 rounded-xl border border-app-border bg-app-surface p-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex min-w-0 flex-wrap items-center gap-2 font-medium">
+                {t("desktopSyncPanel.localLibrary")}
+                <select className="max-w-full rounded-lg border bg-app-surface p-2" disabled={busy || separate}
+                  value={catalog.activeId} onChange={event => void switchLibrary(event.target.value)}>
+                  <option value="default">{t("desktopSyncPanel.defaultLibrary")}</option>
+                  {catalog.libraries.map(item => (
+                    <option key={item.id} value={item.id}>@{item.username} · {item.serverUrl}</option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" onClick={toggleSeparate} disabled={busy} className="rounded-lg border px-3 py-2 hover:bg-muted">
+                {t(separate ? "desktopSyncPanel.cancelLibrary" : "desktopSyncPanel.addLibrary")}
+              </button>
+            </div>
+            <p className="leading-relaxed text-muted-foreground">{t("desktopSyncPanel.libraryHint")}</p>
+          </div>
+        )}
+        {(showLogin && !settings.libraryBlocked) || separate ? (
           <form noValidate className="space-y-3 rounded-xl border border-app-border bg-app-surface p-4" onSubmit={(event) => { event.preventDefault(); void handleConnect(); }}>
             <div className="space-y-1">
               <h4 className="flex items-center gap-2 text-sm font-medium">
                 <Server className="h-4 w-4" />
-                {t("desktopSyncPanel.connectTitle")}
+                {t(separate ? "desktopSyncPanel.addLibrary" : "desktopSyncPanel.connectTitle")}
               </h4>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                {t("desktopSyncPanel.connectHint")}
+                {t(separate ? "desktopSyncPanel.separateHint" : "desktopSyncPanel.connectHint")}
               </p>
             </div>
             <label className="block space-y-1.5 text-xs">
@@ -783,7 +867,7 @@ export function SyncSettingsPanel({ onQueueBlocked }: { onQueueBlocked?: (blocke
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50">
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                {busy ? progressLabel : twoFactorTicket ? t("desktopSyncPanel.verifySync") : t("desktopSyncPanel.loginSync")}
+                {busy ? progressLabel : separate ? t("desktopSyncPanel.verifyLibrary") : twoFactorTicket ? t("desktopSyncPanel.verifySync") : t("desktopSyncPanel.loginSync")}
               </button>
               {twoFactorTicket ? (
                 <button

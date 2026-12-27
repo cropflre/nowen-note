@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
@@ -19,6 +20,7 @@ type Headers = Record<string, string>;
 let nas: TestBackend;
 let desktop: TestBackend;
 let nasPort = 0;
+let carol: Headers;
 let me: { id: string; headers: Headers };
 
 const SYNC = "/api/sync/local";
@@ -153,6 +155,22 @@ test("DCC-003 / DCC-004: 关闭同步期间的修改在重新连接后补传，�
       && (await diagnostics(me.headers)).pendingMutations === 0;
   }, "停用前的笔记应先到达 NAS");
   assert.equal((await desktop.call("POST", `${SYNC}/settings/disable`, me.headers, {})).body.mode, "device-only");
+  const preserved = (await settings(me.headers)).profiles;
+  const prepare = await desktop.call("POST", `${SYNC}/settings/server/login`, me.headers, {
+    serverUrl: nas.origin, username: "nas-carol", password: PASSWORD, independentLibrary: true,
+  });
+  assert.equal(prepare.status, 200);
+  assert.match(prepare.body.library.id, /^[a-f0-9]{64}$/);
+  assert.deepEqual(Object.keys(prepare.body), ["library"]);
+  assert.deepEqual(Object.keys(prepare.body.library).sort(), ["id", "serverUrl", "username"]);
+  assert.deepEqual((await settings(me.headers)).profiles, preserved);
+  const denied = await connect(me.headers, "nas-carol");
+  assert.equal(denied.status, 403, JSON.stringify(denied.body));
+  assert.equal(denied.body.code, "SCOPE_FORBIDDEN");
+  assert.deepEqual((await settings(me.headers)).profiles, preserved);
+  assert.equal((await settings(me.headers)).activeProfile, null);
+  carol = await nas.login("nas-carol");
+  assert.equal(await contentOf(nas, carol, mine.id), null);
   const created = await createNote(desktop, me.headers, "停用期间新建", "停用期间新建的正文");
   await editNote(desktop, me.headers, mine.id, "停用期间第一次修改");
   await editNote(desktop, me.headers, mine.id, "停用期间第二次修改");
@@ -181,7 +199,7 @@ test("DCC-003 / DCC-004: 关闭同步期间的修改在重新连接后补传，�
 
 test("DCC-006: 同一台电脑上的两个本机账号互相看不到同步配置，数据也不会混进对方的远端账号", async () => {
   const alice = await nas.login("nas-alice");
-  const carol = await nas.login("nas-carol");
+
   const bob = await desktop.login("bob");
   assert.equal((await settings(me.headers)).mode, "server");
   const before = { credentials: fs.readFileSync(credentialsFile, "utf8"), profiles: desktop.database().prepare("SELECT * FROM sync_profiles").all() };
@@ -323,4 +341,70 @@ test("DCC-006: 不合规的服务器地址和重定向在带出凭据之前被�
   }
   assert.equal((await settings(me.headers)).activeProfile.serverUrl, nas.origin, "失败的连接不能改动现有同步关系");
   assert.doesNotMatch(desktop.output(), new RegExp(`${PASSWORD}|remote-token|鲍勃的私人正文`));
+});
+
+test("DCC-006: 独立账号库重启后只收发自己的正文和附件，切回后原库仍可用", async () => {
+  const { openLibraries } = createRequire(path.join(__dirname, "../package.json"))("../electron/accountLibraries.js");
+  const folder = fs.mkdtempSync(path.join(root, "libraries-"));
+  const server = await startBackend({ directory: folder });
+  let client: TestBackend | undefined;
+  try {
+    addUsers(server.database(), [{ id: "first" }, { id: "second" }]);
+    const original = await server.login("first");
+    const note = await createNote(server, original, "原笔记", "原正文");
+    const bytes = Buffer.from("first library only");
+    const file = await server.upload(original, note.id, "private.bin", bytes);
+    const content = `原正文 ![](/api/attachments/${file})`;
+    await editNote(server, original, note.id, content);
+    const url = `${SYNC}/settings/server/login`;
+    const input = (username: string) => ({ serverUrl: server.origin, username, password: PASSWORD });
+    const prepare = async (username: string) => {
+      const result = await desktop.call("POST", url, me.headers, { ...input(username), independentLibrary: true });
+      assert.equal(result.status, 200);
+      return result.body.library;
+    };
+    const first = await prepare("first");
+    const second = await prepare("second");
+    assert.notEqual(first.id, second.id);
+    async function launch(target: string | { id: string }) {
+      await client?.stop();
+      openLibraries(folder).select(target);
+      const active = openLibraries(folder).active;
+      client = await startBackend({ directory: active.data, desktop: true, env: { NOWEN_DESKTOP_LIBRARY_ID: active.id } });
+      const { headers } = await desktopAccount(client);
+      return { backend: client, headers };
+    }
+    const a = await launch(first);
+    const wrong = await a.backend.call("POST", url, a.headers, input("second"));
+    assert.equal(wrong.status, 403);
+    assert.equal(fs.existsSync(path.join(a.backend.directory, ".sync_credentials.json")), false);
+    const connectLibrary = async ({ backend, headers }: typeof a, username: string) => {
+      assert.equal((await backend.call("POST", url, headers, input(username))).status, 200);
+      const result = await backend.call("POST", `${SYNC}/bootstrap`, headers, {});
+      assert.equal(result.body.status, "ready", JSON.stringify(result.body));
+    };
+    await connectLibrary(a, "first");
+    assert.equal(await contentOf(a.backend, a.headers, note.id), content);
+    await waitFor(async () => (await a.backend.download(a.headers, file))?.equals(bytes) === true, "原库附件应可读");
+    const b = await launch(second);
+    await connectLibrary(b, "second");
+    assert.equal(await contentOf(b.backend, b.headers, note.id), null);
+    assert.equal(await b.backend.download(b.headers, file), null);
+    const other = await createNote(b.backend, b.headers, "另一库", "另一库正文");
+    const otherAuth = await server.login("second");
+    await waitFor(async () => {
+      await b.backend.call("POST", `${SYNC}/sync-now`, b.headers, {});
+      return await contentOf(server, otherAuth, other.id) === "另一库正文";
+    }, "第二个账号应能独立上传");
+    assert.equal(await contentOf(server, otherAuth, note.id), null);
+    assert.equal(await server.download(otherAuth, file), null);
+    const restored = await launch(first.id);
+    assert.equal(await contentOf(restored.backend, restored.headers, note.id), content);
+    assert.ok((await restored.backend.download(restored.headers, file))?.equals(bytes));
+    assert.equal(await contentOf(restored.backend, restored.headers, other.id), null);
+    assert.equal(await contentOf(server, original, other.id), null);
+  } finally {
+    await client?.stop();
+    await server.stop();
+  }
 });

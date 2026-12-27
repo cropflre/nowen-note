@@ -80,5 +80,8 @@ export function handOverLastWords(noteId: string, change?: Partial<Note>): void 
   window.dispatchEvent(new CustomEvent("nowen:before-note-switch", { detail: { noteId } }));
 }
 
+/** 切库前等待所有在途保存，期间有写入失败则取消重启。 */
+export const allNoteSavesSettled = async () => { await queue?.whenAllIdle(); };
+
 /** 等已经交出去的保存都有了结果，成没成都算。 */
 export const noteSavesSettled = async (noteId: string) => { await queue?.whenIdle(noteId); };

@@ -15,11 +15,11 @@ const i18n = createInstance();
 
 
 const mocks = vi.hoisted(() => ({
-  preview: vi.fn(), apply: vi.fn(), settings: vi.fn(), diagnostics: vi.fn(), login: vi.fn(), bootstrap: vi.fn(),
+  prepare: vi.fn(), preview: vi.fn(), apply: vi.fn(), settings: vi.fn(), diagnostics: vi.fn(), login: vi.fn(), bootstrap: vi.fn(),
   disable: vi.fn(), connect: vi.fn(), syncNow: vi.fn(),
 }));
 vi.mock("@/lib/syncLocalApi", () => ({
-  previewTreeQueueRepair: mocks.preview, applyTreeQueueRepair: mocks.apply,
+  prepareAccountLibrary: mocks.prepare, previewTreeQueueRepair: mocks.preview, applyTreeQueueRepair: mocks.apply,
   fetchSyncSettings: mocks.settings, fetchSyncDiagnostics: mocks.diagnostics,
   loginSyncServer: mocks.login, startSyncBootstrap: mocks.bootstrap,
   disableSync: mocks.disable, connectSyncServer: mocks.connect,
@@ -50,7 +50,7 @@ const mount = async () => { await act(async () => root.render(<I18nextProvider i
 const button = (name: string) => [...host.querySelectorAll("button")].find(node => node.textContent === name)!;
 const click = async (name: string) => { await act(async () => button(name).click()); };
 const fill = async (name: string, value: string) => {
-  const input = [...host.querySelectorAll("input")].find(node => node.labels?.[0]?.textContent?.includes(name))!;
+  const input = [...host.querySelectorAll("input")].find(node => node.type !== "checkbox" && node.labels?.[0]?.textContent?.includes(name))!;
   expect(input, `labeled input: ${name}`).toBeTruthy();
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
@@ -65,6 +65,61 @@ const enable = (engineRunning = true) => {
 };
 
 describe("desktop sync settings actions", () => {
+  it("verifies a separate library with 2FA without changing the current binding or passing credentials to Electron", async () => {
+    enable();
+    settings.supportsAccountLibraries = true;
+    const library = { id: "b".repeat(64), username: "bob", serverUrl: profile.serverUrl };
+    const switchTo = vi.fn().mockResolvedValue({ ok: false, canceled: true });
+    const list = vi.fn().mockResolvedValue({ activeId: "default", libraries: [] });
+    vi.stubGlobal("nowenDesktop", { accountLibraries: { list, switchTo } });
+    try {
+      mocks.prepare.mockResolvedValueOnce({ requiresTwoFactor: true, ticket: "ticket", username: "bob" })
+        .mockResolvedValueOnce({ library });
+      await mount();
+      await click("添加独立账号库");
+      await fill("账号", "bob");
+      await fill("密码", "private-password");
+      await submit();
+      expect(switchTo).not.toHaveBeenCalled();
+      await fill("双重验证代码或恢复码", "123456");
+      await submit();
+      expect(mocks.prepare).toHaveBeenLastCalledWith({ serverUrl: profile.serverUrl, ticket: "ticket", code: "123456" });
+      expect(switchTo.mock.calls).toEqual([[library]]);
+      expect(mocks.login).not.toHaveBeenCalled();
+      expect(mocks.bootstrap).not.toHaveBeenCalled();
+      await click("取消添加");
+      expect(host.querySelector("form")).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("prefills only the account name and address in an empty library and can return to the default library", async () => {
+    settings.supportsAccountLibraries = true;
+    const library = { id: "a".repeat(64), username: "alice", serverUrl: profile.serverUrl };
+    const switchTo = vi.fn().mockResolvedValue({ ok: true });
+    const list = vi.fn().mockResolvedValue({ activeId: library.id, libraries: [library] });
+    vi.stubGlobal("nowenDesktop", { accountLibraries: { list, switchTo } });
+    try {
+      await mount();
+      expect([...host.querySelectorAll("form input")].map(node => (node as HTMLInputElement).value))
+        .toEqual([library.serverUrl, library.username, ""]);
+      const select = host.querySelector("select")!;
+      await act(async () => {
+        select.value = "default";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(switchTo).toHaveBeenCalledWith("default");
+      expect(mocks.login).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("shows a requested follow-up check separately from a completed check", async () => {
+    enable();
+    mocks.syncNow.mockResolvedValue({ engineRunning: true, inProgress: true, rerunRequested: true, status: { state: "syncing" } });
+    await mount();
+    await click("立即同步");
+    expect(host.textContent).toContain("已请求在本轮结束后再检查一次");
+  });
+
   it("DCC-004: 目录队列阻塞时展示本机对象和原因，先预览再明确确认，诊断不含标题", async () => {
     enable();
     const issue = { entityId: "notebook:a", title: "新手教程", operation: "delete", reason: "MISSING_DEPENDENCY" };
@@ -299,6 +354,40 @@ describe("desktop sync settings actions", () => {
     await click("立即同步");
     expect(mocks.syncNow).toHaveBeenCalledOnce();
     expect(host.textContent).toContain("已触发一轮同步检查");
+  });
+
+  it("uses the actual engine pendingMutations and reports a cycle already in progress", async () => {
+    enable();
+    mocks.syncNow.mockResolvedValueOnce({ engineRunning: true, status: { state: "idle", pendingMutations: 7 } })
+      .mockResolvedValueOnce({ engineRunning: true, status: { state: "syncing", pendingMutations: 0 } });
+    await mount();
+    await click("立即同步");
+    expect(host.textContent).toContain("仍有 7 条修改等待上传");
+    await click("立即同步");
+    expect(host.textContent).toContain("同步已在后台持续进行");
+  });
+
+  it.each([
+    [{ state: "idle", pendingMutations: 0, pendingCount: 9 }, "已触发一轮同步检查。"],
+    [{ state: "offline", pendingMutations: 2 }, "当前处于离线状态"],
+    [{ state: "conflict", conflictCount: 3, pendingMutations: 1 }, "发现 3 项冲突"],
+  ])("distinguishes completed, offline and conflict results %j", async (status, label) => {
+    enable();
+    mocks.syncNow.mockResolvedValueOnce({ engineRunning: true, status });
+    await mount();
+    await click("立即同步");
+    expect(host.textContent).toContain(label);
+    expect(host.textContent).not.toContain("仍有 9 条修改等待上传");
+  });
+
+  it("does not prompt a mixed library to start reconciling", async () => {
+    enable(false);
+    settings.libraryBlocked = true;
+    settings.authorized = false;
+    await mount();
+    expect(host.textContent).toContain("无法确认原库的唯一同步账号");
+    expect(host.querySelector("form")).toBeNull();
+    expect(mocks.bootstrap).not.toHaveBeenCalled();
   });
 
   it("reports real sync failure from triggerSyncNow instead of showing a misleading success notice", async () => {

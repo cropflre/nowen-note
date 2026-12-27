@@ -56,6 +56,9 @@ const {
   copyDataDir,
   verifyCopiedDataDir,
 } = require("./dataDir");
+const { openLibraries, overlapsLibraryRoot } = require("./accountLibraries");
+let accountLibraries = null;
+let switchingLibrary = false;
 const { buildReleaseDownloadUrl } = require("./updaterPolicy");
 
 // 桌面热更新：由 main-bootstrap.js 里的壳加载器提供（electron/hot-update/）。
@@ -201,17 +204,17 @@ function getUserDataRoot() {
 }
 
 function getUserDataPath() {
-  return getUserDataPathFromRoot(getUserDataRoot());
+  return accountLibraries?.active?.data || getUserDataPathFromRoot(getUserDataRoot());
 }
 
 function getDataDirInfo() {
   const currentPath = getUserDataPath();
-  const defaultPath = getDefaultDataPath(getUserDataRoot());
+  const defaultPath = accountLibraries?.active?.data || getDefaultDataPath(getUserDataRoot());
   return {
     ok: true,
     currentPath,
     defaultPath,
-    isCustom: !!readCustomDataDir(getUserDataRoot()),
+    isCustom: !accountLibraries?.active && !!readCustomDataDir(getUserDataRoot()),
     exists: fs.existsSync(currentPath),
     mode: currentMode,
   };
@@ -253,6 +256,11 @@ function migrateRendererStorage(sourceDir, targetDir) {
 }
 
 function prepareRendererSession(settings) {
+  if (accountLibraries?.active) {
+    currentOfflineCacheDir = accountLibraries.active.browser;
+    currentRendererSession = session.fromPath(currentOfflineCacheDir);
+    return currentRendererSession;
+  }
   const defaultPath = app.getPath("userData");
   let targetPath = settings.offlineCacheDir || defaultPath;
   const migrationSource = settings.offlineCacheMigrationSource;
@@ -727,6 +735,7 @@ async function launchBackend() {
     NODE_ENV: "production",
     PORT: String(backendPort),
     DB_PATH: dbPath,
+    NOWEN_DESKTOP_LIBRARY_ID: typeof accountLibraries !== "undefined" && accountLibraries?.active?.id || "",
     ELECTRON_USER_DATA: userDataPath,
     ELECTRON_LOCAL_ACCOUNT_SECRET: localAccountSecret,
     FRONTEND_DIST: getFrontendDist(),
@@ -1851,6 +1860,9 @@ async function restartBackendAfterMigrationFailure() {
 }
 
 async function migrateDataDir(targetPath) {
+  if (accountLibraries?.active || overlapsLibraryRoot(getUserDataRoot(), targetPath)) {
+    return { ok: false, error: "RESERVED_LIBRARY_DIRECTORY" };
+  }
   if (currentMode === "lite") {
     return { ok: false, error: "LITE_MODE" };
   }
@@ -1957,6 +1969,7 @@ async function promptDataDirOnFirstRunIfNeeded() {
     });
 
     let error = validation.ok ? null : validation.error;
+    if (!error && overlapsLibraryRoot(userDataRoot, targetPath)) error = "INVALID_PATH";
     if (!error) {
       try {
         fs.mkdirSync(validation.resolved, { recursive: true });
@@ -2614,6 +2627,9 @@ function registerAppIpc() {
     if (result.canceled || !result.filePaths.length) return { ok: false, canceled: true };
 
     const targetPath = path.join(result.filePaths[0], "Nowen Note Offline Cache");
+    if (accountLibraries?.active || overlapsLibraryRoot(getUserDataRoot(), targetPath)) {
+      return { ok: false, error: "RESERVED_LIBRARY_DIRECTORY" };
+    }
     const sourcePath = currentOfflineCacheDir || app.getPath("userData");
     if (path.resolve(targetPath) === path.resolve(sourcePath)) {
       return { ok: true, path: targetPath, unchanged: true };
@@ -2733,6 +2749,36 @@ function registerAppIpc() {
       return { ok: res.ok, progress: await res.json().catch(() => ({})) };
     } catch (e) {
       return { ok: false, error: e?.message || String(e) };
+    }
+  });
+
+  const libraryAccess = (event) => accountLibraries && currentRuntime === "local"
+    && !assertMainWindowSender(event) && event.senderFrame === event.sender.mainFrame;
+  ipcMain.removeHandler("app:list-libraries");
+  ipcMain.handle("app:list-libraries", event => libraryAccess(event) ? accountLibraries.list() : null);
+  ipcMain.removeHandler("app:switch-library");
+  ipcMain.handle("app:switch-library", async (event, target) => {
+    if (!libraryAccess(event) || switchingLibrary) return { ok: false };
+    switchingLibrary = true;
+    let committed = false;
+    try {
+      const item = accountLibraries.resolve(target);
+      if (item.id === accountLibraries.list().activeId) return { ok: false, current: true };
+      const name = item.id === "default" ? "默认本地库" : "@" + item.username + " · " + item.serverUrl;
+      const answer = await dialog.showMessageBox(mainWindow, {
+        type: "question", message: "切换本地库并重启？",
+        detail: name + "\n当前库的数据和待传记录会保留，切回后可继续同步。首次使用新库需重新登录同步账号。",
+        buttons: ["取消", "切换并重启"], defaultId: 0, cancelId: 0,
+      });
+      if (answer.response !== 1 || !libraryAccess(event)) return { ok: false, canceled: true };
+      currentRendererSession?.flushStorageData();
+      accountLibraries.select(target);
+      committed = true;
+      setTimeout(() => relaunchApp(), 150);
+      return { ok: true };
+    } finally {
+      // A committed selection is immutable until restart.
+      if (!committed) switchingLibrary = false;
     }
   });
 
@@ -3127,6 +3173,19 @@ async function recoverCompletedLocalMigration() {
 app.whenReady().then(async () => {
   const liteOnly = isLiteOnlyBuild();
 
+  if (!liteOnly && !getDevelopmentBackendUrl()) {
+    try {
+      accountLibraries = openLibraries(getUserDataRoot());
+      if (overlapsLibraryRoot(getUserDataRoot(), getUserDataPathFromRoot(getUserDataRoot()))) {
+        throw new Error("RESERVED_LIBRARY_DIRECTORY");
+      }
+    } catch (err) {
+      dialog.showErrorBox("无法安全打开本地库", "请检查本地库目录和 libraries.json，原文件已保留。\n" + err.message);
+      app.quit();
+      return;
+    }
+  }
+
   // 先读一次模式用于判断是否需要首启目录选择；readSettings 不会创建默认数据目录。
   setSettingsPath(getUserDataPath());
   let settings = readSettings();
@@ -3135,7 +3194,7 @@ app.whenReady().then(async () => {
   currentRuntime = shouldUseLocalRuntime(settings) ? "local" : "remote";
   currentHideMenuBar = !!settings.hideMenuBar;
 
-  await promptDataDirOnFirstRunIfNeeded();
+  if (!accountLibraries?.active) await promptDataDirOnFirstRunIfNeeded();
 
   // 目录选择完成后，再把所有依赖数据目录的模块指向最终路径。
   setSettingsPath(getUserDataPath());
@@ -3428,7 +3487,10 @@ app.whenReady().then(async () => {
     onQuitRequested: () => markQuitting(),
   });
   // 把 userData 路径注入 updater，升级前 DB 备份需要从这里取
-  setUpdaterContext({ getUserDataPath });
+  setUpdaterContext({
+    getUserDataPath,
+    getLibraryDataDirs: () => [getUserDataPathFromRoot(getUserDataRoot()), ...(accountLibraries?.dataDirectories() || [])],
+  });
 
   // 首次启动时传入的 .md 文件（Windows/Linux 命令行）
   handleArgv(process.argv, () => mainWindow);

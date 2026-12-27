@@ -36,6 +36,7 @@ import { runChangeFeedSuppressed } from "./suppression";
 import { applyRemoteChanges, type RemoteEntityPayload } from "./applyLocal";
 import { resolveMissingNoteNotebooks } from "./missingNotebooks";
 import {
+  assertLibraryOwner,
   assertRemoteAccountAvailable,
   belongsToOtherUser,
   claimProfile,
@@ -323,6 +324,7 @@ export interface LiteMigrationOptions {
   /** 本机 Desktop 账号 ID（数据落到这个用户名下）。 */
   userId: string;
   remoteUserId?: string;
+  serverInstanceId?: string | null;
   client: SyncRemoteClient;
   /** 附件二进制通道；缺失时跳过二进制下载，元数据仍会迁移。 */
   blobClient?: SyncBlobClient | null;
@@ -354,7 +356,8 @@ export async function runLiteMigration(
   const pageSize = options.pageSize ?? SYNC_SNAPSHOT_REBUILD_PAGE_SIZE;
 
   ensureStateTable(db);
-  const account = { serverUrl: remoteUrl, remoteUserId: options.remoteUserId ?? null, localUserId: userId };
+  const account = { serverInstanceId: options.serverInstanceId, serverUrl: remoteUrl, remoteUserId: options.remoteUserId ?? null, localUserId: userId };
+  assertLibraryOwner(db, account);
   assertRemoteAccountAvailable(db, account);
   let state = readState(db);
   const previousProfile = state.profileId ? getProfile(db, state.profileId) : null;

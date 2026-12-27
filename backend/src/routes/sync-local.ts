@@ -21,6 +21,9 @@ import {
   toConflictDetail,
 } from "../sync/resolve";
 import {
+  accountLibraryKey,
+  readServerInstanceId,
+  assertLibraryOwner,
   belongsToOtherUser,
   disableAllProfiles,
   getActiveProfile,
@@ -189,6 +192,7 @@ function errorResponse(c: any, error: any) {
   // 结构性失败不是服务端故障：重试没有意义，用 422 让调用方（和访问日志）区分开。
   const status = code === "INVALID_PAYLOAD" ? 400
     : code === "SCOPE_FORBIDDEN" ? 403
+      : code === "VERSION_CONFLICT" ? 409
       : code === "DATA_STRUCTURE" ? 422 : 500;
   return c.json(
     {
@@ -228,7 +232,15 @@ app.get("/settings", (c) => {
   }));
   const active = profiles.find((profile) => profile.enabled) || null;
   const engine = ownEngine(c);
-  const credentialPresent = active ? hasRemoteCredential(active.id, active.serverUrl) : false;
+  let libraryBlocked = false;
+  if (active) {
+    try { assertLibraryOwner(db, { ...active, localUserId: userId }); }
+    catch (err) {
+      if (!(err instanceof SyncError)) throw err;
+      libraryBlocked = true;
+    }
+  }
+  const credentialPresent = active && !libraryBlocked ? hasRemoteCredential(active.id, active.serverUrl, active.remoteUserId) : false;
   const authorizationState = !credentialPresent
     ? "missing"
     : engine?.getStatus().lastError === "AUTH_EXPIRED"
@@ -238,6 +250,8 @@ app.get("/settings", (c) => {
   return c.json({
     // mode 只用于 UI 展示，不是数据源开关。
     mode: active ? "server" : "device-only",
+    supportsAccountLibraries: true,
+    ...(libraryBlocked ? { libraryBlocked } : {}),
     activeProfile: active,
     profiles,
     localNoteCount,
@@ -271,7 +285,7 @@ app.post("/settings/server", async (c) => {
     return c.json({ error: "请求体不是合法 JSON", code: "INVALID_PAYLOAD" }, 400);
   }
 
-  const remoteUserId = typeof body.remoteUserId === "string" ? body.remoteUserId.trim() : null;
+  let remoteUserId = typeof body.remoteUserId === "string" ? body.remoteUserId.trim() || null : null;
   const token = typeof body.token === "string" ? body.token.trim() : "";
   const refreshToken = typeof body.refreshToken === "string" && body.refreshToken.trim()
     ? body.refreshToken.trim()
@@ -280,15 +294,36 @@ app.post("/settings/server", async (c) => {
 
   try {
     const serverUrl = parseServerUrl(body.serverUrl);
+    // 旧客户端可以直接提交令牌。不能信任客户端填写的账号 ID。
+    if (token) {
+      const me = await fetch(serverUrl + "/api/me", {
+        headers: { Authorization: "Bearer " + token }, redirect: "manual", signal: AbortSignal.timeout(10_000),
+      });
+      if (!me.ok) throw redirectError(me) ?? new SyncError("AUTH_EXPIRED", "请重新登录原同步账号");
+      const identity = await me.json() as { id?: string };
+      if (!identity.id || typeof identity.id !== "string" || (remoteUserId && remoteUserId !== identity.id)) {
+        throw new SyncError("SCOPE_FORBIDDEN", "服务器账号与声明不一致");
+      }
+      remoteUserId = identity.id;
+    } else if (remoteUserId) {
+      const known = listProfiles(db).some(p => p.localUserId === userId && p.serverUrl === serverUrl && p.remoteUserId === remoteUserId);
+      if (!known) throw new SyncError("SCOPE_FORBIDDEN", "请先登录以验证同步账号");
+    } else {
+      // 恢复已停用的关系时，使用原账号，不创建一个身份未知的新配置。
+      remoteUserId = listProfiles(db).find(p => p.localUserId === userId && p.serverUrl === serverUrl && p.remoteUserId)?.remoteUserId ?? null;
+    }
+    const verified = token && remoteUserId ? await identifyLoginServer(db, serverUrl, remoteUserId, userId) : null;
     // 已有同服务器同账号的 Profile 就复用，保住它的游标，避免用户重填一次地址就触发全量重拉。
     const { profile, device } = connectProfile(db, {
       serverUrl,
       remoteUserId,
       localUserId: userId,
+      serverInstanceId: verified?.instanceId,
+      previousProfile: verified?.previous,
       name: typeof body.name === "string" && body.name.trim() ? body.name.trim() : undefined,
     });
 
-    // 凭据落在事务之外：它是设备本地文件，不参与数据库事务。
+    // 凭据文件留在当前库，不能从其他库复制。
     // 只有显式传了 token 才写，避免"仅改名字"的请求把已有凭据清掉。
     if (token) {
       saveRemoteCredential({
@@ -321,7 +356,7 @@ app.post("/settings/server", async (c) => {
         enabled: profile.enabled === 1,
       },
       deviceId: device.id,
-      authorized: hasRemoteCredential(profile.id, profile.serverUrl),
+      authorized: hasRemoteCredential(profile.id, profile.serverUrl, profile.remoteUserId),
       engineRunning: engine !== null,
       // 未授权时明确告知 UI 该引导用户登录，而不是让它以为同步已就绪。
       message: engine
@@ -343,6 +378,7 @@ app.post("/settings/server", async (c) => {
 app.post("/settings/server/login", async (c) => {
   let body: {
     serverUrl?: unknown;
+    independentLibrary?: unknown;
     username?: unknown;
     password?: unknown;
     ticket?: unknown;
@@ -432,6 +468,14 @@ app.post("/settings/server/login", async (c) => {
   const userId = c.req.header("X-User-Id") as string;
   try {
     const { instanceId, previous } = await identifyLoginServer(db, serverUrl, remoteUserId, userId);
+    const accountName = typeof payload.user.username === "string" ? payload.user.username.trim().slice(0, 100) : username;
+    if (body.independentLibrary === true) {
+      // 仅返回已核验身份的目录标识。本次授权不落到当前库，目标库重新登录。
+      return c.json({ library: {
+        id: accountLibraryKey(serverUrl, remoteUserId, instanceId),
+        serverUrl, username: accountName || remoteUserId,
+      } });
+    }
     const configured = connectProfile(db, {
       serverUrl,
       remoteUserId,
@@ -440,6 +484,7 @@ app.post("/settings/server/login", async (c) => {
       previousProfile: previous,
       // 凭据文件写入失败时一并回滚地址变更。进程意外退出时客户端还会检查凭据地址。
       beforeCommit: (profile) => {
+        if (accountName) db.prepare("UPDATE sync_profiles SET name=? WHERE id=?").run("@" + accountName, profile.id);
         saveRemoteCredential({ profileId: profile.id, serverUrl, token, refreshToken, remoteUserId });
       },
     });
@@ -451,7 +496,8 @@ app.post("/settings/server/login", async (c) => {
       mode: "server",
       profile: {
         id: configured.profile.id,
-        name: configured.profile.name,
+        name: accountName ? "@" + accountName : configured.profile.name,
+        remoteUserId,
         serverUrl: configured.profile.serverUrl,
         enabled: true,
       },
@@ -465,9 +511,6 @@ app.post("/settings/server/login", async (c) => {
         : "登录授权成功，正在准备首次同步。",
     });
   } catch (error) {
-    if (error instanceof SyncError && (error.code === "VERSION_CONFLICT" || error.code === "SCOPE_FORBIDDEN")) {
-      return c.json({ error: error.message, code: error.code }, error.code === "SCOPE_FORBIDDEN" ? 403 : 409);
-    }
     return errorResponse(c, error);
   }
 });
@@ -524,6 +567,7 @@ app.post("/sync-now", async (c) => {
       });
     }
 
+    const rerunRequested = engine.isSyncing();
     const syncPromise = triggerSyncNow();
     // 防止后台未捕获 rejection（即使超过响应等待窗口仍继续在后台跑完）。
     syncPromise.catch(() => {});
@@ -552,7 +596,12 @@ app.post("/sync-now", async (c) => {
         message: "当前未开启同步，笔记已保存在此设备。",
       });
     }
-    return c.json({ engineRunning: true, status: outcome.status });
+    return c.json({
+      engineRunning: true,
+      ...(rerunRequested ? { rerunRequested: true } : {}),
+      ...(outcome.status.state === "syncing" ? { inProgress: true } : {}),
+      status: outcome.status,
+    });
   } catch (error) {
     return errorResponse(c, error);
   }
@@ -606,7 +655,7 @@ app.post("/bootstrap", async (c) => {
     );
   }
 
-  const client = createRemoteClientForProfile(active.id, active.serverUrl);
+  const client = createRemoteClientForProfile(active.id, active.serverUrl, active.remoteUserId);
   if (!client) {
     return c.json(
       { error: "尚未完成登录授权，无法开始同步对账", code: "AUTH_EXPIRED" },
@@ -615,9 +664,9 @@ app.post("/bootstrap", async (c) => {
   }
 
   const userId = c.req.header("X-User-Id") as string;
-  const device = ensureDevice(db, { profileId: active.id, platform: process.platform });
-
   try {
+    assertLibraryOwner(db, { ...active, localUserId: userId });
+    const device = ensureDevice(db, { profileId: active.id, platform: process.platform });
     const progress = await runBootstrap({
       db,
       profileId: active.id,
@@ -641,7 +690,8 @@ app.post("/bootstrap", async (c) => {
         retryable: failure.retryable,
         diagnostic: failure.diagnostic,
       },
-      failure.code === "DATA_STRUCTURE" ? 422 : 500,
+      failure.code === "SCOPE_FORBIDDEN" ? 403 : failure.code === "VERSION_CONFLICT" ? 409
+        : failure.code === "DATA_STRUCTURE" ? 422 : 500,
     );
   }
 });
@@ -672,6 +722,8 @@ app.post("/bootstrap/reset", (c) => {
   if (!active) {
     return c.json({ error: "尚未选择同步服务器", code: "SYNC_V2_NO_PROFILE" }, 400);
   }
+  try { assertLibraryOwner(db, { ...active, localUserId: c.req.header("X-User-Id") as string }); }
+  catch (error) { return errorResponse(c, error); }
   // 先停引擎：重置后 bootstrapStatus 不再是 ready，引擎不该继续跑。
   stopSyncEngine();
   resetBootstrap(db, active.id);
@@ -742,6 +794,8 @@ app.post("/lite-migration", async (c) => {
       identityResponse.status === 401 ? '请先重新登录原服务器账号' : `服务器身份核验失败（HTTP ${identityResponse.status}），原数据已保留`);
     const identity = await identityResponse.json() as {id?: string};
     if (typeof identity.id !== 'string' || !identity.id) throw new SyncError('INVALID_PAYLOAD', '无法核验迁移账号');
+    const serverInstanceId = await readServerInstanceId(normalized);
+    assertLibraryOwner(db, { serverUrl: normalized, remoteUserId: identity.id, localUserId: userId, serverInstanceId });
     const previousProgress = getLiteMigrationProgress(db, userId);
     const switchingCompletedSource = previousProgress.stage === "complete"
       && Boolean(previousProgress.remoteUrl && previousProgress.remoteUrl !== normalized);
@@ -775,6 +829,7 @@ app.post("/lite-migration", async (c) => {
       db,
       remoteUrl: normalized,
       userId,
+      serverInstanceId,
       remoteUserId: identity.id,
       client: new SyncRemoteClient(
         { serverUrl: normalized, token: currentToken },
@@ -814,7 +869,8 @@ app.post("/lite-migration", async (c) => {
         retryable: failure.retryable,
         diagnostic: failure.diagnostic,
       },
-      failure.code === "DATA_STRUCTURE" ? 422 : 500,
+      failure.code === "SCOPE_FORBIDDEN" ? 403 : failure.code === "VERSION_CONFLICT" ? 409
+        : failure.code === "DATA_STRUCTURE" ? 422 : 500,
     );
   } finally {
     migrationsInFlight.delete(db);
@@ -929,7 +985,7 @@ app.get("/diagnostics", async (c) => {
     // 首先要能区分是引擎没跑、没授权，还是推送失败。
     engineRunning: engineStatus !== null,
     engineStatus,
-    authorized: active ? hasRemoteCredential(active.id, active.serverUrl) : false,
+    authorized: active ? hasRemoteCredential(active.id, active.serverUrl, active.remoteUserId) : false,
     scopes: active
       ? listWorkspaceScopeStates(db, active.id).map((scope) => ({
         ...scope,

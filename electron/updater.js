@@ -75,6 +75,7 @@ let ctx = {
 };
 
 function setUpdaterContext(next) {
+  if (typeof next?.getLibraryDataDirs === "function") ctx.getLibraryDataDirs = next.getLibraryDataDirs;
   if (next && typeof next.getUserDataPath === "function") {
     ctx.getUserDataPath = next.getUserDataPath;
   }
@@ -223,13 +224,13 @@ function backupDatabaseBeforeUpdate() {
   if (backupPrepared) return;
   backupPrepared = true;
   try {
-    const targetDir = createPreUpdateBackup({
-      dataDir: ctx.getUserDataPath?.(),
-      fromVersion: app.getVersion(),
-      toVersion: state.version,
-      reason: "installer",
-    });
-    if (targetDir) console.log("[updater] 升级前数据快照已创建", targetDir);
+    const dirs = ctx.getLibraryDataDirs?.() || [ctx.getUserDataPath?.()];
+    for (const dataDir of dirs) {
+      const targetDir = createPreUpdateBackup({
+        dataDir, fromVersion: app.getVersion(), toVersion: state.version, reason: "installer",
+      });
+      if (targetDir) console.log("[updater] 升级前数据快照已创建", targetDir);
+    }
   } catch (error) {
     // 备份失败不静默，但也不能把已验证通过的更新变成启动阻断。
     console.warn("[updater] 升级前备份失败：", sanitizeError(error));

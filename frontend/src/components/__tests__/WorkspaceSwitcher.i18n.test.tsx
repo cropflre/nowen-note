@@ -80,6 +80,15 @@ describe("workspace switcher localizes dropdown and create/join dialogs", () => 
     await act(async () => button.click());
   };
 
+  it("shows the local role instead of counting a single replica as the whole team", async () => {
+    mocks.getWorkspaces.mockResolvedValue([{ id: "team", name: "NAS", ownerId: "sync-remote-owner", role: "editor", memberCount: 1 }]);
+    await i18n.changeLanguage("zh-CN");
+    await render();
+    await openDropdown();
+    expect(host.textContent).toContain("成员请在服务器查看");
+    expect(host.textContent).not.toContain(i18n.t("workspaceMembers.membersCount", { count: 1 }));
+  });
+
   it.each(cases)("opens localized create and join dialogs in %s without making any mutation", async (language, createLabel, joinLabel) => {
     await i18n.changeLanguage(language);
     await render();

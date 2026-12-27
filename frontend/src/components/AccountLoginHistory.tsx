@@ -13,6 +13,7 @@ import {
 import { switchAccountLogin } from "@/lib/accountLoginSwitch";
 import { getServerUrl, setServerUrl, testServerConnection } from "@/lib/api";
 import { normalizeServerBaseUrl } from "@/lib/serverUrl";
+import { DESKTOP_SYNC_CHANGED_EVENT } from "@/lib/desktopSyncEvents";
 import { fetchSyncSettings, type SyncProfileSummary } from "@/lib/syncLocalApi";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -56,7 +57,7 @@ function isSyncedRemoteAccount(
   if (normalizeServerUrlForCompare(item.serverUrl) !== normalizeServerUrlForCompare(profile.serverUrl)) {
     return false;
   }
-  return !profile.remoteUserId || profile.remoteUserId === item.userId;
+  return Boolean(profile.remoteUserId) && profile.remoteUserId === item.userId;
 }
 
 function initials(item: AccountLoginHistoryItem): string {
@@ -121,17 +122,21 @@ export function AccountLoginHistoryList({
       setActiveSyncProfile(null);
       return;
     }
-    let cancelled = false;
-    void fetchSyncSettings()
-      .then((settings) => {
-        if (!cancelled) {
-          setActiveSyncProfile(settings.mode === "server" ? settings.activeProfile : null);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setActiveSyncProfile(null);
-      });
-    return () => { cancelled = true; };
+    let request = 0;
+    const refreshSync = async () => {
+      const id = ++request;
+      const settings = await fetchSyncSettings().catch(() => null);
+      if (id === request) {
+        setActiveSyncProfile(settings?.mode === "server" && settings.authorized && settings.engineRunning
+          ? settings.activeProfile : null);
+      }
+    };
+    void refreshSync();
+    window.addEventListener(DESKTOP_SYNC_CHANGED_EVENT, refreshSync);
+    return () => {
+      request++;
+      window.removeEventListener(DESKTOP_SYNC_CHANGED_EVENT, refreshSync);
+    };
   }, [isDesktopLocalWorkspace]);
 
   useEffect(() => {
@@ -296,7 +301,9 @@ export function AccountLoginHistoryList({
                 {t("auth.loginHistory.localSyncBanner", {
                   target: syncedAccount
                     ? `@${syncedAccount.username} · ${serverLabel(activeSyncProfile.serverUrl)}`
-                    : serverLabel(activeSyncProfile.serverUrl),
+                    : activeSyncProfile.remoteUserId && activeSyncProfile.name?.startsWith("@")
+                      ? activeSyncProfile.name + " · " + serverLabel(activeSyncProfile.serverUrl)
+                      : serverLabel(activeSyncProfile.serverUrl),
                 })}
               </span>
             </div>

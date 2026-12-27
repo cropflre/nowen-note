@@ -144,6 +144,10 @@ const desktopBridge = {
   },
 
   /** 本地数据目录：查询、选择与迁移。 */
+  accountLibraries: {
+    list: () => ipcRenderer.invoke("app:list-libraries"),
+    switchTo: (target) => ipcRenderer.invoke("app:switch-library", target),
+  },
   dataDir: {
     getInfo() {
       return ipcRenderer.invoke("app:get-data-dir-info");

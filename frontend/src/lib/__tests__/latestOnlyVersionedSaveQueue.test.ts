@@ -237,3 +237,17 @@ describe("LatestOnlyVersionedSaveQueue", () => {
     expect(calls).toEqual([2, 9]);
   });
 });
+
+it("blocks library restart when a save fails while waiting for multiple notes", async () => {
+  const first = deferred<{ version: number }>();
+  const second = deferred<{ version: number }>();
+  const queue = new LatestOnlyVersionedSaveQueue(key => key === "a" ? first.promise : second.promise);
+  const a = queue.enqueue({ key: "a", baseVersion: 1, payload: "a" });
+  const b = queue.enqueue({ key: "b", baseVersion: 1, payload: "b" });
+  const drain = queue.whenAllIdle();
+  first.resolve({ version: 2 });
+  await a;
+  second.reject(new Error("save failed"));
+  await expect(b).rejects.toThrow("save failed");
+  await expect(drain).rejects.toThrow("SAVE_NOT_CONFIRMED");
+});

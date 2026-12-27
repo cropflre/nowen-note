@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { SYNC_PERSONAL_SCOPE_KEY, SYNC_TABLES } from "./constants";
 import { SyncError, type SyncFailureDiagnostic } from "./errors";
@@ -35,7 +35,7 @@ function ensureProfileIdentityColumns(db: Database.Database): void {
 }
 
 // 仅在远端登录成功后做地址识别。公开版本探测不携带凭据，失败时不推断同源。
-async function readServerInstanceId(serverUrl: string): Promise<string | null> {
+export async function readServerInstanceId(serverUrl: string): Promise<string | null> {
   try {
     const response = await fetch(`${serverUrl}/api/version`, {
       redirect: "error", signal: AbortSignal.timeout(3000),
@@ -139,6 +139,47 @@ export function findProfileByServer(
   return matches.find((profile) => profile.localUserId === localUserId) ?? matches[0] ?? null;
 }
 
+/** A directory key identifies an account, never a password or an access token. */
+export function accountLibraryKey(serverUrl: string, userId: string, instanceId?: string | null): string {
+  const scope = instanceId ? ["instance", instanceId] : ["url", normalizeServerUrl(serverUrl)];
+  return createHash("sha256").update(JSON.stringify([...scope, userId])).digest("hex");
+}
+
+/** DCC-006: 首次对账会上传本机独有的实体。停用不会清空库，因而也不能解除数据归属。 */
+export function assertLibraryOwner(db: Database.Database, input: {
+  serverUrl: string; remoteUserId: string | null; localUserId: string;
+  serverInstanceId?: string | null; previousProfile?: SyncProfileRow;
+}): void {
+  const url = normalizeServerUrl(input.serverUrl);
+  const profiles = listProfiles(db);
+  const libraryKey = process.env.NOWEN_DESKTOP_LIBRARY_ID;
+  const known = profiles.find(p => p.localUserId === input.localUserId && p.remoteUserId === input.remoteUserId && p.serverUrl === url);
+  const instanceId = input.serverInstanceId === undefined ? known?.serverInstanceId : input.serverInstanceId;
+  // 老服务器后来支持实例标识时，仍可在原地址打开原有 URL 键的库。
+  if (libraryKey && (!input.remoteUserId || (libraryKey !== accountLibraryKey(url, input.remoteUserId, instanceId)
+    && libraryKey !== accountLibraryKey(url, input.remoteUserId)))) {
+    throw new SyncError("SCOPE_FORBIDDEN", "此独立库仅供原同步账号使用，请切换本地库");
+  }
+  for (const p of profiles) {
+    if (belongsToOtherUser(p, input.localUserId)) continue;
+    if (!p.remoteUserId) {
+      if (p.bootstrapStatus && p.bootstrapStatus !== "pending") {
+        throw new SyncError("SCOPE_FORBIDDEN", "无法确认旧库的同步账号，请保留原库并使用独立本地库");
+      }
+      continue;
+    }
+    const verifiedMove = input.previousProfile?.id === p.id && input.serverInstanceId
+      && (!p.serverInstanceId || p.serverInstanceId === input.serverInstanceId)
+      && /^https:\/\//i.test(url);
+    if (p.remoteUserId !== input.remoteUserId || (p.serverUrl !== url && !verifiedMove)) {
+      throw new SyncError("SCOPE_FORBIDDEN", "服务器或账号已改变，请使用独立本地库。原库、同步队列和凭据均已保留。");
+    }
+    if (p.serverInstanceId && input.serverInstanceId !== undefined && p.serverInstanceId !== input.serverInstanceId) {
+      throw new SyncError("VERSION_CONFLICT", "无法确认该地址仍属于原服务器，已保留原同步配置");
+    }
+  }
+}
+
 /**
  * 同一个远端账号在本机只能有一份副本。
  *
@@ -188,10 +229,11 @@ export function releaseOrphanedProfile(db: Database.Database, serverUrl: string,
  */
 export function claimProfile(
   db: Database.Database,
-  input: { serverUrl: string; remoteUserId: string | null; localUserId: string; name?: string },
+  input: { serverUrl: string; remoteUserId: string | null; localUserId: string; name?: string; serverInstanceId?: string | null },
 ): SyncProfileRow {
   const { serverUrl, remoteUserId, localUserId } = input;
   return db.transaction(() => {
+    assertLibraryOwner(db, input);
     assertRemoteAccountAvailable(db, input);
     releaseOrphanedProfile(db, serverUrl, remoteUserId);
     let profile = findProfileByServer(db, serverUrl, remoteUserId, localUserId);
@@ -204,6 +246,9 @@ export function claimProfile(
       name: input.name || new URL(serverUrl).host, serverUrl, remoteUserId, localUserId,
     });
     if (!profile.localUserId) setProfileLocalUser(db, profile.id, localUserId);
+    if (input.serverInstanceId && !profile.serverInstanceId) {
+      db.prepare("UPDATE sync_profiles SET serverInstanceId = ? WHERE id = ?").run(input.serverInstanceId, profile.id);
+    }
     return profile;
   })();
 }

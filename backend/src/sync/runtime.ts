@@ -26,6 +26,7 @@ import { logSyncInfo, logSyncWarn } from "./log";
 import { ensureDevice } from "./device";
 import { countPendingMutations, setAsideForeignMutations } from "./outbox";
 import {
+  assertLibraryOwner,
   assertRemoteAccountAvailable,
   claimProfile,
   disableAllProfiles,
@@ -123,6 +124,7 @@ export function connectProfile(
   },
 ): { profile: SyncProfileRow; device: SyncDeviceRow } {
   return db.transaction(() => {
+    assertLibraryOwner(db, input);
     assertRemoteAccountAvailable(db, input);
     releaseOrphanedProfile(db, input.serverUrl, input.remoteUserId);
     const existing = findProfileByServer(db, input.serverUrl, input.remoteUserId, input.localUserId);
@@ -232,6 +234,17 @@ export function reconcileSyncEngine(
     ? (db.prepare("SELECT id FROM users WHERE id = ?").get(enabled.localUserId) as { id: string } | undefined)?.id ?? null
     : resolveLocalUserId(db, options.userId);
 
+  // 历史库若存在多个不同归属，不能自动选择其中一个并上传。
+  if (userId) {
+    try { assertLibraryOwner(db, { ...enabled, localUserId: userId }); }
+    catch (error) {
+      stopSyncEngine();
+      if (!(error instanceof SyncError)) throw error;
+      logSyncWarn("runtime.library-owner-mismatch", { profileId: enabled.id });
+      return null;
+    }
+  }
+
   // 已经在跑同一个 Profile 且绑定同一本地用户：无需重建，保住它的内存状态与退避节奏。
   if (active && active.profileId === enabled.id && active.userId === userId) {
     return active.engine;
@@ -240,7 +253,7 @@ export function reconcileSyncEngine(
   // Profile 或绑定的本地用户变了：必须先停旧的，否则会双写或继续用错误 userId 撞 NOTEBOOK_ID_COLLISION。
   stopSyncEngine();
 
-  const client = createRemoteClientForProfile(enabled.id, enabled.serverUrl);
+  const client = createRemoteClientForProfile(enabled.id, enabled.serverUrl, enabled.remoteUserId);
   if (!client) {
     // 尚未授权。这不是错误：用户可能刚填了地址还没登录。
     logSyncInfo("runtime.awaiting-credentials", { profileId: enabled.id });
@@ -296,7 +309,7 @@ export function reconcileSyncEngine(
   }
 
   // 附件二进制通道与元数据通道使用同一凭据但独立参数。
-  const blobClient = createBlobClientForProfile(enabled.id, enabled.serverUrl);
+  const blobClient = createBlobClientForProfile(enabled.id, enabled.serverUrl, { remoteUserId: enabled.remoteUserId });
 
   const engine = new SyncEngine({
     db,
@@ -314,7 +327,7 @@ export function reconcileSyncEngine(
   // 感知延迟从一个周期缩短到几乎实时。因此任何失败都只记日志，
   // 绝不阻止引擎启动 —— 周期 Pull 始终是兜底的事实来源。
   let realtime: SyncRealtimeSubscription | null = null;
-  const credential = endpointCredentials(enabled.id, enabled.serverUrl);
+  const credential = endpointCredentials(enabled.id, enabled.serverUrl, enabled.remoteUserId);
   if (credential) {
     try {
       realtime = new SyncRealtimeSubscription({
@@ -458,6 +471,7 @@ export async function tryPullAttachmentBlobOnDemand(
   if (!row.workspaceId && enabled.localUserId && row.userId !== enabled.localUserId) return null;
 
   const client = createBlobClientForProfile(enabled.id, enabled.serverUrl, {
+    remoteUserId: enabled.remoteUserId,
     timeoutMs: ON_DEMAND_BLOB_TIMEOUT_MS,
   });
   if (!client) return null;

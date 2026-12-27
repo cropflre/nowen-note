@@ -115,6 +115,20 @@ export class LatestOnlyVersionedSaveQueue<TPayload, TResult extends VersionedSav
     while (state?.running) await state.running;
   }
 
+  private failedBatches = 0;
+
+  async whenAllIdle(): Promise<void> {
+    const before = this.failedBatches;
+    while (true) {
+      const running = Array.from(this.states.values(), state => state.running).filter(Boolean);
+      if (!running.length) {
+        if (before !== this.failedBatches) throw new Error("SAVE_NOT_CONFIRMED");
+        return;
+      }
+      await Promise.all(running);
+    }
+  }
+
   private start(key: string, state: QueueState<TPayload, TResult>): void {
     if (state.running) return;
     state.running = this.drain(key, state).finally(() => {
@@ -128,6 +142,7 @@ export class LatestOnlyVersionedSaveQueue<TPayload, TResult extends VersionedSav
   }
 
   private rejectBatch(batch: PendingBatch<TPayload, TResult>, error: unknown, baseVersion: number): void {
+    this.failedBatches++;
     const tagged = tagSaveError(error, baseVersion);
     for (const waiter of batch.waiters) waiter.reject(tagged);
   }

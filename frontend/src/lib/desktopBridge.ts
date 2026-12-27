@@ -406,6 +406,10 @@ export interface NowenDesktopAPI {
     switchToFull?: () => Promise<{ ok: boolean }>;
     changeServer?: () => Promise<{ ok: boolean }>;
   };
+  accountLibraries?: {
+    list(): Promise<LibraryCatalog | null>;
+    switchTo(target: string | import("./syncLocalApi").AccountLibrary): Promise<{ ok: boolean; canceled?: boolean; current?: boolean }>;
+  };
   dataDir?: {
     getInfo?: () => Promise<DataDirInfo>;
     choose?: () => Promise<DataDirChooseResult>;
@@ -523,6 +527,13 @@ function getBridge(): NowenDesktopAPI | null {
   if (typeof window === "undefined") return null;
   return (window as unknown as { nowenDesktop?: NowenDesktopAPI }).nowenDesktop ?? null;
 }
+
+export interface LibraryCatalog {
+  activeId: string;
+  libraries: import("./syncLocalApi").AccountLibrary[];
+}
+
+export const getAccountLibraries = () => getBridge()?.accountLibraries;
 
 export const isDesktop = (): boolean => !!getBridge();
 

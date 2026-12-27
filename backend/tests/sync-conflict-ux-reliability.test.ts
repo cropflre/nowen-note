@@ -165,7 +165,7 @@ test("DCC-004: repeating keep-both on an already resolved conflict does not save
   assert.equal(getConflict(db, conflictId, profile.id)?.status, "resolved");
 });
 
-test("DCC-006: completed lite migration allows switching to a new server URL while rejecting same-server account switch", async () => {
+test("DCC-006: completed lite migration keeps ownership after server or account changes", async () => {
   const { db, userId } = setupDesktopSyncFixture();
   resetLiteMigration(db);
 
@@ -199,9 +199,9 @@ test("DCC-006: completed lite migration allows switching to a new server URL whi
 
   const first = await runLiteMigration({
     db,
-    remoteUrl: "http://192.168.1.192:3001",
+    remoteUrl: "http://127.0.0.1:9999",
     userId,
-    remoteUserId: "lan-user-1",
+    remoteUserId: "remote-u1",
     client: makeRemote("nb-lan", "note-lan", "内网笔记") as never,
   });
   assert.equal(first.stage, "complete", `first migration failed: ${first.error}`);
@@ -210,7 +210,7 @@ test("DCC-006: completed lite migration allows switching to a new server URL whi
   await assert.rejects(
     runLiteMigration({
       db,
-      remoteUrl: "http://192.168.1.192:3001",
+      remoteUrl: "http://127.0.0.1:9999",
       userId,
       remoteUserId: "lan-user-2",
       client: makeRemote("nb-lan-2", "note-lan-2", "另一账号") as never,
@@ -218,18 +218,16 @@ test("DCC-006: completed lite migration allows switching to a new server URL whi
     /账号已改变/,
   );
 
-  // 上一次迁移已完成，显式切换到新服务器 URL 应当重置进度并完成迁移，同时保留原本地笔记
-  const second = await runLiteMigration({
+  // 改变地址和用户不能将原库变成另一账号的下载目标。
+  await assert.rejects(runLiteMigration({
     db,
     remoteUrl: "http://note.nowen.cn",
     userId,
     remoteUserId: "cloud-user-1",
     client: makeRemote("nb-cloud", "note-cloud", "云端笔记") as never,
-  });
-  assert.equal(second.stage, "complete");
-  assert.equal(second.remoteUrl, "http://note.nowen.cn");
+  }), { code: "SCOPE_FORBIDDEN" });
   assert.ok(db.prepare("SELECT 1 FROM notes WHERE id = 'note-lan'").get());
-  assert.ok(db.prepare("SELECT 1 FROM notes WHERE id = 'note-cloud'").get());
+  assert.equal(db.prepare("SELECT 1 FROM notes WHERE id = 'note-cloud'").get(), undefined);
 });
 
 test("requestLogMiddleware mounted after compress records JSON error message instead of HTTP 500", async () => {

@@ -237,7 +237,7 @@ test("DCC-006: 首次下载只向服务器请求当前账号的附件，进度�
   ];
   const requested: string[] = [];
   const progress = await runLiteMigration({
-    db: db(), remoteUrl: "http://second-nas.test", userId: ALICE, remoteUserId: "second-alice",
+    db: db(), remoteUrl: SERVER, userId: ALICE, remoteUserId: "nas-alice",
     client: {
       plan: async () => ({ serverSequence: 1, minAvailableSequence: 0, resetRequired: false, notebookCount: 1, noteCount: 1, tagCount: 0 }),
       snapshot: async () => ({ snapshotSequence: 1, hasMore: false, nextCursor: null, items }),
@@ -245,7 +245,7 @@ test("DCC-006: 首次下载只向服务器请求当前账号的附件，进度�
       knowledgeTreeSnapshot: async () => ({ snapshotSequence: 1, hasMore: false, nextCursor: null, items: [] }),
     } as never,
     blobClient: new SyncBlobClient({
-      serverUrl: "http://second-nas.test", credential: { token: "fixture-token" },
+      serverUrl: SERVER, credential: { token: "fixture-token" },
       fetchImpl: (async (url: string | URL | Request) => {
         requested.push(new URL(String(url)).pathname.split("/").pop()!);
         return Response.json({ code: "BLOB_NOT_READY" }, { status: 409 });
@@ -360,4 +360,52 @@ test("DCC-006: 远端数据与另一个本机账号的记录编号相同时，�
 
   assert.equal(apply([upsert("diary", "diary-alice", { contentText: "手机上改过" })]).applied, 1);
   assert.equal((row("diaries", "diary-alice") as { contentText: string }).contentText, "手机上改过", "自己的数据照常更新");
+});
+
+test("DCC-006: 同一本机库停用同步后不能改绑另一云端账号或另一服务器", async () => {
+  const serverUrl = SERVER;
+  db().prepare("UPDATE sync_profiles SET enabled = 0, serverInstanceId = 'nas-a' WHERE id = ?").run(profileId);
+  const snapshot = () => db().prepare("SELECT * FROM sync_profiles").all();
+  const before = snapshot();
+  let stored = false;
+  for (const target of [
+    { serverUrl, remoteUserId: "nas-bob" },
+    { serverUrl: "https://other.test", remoteUserId: "nas-alice" },
+    { serverUrl, remoteUserId: "nas-alice", serverInstanceId: "nas-b" },
+  ]) {
+    assert.throws(() => connectProfile(db(), {
+      ...target, localUserId: ALICE, beforeCommit: () => { stored = true; },
+    }), (error: any) => ["SCOPE_FORBIDDEN", "VERSION_CONFLICT"].includes(error.code));
+  }
+  assert.equal(stored, false);
+  assert.deepEqual(snapshot(), before);
+  await assert.rejects(runLiteMigration({
+    db: db(), remoteUrl: SERVER, userId: ALICE, remoteUserId: "nas-bob", client: {} as never,
+  }), { code: "SCOPE_FORBIDDEN" });
+  assert.deepEqual(snapshot(), before);
+  const b = connectProfile(db(), { serverUrl, remoteUserId: "nas-bob", localUserId: BOB });
+  assert.notEqual(b.profile.id, profileId);
+  const a = connectProfile(db(), { serverUrl, remoteUserId: "nas-alice", localUserId: ALICE, serverInstanceId: "nas-a" });
+  assert.equal(a.profile.id, profileId);
+});
+
+test("DCC-006: 独立库首次绑定前即锁定服务器实例和账号，拒绝混合旧库自动同步", async (t) => {
+  const { accountLibraryKey } = await import("../src/sync/profile");
+  const previous = process.env.NOWEN_DESKTOP_LIBRARY_ID;
+  t.after(() => {
+    if (previous === undefined) delete process.env.NOWEN_DESKTOP_LIBRARY_ID;
+    else process.env.NOWEN_DESKTOP_LIBRARY_ID = previous;
+  });
+  const input = { serverUrl: SERVER, serverInstanceId: "nas-main", remoteUserId: "bob", localUserId: BOB };
+  process.env.NOWEN_DESKTOP_LIBRARY_ID = accountLibraryKey(SERVER, "bob", "nas-main");
+  assert.throws(() => connectProfile(db(), { ...input, remoteUserId: "alice" }), /独立库/);
+  assert.throws(() => connectProfile(db(), { ...input, serverInstanceId: "other" }), /独立库/);
+  assert.equal(accountLibraryKey("https://alias.test", "bob", "nas-main"), process.env.NOWEN_DESKTOP_LIBRARY_ID);
+  assert.notEqual(accountLibraryKey(SERVER, "bob"), accountLibraryKey("https://alias.test", "bob"));
+  const { profile } = connectProfile(db(), input);
+  db().prepare("UPDATE sync_profiles SET bootstrapStatus = 'ready' WHERE id = ?").run(profile.id);
+  saveRemoteCredential({ profileId: profile.id, serverUrl: SERVER, token: "fixture", remoteUserId: "bob" });
+  createProfile(db(), { name: "old", serverUrl: SERVER, remoteUserId: "other", localUserId: BOB });
+  assert.equal(reconcileSyncEngine(db(), { userId: BOB }), null);
+  assert.throws(() => connectProfile(db(), input), /独立本地库/);
 });

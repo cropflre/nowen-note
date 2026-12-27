@@ -89,8 +89,12 @@ function bootstrapHotUpdate({ electron, shellDir }) {
     backupDatabase: ({ fromVersion, toVersion }) => {
       const { getUserDataPathFromRoot } = require(path.join(shellDir, "dataDir"));
       const { createPreUpdateBackup } = require(path.join(shellDir, "db-backup"));
-      const target = createPreUpdateBackup({ dataDir: getUserDataPathFromRoot(app.getPath("userData")), fromVersion, toVersion, reason: "hot-update" });
-      if (target) console.log("[hot-update] 新包首次启动前已备份数据库：", target);
+      const { openLibraries } = require(path.join(shellDir, "accountLibraries"));
+      const root = app.getPath("userData");
+      for (const dataDir of [getUserDataPathFromRoot(root), ...openLibraries(root).dataDirectories()]) {
+        const target = createPreUpdateBackup({ dataDir, fromVersion, toVersion, reason: "hot-update" });
+        if (target) console.log("[hot-update] 新包首次启动前已备份数据库：", target);
+      }
     },
     log: (...args) => console.log(...args),
   };

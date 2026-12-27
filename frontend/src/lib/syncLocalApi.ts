@@ -39,6 +39,8 @@ export interface SyncProfileSummary {
 }
 
 export interface SyncSettingsResponse {
+  supportsAccountLibraries?: boolean;
+  libraryBlocked?: boolean;
   mode: SyncMode;
   activeProfile: SyncProfileSummary | null;
   profiles: SyncProfileSummary[];
@@ -346,6 +348,18 @@ export type SyncServerLoginResult =
     };
 
 /** 登录远端账号；密码只用于本次请求，后端仅持久化换得的 Token。 */
+export interface AccountLibrary {
+  id: string;
+  serverUrl: string;
+  username: string;
+}
+
+export function prepareAccountLibrary(input: { serverUrl: string; username?: string; password?: string; ticket?: string; code?: string }) {
+  return request<{ requiresTwoFactor: true; ticket: string; username: string } | { requiresTwoFactor?: false; library: AccountLibrary }>(
+    "/settings/server/login", { method: "POST", body: JSON.stringify({ ...input, independentLibrary: true }) },
+  );
+}
+
 export function loginSyncServer(input: {
   serverUrl: string;
   username?: string;
@@ -383,6 +397,8 @@ export interface SyncEngineSnapshot {
   running: boolean;
   state: "disabled" | "idle" | "syncing" | "offline" | "error" | "conflict";
   phase?: "pushing" | "pulling" | "applying" | null;
+  pendingMutations?: number;
+  /** Older desktop builds. */
   pendingCount?: number;
   conflictCount?: number;
   lastPushAt?: string | null;
@@ -405,6 +421,7 @@ export function fetchSyncEngineStatus(): Promise<SyncEngineSnapshot> {
 export function triggerSyncNow(): Promise<{
   engineRunning: boolean;
   inProgress?: boolean;
+  rerunRequested?: boolean;
   status?: SyncEngineSnapshot;
   message?: string;
 }> {
