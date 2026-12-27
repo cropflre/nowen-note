@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TFunction } from "i18next";
+import { createInstance } from "i18next";
 import { resolveDesktopAccountDisplay } from "@/lib/desktopAccountDisplay";
 import zhCN from "@/i18n/locales/zh-CN.json";
 import zhTW from "@/i18n/locales/zh-TW.json";
@@ -7,19 +7,15 @@ import en from "@/i18n/locales/en.json";
 import ja from "@/i18n/locales/ja.json";
 import ko from "@/i18n/locales/ko.json";
 
-function makeTranslator(dict: Record<string, any>): TFunction {
-  return ((key: string, params?: Record<string, unknown>) => {
-    let value: any = dict;
-    for (const part of key.split(".")) {
-      value = value?.[part];
-    }
-    if (typeof value !== "string") return key;
-    if (!params) return value;
-    return value.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params[name] ?? ""));
-  }) as unknown as TFunction;
-}
-
-const tZh = makeTranslator(zhCN);
+const i18n = createInstance();
+void i18n.init({
+  lng: "zh-CN",
+  fallbackLng: false,
+  initImmediate: false,
+  resources: { "zh-CN": { translation: zhCN } },
+  interpolation: { escapeValue: false },
+});
+const tZh = i18n.t.bind(i18n);
 
 describe("resolveDesktopAccountDisplay", () => {
   it("非桌面环境返回 null", () => {
@@ -241,9 +237,9 @@ describe("resolveDesktopAccountDisplay", () => {
 
   it("五种语言包中的 desktopSyncPanel.accountDisplay 键和占位符完全一致", () => {
     const locales = { "zh-CN": zhCN, "zh-TW": zhTW, en, ja, ko };
-    const reference = zhCN.desktopSyncPanel.accountDisplay as Record<string, string>;
+    const reference: Record<string, string> = zhCN.desktopSyncPanel.accountDisplay;
     for (const [lang, messages] of Object.entries(locales)) {
-      const current = (messages as any).desktopSyncPanel.accountDisplay as Record<string, string>;
+      const current: Record<string, string> = messages.desktopSyncPanel.accountDisplay;
       expect(Object.keys(current), lang).toEqual(Object.keys(reference));
       for (const key of Object.keys(reference)) {
         expect(current[key], `${lang}.${key}`).toMatch(/\S/);

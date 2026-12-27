@@ -63,19 +63,19 @@ describe("SecuritySettings 桌面托管账户友好身份展示", () => {
     harness.listLibraries.mockReset();
     harness.getAppInfo.mockResolvedValue({ mode: "full", runtime: "local" });
     harness.listLibraries.mockResolvedValue({ activeId: "default", libraries: [] });
-    (window as any).nowenDesktop = {
+    vi.stubGlobal("nowenDesktop", {
       isDesktop: true,
       accountLibraries: {
         list: harness.listLibraries,
       },
-    };
+    });
   });
 
   afterEach(() => {
     if (root) act(() => root?.unmount());
     root = null;
     document.body.innerHTML = "";
-    delete (window as any).nowenDesktop;
+    vi.unstubAllGlobals();
   });
 
   async function renderSecurity() {

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountLoginHistoryList } from "@/components/AccountLoginHistory";
 import type { DesktopAccountHistoryAPI } from "@/lib/desktopBridge";
 
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const switchHarness = vi.hoisted(() => ({
   switchAccountLogin: vi.fn(),
@@ -26,6 +26,7 @@ vi.mock("react-i18next", async (importOriginal) => ({
 
 describe("账号登录历史列表", () => {
   let root: Root | null = null;
+  let desktop: { isDesktop: true; accountHistory: DesktopAccountHistoryAPI };
   const remove = vi.fn(async () => ({ ok: true }));
 
   beforeEach(() => {
@@ -40,7 +41,7 @@ describe("账号登录历史列表", () => {
       authorizationState: "missing",
       engineRunning: false,
     });
-    (window as any).nowenDesktop = {
+    desktop = {
       isDesktop: true,
       accountHistory: {
         list: vi.fn(async () => [
@@ -71,13 +72,14 @@ describe("账号登录历史列表", () => {
         remove,
       },
     };
+    vi.stubGlobal("nowenDesktop", desktop);
   });
 
   afterEach(() => {
     if (root) act(() => root?.unmount());
     root = null;
     document.body.innerHTML = "";
-    delete (window as any).nowenDesktop;
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -198,7 +200,7 @@ describe("账号登录历史列表", () => {
   });
 
   it("登录页默认只展示最近两个账号，可展开查看其余账号", async () => {
-    (window as any).nowenDesktop.accountHistory.list = vi.fn(async () => [
+    desktop.accountHistory.list = vi.fn(async () => [
       {
         id: "history-4",
         serverUrl: "https://four.example.com",
@@ -267,8 +269,6 @@ describe("账号登录历史列表", () => {
     localStorage.setItem("nowen-token", "local-token");
     localStorage.setItem("nowen-server-url", "http://127.0.0.1:57892");
     localStorage.setItem("nowen-account-history-current-id", "history-local");
-    const desktop = (window as Window & { nowenDesktop?: { accountHistory: DesktopAccountHistoryAPI } }).nowenDesktop;
-    if (!desktop) throw new Error("缺少桌面账号历史测试夹具");
     desktop.accountHistory.list = vi.fn(async () => [
       {
         id: "history-local",
@@ -355,7 +355,6 @@ describe("账号登录历史列表", () => {
   });
 
   it("桌面工作台未连接服务器、离线使用与在线直连均展示准确身份状态且不露出 desktop", async () => {
-    const desktop = (window as Window & { nowenDesktop?: any }).nowenDesktop;
     desktop.accountHistory.list = vi.fn(async () => [
       {
         id: "history-local",
