@@ -1,0 +1,182 @@
+{
+  "environment": {
+    "measuredAt": "2026-12-27T08:57:49.238Z",
+    "commit": "4336ad3af7e236b50f2c5c737879d7d7a93971be",
+    "dirty": false,
+    "version": "1.6.7",
+    "node": "v24.22.1",
+    "os": "Darwin 27.4.0 arm64",
+    "cpu": "Apple M5",
+    "cores": 10,
+    "memoryGB": 16,
+    "load": [
+      11.89,
+      9.23,
+      7.2
+    ],
+    "browser": "153.0.8010.12"
+  },
+  "minutes": 1,
+  "seed": 20261227,
+  "documents": {
+    "complexRich": {
+      "passed": true,
+      "activeMs": 60052,
+      "pauses": [],
+      "extraWait": 0,
+      "unauthorized": [],
+      "words": 68,
+      "missing": [],
+      "duplicate": [],
+      "wrong": 0,
+      "errors": [],
+      "failed": [],
+      "versionFrom": 1,
+      "versionTo": 25,
+      "versionBackwards": false,
+      "keyToPaintMs": {
+        "n": 309,
+        "p50": 11.7,
+        "p95": 17.7,
+        "p99": 18.9,
+        "max": 23.3
+      },
+      "samples": [
+        {
+          "minute": 0,
+          "heap": 32.8,
+          "nodes": 10453,
+          "listeners": 17064,
+          "documents": 3,
+          "version": 1,
+          "words": 0
+        },
+        {
+          "minute": 1,
+          "heap": 50.4,
+          "nodes": 10519,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 25,
+          "key": 17.7,
+          "words": 68
+        },
+        {
+          "minute": 1,
+          "heap": 50.4,
+          "nodes": 10519,
+          "listeners": 17064,
+          "documents": 3,
+          "version": 25,
+          "words": 68
+        }
+      ]
+    },
+    "markdown100k": {
+      "passed": true,
+      "activeMs": 62994,
+      "pauses": [],
+      "extraWait": 0,
+      "unauthorized": [],
+      "words": 73,
+      "missing": [],
+      "duplicate": [],
+      "wrong": 0,
+      "errors": [],
+      "failed": [],
+      "versionFrom": 2,
+      "versionTo": 28,
+      "versionBackwards": false,
+      "keyToPaintMs": {
+        "n": 319,
+        "p50": 10.8,
+        "p95": 18.5,
+        "p99": 20.5,
+        "max": 22.6
+      },
+      "samples": [
+        {
+          "minute": 0,
+          "heap": 24.2,
+          "nodes": 2132,
+          "listeners": 1665,
+          "documents": 2,
+          "version": 2,
+          "words": 0
+        },
+        {
+          "minute": 1,
+          "heap": 35.9,
+          "nodes": 2183,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 28,
+          "key": 18.5,
+          "words": 73
+        },
+        {
+          "minute": 1,
+          "heap": 35.9,
+          "nodes": 2183,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 28,
+          "words": 73
+        }
+      ]
+    },
+    "rich100k": {
+      "passed": true,
+      "activeMs": 63628,
+      "pauses": [],
+      "extraWait": 0,
+      "unauthorized": [],
+      "words": 73,
+      "missing": [],
+      "duplicate": [],
+      "wrong": 0,
+      "errors": [],
+      "failed": [],
+      "versionFrom": 1,
+      "versionTo": 25,
+      "versionBackwards": false,
+      "keyToPaintMs": {
+        "n": 321,
+        "p50": 11.6,
+        "p95": 18.7,
+        "p99": 21.8,
+        "max": 25.7
+      },
+      "samples": [
+        {
+          "minute": 0,
+          "heap": 25.9,
+          "nodes": 4428,
+          "listeners": 1855,
+          "documents": 3,
+          "version": 1,
+          "words": 0
+        },
+        {
+          "minute": 1,
+          "heap": 42.1,
+          "nodes": 4486,
+          "listeners": 1854,
+          "documents": 3,
+          "version": 25,
+          "key": 18.7,
+          "words": 73
+        },
+        {
+          "minute": 1,
+          "heap": 42.1,
+          "nodes": 4486,
+          "listeners": 1854,
+          "documents": 3,
+          "version": 25,
+          "words": 73
+        }
+      ]
+    }
+  }
+}

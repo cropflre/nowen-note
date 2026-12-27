@@ -1,0 +1,1068 @@
+{
+  "environment": {
+    "measuredAt": "2026-12-27T08:45:13.744Z",
+    "commit": "0114217a14963a76c2c192e08da7baa87ab431b7",
+    "dirty": false,
+    "version": "1.6.7",
+    "node": "v24.22.1",
+    "os": "Darwin 27.4.0 arm64",
+    "cpu": "Apple M5",
+    "cores": 10,
+    "memoryGB": 16,
+    "load": [
+      5.59,
+      7.1,
+      6.1
+    ],
+    "browser": "153.0.8010.12"
+  },
+  "minutes": 30,
+  "seed": 20261227,
+  "documents": {
+    "complexRich": {
+      "passed": false,
+      "activeMs": 1800177,
+      "pauses": [
+        31699,
+        29533
+      ],
+      "extraWait": 0,
+      "unauthorized": [],
+      "words": 1843,
+      "missing": [],
+      "duplicate": [],
+      "wrong": 0,
+      "errors": [],
+      "failed": [
+        "PUT net::ERR_NETWORK_IO_SUSPENDED",
+        "PUT 409 /api/notes/3a07ffcd-a763-48a1-a9f7-48e958521dcb"
+      ],
+      "versionFrom": 1,
+      "versionTo": 776,
+      "versionBackwards": false,
+      "keyToPaintMs": {
+        "n": 11696,
+        "p50": 12.3,
+        "p95": 18.6,
+        "p99": 20.9,
+        "max": 88
+      },
+      "samples": [
+        {
+          "minute": 0,
+          "heap": 32.3,
+          "nodes": 10453,
+          "listeners": 17064,
+          "documents": 3,
+          "version": 1,
+          "words": 0
+        },
+        {
+          "minute": 1,
+          "heap": 49.8,
+          "nodes": 10519,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 24,
+          "key": 17.4,
+          "words": 70
+        },
+        {
+          "minute": 2,
+          "heap": 50.8,
+          "nodes": 10556,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 59,
+          "key": 18.1,
+          "words": 127
+        },
+        {
+          "minute": 3,
+          "heap": 51.4,
+          "nodes": 10593,
+          "listeners": 17064,
+          "documents": 3,
+          "version": 83,
+          "key": 17.9,
+          "words": 192
+        },
+        {
+          "minute": 4,
+          "heap": 50.8,
+          "nodes": 10622,
+          "listeners": 17064,
+          "documents": 3,
+          "version": 109,
+          "key": 18.4,
+          "words": 244
+        },
+        {
+          "minute": 5,
+          "heap": 51.3,
+          "nodes": 10690,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 129,
+          "key": 17.9,
+          "words": 313
+        },
+        {
+          "minute": 6,
+          "heap": 51.9,
+          "nodes": 10727,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 152,
+          "key": 18.4,
+          "words": 379
+        },
+        {
+          "minute": 7,
+          "heap": 52.5,
+          "nodes": 10747,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 181,
+          "key": 18.6,
+          "words": 440
+        },
+        {
+          "minute": 8,
+          "heap": 53.1,
+          "nodes": 10764,
+          "listeners": 17064,
+          "documents": 3,
+          "version": 208,
+          "key": 17.8,
+          "words": 495
+        },
+        {
+          "minute": 9,
+          "heap": 53.6,
+          "nodes": 10786,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 236,
+          "key": 18.4,
+          "words": 547
+        },
+        {
+          "minute": 10,
+          "heap": 55.3,
+          "nodes": 10796,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 269,
+          "key": 19.2,
+          "words": 595
+        },
+        {
+          "minute": 12,
+          "heap": 55.7,
+          "nodes": 10820,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 295,
+          "key": 19.2,
+          "words": 656
+        },
+        {
+          "minute": 13,
+          "heap": 56.1,
+          "nodes": 10842,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 322,
+          "key": 19.2,
+          "words": 707
+        },
+        {
+          "minute": 14,
+          "heap": 56.5,
+          "nodes": 10884,
+          "listeners": 17064,
+          "documents": 3,
+          "version": 353,
+          "key": 17.9,
+          "words": 764
+        },
+        {
+          "minute": 15,
+          "heap": 57.9,
+          "nodes": 10927,
+          "listeners": 17064,
+          "documents": 3,
+          "version": 377,
+          "key": 17.8,
+          "words": 844
+        },
+        {
+          "minute": 16,
+          "heap": 58.5,
+          "nodes": 10985,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 402,
+          "key": 18.5,
+          "words": 908
+        },
+        {
+          "minute": 17,
+          "heap": 59,
+          "nodes": 11040,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 433,
+          "key": 18.7,
+          "words": 975
+        },
+        {
+          "minute": 18,
+          "heap": 59.3,
+          "nodes": 11095,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 455,
+          "key": 18.3,
+          "words": 1041
+        },
+        {
+          "minute": 19,
+          "heap": 59.7,
+          "nodes": 11131,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 480,
+          "key": 19.3,
+          "words": 1101
+        },
+        {
+          "minute": 20,
+          "heap": 60.2,
+          "nodes": 11166,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 508,
+          "key": 18.4,
+          "words": 1164
+        },
+        {
+          "minute": 21,
+          "heap": 60.7,
+          "nodes": 11207,
+          "listeners": 17064,
+          "documents": 3,
+          "version": 536,
+          "key": 18.7,
+          "words": 1230
+        },
+        {
+          "minute": 22,
+          "heap": 61.2,
+          "nodes": 11239,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 561,
+          "key": 18.6,
+          "words": 1285
+        },
+        {
+          "minute": 23,
+          "heap": 61.8,
+          "nodes": 11244,
+          "listeners": 17064,
+          "documents": 3,
+          "version": 583,
+          "key": 19.1,
+          "words": 1352
+        },
+        {
+          "minute": 24,
+          "heap": 62,
+          "nodes": 11254,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 612,
+          "key": 19,
+          "words": 1405
+        },
+        {
+          "minute": 25,
+          "heap": 65.9,
+          "nodes": 11275,
+          "listeners": 17064,
+          "documents": 3,
+          "version": 638,
+          "key": 19.2,
+          "words": 1468
+        },
+        {
+          "minute": 26,
+          "heap": 63.6,
+          "nodes": 11295,
+          "listeners": 17064,
+          "documents": 3,
+          "version": 660,
+          "key": 19.4,
+          "words": 1521
+        },
+        {
+          "minute": 28,
+          "heap": 67.7,
+          "nodes": 11295,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 686,
+          "key": 19.2,
+          "words": 1585
+        },
+        {
+          "minute": 29,
+          "heap": 66.5,
+          "nodes": 11343,
+          "listeners": 17064,
+          "documents": 3,
+          "version": 705,
+          "key": 18.2,
+          "words": 1651
+        },
+        {
+          "minute": 30,
+          "heap": 67.7,
+          "nodes": 11390,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 730,
+          "key": 19.6,
+          "words": 1709
+        },
+        {
+          "minute": 31,
+          "heap": 68.1,
+          "nodes": 11436,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 758,
+          "key": 18.7,
+          "words": 1772
+        },
+        {
+          "minute": 32,
+          "heap": 68.6,
+          "nodes": 11505,
+          "listeners": 17066,
+          "documents": 3,
+          "version": 776,
+          "key": 18.4,
+          "words": 1843
+        },
+        {
+          "minute": 32,
+          "heap": 68.6,
+          "nodes": 11505,
+          "listeners": 17064,
+          "documents": 3,
+          "version": 776,
+          "words": 1843
+        }
+      ]
+    },
+    "markdown100k": {
+      "passed": false,
+      "activeMs": 1800531,
+      "pauses": [
+        31859,
+        28377
+      ],
+      "extraWait": 0,
+      "unauthorized": [],
+      "words": 2032,
+      "missing": [],
+      "duplicate": [],
+      "wrong": 0,
+      "errors": [],
+      "failed": [],
+      "versionFrom": 2,
+      "versionTo": 744,
+      "versionBackwards": false,
+      "keyToPaintMs": {
+        "n": 12335,
+        "p50": 11.7,
+        "p95": 18.5,
+        "p99": 20.8,
+        "max": 170.2
+      },
+      "samples": [
+        {
+          "minute": 0,
+          "heap": 23.9,
+          "nodes": 2132,
+          "listeners": 1665,
+          "documents": 2,
+          "version": 2,
+          "words": 0
+        },
+        {
+          "minute": 1,
+          "heap": 35.9,
+          "nodes": 2183,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 27,
+          "key": 18.6,
+          "words": 73
+        },
+        {
+          "minute": 2,
+          "heap": 38.2,
+          "nodes": 2215,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 49,
+          "key": 18.6,
+          "words": 136
+        },
+        {
+          "minute": 3,
+          "heap": 39,
+          "nodes": 2235,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 72,
+          "key": 18.3,
+          "words": 209
+        },
+        {
+          "minute": 4,
+          "heap": 37.2,
+          "nodes": 2275,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 95,
+          "key": 18.2,
+          "words": 281
+        },
+        {
+          "minute": 5,
+          "heap": 39.8,
+          "nodes": 2303,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 117,
+          "key": 18.4,
+          "words": 342
+        },
+        {
+          "minute": 6,
+          "heap": 38.7,
+          "nodes": 2331,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 141,
+          "key": 18.4,
+          "words": 413
+        },
+        {
+          "minute": 7,
+          "heap": 39.7,
+          "nodes": 2138,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 164,
+          "key": 18.9,
+          "words": 480
+        },
+        {
+          "minute": 8,
+          "heap": 60.9,
+          "nodes": 2182,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 189,
+          "key": 18.8,
+          "words": 540
+        },
+        {
+          "minute": 9,
+          "heap": 43.8,
+          "nodes": 2214,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 214,
+          "key": 18.5,
+          "words": 611
+        },
+        {
+          "minute": 10,
+          "heap": 43.2,
+          "nodes": 2246,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 239,
+          "key": 19.2,
+          "words": 662
+        },
+        {
+          "minute": 12,
+          "heap": 44.1,
+          "nodes": 2274,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 264,
+          "key": 19,
+          "words": 737
+        },
+        {
+          "minute": 13,
+          "heap": 47.7,
+          "nodes": 2126,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 289,
+          "key": 18.4,
+          "words": 814
+        },
+        {
+          "minute": 14,
+          "heap": 50,
+          "nodes": 2170,
+          "listeners": 1663,
+          "documents": 2,
+          "version": 314,
+          "key": 17.5,
+          "words": 888
+        },
+        {
+          "minute": 15,
+          "heap": 47.3,
+          "nodes": 2198,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 337,
+          "key": 18.2,
+          "words": 947
+        },
+        {
+          "minute": 16,
+          "heap": 50.8,
+          "nodes": 2250,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 363,
+          "key": 18.3,
+          "words": 1040
+        },
+        {
+          "minute": 17,
+          "heap": 51.2,
+          "nodes": 2302,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 391,
+          "key": 18.7,
+          "words": 1110
+        },
+        {
+          "minute": 18,
+          "heap": 50.7,
+          "nodes": 2138,
+          "listeners": 1663,
+          "documents": 2,
+          "version": 418,
+          "key": 18.5,
+          "words": 1177
+        },
+        {
+          "minute": 19,
+          "heap": 58.1,
+          "nodes": 2174,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 446,
+          "key": 18.8,
+          "words": 1258
+        },
+        {
+          "minute": 20,
+          "heap": 52.5,
+          "nodes": 2206,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 471,
+          "key": 18.5,
+          "words": 1321
+        },
+        {
+          "minute": 21,
+          "heap": 50.6,
+          "nodes": 2238,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 494,
+          "key": 18.5,
+          "words": 1371
+        },
+        {
+          "minute": 22,
+          "heap": 53.7,
+          "nodes": 2266,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 515,
+          "key": 18.4,
+          "words": 1426
+        },
+        {
+          "minute": 23,
+          "heap": 51.1,
+          "nodes": 2306,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 541,
+          "key": 18.9,
+          "words": 1491
+        },
+        {
+          "minute": 24,
+          "heap": 53.7,
+          "nodes": 2122,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 566,
+          "key": 18.5,
+          "words": 1551
+        },
+        {
+          "minute": 25,
+          "heap": 71.5,
+          "nodes": 2162,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 589,
+          "key": 19.1,
+          "words": 1619
+        },
+        {
+          "minute": 26,
+          "heap": 54.2,
+          "nodes": 2184,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 614,
+          "key": 17.4,
+          "words": 1685
+        },
+        {
+          "minute": 28,
+          "heap": 55.3,
+          "nodes": 2240,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 642,
+          "key": 18.6,
+          "words": 1771
+        },
+        {
+          "minute": 29,
+          "heap": 64.5,
+          "nodes": 2268,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 669,
+          "key": 17.4,
+          "words": 1843
+        },
+        {
+          "minute": 30,
+          "heap": 58.3,
+          "nodes": 2096,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 696,
+          "key": 18.6,
+          "words": 1916
+        },
+        {
+          "minute": 31,
+          "heap": 67.9,
+          "nodes": 2144,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 719,
+          "key": 18.4,
+          "words": 1967
+        },
+        {
+          "minute": 32,
+          "heap": 58.8,
+          "nodes": 2168,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 744,
+          "key": 18.3,
+          "words": 2032
+        },
+        {
+          "minute": 33,
+          "heap": 58.5,
+          "nodes": 2168,
+          "listeners": 1662,
+          "documents": 2,
+          "version": 744,
+          "words": 2032
+        }
+      ]
+    },
+    "rich100k": {
+      "passed": false,
+      "activeMs": 1800362,
+      "pauses": [
+        33293,
+        28725
+      ],
+      "extraWait": 0,
+      "unauthorized": [
+        "PUT /api/notes/24926a08-6a0e-4217-8c73-4b6dbaf04c1f"
+      ],
+      "words": 1837,
+      "missing": [],
+      "duplicate": [],
+      "wrong": 0,
+      "errors": [],
+      "failed": [
+        "PUT 401 /api/notes/24926a08-6a0e-4217-8c73-4b6dbaf04c1f"
+      ],
+      "versionFrom": 1,
+      "versionTo": 802,
+      "versionBackwards": false,
+      "keyToPaintMs": {
+        "n": 11715,
+        "p50": 12.3,
+        "p95": 19.3,
+        "p99": 23.1,
+        "max": 152.7
+      },
+      "samples": [
+        {
+          "minute": 0,
+          "heap": 26.1,
+          "nodes": 4428,
+          "listeners": 1855,
+          "documents": 3,
+          "version": 1,
+          "words": 0
+        },
+        {
+          "minute": 1,
+          "heap": 42.3,
+          "nodes": 4486,
+          "listeners": 1854,
+          "documents": 3,
+          "version": 24,
+          "key": 18.1,
+          "words": 73
+        },
+        {
+          "minute": 2,
+          "heap": 43.4,
+          "nodes": 4551,
+          "listeners": 1854,
+          "documents": 3,
+          "version": 55,
+          "key": 18.1,
+          "words": 136
+        },
+        {
+          "minute": 3,
+          "heap": 44,
+          "nodes": 4617,
+          "listeners": 1854,
+          "documents": 3,
+          "version": 83,
+          "key": 19.1,
+          "words": 191
+        },
+        {
+          "minute": 4,
+          "heap": 43.5,
+          "nodes": 4647,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 114,
+          "key": 18.9,
+          "words": 252
+        },
+        {
+          "minute": 5,
+          "heap": 43.9,
+          "nodes": 4675,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 143,
+          "key": 19.1,
+          "words": 306
+        },
+        {
+          "minute": 6,
+          "heap": 44.7,
+          "nodes": 4720,
+          "listeners": 1854,
+          "documents": 3,
+          "version": 173,
+          "key": 19.1,
+          "words": 368
+        },
+        {
+          "minute": 7,
+          "heap": 45.3,
+          "nodes": 4757,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 198,
+          "key": 19.3,
+          "words": 433
+        },
+        {
+          "minute": 8,
+          "heap": 45.9,
+          "nodes": 4780,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 228,
+          "key": 18.7,
+          "words": 506
+        },
+        {
+          "minute": 9,
+          "heap": 46.7,
+          "nodes": 4853,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 254,
+          "key": 19,
+          "words": 573
+        },
+        {
+          "minute": 10,
+          "heap": 47.6,
+          "nodes": 4907,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 280,
+          "key": 19.4,
+          "words": 639
+        },
+        {
+          "minute": 12,
+          "heap": 48.8,
+          "nodes": 4927,
+          "listeners": 1854,
+          "documents": 3,
+          "version": 306,
+          "key": 20.7,
+          "words": 692
+        },
+        {
+          "minute": 13,
+          "heap": 49.3,
+          "nodes": 4972,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 331,
+          "key": 20.2,
+          "words": 764
+        },
+        {
+          "minute": 14,
+          "heap": 49.7,
+          "nodes": 5007,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 359,
+          "key": 18.9,
+          "words": 828
+        },
+        {
+          "minute": 15,
+          "heap": 51.1,
+          "nodes": 5046,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 387,
+          "key": 18.4,
+          "words": 895
+        },
+        {
+          "minute": 16,
+          "heap": 51.6,
+          "nodes": 5088,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 408,
+          "key": 19.2,
+          "words": 962
+        },
+        {
+          "minute": 17,
+          "heap": 52.1,
+          "nodes": 5113,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 439,
+          "key": 18.2,
+          "words": 1022
+        },
+        {
+          "minute": 18,
+          "heap": 52.3,
+          "nodes": 5140,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 468,
+          "key": 19.1,
+          "words": 1066
+        },
+        {
+          "minute": 19,
+          "heap": 52.8,
+          "nodes": 5173,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 494,
+          "key": 20.1,
+          "words": 1132
+        },
+        {
+          "minute": 20,
+          "heap": 53.3,
+          "nodes": 5206,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 511,
+          "key": 19.4,
+          "words": 1191
+        },
+        {
+          "minute": 21,
+          "heap": 53.7,
+          "nodes": 5234,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 542,
+          "key": 19,
+          "words": 1253
+        },
+        {
+          "minute": 22,
+          "heap": 54.3,
+          "nodes": 5257,
+          "listeners": 1854,
+          "documents": 3,
+          "version": 568,
+          "key": 19.9,
+          "words": 1311
+        },
+        {
+          "minute": 23,
+          "heap": 54.7,
+          "nodes": 5315,
+          "listeners": 1854,
+          "documents": 3,
+          "version": 588,
+          "key": 19.8,
+          "words": 1378
+        },
+        {
+          "minute": 24,
+          "heap": 55.1,
+          "nodes": 5345,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 614,
+          "key": 19.8,
+          "words": 1422
+        },
+        {
+          "minute": 25,
+          "heap": 56.7,
+          "nodes": 5389,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 637,
+          "key": 20.4,
+          "words": 1489
+        },
+        {
+          "minute": 26,
+          "heap": 56.4,
+          "nodes": 5407,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 665,
+          "key": 20,
+          "words": 1540
+        },
+        {
+          "minute": 28,
+          "heap": 57.7,
+          "nodes": 5438,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 701,
+          "key": 20.5,
+          "words": 1593
+        },
+        {
+          "minute": 29,
+          "heap": 56.5,
+          "nodes": 5493,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 723,
+          "key": 18.9,
+          "words": 1657
+        },
+        {
+          "minute": 30,
+          "heap": 57.7,
+          "nodes": 5524,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 752,
+          "key": 19.6,
+          "words": 1716
+        },
+        {
+          "minute": 31,
+          "heap": 58.1,
+          "nodes": 5542,
+          "listeners": 1854,
+          "documents": 3,
+          "version": 774,
+          "key": 19.5,
+          "words": 1771
+        },
+        {
+          "minute": 32,
+          "heap": 58.5,
+          "nodes": 5566,
+          "listeners": 1856,
+          "documents": 3,
+          "version": 802,
+          "key": 19.4,
+          "words": 1837
+        },
+        {
+          "minute": 33,
+          "heap": 58.5,
+          "nodes": 5566,
+          "listeners": 1854,
+          "documents": 3,
+          "version": 802,
+          "words": 1837
+        }
+      ]
+    }
+  }
+}

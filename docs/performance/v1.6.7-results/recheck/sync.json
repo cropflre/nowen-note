@@ -1,0 +1,122 @@
+{
+  "kind": "sync",
+  "environment": {
+    "measuredAt": "2026-12-27T04:28:30.028Z",
+    "commit": "0114217a14963a76c2c192e08da7baa87ab431b7",
+    "dirty": false,
+    "version": "1.6.7",
+    "node": "v24.22.1",
+    "os": "Darwin 27.4.0 arm64",
+    "cpu": "Apple M5",
+    "cores": 10,
+    "memoryGB": 16,
+    "load": [
+      26.28,
+      14.13,
+      11.03
+    ]
+  },
+  "library": {
+    "notes": 10028,
+    "notebooks": 1007,
+    "knowledge_tree_nodes": 11035,
+    "tags": 2003,
+    "note_tags": 14993,
+    "favorites": 201,
+    "note_versions": 3000,
+    "attachments": 300
+  },
+  "firstDownload": {
+    "ms": 18677,
+    "requests": 1012,
+    "sentKB": 0,
+    "receivedKB": 152843,
+    "client": {
+      "cpuMs": 15156,
+      "longestBlockMs": 250,
+      "peakRssMB": 545
+    },
+    "server": {
+      "cpuMs": 5786,
+      "longestBlockMs": 83.1,
+      "peakRssMB": 516
+    }
+  },
+  "settle": {
+    "ms": 1286,
+    "requests": 96,
+    "sentKB": 0,
+    "receivedKB": 3738,
+    "client": {
+      "cpuMs": 262,
+      "longestBlockMs": 123,
+      "peakRssMB": 543
+    },
+    "server": {
+      "cpuMs": 1308,
+      "longestBlockMs": 58.3,
+      "peakRssMB": 539
+    }
+  },
+  "idle": {
+    "ms": 73,
+    "requests": 80,
+    "sentKB": 2,
+    "receivedKB": 14,
+    "client": {
+      "cpuMs": 40,
+      "longestBlockMs": 6,
+      "peakRssMB": 542
+    },
+    "server": {
+      "cpuMs": 42,
+      "longestBlockMs": 4.9,
+      "peakRssMB": 539
+    },
+    "each": {
+      "n": 20,
+      "p50": 3.4,
+      "p95": 4,
+      "p99": 6.2,
+      "max": 6.2
+    }
+  },
+  "push": {
+    "ms": 481,
+    "requests": 6,
+    "sentKB": 900,
+    "receivedKB": 1997,
+    "client": {
+      "cpuMs": 109,
+      "longestBlockMs": 48,
+      "peakRssMB": 553
+    },
+    "server": {
+      "cpuMs": 345,
+      "longestBlockMs": 353.1,
+      "peakRssMB": 564
+    }
+  },
+  "pull": {
+    "ms": 284,
+    "requests": 7,
+    "sentKB": 0,
+    "receivedKB": 6111,
+    "client": {
+      "cpuMs": 220,
+      "longestBlockMs": 136,
+      "peakRssMB": 553
+    },
+    "server": {
+      "cpuMs": 143,
+      "longestBlockMs": 18.2,
+      "peakRssMB": 607
+    }
+  },
+  "verified": {
+    "notesCompared": 10023,
+    "localNotes": 10023,
+    "attachmentsCompared": 300,
+    "conflicts": 0
+  }
+}

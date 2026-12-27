@@ -1,0 +1,374 @@
+{
+  "kind": "server",
+  "lowPower": true,
+  "environment": {
+    "measuredAt": "2026-12-27T08:48:03.080Z",
+    "commit": "0114217a14963a76c2c192e08da7baa87ab431b7",
+    "dirty": false,
+    "version": "1.6.7",
+    "node": "v24.22.1",
+    "os": "Darwin 27.4.0 arm64",
+    "cpu": "Apple M5",
+    "cores": 10,
+    "memoryGB": 16,
+    "load": [
+      4.67,
+      6.1,
+      5.86
+    ]
+  },
+  "library": {
+    "notes": 10028,
+    "notebooks": 1007,
+    "knowledge_tree_nodes": 11035,
+    "tags": 2003,
+    "note_tags": 14993,
+    "favorites": 201,
+    "note_versions": 3000,
+    "attachments": 300,
+    "databaseMB": 297
+  },
+  "startupMs": 1947,
+  "phases": {
+    "list-first": {
+      "n": 86,
+      "p50": 68.3,
+      "p95": 91.5,
+      "p99": 123.6,
+      "max": 123.6,
+      "failed": 0,
+      "maxBytes": 639623,
+      "cpuMsPerRequest": 76.4,
+      "eventLoopDelayMs": {
+        "p50": 2.3,
+        "p99": 19.8,
+        "max": 35.7
+      },
+      "rssMB": 204
+    },
+    "list-next": {
+      "n": 60,
+      "p50": 73.8,
+      "p95": 88.2,
+      "p99": 93.2,
+      "max": 93.2,
+      "failed": 0,
+      "maxBytes": 719954,
+      "cpuMsPerRequest": 80.4,
+      "eventLoopDelayMs": {
+        "p50": 2.3,
+        "p99": 22.1,
+        "max": 38.4
+      },
+      "rssMB": 174
+    },
+    "folder-notes": {
+      "n": 60,
+      "p50": 62.5,
+      "p95": 80.7,
+      "p99": 85.8,
+      "max": 85.8,
+      "failed": 0,
+      "maxBytes": 578855,
+      "cpuMsPerRequest": 69.5,
+      "eventLoopDelayMs": {
+        "p50": 2.3,
+        "p99": 14.8,
+        "max": 19.2
+      },
+      "rssMB": 202
+    },
+    "note": {
+      "n": 150,
+      "p50": 13.4,
+      "p95": 52.1,
+      "p99": 81.2,
+      "max": 84.4,
+      "failed": 0,
+      "maxBytes": 12449,
+      "cpuMsPerRequest": 17,
+      "eventLoopDelayMs": {
+        "p50": 13.2,
+        "p99": 71.4,
+        "max": 81.3
+      },
+      "rssMB": 235
+    },
+    "note-100k": {
+      "n": 40,
+      "p50": 63.1,
+      "p95": 82.5,
+      "p99": 90.4,
+      "max": 90.4,
+      "failed": 0,
+      "maxBytes": 658854,
+      "cpuMsPerRequest": 61.3,
+      "eventLoopDelayMs": {
+        "p50": 2.3,
+        "p99": 22.2,
+        "max": 36.5
+      },
+      "rssMB": 238
+    },
+    "search": {
+      "n": 25,
+      "p50": 261.4,
+      "p95": 335.2,
+      "p99": 438.3,
+      "max": 438.3,
+      "failed": 0,
+      "maxBytes": 147930,
+      "cpuMsPerRequest": 244.2,
+      "eventLoopDelayMs": {
+        "p50": 3.8,
+        "p99": 326.6,
+        "max": 436.2
+      },
+      "rssMB": 311
+    },
+    "tree": {
+      "n": 12,
+      "p50": 551.9,
+      "p95": 594.2,
+      "p99": 594.2,
+      "max": 594.2,
+      "failed": 0,
+      "maxBytes": 11720760,
+      "cpuMsPerRequest": 556.6,
+      "eventLoopDelayMs": {
+        "p50": 2.3,
+        "p99": 376.7,
+        "max": 428.1
+      },
+      "rssMB": 350
+    },
+    "notebooks": {
+      "n": 20,
+      "p50": 38.2,
+      "p95": 57.7,
+      "p99": 73.9,
+      "max": 73.9,
+      "failed": 0,
+      "maxBytes": 374281,
+      "cpuMsPerRequest": 41.6,
+      "eventLoopDelayMs": {
+        "p50": 2.2,
+        "p99": 52,
+        "max": 69.9
+      },
+      "rssMB": 316
+    },
+    "tags": {
+      "n": 30,
+      "p50": 19,
+      "p95": 26.8,
+      "p99": 27.9,
+      "max": 27.9,
+      "failed": 0,
+      "maxBytes": 397161,
+      "cpuMsPerRequest": 19.3,
+      "eventLoopDelayMs": {
+        "p50": 2.3,
+        "p99": 20.2,
+        "max": 20.4
+      },
+      "rssMB": 335
+    },
+    "tag-filter": {
+      "n": 40,
+      "p50": 6.2,
+      "p95": 9.9,
+      "p99": 19.8,
+      "max": 19.8,
+      "failed": 0,
+      "maxBytes": 62057,
+      "cpuMsPerRequest": 6.3,
+      "eventLoopDelayMs": {
+        "p50": 4.2,
+        "p99": 7.5,
+        "max": 15.5
+      },
+      "rssMB": 319
+    },
+    "favorites": {
+      "n": 20,
+      "p50": 95.2,
+      "p95": 122.3,
+      "p99": 122.4,
+      "max": 122.4,
+      "failed": 0,
+      "maxBytes": 958034,
+      "cpuMsPerRequest": 108,
+      "eventLoopDelayMs": {
+        "p50": 2.3,
+        "p99": 23.4,
+        "max": 38.8
+      },
+      "rssMB": 310
+    },
+    "files": {
+      "n": 40,
+      "p50": 26.7,
+      "p95": 46.8,
+      "p99": 50.4,
+      "max": 50.4,
+      "failed": 0,
+      "maxBytes": 52751,
+      "cpuMsPerRequest": 29.6,
+      "eventLoopDelayMs": {
+        "p50": 25.8,
+        "p99": 48.6,
+        "max": 48.6
+      },
+      "rssMB": 324
+    },
+    "versions": {
+      "n": 60,
+      "p50": 0.8,
+      "p95": 1.7,
+      "p99": 3.1,
+      "max": 3.1,
+      "failed": 0,
+      "maxBytes": 25,
+      "cpuMsPerRequest": 1.1,
+      "eventLoopDelayMs": {
+        "p50": 2.1,
+        "p99": 3.2,
+        "max": 3.2
+      },
+      "rssMB": 324
+    },
+    "save-5k": {
+      "n": 100,
+      "p50": 25.8,
+      "p95": 53.6,
+      "p99": 69.7,
+      "max": 71.7,
+      "failed": 0,
+      "maxBytes": 12912,
+      "cpuMsPerRequest": 28.7,
+      "eventLoopDelayMs": {
+        "p50": 23.8,
+        "p99": 63.2,
+        "max": 71.7
+      },
+      "rssMB": 342
+    },
+    "save-100k": {
+      "n": 21,
+      "p50": 287.9,
+      "p95": 306.2,
+      "p99": 311.4,
+      "max": 311.4,
+      "failed": 0,
+      "maxBytes": 662886,
+      "cpuMsPerRequest": 302.1,
+      "eventLoopDelayMs": {
+        "p50": 2.3,
+        "p99": 245.2,
+        "max": 262.5
+      },
+      "rssMB": 324
+    },
+    "changes-empty": {
+      "n": 40,
+      "p50": 1.2,
+      "p95": 1.7,
+      "p99": 1.8,
+      "max": 1.8,
+      "failed": 0,
+      "maxBytes": 229,
+      "cpuMsPerRequest": 1.2,
+      "eventLoopDelayMs": {
+        "p50": 2.1,
+        "p99": 3.1,
+        "max": 3.1
+      },
+      "rssMB": 267
+    }
+  },
+  "idle": {
+    "seconds": 2,
+    "eventLoopDelayMs": {
+      "p50": 2.3,
+      "p99": 3.2,
+      "max": 6.7
+    },
+    "cpuMs": 28,
+    "rssMB": 167,
+    "heapMB": 30,
+    "peakRssMB": 217
+  },
+  "traversal": {
+    "ms": 5041,
+    "rows": 10023,
+    "unique": 10023,
+    "complete": true
+  },
+  "snapshot": {
+    "ms": 7281,
+    "items": 28519,
+    "megabytes": 102.2,
+    "seconds": 7.28,
+    "eventLoopDelayMs": {
+      "p50": 2.3,
+      "p99": 41.2,
+      "max": 54
+    },
+    "cpuMs": 7246,
+    "rssMB": 262,
+    "heapMB": 64,
+    "peakRssMB": 382
+  },
+  "concurrent": {
+    "clients": 8,
+    "seconds": 8.11,
+    "requestsPerSecond": 49.8,
+    "failed": 0,
+    "errors": [],
+    "read": {
+      "n": 321,
+      "p50": 143.7,
+      "p95": 467.3,
+      "p99": 822.7,
+      "max": 883.3
+    },
+    "search": {
+      "n": 6,
+      "p50": 285.9,
+      "p95": 469,
+      "p99": 469,
+      "max": 469
+    },
+    "save": {
+      "n": 77,
+      "p50": 54.4,
+      "p95": 205.4,
+      "p99": 433.9,
+      "max": 433.9
+    },
+    "eventLoopDelayMs": {
+      "p50": 3.4,
+      "p99": 169,
+      "max": 379.8
+    },
+    "cpuMs": 15513,
+    "rssMB": 313,
+    "heapMB": 31,
+    "peakRssMB": 382
+  },
+  "after": {
+    "seconds": 2,
+    "eventLoopDelayMs": {
+      "p50": 2.3,
+      "p99": 3.1,
+      "max": 12.2
+    },
+    "cpuMs": 27,
+    "rssMB": 218,
+    "heapMB": 31,
+    "peakRssMB": 382
+  },
+  "walMB": 6,
+  "failed": 0
+}
