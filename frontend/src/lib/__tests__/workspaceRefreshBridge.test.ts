@@ -112,6 +112,20 @@ describe("workspace refresh button placement", () => {
     window.dispatchEvent(new Event("focus"));
     await vi.advanceTimersByTimeAsync(200);
     expect(syncHarness.syncNow).toHaveBeenCalledOnce();
+    expect(syncHarness.syncNow).toHaveBeenCalledWith({ retryNow: false });
+  });
+
+  it("triggers immediate retryNow after returning from a long sleep/background pause (>=15s)", async () => {
+    vi.useFakeTimers();
+    localStorage.setItem("nowen-token", "test-token");
+    await import("@/lib/workspaceRefreshBridge");
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(20_000);
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(syncHarness.syncNow).toHaveBeenCalledWith({ retryNow: true });
   });
 
   it("leaves native network recovery to the local-first engine", async () => {

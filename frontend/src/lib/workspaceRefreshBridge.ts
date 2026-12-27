@@ -11,6 +11,7 @@ export const WORKSPACE_REFRESH_APPLIED_EVENT = "nowen:workspace-refresh-applied"
 const KNOWLEDGE_TREE_CHANGED_EVENT = "nowen:knowledge-tree-changed";
 const AUTO_REFRESH_COOLDOWN_MS = 4_000;
 const BACKGROUND_REFRESH_MIN_MS = 800;
+const SLEEP_WAKE_RETRY_NOW_MIN_MS = 15_000;
 const DESKTOP_POLL_INTERVAL_MS = 30_000;
 
 type BridgeWindow = Window & typeof globalThis & {
@@ -108,7 +109,7 @@ async function showToast(kind: "success" | "error", message: string): Promise<vo
 
 export async function refreshWorkspaceCollections(
   reason: RefreshReason = "manual",
-  options: { notify?: boolean; force?: boolean } = {},
+  options: { notify?: boolean; force?: boolean; retryNow?: boolean } = {},
 ): Promise<RefreshResult | null> {
   if (!isMainAppRoute() || !isAuthenticated()) return null;
   if (refreshPromise) return refreshPromise;
@@ -124,7 +125,7 @@ export async function refreshWorkspaceCollections(
   const showBusy = reason === "manual";
   if (showBusy) setButtonsBusy(true);
   activeRefreshReason = reason;
-  refreshPromise = syncNow({ retryNow: !automatic })
+  refreshPromise = syncNow({ retryNow: options.retryNow ?? !automatic })
     .then(async (result) => {
       // syncNow normally dispatches SYNC_SNAPSHOT_APPLIED_EVENT. Keep this direct
       // fallback for older builds and partial hot-reload sessions where the event
@@ -152,13 +153,17 @@ export async function refreshWorkspaceCollections(
   return refreshPromise;
 }
 
-function scheduleAutomaticRefresh(reason: Exclude<RefreshReason, "manual" | "sync-snapshot">, delay = 180): void {
+function scheduleAutomaticRefresh(
+  reason: Exclude<RefreshReason, "manual" | "sync-snapshot">,
+  delay = 180,
+  options?: { retryNow?: boolean },
+): void {
   if (!isMainAppRoute() || !isAuthenticated()) return;
   if (isAndroidNativeRuntime() || document.visibilityState === "hidden") return;
   if (refreshTimer !== null) window.clearTimeout(refreshTimer);
   refreshTimer = window.setTimeout(() => {
     refreshTimer = null;
-    void refreshWorkspaceCollections(reason).catch((error) => {
+    void refreshWorkspaceCollections(reason, options).catch((error) => {
       console.warn(`[workspaceRefreshBridge] ${reason} refresh failed:`, error);
     });
   }, delay);
@@ -239,13 +244,14 @@ export function installWorkspaceRefreshBridge(): void {
       backgroundedAt = Date.now();
       return;
     }
-    if (backgroundedAt && Date.now() - backgroundedAt >= BACKGROUND_REFRESH_MIN_MS) {
-      scheduleAutomaticRefresh("visibility");
+    const hiddenMs = backgroundedAt ? Date.now() - backgroundedAt : 0;
+    if (hiddenMs >= BACKGROUND_REFRESH_MIN_MS) {
+      scheduleAutomaticRefresh("visibility", 180, hiddenMs >= SLEEP_WAKE_RETRY_NOW_MIN_MS ? { retryNow: true } : undefined);
     }
   };
   // useNetworkStatus owns online recovery after confirming reachability.
   const onPageShow = (event: PageTransitionEvent) => {
-    if (event.persisted) scheduleAutomaticRefresh("pageshow", 60);
+    if (event.persisted) scheduleAutomaticRefresh("pageshow", 60, { retryNow: true });
   };
 
   mountDesktopRefreshButton();

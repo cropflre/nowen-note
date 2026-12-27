@@ -15,6 +15,23 @@ export function getRefreshToken(): string | null {
   try { return localStorage.getItem(REFRESH_TOKEN_KEY); } catch { return null; }
 }
 
+/**
+ * 客户端仅做轻量过期判断以在长休眠唤醒重连前主动续期；真正的签名与吊销校验仍由服务端执行。
+ * 非三段式 JWT 或不含数字 exp 的测试/兼容令牌返回 false，不触发额外刷新。
+ */
+export function isAccessTokenExpiredOrNearExpiry(token: string | null | undefined, skewSeconds = 15): boolean {
+  if (!token) return false;
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts[1]) return false;
+  try {
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/"))) as { exp?: unknown };
+    if (typeof payload.exp !== "number" || !Number.isFinite(payload.exp)) return false;
+    return payload.exp <= Math.floor(Date.now() / 1000) + skewSeconds;
+  } catch {
+    return false;
+  }
+}
+
 /** 仅用于跨窗口区分令牌续期与切换会话，真正的身份验证仍由服务端执行。 */
 export function isSameAuthSession(previous: string, current: string): boolean {
   if (previous === current) return true;

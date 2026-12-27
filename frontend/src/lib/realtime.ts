@@ -13,8 +13,13 @@
  *   - Presence 走服务端权威（Hub 汇总后广播），客户端只发 intent
  */
 
-import { getServerUrl } from "@/lib/api/connection";
-import { clearAuthTokens } from "@/lib/authSession";
+import { getBaseUrl, getServerUrl } from "@/lib/api/connection";
+import {
+  clearAuthTokens,
+  getRefreshToken,
+  isAccessTokenExpiredOrNearExpiry,
+  refreshAccessToken,
+} from "@/lib/authSession";
 import {
   getResolvedWebSocketUrl,
   inferBrowserServerBaseUrl,
@@ -51,6 +56,7 @@ class RealtimeClient {
   private reconnectAttempts = 0;
   private manualClosed = false;
   private connecting = false;
+  private connectEpoch = 0;
   /** 最近一次 presence intent，重连后自动重放 */
   private lastPresence: { noteId: string | null; editing: boolean } = {
     noteId: null,
@@ -91,11 +97,36 @@ class RealtimeClient {
 
   connect() {
     if (this.connecting || (this.ws && this.ws.readyState === WebSocket.OPEN)) return;
-    const url = this.resolveWsUrl();
-    if (!url) return;
+    const initialUrl = this.resolveWsUrl();
+    if (!initialUrl) return;
 
     this.manualClosed = false;
     this.connecting = true;
+    const epoch = ++this.connectEpoch;
+    const token = localStorage.getItem("nowen-token");
+    if (isAccessTokenExpiredOrNearExpiry(token) && getRefreshToken()) {
+      void refreshAccessToken(getBaseUrl())
+        .then(() => {
+          if (this.manualClosed || this.connectEpoch !== epoch) return;
+          const refreshedUrl = this.resolveWsUrl();
+          if (!refreshedUrl) {
+            this.connecting = false;
+            return;
+          }
+          this.openSocket(refreshedUrl, epoch);
+        })
+        .catch(() => {
+          if (this.connectEpoch !== epoch) return;
+          this.connecting = false;
+          if (!this.manualClosed && localStorage.getItem("nowen-token")) this.scheduleReconnect();
+        });
+      return;
+    }
+    this.openSocket(initialUrl, epoch);
+  }
+
+  private openSocket(url: string, epoch: number) {
+    if (this.manualClosed || this.connectEpoch !== epoch) return;
     try {
       const ws = new WebSocket(url);
       this.ws = ws;
@@ -184,6 +215,7 @@ class RealtimeClient {
 
   reconnectForEndpoint() {
     if (this.manualClosed || (!this.ws && !this.reconnectTimer && !this.connecting)) return;
+    this.connectEpoch += 1;
     const old = this.ws;
     this.ws = null;
     this.connecting = false;
@@ -198,6 +230,7 @@ class RealtimeClient {
   }
 
   disconnect(preserveSubscriptions = false) {
+    this.connectEpoch += 1;
     this.connecting = false;
     this.manualClosed = true;
     this.stopHeartbeat();
@@ -213,6 +246,16 @@ class RealtimeClient {
       this.subscribedRooms.clear();
       this.pendingSubs.clear();
     }
+  }
+
+  /** 页面从后台/休眠恢复可见时，若正在等待退避重连则立刻唤醒，避免滞留长达 30 秒。 */
+  wakeFromBackground() {
+    if (this.manualClosed || this.isOpen() || this.connecting) return;
+    if (this.reconnectTimer === null) return;
+    window.clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    this.reconnectAttempts = 0;
+    this.connect();
   }
 
   private scheduleReconnect() {
@@ -420,6 +463,11 @@ if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", () => {
     realtime.disconnect();
   });
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") realtime.wakeFromBackground();
+    });
+  }
   // P0-3: 把当前 WebSocket 连接 id 暴露给 api.ts，让所有 REST 请求都能附带
   // X-Connection-Id 头。后端 broadcastNoteUpdated 据此排除发起者，避免
   // "自己保存触发 note:updated 又广播回自己"造成的输入回退误判。

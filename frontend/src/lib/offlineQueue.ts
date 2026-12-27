@@ -1036,6 +1036,7 @@ export function shouldEnqueue(url: string, method: string, error: any): boolean 
   if (normalizedMethod !== "POST" && normalizedMethod !== "PUT" && normalizedMethod !== "DELETE") return false;
   if (!isNotesMutationUrl(url)) return false;
   if (isNetworkError(error)) return true;
+  if (error?.name === "RefreshUnavailableError") return true;
   return error?.status >= 500 || [408, 425, 429].includes(error?.status);
 }
 

@@ -222,6 +222,32 @@ interface RequestOptions extends RequestInit {
   _skipOfflineQueue?: boolean;
 }
 
+const connIdAcceptedBaseUrls = new Set<string>();
+
+function isCrossOriginRequestUrl(fullUrl: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const pageOrigin = window.location?.origin;
+    if (!pageOrigin || pageOrigin === "null") return true;
+    return new URL(fullUrl, window.location.href).origin !== pageOrigin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 仅在“尚未证明服务端支持 X-Connection-Id 的跨域请求遭遇原生网络 TypeError”时，
+ * 才可能是旧版后端 CORS allowHeaders 缺该自定义头触发预检失败；
+ * 同源请求、已成功接收过该头的远端、超时 AbortError 或休眠续期失败都绝不能盲目重发写请求，
+ * 否则在合盖休眠丢响应场景下会立刻打出第二笔旧版本号 PUT 造成伪 409，或永久关闭去重头。
+ */
+function shouldRetryWithoutConnectionId(error: unknown, fullUrl: string, requestBaseUrl: string): boolean {
+  if (connIdAcceptedBaseUrls.has(requestBaseUrl)) return false;
+  if (!(error instanceof TypeError)) return false;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+  return isCrossOriginRequestUrl(fullUrl);
+}
+
 export async function request<T>(url: string, options?: RequestOptions): Promise<T> {
   const match = url.match(/^\/(?:notes|blocks\/note|shares\/note)\/([^/?]+)(?:[/?]|$)/);
   const createsNote = url === "/notes" && options?.method === "POST";
@@ -357,16 +383,10 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
         { ...requestInit, headers: buildHeaders(true) },
         requestBaseUrl,
       );
+      if (connId) connIdAcceptedBaseUrls.add(requestBaseUrl);
     } catch (firstErr: any) {
       if (!isCurrentRequestScope()) throw firstErr;
-      // 兜底：当后端 CORS allowHeaders 没把 X-Connection-Id 加进白名单时，
-      //   带它的请求会在 OPTIONS 预检阶段直接被浏览器/WebView 拦下，抛
-      //   TypeError: Failed to fetch。一旦发生，剥离这个自定义 header 重试一次：
-      //     - 如果重试成功 → 说明就是预检拦截，记一条 warn，本会话内停掉再次注入
-      //       该 header（避免每次请求都白白跑两遍）；
-      //     - 如果重试还是失败 → 真正的网络不可达，按原逻辑入队 / 抛错。
-      //   只在 connId 存在时才尝试，否则跳过直接走原错误路径，避免无谓重试。
-      if (connId) {
+      if (connId && shouldRetryWithoutConnectionId(firstErr, fullUrl, requestBaseUrl)) {
         try {
           res = await fetchWithAuthRefresh(
             fullUrl,
@@ -390,7 +410,13 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
             const isTimeout = retryErr?.name === "AbortError";
             if (!_skipOfflineQueue && (isTimeout || _shouldEnqueue(url, method, retryErr))) {
               if (_shouldEnqueue(url, method, isTimeout ? new TypeError("timeout") : retryErr)) {
-                return handleOfflineEnqueue<T>(url, method, restOptions?.body as string | undefined, requestScope);
+                return handleOfflineEnqueue<T>(
+                  url,
+                  method,
+                  restOptions?.body as string | undefined,
+                  requestScope,
+                  { sent: retryErr?.name !== "RefreshUnavailableError" },
+                );
               }
             }
             throw retryErr;
@@ -408,7 +434,13 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
           if (!_skipOfflineQueue) {
             const enqueueErr = isTimeout ? new TypeError("timeout") : firstErr;
             if (_shouldEnqueue(url, method, enqueueErr)) {
-              return handleOfflineEnqueue<T>(url, method, restOptions?.body as string | undefined, requestScope);
+              return handleOfflineEnqueue<T>(
+                url,
+                method,
+                restOptions?.body as string | undefined,
+                requestScope,
+                { sent: firstErr?.name !== "RefreshUnavailableError" },
+              );
             }
           }
           throw firstErr;
