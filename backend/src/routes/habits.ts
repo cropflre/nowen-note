@@ -174,9 +174,27 @@ habits.get("/stats", requireWorkspaceFeature("tasks"), (c) => {
     const includeArchived = c.req.query("includeArchived") !== "0";
     const today = getQueryCheckinDate(c);
     if (!today) return invalidDate(c);
+    const from = c.req.query("from");
+    const to = c.req.query("to");
+    if ((from && !isValidDateKey(from)) || (to && !isValidDateKey(to))) return invalidDate(c);
+    if (from && to && from > to) {
+        return c.json({ error: "from must not be later than to", code: "INVALID_DATE_RANGE" }, 400);
+    }
 
     const scope = resolveHabitScope(c, userId);
     if (scope.error) return c.json({ error: scope.error, code: "FORBIDDEN" }, 403);
+
+    // The range limits the totals only; the streak always counts back from the requested day.
+    const rangeParts: string[] = [];
+    const rangeParams: string[] = [];
+    if (from) {
+        rangeParts.push(" AND hc.checkinDate >= ?");
+        rangeParams.push(from);
+    }
+    if (to) {
+        rangeParts.push(" AND hc.checkinDate <= ?");
+        rangeParams.push(to);
+    }
 
     const whereParts: string[] = [];
     const params: unknown[] = [];
@@ -198,9 +216,9 @@ habits.get("/stats", requireWorkspaceFeature("tasks"), (c) => {
       SUM(CASE WHEN hc.status = 'partial' THEN 1 ELSE 0 END) AS partialCount,
       SUM(CASE WHEN hc.status = 'failure' THEN 1 ELSE 0 END) AS failureCount
     FROM habits h
-    LEFT JOIN habit_checkins hc ON hc.habitId = h.id
+    LEFT JOIN habit_checkins hc ON hc.habitId = h.id${rangeParts.join("")}
     WHERE ${whereSql}
-  `).get(...params) as {
+  `).get(...rangeParams, ...params) as {
         totalCheckins?: number | null;
         checkinDays?: number | null;
         successCount?: number | null;
