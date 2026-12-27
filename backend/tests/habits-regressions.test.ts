@@ -104,6 +104,35 @@ test("archived habit check-ins remain in default historical statistics", async (
   assert.equal(activeOnlyStats.json.totalCheckins, 0);
 });
 
+test("habit statistics honour from and to without cutting the streak", async () => {
+  const created = await requestJson(OWNER_ID, "POST", "/habits", { title: "Run" });
+  for (const [checkinDate, status] of [
+    ["2026-12-30", "failure"],
+    ["2026-12-31", "success"],
+    ["2027-01-01", "success"],
+  ]) {
+    const checked = await requestJson(OWNER_ID, "POST", `/habits/${created.json.id}/checkins`, { checkinDate, status });
+    assert.equal(checked.status, 201);
+  }
+  const stats = (query: string) =>
+    requestJson(OWNER_ID, "GET", `/habits/stats?checkinDate=2027-01-01${query}`);
+
+  const oneDay = await stats("&from=2027-01-01&to=2027-01-01");
+  assert.equal(oneDay.status, 200);
+  assert.deepEqual(oneDay.json, {
+    totalCheckins: 1, checkinDays: 1, currentStreak: 2, successCount: 1, partialCount: 0, failureCount: 0,
+  });
+  assert.equal((await stats("&to=2026-12-31")).json.totalCheckins, 2);
+  assert.equal((await stats("&from=2026-12-31")).json.totalCheckins, 2);
+  assert.equal((await stats("&from=2028-01-01")).json.totalCheckins, 0);
+  assert.equal((await stats("")).json.totalCheckins, 3);
+
+  assert.equal((await stats("&from=2026-02-31")).json.code, "INVALID_DATE");
+  const reversed = await stats("&from=2027-01-02&to=2027-01-01");
+  assert.equal(reversed.status, 400);
+  assert.equal(reversed.json.code, "INVALID_DATE_RANGE");
+});
+
 test("invalid or impossible check-in dates are rejected without writing data", async () => {
   const created = await requestJson(OWNER_ID, "POST", "/habits", { title: "Exercise" });
   assert.equal(created.status, 201);

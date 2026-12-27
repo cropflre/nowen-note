@@ -83,6 +83,9 @@ function createMockBackend() {
       if (url.pathname === "/api/habits" && req.method === "GET") {
         return reply(200, [{ id: "hab-1", title: "每日阅读", todayStatus: null }]);
       }
+      if (url.pathname === "/api/habits/stats" && req.method === "GET") {
+        return reply(200, { totalCheckins: 1, currentStreak: 2 });
+      }
       if (url.pathname === "/api/habits" && req.method === "POST") {
         return reply(201, { id: "hab-2", title: parsedBody.title });
       }
@@ -225,6 +228,16 @@ test("Batch 1, 2 & 3: finance write/subscriptions, diary, habits, URL clip, jour
     const checkin = await call("nowen_checkin_habit", { habitId: "hab-1", status: "success", note: "完成" });
     assert.ok(!checkin.isError, text(checkin));
     assert.equal(JSON.parse(text(checkin)).status, "success");
+
+    const habits = await call("nowen_list_habits", { date: "2027-01-01" });
+    assert.ok(!habits.isError, text(habits));
+    assert.deepEqual(requests.findLast((item) => item.path === "/api/habits")?.query, { checkinDate: "2027-01-01" });
+
+    const habitStats = await call("nowen_get_habit_stats", { from: "2026-12-01", to: "2026-12-31", date: "2027-01-01" });
+    assert.ok(!habitStats.isError, text(habitStats));
+    assert.deepEqual(requests.findLast((item) => item.path === "/api/habits/stats")?.query, {
+      from: "2026-12-01", to: "2026-12-31", checkinDate: "2027-01-01",
+    });
 
     const clip = await call("nowen_import_url_article", { url: "https://mp.weixin.qq.com/s/demo", notebookId: "nb-1" });
     assert.ok(!clip.isError, text(clip));

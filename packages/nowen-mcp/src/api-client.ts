@@ -1216,14 +1216,16 @@ export class NowenApiClient {
   async listHabits(query?: { date?: string; includeArchived?: boolean }): Promise<any[]> {
     return this.request("/api/habits", {
       query: {
-        date: query?.date,
+        checkinDate: query?.date,
         includeArchived: query?.includeArchived ? "1" : undefined,
       },
     });
   }
 
   async getHabitStats(query?: { from?: string; to?: string; date?: string }): Promise<any> {
-    return this.request("/api/habits/stats", { query });
+    return this.request("/api/habits/stats", {
+      query: { from: query?.from, to: query?.to, checkinDate: query?.date },
+    });
   }
 
   async createHabit(body: Record<string, unknown>): Promise<any> {

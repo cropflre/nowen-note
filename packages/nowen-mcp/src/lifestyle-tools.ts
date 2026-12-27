@@ -117,9 +117,9 @@ export function registerLifestyleTools(server: McpServer, api: NowenApiClient): 
     "nowen_get_habit_stats",
     "获取个人习惯打卡完成率、连续天数与区间统计（需 tasks:read）",
     {
-      from: dateKey.optional(),
-      to: dateKey.optional(),
-      date: dateKey.optional(),
+      from: dateKey.optional().describe("统计起始日期 YYYY-MM-DD（含），默认不限"),
+      to: dateKey.optional().describe("统计结束日期 YYYY-MM-DD（含），默认不限"),
+      date: dateKey.optional().describe("连续天数从哪天往前算 YYYY-MM-DD，默认今日；不受 from/to 影响"),
     },
     async (query) => {
       try { return send(await api.getHabitStats(query)); }
