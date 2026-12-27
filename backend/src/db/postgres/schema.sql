@@ -5,7 +5,7 @@
 -- the baseline would fail on an existing table.
 DO $$
 BEGIN
-  IF to_regclass('public.tasks') IS NOT NULL THEN
+  IF to_regclass('tasks') IS NOT NULL THEN
     ALTER TABLE tasks ADD COLUMN IF NOT EXISTS "completedAt" TIMESTAMPTZ;
   END IF;
 END
@@ -228,6 +228,41 @@ EXECUTE FUNCTION clear_task_inbox_after_completion();
 
 -- 工作区议题、回复、状态历史与站内通知（Issue #756）。
 \ir migrations/0114-workspace-issues.sql
+
+-- These published migrations are one-shot. Replaying 0117 or 0119 over 0123
+-- would also replace the v2 validator or its write guard with the v1 version.
+BEGIN;
+DO $$
+BEGIN
+  IF to_regprocedure('nowen_encrypted_note_v1_valid(text,text,text)') IS NOT NULL
+     AND (to_regprocedure('nowen_encrypted_note_valid(text,text,text)') IS NULL
+          OR to_regclass('encrypted_note_conversion_permits') IS NULL) THEN
+    RAISE EXCEPTION 'Incomplete encrypted note guards';
+  END IF;
+END $$;
+SELECT to_regprocedure('nowen_encrypted_note_valid(text,text,text)') IS NULL AS install_note_guards,
+       to_regclass('encrypted_block_write_permits') IS NULL AS install_block_guards,
+       to_regclass('encrypted_note_conversion_permits') IS NULL AS install_conversion_guards
+\gset
+\if :install_note_guards
 \ir migrations/0117-encrypted-note-storage-guards.sql
+\endif
+\if :install_block_guards
 \ir migrations/0118-encrypted-block-write-guards.sql
+\endif
+\if :install_conversion_guards
 \ir migrations/0119-encrypted-note-conversion-guards.sql
+\endif
+-- Fail closed if an earlier interrupted installation left only the permit tables.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM (VALUES ('notes', 'encrypted_notes_write'), ('notes', 'encrypted_blocks_update'),
+                          ('note_versions', 'encrypted_note_history_write')) AS expected(tbl, name)
+    WHERE NOT EXISTS (SELECT 1 FROM pg_trigger
+      WHERE tgrelid = to_regclass(expected.tbl) AND tgname = expected.name AND tgenabled IN ('O', 'A'))
+  ) THEN
+    RAISE EXCEPTION 'Incomplete encrypted note guards';
+  END IF;
+END $$;
+COMMIT;

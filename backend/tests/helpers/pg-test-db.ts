@@ -26,7 +26,26 @@ function readPgSchema(schemaPath: string): string {
 
 export async function initPgSchema(pool: import("pg").Pool) {
   const schemaPath = join(__dirname, "..", "..", "src", "db", "postgres", "schema.sql");
-  await pool.query(readPgSchema(schemaPath));
+  // Run the same bootstrap conditions as psql, on the same connection as the DDL.
+  const client = await pool.connect();
+  try {
+    const [prefix, conditional] = readPgSchema(schemaPath).split(/^\\gset$/m);
+    if (!conditional) throw new Error("Missing schema bootstrap conditions");
+    // The final SELECT supplies the variables that psql would store with \gset.
+    const results = await client.query(prefix);
+    const flags = (Array.isArray(results) ? results.at(-1) : results)?.rows[0];
+    if (!flags) throw new Error("Missing schema bootstrap flags");
+    const sql = conditional.replace(/^\\if :(\w+)\n([\s\S]*?)^\\endif$/gm, (_, key, body) => {
+      if (typeof flags[key] !== "boolean") throw new Error(`Unknown schema condition: ${key}`);
+      return flags[key] ? body : "";
+    });
+    await client.query(sql);
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function cleanTable(pool: import("pg").Pool, table: string) {
