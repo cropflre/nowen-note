@@ -17,6 +17,13 @@ import {
   replaceOptimisticNotebook,
 } from "@/lib/notebookCreateState";
 import { prepareEditorSplitClose } from "@/lib/editorSplitMirror";
+import {
+  clearAllPersistedOpenNoteTabs,
+  clearPersistedOpenNoteTabs,
+  getOpenNoteTabsStorageScope,
+  loadPersistedOpenNoteTabs,
+  savePersistedOpenNoteTabs,
+} from "@/lib/noteTabsPersistence";
 
 export type SyncStatus = "idle" | "saving" | "saved" | "error" | "offline" | "queued";
 export type MobileView = "list" | "editor";
@@ -236,6 +243,16 @@ const initialState: AppState = {
 };
 
 const STATE_FIELDS = Object.keys(initialState) as (keyof AppState)[];
+
+function createInitialAppState(): AppState {
+  return {
+    ...initialState,
+    sidebarWidth: getSavedSidebarWidth(),
+    noteListWidth: getSavedNoteListWidth(),
+    noteListCollapsed: getSavedNoteListCollapsed(),
+    openNoteTabs: loadPersistedOpenNoteTabs(),
+  };
+}
 
 export { MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH, MIN_NOTELIST_WIDTH, MAX_NOTELIST_WIDTH, DEFAULT_NOTELIST_WIDTH };
 
@@ -551,9 +568,10 @@ const FIELD_CONTEXTS = Object.fromEntries(
 ) as Record<keyof AppState, React.Context<unknown>>;
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, initialState);
+  const [state, dispatch] = useReducer(reducer, undefined, createInitialAppState);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const openNoteTabsScopeRef = useRef<string | null>(getOpenNoteTabsStorageScope());
   const noteActivationGuard = useMemo(() => new NoteActivationGuard(), []);
   const profiledDispatch = useCallback<React.Dispatch<Action>>((action) => {
     if (action.type === "BEGIN_NOTE_LOAD") {
@@ -629,6 +647,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...(current.noteLoadingState.pendingNoteId ? [current.noteLoadingState.pendingNoteId] : []),
       ]));
       primaryNoteLoadCoordinator.cancel();
+      clearPersistedOpenNoteTabs(openNoteTabsScopeRef.current);
+      clearPersistedOpenNoteTabs();
       dispatch({ type: "LOCK_FOLDER_NOTES", payload: noteIds });
     };
     window.addEventListener(KNOWLEDGE_TREE_PASSWORD_NOTES_LOCKED_EVENT, lockNotes);
@@ -636,6 +656,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       window.removeEventListener(KNOWLEDGE_TREE_PASSWORD_NOTES_LOCKED_EVENT, lockNotes);
       window.removeEventListener(KNOWLEDGE_TREE_PASSWORD_LOCKED_EVENT, lockFolderSession);
+    };
+  }, []);
+
+  useEffect(() => {
+    const scope = getOpenNoteTabsStorageScope();
+    openNoteTabsScopeRef.current = scope;
+    savePersistedOpenNoteTabs(state.openNoteTabs, scope);
+  }, [state.openNoteTabs]);
+
+  useEffect(() => {
+    const onWorkspaceChanged = () => {
+      clearPersistedOpenNoteTabs(openNoteTabsScopeRef.current);
+      const nextScope = getOpenNoteTabsStorageScope();
+      openNoteTabsScopeRef.current = nextScope;
+      clearPersistedOpenNoteTabs(nextScope);
+    };
+    const onAuthScopeChanged = () => {
+      const nextScope = getOpenNoteTabsStorageScope();
+      if (!nextScope) {
+        clearAllPersistedOpenNoteTabs();
+      }
+      openNoteTabsScopeRef.current = nextScope;
+    };
+    window.addEventListener("nowen:workspace-changed", onWorkspaceChanged);
+    window.addEventListener("nowen:token-changed", onAuthScopeChanged);
+    window.addEventListener("nowen:server-url-changed", onAuthScopeChanged);
+    return () => {
+      window.removeEventListener("nowen:workspace-changed", onWorkspaceChanged);
+      window.removeEventListener("nowen:token-changed", onAuthScopeChanged);
+      window.removeEventListener("nowen:server-url-changed", onAuthScopeChanged);
     };
   }, []);
 
