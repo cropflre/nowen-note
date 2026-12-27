@@ -90,7 +90,7 @@ import {
   resolveMediumNoteListWidth,
 } from "@/lib/adaptiveWindowLayout";
 import { useAdaptiveWindowLayout } from "@/hooks/useAdaptiveWindowLayout";
-import { bootstrap as syncBootstrap, teardown as syncTeardown, syncNow } from "@/lib/syncEngine";
+import { bootstrap as syncBootstrap, teardown as syncTeardown, resumeBootstrapOnOpen, syncNow } from "@/lib/syncEngine";
 import { realtime } from "@/lib/realtime";
 import { installLockedNoteListRefresh } from "@/lib/lockedNoteListRefresh";
 import { deleteNotes as deleteLocalNotes } from "@/lib/localStore";
@@ -800,8 +800,11 @@ function AppLayout() {
       // Android 已登录客户端的 Native SQLite + Sync V2 是唯一同步写入链路。
       // WebSocket 重连不得再触发旧版 IndexedDB 全量补拉，避免双引擎争用与重复加载。
       if (isAndroidNativeRuntime()) return;
+      if (resumeBootstrapOnOpen()) return;
       void syncNow().catch((e) => console.warn("[App] sync after realtime open failed:", e));
     });
+    // 不等编辑器和列表的异步模块加载，尽早建立首次订阅。connect 自身会去重。
+    if (!isAndroidNativeRuntime()) realtime.connect();
     return off;
   }, []);
 
@@ -1904,7 +1907,7 @@ function AuthGate() {
   // 这里集中接管，避免每个入口都重复挂钩。失败不阻塞 UI。
   useEffect(() => {
     if (!user?.id || isMobileLocalMode()) return;
-    void syncBootstrap(user).catch((e) => {
+    void syncBootstrap(user, { waitForRealtime: !isAndroidNativeRuntime() && realtime.isConnecting() }).catch((e) => {
       console.warn("[App] syncBootstrap failed:", e);
     });
   }, [user?.id]);

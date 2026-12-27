@@ -13,7 +13,7 @@ import { forgetSeenBodies, rememberServerBody } from "@/lib/noteBody";
 import {
   enqueue, getOfflineQueueStorageKey, getQueue, getStoppedQueueItems, hasDueQueueItems, updateItem,
 } from "@/lib/offlineQueue";
-import { bootstrap, retryUnsentEdits, syncNow } from "@/lib/syncEngine";
+import { bootstrap, retryUnsentEdits, syncNow, resumeBootstrapOnOpen, teardown } from "@/lib/syncEngine";
 import type { Note, User } from "@/types";
 
 interface ServerNote { id: string; notebookId: string; title: string; content: string; contentText: string; contentFormat: string; version: number }
@@ -93,6 +93,42 @@ describe("没有送到服务器的修改", () => {
     localStorage.clear();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  const snapshotReads = () => vi.mocked(fetch).mock.calls.filter(([input]) =>
+    new URL(String(input), "https://sync.test").pathname === "/api/notebooks").length;
+
+  it("首次连接在补拉前就绪只读一轮，之后的重连仍重新补拉", async () => {
+    const ready = bootstrap({ id: "alice" } as User, { waitForRealtime: true });
+    expect(resumeBootstrapOnOpen()).toBe(true);
+    await ready;
+    expect(snapshotReads()).toBe(1);
+    expect(resumeBootstrapOnOpen()).toBe(false);
+    await syncNow();
+    expect(snapshotReads()).toBe(2);
+  });
+
+  it("实时连接不可用仍补拉，超时后的连接不能复用已发出的请求", async () => {
+    await bootstrap({ id: "alice" } as User, { waitForRealtime: true });
+    expect(snapshotReads()).toBe(1);
+    expect(resumeBootstrapOnOpen()).toBe(false);
+  });
+
+  it("等待连接时退出登录，旧账号不再拉取", async () => {
+    const ready = bootstrap({ id: "alice" } as User, { waitForRealtime: true });
+    teardown();
+    await ready;
+    expect(snapshotReads()).toBe(0);
+    expect(resumeBootstrapOnOpen()).toBe(false);
+  });
+
+  it("有待发送的编辑时直接同步，不等实时连接", async () => {
+    server.notes.set("n1", note("n1", "旧", 3));
+    edit("n1", "新", 3);
+    const ready = bootstrap({ id: "alice" } as User, { waitForRealtime: true });
+    expect(resumeBootstrapOnOpen()).toBe(false);
+    await ready;
+    expect(server.notes.get("n1")?.content).toBe("新");
   });
 
   it("DCC-004: 送的途中又写了字，同一次同步接着送到，不会给自己多出一篇冲突副本", async () => {

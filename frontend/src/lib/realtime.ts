@@ -198,6 +198,7 @@ class RealtimeClient {
   }
 
   disconnect(preserveSubscriptions = false) {
+    this.connecting = false;
     this.manualClosed = true;
     this.stopHeartbeat();
     if (this.reconnectTimer) {
@@ -253,6 +254,10 @@ class RealtimeClient {
     } catch {
       return false;
     }
+  }
+
+  isConnecting(): boolean {
+    return this.connecting;
   }
 
   /** 是否已连接（注意：断线期间也返回 false） */

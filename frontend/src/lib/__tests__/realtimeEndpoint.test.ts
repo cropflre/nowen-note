@@ -23,6 +23,21 @@ beforeEach(() => {
 afterEach(() => { realtime.disconnect(); setServerTransportEndpoint(publicUrl, publicUrl); vi.unstubAllGlobals(); });
 
 describe("WebSocket endpoint selection", () => {
+  it("allows a new connection if sign-out interrupts the handshake before close arrives", () => {
+    realtime.connect();
+    const first = Socket.all[0];
+    first.close = () => { first.readyState = 2; };
+    expect(realtime.isConnecting()).toBe(true);
+    realtime.disconnect();
+    expect(realtime.isConnecting()).toBe(false);
+    realtime.connect();
+    expect(Socket.all).toHaveLength(2);
+    first.dispatchEvent(new Event("close"));
+    expect(realtime.isConnecting()).toBe(true);
+    Socket.all[1].open();
+    expect(realtime.isConnecting()).toBe(false);
+  });
+
   it("reconnects using LAN, replays subscriptions and ignores messages from the superseded socket", () => {
     realtime.connect(); const old = Socket.all[0]; old.open();
     realtime.subscribe("note:123"); realtime.setPresence("123", true);

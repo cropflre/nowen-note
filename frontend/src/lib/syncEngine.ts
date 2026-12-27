@@ -311,7 +311,23 @@ async function pullOnce(account: string, workspace: string): Promise<void> {
   }
 }
 
-export async function bootstrap(user: User): Promise<void> {
+// 只合并尚未发出的首次补拉。超时或已开始读取后的 open 仍须重新同步，
+// 否则会漏掉读取与订阅之间的修改。
+let initialConnection: {
+  account: string;
+  workspace: string;
+  finish: (active: boolean) => void;
+} | null = null;
+
+export function resumeBootstrapOnOpen(): boolean {
+  const pending = initialConnection;
+  if (!pending || pending.account !== getOfflineQueueStorageKey() || pending.workspace !== getCurrentWorkspace()) return false;
+  pending.finish(true);
+  return true;
+}
+
+export async function bootstrap(user: User, { waitForRealtime = false } = {}): Promise<void> {
+  initialConnection?.finish(false);
   setCurrentUser(user.id);
   const account = getOfflineQueueStorageKey();
   if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -321,6 +337,19 @@ export async function bootstrap(user: User): Promise<void> {
 
   setState("bootstrapping");
   try {
+    if (waitForRealtime && getQueueLength() === 0) {
+      const workspace = getCurrentWorkspace();
+      const active = await new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => finish(true), 250);
+        function finish(proceed: boolean) {
+          clearTimeout(timer);
+          initialConnection = null;
+          resolve(proceed);
+        }
+        initialConnection = { account, workspace, finish };
+      });
+      if (!active || account !== getOfflineQueueStorageKey()) return;
+    }
     // 刚登录或刚打开：之前因为登录过期、断网而等着的修改现在就送。
     await sendUnsentEdits(true).catch((error) => {
       console.warn("[syncEngine] flush offline queue before pull failed:", error);
@@ -398,6 +427,7 @@ export function retryUnsentEdits(itemId?: string): Promise<SyncResult> {
 }
 
 export function teardown(): void {
+  initialConnection?.finish(false);
   setCurrentUser(null);
   setState("idle");
 }
