@@ -177,4 +177,55 @@ describe("block patch API client", () => {
       else win.__nowenGetConnectionId = previous;
     }
   });
+
+  it("refreshes an expired access token on 401 and replays the same idempotent operationId", async () => {
+    const jwt = (iat: number) => `e30.${btoa(JSON.stringify({ userId: "u1", jti: "s1", tver: 1, iat }))}.sig`;
+    const expired = jwt(1);
+    const fresh = jwt(2);
+    localStorage.setItem("nowen-token", expired);
+    localStorage.setItem("nowen-refresh-token", "refresh-bp");
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/auth/refresh")) {
+        return new Response(JSON.stringify({ token: fresh }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      const auth = new Headers(init?.headers).get("Authorization");
+      if (auth === `Bearer ${expired}`) {
+        return new Response(JSON.stringify({ code: "TOKEN_EXPIRED", error: "expired" }), { status: 401 });
+      }
+      return new Response(JSON.stringify({
+        success: true,
+        noteId: "note-1",
+        title: "Note",
+        version: 9,
+        updatedAt: "2026-12-27T10:00:00.000Z",
+        content: JSON.stringify({ type: "doc", content: [] }),
+        contentText: "after-sleep",
+        contentFormat: "tiptap-json",
+        notebookId: "notebook-1",
+        operationCount: 1,
+        affectedBlockIds: ["blk_alpha00"],
+        deletedBlockIds: [],
+        createdBlocks: [],
+        blocks: [],
+        indexUpdateMode: "incremental",
+        indexUpdateKind: "leaf",
+        indexedBlockIds: ["blk_alpha00"],
+        contentChangedByNormalization: false,
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+
+    const result = await patchTiptapBlocks("note-1", {
+      expectedNoteVersion: 8,
+      operationId: "block-patch-sleep-401",
+      operations: [{ type: "update", blockId: "blk_alpha00", text: "after-sleep" }],
+    });
+
+    expect(result.version).toBe(9);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(String(fetchMock.mock.calls[1][0])).toBe("/api/auth/refresh");
+    expect(new Headers(fetchMock.mock.calls[2][1]?.headers).get("Authorization")).toBe(`Bearer ${fresh}`);
+    expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body)).operationId).toBe("block-patch-sleep-401");
+  });
 });

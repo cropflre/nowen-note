@@ -1,4 +1,5 @@
 import { getBaseUrl } from "@/lib/api.impl";
+import { fetchWithAuthRefresh } from "@/lib/authSession";
 import type {
   TiptapPatchJsonNode,
   TiptapPatchTextBlockNode,
@@ -187,8 +188,9 @@ async function patchBlocks(
     : "";
 
   try {
-    const response = await fetch(
-      `${getBaseUrl()}/blocks/${encodeURIComponent(noteId)}/patch`,
+    const baseUrl = getBaseUrl();
+    const response = await fetchWithAuthRefresh(
+      `${baseUrl}/blocks/${encodeURIComponent(noteId)}/patch`,
       {
         method: "POST",
         signal: controller.signal,
@@ -199,6 +201,7 @@ async function patchBlocks(
         },
         body: JSON.stringify(input),
       },
+      baseUrl,
     );
     const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
     if (!response.ok) {
