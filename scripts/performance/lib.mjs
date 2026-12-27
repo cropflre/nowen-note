@@ -74,6 +74,7 @@ export async function startServer({ root, data, wrapper = [], nodeArgs = [], env
     cwd: data,
     env: {
       PATH: process.env.PATH, HOME: data, TMPDIR: process.env.TMPDIR, TZ: "Asia/Shanghai", LANG: "zh_CN.UTF-8",
+      ...(process.env.ELECTRON_RUN_AS_NODE ? { ELECTRON_RUN_AS_NODE: process.env.ELECTRON_RUN_AS_NODE } : {}),
       NODE_ENV: "production", PORT: String(port), DB_PATH: path.join(data, "nowen-note.db"), FRONTEND_DIST: path.join(root, "frontend/dist"),
       JWT_SECRET: "performance-baseline-only-secret-0123456789", DISABLE_MDNS: "1", BACKUP_AUTO_ENABLED: "false", CALENDAR_EXPORT_TIMER_DISABLED: "1", ...env,
     },
