@@ -71,7 +71,7 @@ export default function FinancePage() {
           <div className="hidden md:block absolute bottom-0 left-1/3 h-64 w-96 rounded-full bg-gradient-to-t from-rose-400/8 via-violet-400/6 to-transparent blur-3xl dark:from-violet-500/10" />
         </div>
 
-        <header className="relative z-10 shrink-0 border-b border-app-border/70 bg-app-surface/75 px-4 pb-3 pt-4 backdrop-blur-md md:px-6">
+        <header data-desktop-drag-region="" className="relative z-10 shrink-0 border-b border-app-border/70 bg-app-surface/75 px-4 pb-3 pt-4 backdrop-blur-md md:px-6">
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-3.5">
             <div className="flex items-center gap-3">
               {/* 俏皮可互动存钱罐徽章 */}

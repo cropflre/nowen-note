@@ -2785,37 +2785,11 @@ html[data-electron="darwin"][data-fullscreen="1"] .nav-rail:not([data-mobile-dra
   padding-top: 4px !important;
 }
 
-/* ----------------------------------------------------------------------------
- * NSFullSizeContentView锛氬唴瀹瑰欢浼稿埌鏍囬鏍?
- *   涓昏繘绋嬪凡璁?`titleBarStyle: "hiddenInset"`锛岀瓑浠蜂簬 AppKit 鐨?
- *   NSFullSizeContentViewWindowMask鈥斺€旂獥鍙ｆ病鏈夌嫭绔嬫爣棰樻爮锛屽唴瀹逛粠 y=0 寮€濮嬬粯鍒躲€?
- *   浣?HIG 瑕佹眰"鍘熷簲鐢辨爣棰樻爮鎵挎媴鐨勬嫋鎷借兘鍔?蹇呴』鍦ㄥ唴瀹瑰尯琛ュ洖锛屽惁鍒欑敤鎴锋棤澶勬姄鍙?
- *   绐楀彛銆傜粰涓诲唴瀹瑰尯椤堕儴 28px 璁句负 drag region 鍗冲彲锛涗晶鏍忛《閮ㄦ湰韬凡鏄?drag region锛?
- *   杩欓噷琛ョ殑鏄?Sidebar 涔嬪鐨勫ぇ鍖哄煙锛堢紪杈戝櫒/绗旇鍒楄〃涓婃柟锛夈€?
- *
- *   閫夋嫨鍣ㄧ敤 `main`锛圓pp.tsx 鏍瑰竷灞€涓殑 <main> 鍏冪礌锛夈€傝嫢鏈潵缁撴瀯鏀瑰彉锛屽彲鏀规垚
- *   data-app-root 涔嬬被鐨勭ǔ瀹氶€夋嫨鍣紱杩欓噷鍏堢敤璇箟鏍囩浠ュ厤姹℃煋涓氬姟 DOM銆?
- * -------------------------------------------------------------------------- */
-html[data-electron="darwin"] main::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 28px;
-  -webkit-app-region: drag;
-  pointer-events: none; /* 涓嶉樆鎸′笅灞傜偣鍑?*/
-  z-index: 1;
-}
-
-/* main 闇€瑕佹槸 relative锛?:before 鎵嶈兘瀹氫綅鍒板畠 */
-html[data-electron="darwin"] main {
-  position: relative;
-}
-
-/* 鍏ㄥ睆涓嬫爣棰樻爮褰诲簳娑堝け锛屽洖鏀舵嫋鎷芥潯 */
-html[data-electron="darwin"][data-fullscreen="1"] main::before {
-  display: none;
+/* Electron 的拖动区也会截获覆盖在上面的弹窗点击。只标记各页面的标题栏，
+   不把滚动内容、弹窗内的 main 元素当作标题栏。 */
+html[data-electron="darwin"] .nowen-settings-shell,
+html[data-electron="darwin"] [role="dialog"] {
+  -webkit-app-region: no-drag;
 }
 
 /* macOS desktop top bar empty spaces support dragging the window while keeping controls interactive. */

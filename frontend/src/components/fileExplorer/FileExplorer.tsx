@@ -652,6 +652,7 @@ function FileExplorerContent({ scope }: { scope: string }) {
         </div>
 
         <header
+          data-desktop-drag-region=""
           className={cn(
             "relative z-10 shrink-0 space-y-2.5 border-b border-app-border/75 bg-app-bg/70 px-3 py-3 backdrop-blur-md md:space-y-3 md:px-5 md:py-3.5",
             pageView === "files" && "max-md:max-h-[50dvh] max-md:overflow-y-auto",

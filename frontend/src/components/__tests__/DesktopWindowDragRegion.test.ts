@@ -21,4 +21,27 @@ describe("macOS desktop window drag regions", () => {
     expect(editorPane).toContain('data-desktop-drag-region=""');
     expect(tabsBar).toContain('data-desktop-drag-region=""');
   });
+
+  it("excludes settings and portalled dialogs from drag areas behind them", () => {
+    const css = read("../../index.css");
+    expect(css).toMatch(/\.nowen-settings-shell,[^{]*\[role="dialog"\]\s*\{\s*-webkit-app-region: no-drag;/);
+  });
+
+  it("keeps the backlinks overlay and its close button out of the editor drag area", () => {
+    expect(read("../BacklinksPanel.tsx")).toContain('role="dialog"');
+    expect(read("../BacklinksPanel.tsx")).toContain('aria-label={t("common.close")}');
+  });
+
+  it("limits macOS drag areas to headers so main content and file buttons stay clickable", () => {
+    const css = read("../../index.css");
+    expect(css).not.toMatch(/main::before\s*\{[^}]*-webkit-app-region:\s*drag/);
+    for (const page of [
+      "../fileExplorer/FileExplorer.tsx",
+      "../../features/favorites/FavoritesPage.tsx",
+      "../../features/trash/TrashPage.tsx",
+      "../../features/finance/FinancePage.tsx",
+    ]) {
+      expect(read(page)).toMatch(/<header\s+data-desktop-drag-region=""/);
+    }
+  });
 });

@@ -392,7 +392,7 @@ function FavoritesCenter({ workspaceId, refreshToken }: { workspaceId: string; r
       <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-5 md:px-8 md:py-7">
           {/* 顶部灵动头栏 */}
-          <header className="nowen-center-header flex flex-wrap items-center justify-between gap-4 pb-5">
+          <header data-desktop-drag-region="" className="nowen-center-header flex flex-wrap items-center justify-between gap-4 pb-5">
             <div className="flex min-w-0 items-center gap-3.5">
               <motion.div
                 whileHover={reducedMotion ? undefined : { rotate: [-6, 10, -4, 0], scale: 1.07 }}
