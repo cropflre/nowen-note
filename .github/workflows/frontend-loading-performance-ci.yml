@@ -45,6 +45,14 @@ on:
       - "frontend/src/lib/__tests__/startupReads.test.ts"
       - "frontend/src/lib/__tests__/useSyncIndicator.refresh.test.tsx"
       - "frontend/src/lib/__tests__/workspaceRefreshBridge.test.ts"
+      - "frontend/src/lib/realtime.ts"
+      - "frontend/src/lib/offlineQueue.ts"
+      - "frontend/src/lib/blockPatchApi.ts"
+      - "frontend/src/lib/__tests__/realtime.mobileSyncSwitch.test.ts"
+      - "frontend/src/lib/__tests__/sleepWakeRecovery.test.ts"
+      - "frontend/src/lib/__tests__/mainStartup.test.tsx"
+      - "frontend/src/index.css"
+      - "frontend/src/components/__tests__/DesktopWindowDragRegion.test.ts"
       - "frontend/src/components/__tests__/NativeSyncRefresh.test.tsx"
       - "frontend/src/hooks/__tests__/useNetworkStatus.test.tsx"
       - "frontend/src/lib/__tests__/remoteWebStartup.test.ts"
@@ -126,6 +134,14 @@ on:
       - "frontend/src/lib/__tests__/startupReads.test.ts"
       - "frontend/src/lib/__tests__/useSyncIndicator.refresh.test.tsx"
       - "frontend/src/lib/__tests__/workspaceRefreshBridge.test.ts"
+      - "frontend/src/lib/realtime.ts"
+      - "frontend/src/lib/offlineQueue.ts"
+      - "frontend/src/lib/blockPatchApi.ts"
+      - "frontend/src/lib/__tests__/realtime.mobileSyncSwitch.test.ts"
+      - "frontend/src/lib/__tests__/sleepWakeRecovery.test.ts"
+      - "frontend/src/lib/__tests__/mainStartup.test.tsx"
+      - "frontend/src/index.css"
+      - "frontend/src/components/__tests__/DesktopWindowDragRegion.test.ts"
       - "frontend/src/components/__tests__/NativeSyncRefresh.test.tsx"
       - "frontend/src/hooks/__tests__/useNetworkStatus.test.tsx"
       - "frontend/src/lib/__tests__/remoteWebStartup.test.ts"
@@ -191,7 +207,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - name: Startup chunking and iOS WebKit contracts
-        run: npm run test:run -- src/lib/__tests__/startupChunkingContract.test.ts src/lib/__tests__/iosWebKitStartupContract.test.ts src/lib/__tests__/runtimePrelude.test.ts src/lib/__tests__/remoteWebStartup.test.ts src/lib/__tests__/authSession.test.ts
+        run: npm run test:run -- src/lib/__tests__/startupChunkingContract.test.ts src/lib/__tests__/iosWebKitStartupContract.test.ts src/lib/__tests__/runtimePrelude.test.ts src/lib/__tests__/remoteWebStartup.test.ts src/lib/__tests__/authSession.test.ts src/lib/__tests__/mainStartup.test.tsx src/components/__tests__/DesktopWindowDragRegion.test.ts
       - name: Startup, note lists, knowledge tree and long document baselines
         run: npm run perf:baseline -- --reporter=default --reporter=json --outputFile=performance-baseline.json
       - name: Autosave and reconnect request counts
@@ -199,6 +215,8 @@ jobs:
           npm run test:run --
           src/lib/__tests__/useSyncIndicator.refresh.test.tsx
           src/lib/__tests__/workspaceRefreshBridge.test.ts
+          src/lib/__tests__/realtime.mobileSyncSwitch.test.ts
+          src/lib/__tests__/sleepWakeRecovery.test.ts
           src/components/__tests__/NativeSyncRefresh.test.tsx
           src/hooks/__tests__/useNetworkStatus.test.tsx
       - name: Clipboard paste routing regression
