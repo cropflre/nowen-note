@@ -122,3 +122,15 @@ test("DCC-001: 升级时改回被旧版同步记成普通笔记的演示文稿�
   db.prepare("UPDATE notes SET title = '之后的修改' WHERE id = ?").run(deck);
   assert.ok(counts()[0] > before[0]);
 });
+
+test("v170 修复日记使用日期覆盖索引筛选，不再扫描整张正文表", async (t) => {
+  const { syncedNoteTypeRepairMigration } = await import("../src/db/syncedNoteTypeRepairMigration.js");
+  const prepare = t.mock.method(db, "prepare");
+  db.transaction(() => syncedNoteTypeRepairMigration.up(db))();
+  const statement = prepare.mock.calls.map(({ arguments: args }) => String(args[0]))
+    .find((sql) => /UPDATE notes SET note_type = 'journal'/.test(sql));
+  assert.ok(statement);
+  const plan = db.prepare("EXPLAIN QUERY PLAN " + statement).all() as Array<{ detail: string }>;
+  assert.ok(plan.some(({ detail }) => /SCAN notes USING COVERING INDEX idx_notes_journal/.test(detail)), JSON.stringify(plan));
+  assert.ok(!plan.some(({ detail }) => detail === "SCAN notes"));
+});

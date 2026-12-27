@@ -13,11 +13,16 @@ export const syncedNoteTypeRepairMigration: Migration = {
     suppress.run(1);
     db.prepare("UPDATE notes SET note_type = 'ppt' WHERE contentFormat = 'ppt-json' AND note_type = 'normal'").run();
     // 类型丢失后用户可能又打开过那天的日记，日期已被新的一篇占用时不动旧的。
+    // 先用已有的 (userId, note_type, journal_date) 覆盖索引找行号，
+    // 避免 UPDATE 为几篇日记再次遍历含长正文的整张表。
     db.prepare(`
       UPDATE notes SET note_type = 'journal'
-      WHERE note_type = 'normal' AND journal_date IS NOT NULL AND NOT EXISTS (
-        SELECT 1 FROM notes other
-        WHERE other.userId = notes.userId AND other.note_type = 'journal' AND other.journal_date = notes.journal_date
+      WHERE rowid IN (
+        SELECT rowid FROM notes
+        WHERE note_type = 'normal' AND journal_date IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM notes other
+          WHERE other.userId = notes.userId AND other.note_type = 'journal' AND other.journal_date = notes.journal_date
+        )
       )
     `).run();
     suppress.run(0);
