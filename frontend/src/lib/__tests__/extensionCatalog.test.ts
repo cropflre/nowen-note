@@ -181,3 +181,20 @@ describe("extension listings", () => {
     expect(pickFeaturedListings(listings).map((item) => item.listing.key)).toEqual(["builtin:studio"]);
   });
 });
+
+it("offers V4 installs only from the official publisher and source under an enabled runtime policy", () => {
+  const listing = (source = official, state: Partial<BuildCatalogInput> = {}, patch: Partial<RegistryIndexExtension> = {}) => {
+    const item = extension("nowenlab.ui", {
+      trustLevel: "official", versions: [{ version: "1.0.0", apiVersion: 4, runtime: "unrestricted", nowen: ">=1.6.7", permissions: ["*"] }], ...patch,
+    });
+    return buildExtensionListings(input([{ source, index: { extensions: [item] } }], {
+      nowenVersion: "1.6.7", nodeRuntimeAllowed: true, openMode: true, ...state,
+    })).find(entry => entry.id === item.id)?.primaryAction;
+  };
+  expect(listing()).toBe("install");
+  expect(listing(custom)).toBe("unavailable");
+  expect(listing(official, { openMode: false })).toBe("unavailable");
+  expect(listing(official, { nodeRuntimeAllowed: false })).toBe("unavailable");
+  expect(listing(official, { nowenVersion: "1.6.6" })).toBe("unavailable");
+  expect(listing(official, {}, { trustLevel: "verified" })).toBe("unavailable");
+});

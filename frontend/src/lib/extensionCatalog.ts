@@ -196,6 +196,7 @@ export interface BuildCatalogInput {
   runtimePlatform?: "server" | "desktop-full";
   uiPlatform: UiPlatform;
   nodeRuntimeAllowed?: boolean | null;
+  openMode?: boolean;
   dashboardAvailable: boolean;
   builtinText: (id: string) => { name: string; description: string; keywords?: string[] };
 }
@@ -210,7 +211,8 @@ function primaryActionFor(listing: Pick<ExtensionListing, "installState" | "cand
     case "not-installed": {
       if (!listing.candidate) return { action: "unavailable" };
       if (!input.isAdmin) return { action: "needs-admin" };
-      if (listing.runtime === "node-action" && input.nodeRuntimeAllowed !== true) return { action: "unavailable", reason: "NODE_POLICY" };
+      if (listing.candidate.apiVersion === 4 && !input.openMode) return { action: "unavailable", reason: "SERVER_POLICY" };
+      if ((listing.runtime === "node-action" || listing.candidate.apiVersion === 4) && input.nodeRuntimeAllowed !== true) return { action: "unavailable", reason: "NODE_POLICY" };
       return { action: "install" };
     }
     case "pending":
@@ -296,7 +298,11 @@ export function buildExtensionListings(input: BuildCatalogInput): ExtensionListi
       installState, candidate, installed, ungrantedPermissions,
       runtime: shown?.runtime || installed?.runtime,
     };
-    const { action, reason } = primaryActionFor(base, input);
+    const forbiddenV4 = candidate?.apiVersion === 4 && (!entry.refs[0].official
+      || entry.extension.trustLevel !== "official" || entry.extension.publisher !== "nowenlab");
+    const { action, reason } = forbiddenV4 && !installed
+      ? { action: "unavailable" as const, reason: "SERVER_POLICY" as const }
+      : primaryActionFor(base, input);
     listings.push({
       key: `plugin:${id}`,
       kind: "plugin",
@@ -320,7 +326,7 @@ export function buildExtensionListings(input: BuildCatalogInput): ExtensionListi
       installState,
       primaryAction: action,
       unavailableReason: reason || (action === "unavailable" ? incompatibleReason : undefined),
-      updateVersion: installed && candidate && compareExtensionVersions(candidate.version, installed.version) > 0 ? candidate.version : undefined,
+      updateVersion: installed && !forbiddenV4 && candidate && compareExtensionVersions(candidate.version, installed.version) > 0 ? candidate.version : undefined,
       ungrantedPermissions,
       permissions: sortPermissionsByRisk(installed ? installed.permissions.map((row) => row.permission) : shown?.permissions || []),
       externalHosts: [...(shown?.permissionConfig?.externalFetchHosts || [])],

@@ -413,7 +413,7 @@ export const pluginApi = {
     });
   },
   registryIndex: (source: string, signal?: AbortSignal) => request<RegistryIndexDocument>(`/plugins/ecosystem/catalog?source=${encodeURIComponent(source)}`, { signal }),
-  installFromRegistry: (sourceId: string, pluginId: string, version?: string) => contributionMutation(request<{ success: true; plugin: InstalledPlugin }>("/plugins/ecosystem/install", { method: "POST", body: JSON.stringify({ sourceId, pluginId, version }) })),
+  installFromRegistry: (sourceId: string, pluginId: string, version?: string, confirmed?: boolean) => contributionMutation(request<{ success: true; plugin: InstalledPlugin }>("/plugins/ecosystem/install", { method: "POST", body: JSON.stringify({ sourceId, pluginId, version, confirmed }) })),
   getRuntimePolicy: () => request<{ allowNodeRuntime: boolean }>("/plugins/policy"),
   setRuntimePolicy: (allowNodeRuntime: boolean) => contributionMutation(request<{ allowNodeRuntime: boolean }>("/plugins/policy", { method: "PUT", body: JSON.stringify({ allowNodeRuntime }) })),
   getDeveloperMode: () => request<{ enabled: boolean; available: boolean }>("/plugins/developer-mode"),

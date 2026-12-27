@@ -90,6 +90,22 @@ describe("Extension Center discover", () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith("extensionCenter.toast.installed|Writer");
   });
 
+  it("requires administrator confirmation of an official V4 release and respects open mode", async () => {
+    const plugin = { ...writer, versions: [{ ...writer.versions[0], apiVersion: 4, runtime: "unrestricted", permissions: ["*"] }] };
+    mocks.api.registrySources.mockResolvedValue([official]);
+    mocks.api.registryIndex.mockResolvedValue({ extensions: [plugin] });
+    mocks.api.features.mockResolvedValue({ currentNowenVersion: "1.6.7", openMode: true, runtimePlatform: "server" });
+    mocks.api.getRuntimePolicy.mockResolvedValue({ allowNodeRuntime: true });
+    await render();
+    mocks.confirm.mockResolvedValueOnce(false);
+    await click(buttons("extensionCenter.action.install")[0]);
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true }));
+    expect(mocks.api.installFromRegistry).not.toHaveBeenCalled();
+    mocks.confirm.mockResolvedValueOnce(true);
+    await click(buttons("extensionCenter.action.install")[0]);
+    expect(mocks.api.installFromRegistry).toHaveBeenCalledWith("official-v2", "nowenlab.writer", "1.0.0", true);
+  });
+
   it("reports verification failures instead of a fake success", async () => {
     mocks.api.installFromRegistry.mockRejectedValueOnce(Object.assign(new Error("checksum"), { code: "REGISTRY_CHECKSUM_MISMATCH", status: 400 }));
     mocks.confirm.mockResolvedValue(true);

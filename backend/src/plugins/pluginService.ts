@@ -5,6 +5,7 @@ import { isSystemAdmin } from "../middleware/acl.js";
 import { HostApiBroker } from "./hostApiBroker.js";
 import { CommunityRegistry } from "./communityRegistry.js";
 import { EcosystemRegistry } from "./ecosystemRegistry.js";
+import { officialTrustRootsFor } from "./officialRegistryTrustRoots.js";
 import { compatibilityInputFromRecord, type ExtensionCompatibilityInput } from "./extensionCompatibility.js";
 import { ExtensionPolicy } from "./extensionPolicy.js";
 import { PluginExecutionManager } from "./executionManager.js";
@@ -322,7 +323,7 @@ export class PluginService {
       const currentVersion = this.registry.getVersion(record.id, record.version);
       const candidateTrust = extension.trustLevel || "community";
       const currentPublisher = pluginManifestPublisher(current);
-      const confirmationRequired = added.length > 0
+      const confirmationRequired = candidate.apiVersion === 4 || added.length > 0
         || addedHosts.length > 0
         || current.apiVersion !== candidate.apiVersion
         || current.runtime !== candidate.runtime
@@ -356,7 +357,7 @@ export class PluginService {
     const update = available.find((item: any) => item.pluginId === pluginId && (!version || item.availableVersion === version)) as any;
     if (!update) throw Object.assign(new Error("没有可用更新，或版本已固定"), { code: "PLUGIN_UPDATE_NOT_AVAILABLE" });
     if (update.confirmationRequired && !confirmed) throw Object.assign(new Error("更新扩大了权限或兼容边界，需要管理员确认"), { code: "PLUGIN_UPDATE_CONFIRMATION_REQUIRED" });
-    return this.installFromEcosystem(sourceId, pluginId, update.availableVersion, actor);
+    return this.installFromEcosystem(sourceId, pluginId, update.availableVersion, actor, confirmed);
   }
 
   private async runAutomaticUpdates(): Promise<void> {
@@ -534,12 +535,25 @@ export class PluginService {
     return this.finishInstall(installed, installedBy, keepDisabled);
   }
 
-  async installFromEcosystem(sourceId: string, pluginId: string, version: string | undefined, installedBy: string): Promise<Record<string, unknown>> {
+  async installFromEcosystem(sourceId: string, pluginId: string, version: string | undefined, installedBy: string, confirmed = false): Promise<Record<string, unknown>> {
     const artifact = await this.ecosystem.download(sourceId, pluginId, version);
     await this.enforceCriticalAdvisories();
     const validated = await this.installer.inspect(artifact.bytes);
-    if (validated.manifest.apiVersion !== 2 || validated.manifest.id !== artifact.extension.id || validated.manifest.publisher !== artifact.extension.publisher || validated.manifest.version !== artifact.version.version) {
-      throw Object.assign(new Error("签名元数据与 V2 Manifest 不一致"), { code: "REGISTRY_MANIFEST_MISMATCH" });
+    const { manifest } = validated;
+    if ((manifest.apiVersion !== 2 && manifest.apiVersion !== 4) || manifest.apiVersion !== artifact.version.apiVersion
+      || manifest.runtime !== artifact.version.runtime || manifest.id !== artifact.extension.id
+      || manifest.publisher !== artifact.extension.publisher || manifest.version !== artifact.version.version) {
+      throw Object.assign(new Error("签名元数据与插件 Manifest 不一致"), { code: "REGISTRY_MANIFEST_MISMATCH" });
+    }
+    if (manifest.apiVersion === 4) {
+      // A pinned third-party index can self-assert "official". Only a compiled root can authorize native UI.
+      if (!officialTrustRootsFor(sourceId).length || artifact.extension.trustLevel !== "official"
+        || manifest.publisher !== "nowenlab" || !manifest.entries.frontend || manifest.entries.server) {
+        throw Object.assign(new Error("市场仅允许官方签名的纯前端开放插件"), { code: "PLUGIN_POLICY_DENIED" });
+      }
+      if (!confirmed || version !== manifest.version) {
+        throw Object.assign(new Error("请管理员确认开放插件及具体版本"), { code: "PLUGIN_NODE_RUNTIME_CONFIRMATION_REQUIRED" });
+      }
     }
     const trust = artifact.extension.trustLevel || "community";
     const advisoryStatus = this.ecosystem.advisories.assertInstallAllowed(pluginId, validated.manifest.version);

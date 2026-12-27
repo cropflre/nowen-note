@@ -110,6 +110,7 @@ export function useExtensionCatalog(options: { enabled: boolean; isAdmin: boolea
       runtimePlatform: features.runtimePlatform,
       uiPlatform: currentUiPlatform(),
       nodeRuntimeAllowed: policy ? policy.allowNodeRuntime : null,
+      openMode: features.openMode,
       dashboardAvailable: options.dashboardAvailable,
       builtinText: (id) => ({
         name: translate(`extensionCenter.builtin.${builtinTextKey(id)}.name`),

@@ -65,7 +65,8 @@ export async function installFromRegistry(listing: ExtensionListing, t: TFunctio
   const sourceId = listing.sources[0]?.sourceId;
   const version = listing.candidate?.version;
   if (!sourceId || !version) return false;
-  const node = listing.runtime === "node-action";
+  const unrestricted = listing.candidate?.apiVersion === 4;
+  const node = listing.runtime === "node-action" || unrestricted;
   const intro = await installIntro(t);
   const accepted = await confirm({
     title: t("extensionCenter.confirm.installTitle", { name: listing.name }),
@@ -82,7 +83,9 @@ export async function installFromRegistry(listing: ExtensionListing, t: TFunctio
     toast.success(t("extensionCenter.toast.enabled", { name: listing.name }));
     return true;
   }
-  const { plugin } = await pluginApi.installFromRegistry(sourceId, listing.id, version);
+  const { plugin } = unrestricted
+    ? await pluginApi.installFromRegistry(sourceId, listing.id, version, true)
+    : await pluginApi.installFromRegistry(sourceId, listing.id, version);
   toastInstalled(listing.name, plugin, t);
   return true;
 }
@@ -152,6 +155,7 @@ export async function updateExtension(listing: ExtensionListing, t: TFunction): 
   const accepted = await confirm({
     title: t("extensionCenter.confirm.updateTitle", { name: listing.name, version: update.availableVersion }),
     description: <div className="max-h-[55vh] space-y-3 overflow-y-auto pr-1 text-sm">
+      {listing.candidate?.apiVersion === 4 && <RuntimeNotice info={listing.candidate} t={t} />}
       <p className="text-tx-secondary">{update.confirmationRequired ? t("extensionCenter.confirm.updateWidened") : t("extensionCenter.confirm.updatePlain")}</p>
       {!!added.length && <div><h4 className="mb-1.5 text-xs font-semibold text-tx-primary">{t("extensionCenter.confirm.addedPermissions")}</h4>
         <PermissionList permissions={sortPermissionsByRisk(added)} highlight={new Set(added)} t={t} /></div>}

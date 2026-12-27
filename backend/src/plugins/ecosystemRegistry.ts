@@ -16,14 +16,14 @@ import { isEd25519PublicKey, verifyArtifactSignature } from "./signatures.js";
 import type { PluginTrustLevel } from "./types.js";
 
 export interface EcosystemSource { id: string; name: string; indexUrl: string; official: boolean; enabled: boolean; registryKeyId: string | null; registryPublicKey: string | null }
-export interface EcosystemVersion { version: string; apiVersion: 2; runtime: "sandbox-js" | "node-action" | "declarative"; artifactUrl: string; sha256: string; publisherKeyId: string; signature: string; nowen: string; permissions: string[]; permissionConfig?: { externalFetchHosts?: string[] }; platforms?: string[]; runtimePlatform?: string[]; uiPlatform?: string[]; channel?: string; publishedAt?: string; changelog?: string }
+export interface EcosystemVersion { version: string; apiVersion: 2 | 4; runtime: "sandbox-js" | "node-action" | "declarative" | "unrestricted"; artifactUrl: string; sha256: string; publisherKeyId: string; signature: string; nowen: string; permissions: string[]; permissionConfig?: { externalFetchHosts?: string[] }; platforms?: string[]; runtimePlatform?: string[]; uiPlatform?: string[]; channel?: string; publishedAt?: string; changelog?: string }
 /** A picture listed in the signed index: `url` is below the index directory and `sha256` pins its bytes. */
 export interface EcosystemImage { url: string; sha256: string }
 export interface EcosystemExtension { id: string; publisher: string; name: string; description?: string; trustLevel?: PluginTrustLevel; icon?: EcosystemImage; screenshots?: EcosystemImage[]; versions: EcosystemVersion[] }
 export interface EcosystemIndex extends GuardedRegistryDocument {
   protocolVersion: 2;
   rootRotations?: RegistryRootRotation[];
-  publishers: Array<{ publisher: string; keyId: string; publicKey: string; state: "active" | "revoked"; validFrom?: string; validUntil?: string }>;
+  publishers: Array<{ publisher: string; extensionId?: string; keyId: string; publicKey: string; state: "active" | "revoked"; validFrom?: string; validUntil?: string }>;
   extensions: EcosystemExtension[];
   advisories?: SecurityAdvisory[];
 }
@@ -202,6 +202,9 @@ export class EcosystemRegistry {
     const key = index.publishers.find((item) => item.publisher === extension.publisher && item.keyId === version.publisherKeyId);
     const time = Date.now();
     if (!key || key.state !== "active" || key.validFrom && Date.parse(key.validFrom) > time || key.validUntil && Date.parse(key.validUntil) < time) throw Object.assign(new Error("Publisher 签名密钥不可用或已撤销"), { code: "PUBLISHER_KEY_REVOKED" });
+    if ((version.apiVersion === 4 || key.extensionId !== undefined) && key.extensionId !== extensionId) {
+      throw Object.assign(new Error("Publisher 签名密钥未授权此插件"), { code: "PLUGIN_SIGNATURE_INVALID" });
+    }
     const bytes = await this.transport(version.artifactUrl, PACKAGE_LIMITS.compressedBytes);
     if (sha256(bytes) !== version.sha256.toLowerCase()) throw Object.assign(new Error("插件 SHA256 不匹配"), { code: "REGISTRY_CHECKSUM_MISMATCH" });
     if (!verifyArtifactSignature(bytes, version.signature, key.publicKey)) throw Object.assign(new Error("插件 Publisher 签名无效"), { code: "PLUGIN_SIGNATURE_INVALID" });

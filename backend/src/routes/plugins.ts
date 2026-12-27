@@ -396,7 +396,7 @@ pluginsRouter.get("/ecosystem/advisories", requireAdmin, (c) => {
 pluginsRouter.post("/ecosystem/install", requireAdmin, async (c) => {
   try {
     const body = await c.req.json() as any;
-    const plugin = await getPluginService().installFromEcosystem(String(body.sourceId || "official-v2"), String(body.pluginId || ""), body.version, userId(c));
+    const plugin = await getPluginService().installFromEcosystem(String(body.sourceId || "official-v2"), String(body.pluginId || ""), body.version, userId(c), body.confirmed === true);
     settleInstallRequests(String(body.pluginId || ""), userId(c));
     return c.json({ success: true, plugin }, 201);
   } catch (error) { return errorResponse(c, error); }
