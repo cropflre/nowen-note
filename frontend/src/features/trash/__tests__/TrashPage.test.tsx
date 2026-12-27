@@ -11,7 +11,10 @@ vi.mock("@/lib/api", () => ({ getCurrentWorkspace: () => mocks.workspace }));
 vi.mock("@/lib/realtime", () => ({ realtime: { on: () => () => {} } }));
 vi.mock("@/store/AppContext", () => ({ useApp: () => ({ state: { notesRefreshToken: 0, activeNote: null } }), useAppActions: () => ({ refreshNotes: mocks.refresh, refreshNotebooks: mocks.refresh }) }));
 vi.mock("@/components/ui/confirm", () => ({ confirm: mocks.confirm }));
-vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/toast", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/toast")>(),
+  toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
+}));
 vi.mock("@/lib/workspaceRefreshBridge", () => ({ emitKnowledgeTreeRefresh: vi.fn() }));
 vi.mock("@/i18n", () => ({ default: { language: "zh-CN", t: (key: string) => key } }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ i18n: { language: "zh-CN" }, t: (key: string, values: Record<string, unknown> = {}) => {

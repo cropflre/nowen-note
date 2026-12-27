@@ -131,15 +131,18 @@ test("streams retain one stable message identity and revoke immediately stops la
   dom.window.close();
 });
 
-test("account marker changes fail closed and page-switch generation discards stale extraction", async () => {
+test("account marker changes fail closed and page-switch generation discards stale extraction", { timeout: 5000 }, async () => {
   const dom = await fixture();
-  let error = "";
+  let onFailure!: (message: string) => void;
+  const failure = new Promise<string>((resolve) => { onFailure = resolve; });
   const controller = createCaptureController({ doc: dom.window.document, url: () => dom.window.location.href, debounceMs: 5,
-    permission: async () => ({ allowed: true, accountMarker: "different-account" }), submit: async () => assert.fail("must not submit mixed accounts"), fail: (message) => { error = message; } });
-  await controller.refresh();
-  await pause(80);
-  assert.match(error, /AI_SOURCE_NOT_AUTHORIZED/);
-  controller.stop();
+    permission: async () => ({ allowed: true, accountMarker: "different-account" }), submit: async () => assert.fail("must not submit mixed accounts"), fail: onFailure });
+  try {
+    await controller.refresh();
+    assert.match(await failure, /AI_SOURCE_NOT_AUTHORIZED/);
+  } finally {
+    controller.stop();
+  }
   let resolveExtraction!: (preview: CapturePreview) => void;
   let started!: () => void;
   const start = new Promise<void>((resolve) => { started = resolve; });
