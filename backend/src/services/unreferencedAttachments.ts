@@ -6,7 +6,7 @@ import { ATTACHMENT_REFERENCED_SQL, mindmapAttachmentIdsJson } from "./mindmapAt
 const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 /**
  * 请求上下文里的标记：文件列表会由权限守卫重建，统计里的“未引用”数量也不对外给出，
- * 内层路由就不必为这两样再把正文核对一遍。没有装这层守卫的 Cloudflare 版照常由路由自己算。
+ * 内层路由就不必为这两样再把正文核对一遍。没有装这层守卫就直接使用路由时，照常由路由自己算。
  */
 export const FILES_REBUILT_BY_GUARD = "filesRebuiltByGuard";
 /** 每批核对多少篇正文；两批之间让出事件循环，别的请求不必等整个笔记库读完。 */
