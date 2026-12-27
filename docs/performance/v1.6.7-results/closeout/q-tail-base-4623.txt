@@ -1,0 +1,4 @@
+base 400 篇：第 1 遍 P50 3.1 P95 12.2 最大 24.6，超过 8ms 的 78；第 2 遍 P50 0.6 P95 1.3 最大 22.4，超过 8ms 的 1；第 3 遍 P50 0.6 P95 0.7 最大 3.5，超过 8ms 的 0
+  首次 markdown ×200 P50 3.1 P95 12.3 超过 8ms 42
+  首次 tiptap-json ×200 P50 3.1 P95 11.8 超过 8ms 36
+  慢的： 0:markdown:9716B:22.6 1:tiptap-json:11970B:10.5 5:tiptap-json:12215B:23.3 13:tiptap-json:12179B:10.4 17:tiptap-json:12096B:11.6 18:markdown:9739B:10.2 27:tiptap-json:11715B:9.3 30:markdown:9656B:10.0 32:markdown:9596B:9.1 40:markdown:9327B:8.2 43:tiptap-json:11760B:10.4 44:markdown:9631B:14.9

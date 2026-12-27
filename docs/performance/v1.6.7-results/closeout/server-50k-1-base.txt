@@ -1,0 +1,16 @@
+list-first         n=100 p50=25.8 p95=27.4 max=43.7 ms  loop max=15.8  rss=268MB
+traversal          9557 ms  rows=50023 complete=true
+list-next          n= 60 p50=27.9 p95=33.2 max=40.6 ms  loop max=17.4  rss=336MB
+folder-notes       n= 60 p50=38.5 p95=41.7 max=52.4 ms  loop max=30  rss=351MB
+note               n=150 p50=2.9 p95=19.1 max=24.2 ms  loop max=24.2  rss=357MB
+note-100k          n= 40 p50=16.9 p95=18.8 max=25.1 ms  loop max=8.2  rss=388MB
+search             n= 12 p50=5928 p95=6136.5 max=6136.5 ms  loop max=6119.5  rss=443MB
+tree               n= 12 p50=2062.8 p95=2093.5 max=2093.5 ms  loop max=1744.8  rss=1057MB
+notebooks          n= 12 p50=30350.2 p95=30949.1 max=30949.1 ms  loop max=30836.5  rss=651MB
+tags               n= 30 p50=142.6 p95=168.4 max=171.7 ms  loop max=170  rss=671MB
+tag-filter         n= 40 p50=12.7 p95=17.8 max=19 ms  loop max=15  rss=675MB
+favorites          n= 20 p50=183.1 p95=188.1 max=191.9 ms  loop max=84.5  rss=738MB
+files              n= 23 p50=261 p95=267.5 max=286.7 ms  loop max=263.8  rss=757MB
+versions           n= 60 p50=0.3 p95=0.5 max=0.5 ms  loop max=2.4  rss=757MB
+save-5k            n=100 p50=8.5 p95=37.2 max=49.1 ms  loop max=49.1  rss=812MB
+save-100k          n= 30 p50=160.4 p95=180.3 max=181.5 ms  loop max=166.5  rss=836MB

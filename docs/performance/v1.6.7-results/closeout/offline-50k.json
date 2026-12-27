@@ -1,0 +1,32 @@
+{
+  "kind": "offline",
+  "environment": {
+    "measuredAt": "2026-12-27T00:37:18.304Z",
+    "commit": "1998027ddef35e02accf79ba339a3bcec18edbd5",
+    "dirty": true,
+    "version": "1.6.7",
+    "node": "v24.22.1",
+    "os": "Darwin 27.4.0 arm64",
+    "cpu": "Apple M5",
+    "cores": 10,
+    "memoryGB": 16,
+    "load": [
+      6.14,
+      14,
+      12.88
+    ],
+    "browser": "153.0.8010.12"
+  },
+  "library": {
+    "notes": 50000
+  },
+  "upgradeMs": 3235,
+  "firstPage": {
+    "n": 20,
+    "p50": 3.4,
+    "p95": 5.5,
+    "p99": 6.4,
+    "max": 6.4
+  },
+  "unique": 300
+}
