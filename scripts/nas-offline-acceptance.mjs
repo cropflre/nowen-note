@@ -67,6 +67,15 @@ async function startDesktop(){
   await page.evaluate(version=>{localStorage.setItem('i18nextLng','zh-CN');localStorage.setItem('nowen-seen-version',version);},require(path.join(root,'package.json')).version);
   await page.reload();
 }
+async function verifySignedOut(){
+  // 桌面本地模式退出后默认收起远程登录表单。先从登录首页展开，再核实登录和会话状态。
+  const remote=page.getByRole('button',{name:'连接远程服务器（NAS / 自托管）',exact:true});
+  const login=page.getByRole('button',{name:'登录工作台',exact:true});
+  await expect(remote.or(login).first()).toBeVisible();
+  if(await remote.isVisible() && await remote.getAttribute('aria-expanded')==='false') await remote.click();
+  await expect(login).toBeVisible();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('nowen-token')),null);
+}
 try {
   await startNas();
   account=await api('/auth/register',{username:'offline_acceptance',password:'isolated-offline-password'});
@@ -120,11 +129,10 @@ try {
   record('reconnected: independent authenticated service read sees the exact offline edit',{version:read.version});
   await page.screenshot({path:path.join(output,'offline-note.png')});
   await page.getByRole('button',{name:'退出登录',exact:true}).click({noWaitAfter:true});
-  await expect(page.getByRole('button',{name:'登录工作台',exact:true})).toBeVisible();
+  await verifySignedOut();
   await desktop.close();desktop=undefined;
   await startDesktop();
-  await expect(page.getByRole('button',{name:'登录工作台',exact:true})).toBeVisible();
-  assert.equal(await page.evaluate(()=>localStorage.getItem('nowen-token')),null);
+  await verifySignedOut();
   record('explicit sign-out remains signed out across a complete desktop restart');
   report.passed=true;
 } catch(error){
