@@ -42,6 +42,34 @@ it("refreshes after a save, without a redundant pre-save read or losing status e
   expect(mocks.settings).toHaveBeenCalledTimes(3);
 });
 
+it("保存后照常读取，同步信息不变时复用快照，待传数量和冲突变化立即可见", async () => {
+  mocks.settings.mockResolvedValue({ mode: "local" });
+  await render(<Badge />);
+  const local = shown;
+  await render(<Badge saving />);
+  await render(<Badge />);
+  expect(mocks.settings).toHaveBeenCalledTimes(2);
+  expect(shown).toBe(local);
+
+  mocks.settings.mockResolvedValue({ mode: "server" });
+  const diagnostics = { pendingMutations: 1, conflictCount: 0, lastError: null, lastSyncAt: null };
+  mocks.diagnostics.mockResolvedValue(diagnostics);
+  await emit("online");
+  const remote = shown;
+  expect(remote).toMatchObject({ state: "syncing", syncEnabled: true, pendingMutations: 1 });
+  await emit("online");
+  expect(shown).toBe(remote);
+  mocks.diagnostics.mockResolvedValue({ ...diagnostics, pendingAttachments: 1 });
+  await emit("online");
+  expect(shown.pendingMutations).toBe(2);
+  mocks.diagnostics.mockResolvedValue({ ...diagnostics, pendingAttachments: 1, conflictCount: 1 });
+  await emit("online");
+  expect(shown.conflictCount).toBe(1);
+  mocks.settings.mockResolvedValue({ mode: "local" });
+  await emit("online");
+  expect(shown).toEqual(local);
+});
+
 it("其他平台仍是每 15 秒查一次", async () => {
   vi.useFakeTimers();
   await render(<Badge />);

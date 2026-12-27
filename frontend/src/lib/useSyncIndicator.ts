@@ -68,6 +68,12 @@ const MOBILE_STATES: Partial<Record<MobileSyncState["kind"], SyncIndicatorState>
 };
 
 const POLL_INTERVAL_MS = 15_000;
+const LOCAL_ONLY: SyncIndicatorSnapshot = {
+  state: "local-only",
+  pendingMutations: 0,
+  conflictCount: 0,
+  syncEnabled: false,
+};
 
 /**
  * 轮询同步状态。
@@ -76,12 +82,7 @@ const POLL_INTERVAL_MS = 15_000;
  * 其它端保留 15 秒轮询，不为状态灯维护额外的网络连接。
  */
 export function useSyncIndicator(saving = false): SyncIndicatorSnapshot {
-  const [snapshot, setSnapshot] = useState<SyncIndicatorSnapshot>({
-    state: "local-only",
-    pendingMutations: 0,
-    conflictCount: 0,
-    syncEnabled: false,
-  });
+  const [snapshot, setSnapshot] = useState<SyncIndicatorSnapshot>(LOCAL_ONLY);
 
   const android = isAndroidNativeRuntime();
   const mobile = useMobileSyncStatus(android);
@@ -99,14 +100,7 @@ export function useSyncIndicator(saving = false): SyncIndicatorSnapshot {
         const syncEnabled = settings.mode === "server";
 
         if (!syncEnabled) {
-          if (!cancelled) {
-            setSnapshot({
-              state: "local-only",
-              pendingMutations: 0,
-              conflictCount: 0,
-              syncEnabled: false,
-            });
-          }
+          if (!cancelled) setSnapshot(LOCAL_ONLY);
           return;
         }
 
@@ -121,23 +115,18 @@ export function useSyncIndicator(saving = false): SyncIndicatorSnapshot {
         });
 
         if (!cancelled) {
-          setSnapshot({
-            state,
-            pendingMutations: pending,
-            conflictCount: diagnostics.conflictCount,
-            syncEnabled: true,
-          });
+          // 协同编辑可能每个按键都会收到保存回执。保留每次查询，只在展示值变化时重绘。
+          const { conflictCount } = diagnostics;
+          setSnapshot((previous) =>
+            previous.syncEnabled && previous.state === state &&
+            previous.pendingMutations === pending && previous.conflictCount === conflictCount
+              ? previous
+              : { state, pendingMutations: pending, conflictCount, syncEnabled: true },
+          );
         }
       } catch (error) {
         // Sync V2 未启用是默认状态，不是错误：静默退回"已保存"。
-        if (!cancelled && error instanceof SyncV2DisabledError) {
-          setSnapshot({
-            state: "local-only",
-            pendingMutations: 0,
-            conflictCount: 0,
-            syncEnabled: false,
-          });
-        }
+        if (!cancelled && error instanceof SyncV2DisabledError) setSnapshot(LOCAL_ONLY);
         // 其他异常同样不打扰用户：本地保存不受影响，下次轮询会自愈。
       } finally {
         refreshing = false;
