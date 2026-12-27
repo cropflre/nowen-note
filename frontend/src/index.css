@@ -253,6 +253,12 @@ body {
   contain-intrinsic-size: auto 32px;
 }
 
+/* 跳到首尾后立即回车、输入时，浏览器必须能同步定位光标。
+   保持首块和末尾几块参与布局，覆盖连续回车产生的新段落。 */
+.nowen-tiptap-viewport-opt .ProseMirror > :is(:first-child, :nth-last-child(-n+4)) {
+  content-visibility: visible;
+}
+
 /* Tier 2 虚拟富文本单章编辑器：移除全屏编辑器的 40vh 底部留白与 300px 最小高度 */
 .nowen-virtual-section-editor .ProseMirror {
   min-height: 120px;

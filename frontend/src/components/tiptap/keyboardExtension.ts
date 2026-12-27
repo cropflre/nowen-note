@@ -50,6 +50,18 @@ export function createKeyboardExtension(flushSaveRef: React.MutableRefObject<() 
     addKeyboardShortcuts() {
       const editor = this.editor as any;
 
+      // content-visibility 会跳过屏外段落的布局，原生跳转可能把光标留在
+      // 容器边界，首字与后续文字落入不同段落。先按文档位置落到文本内。
+      const moveToEdge = (end: boolean) => {
+        const { view, state } = this.editor;
+        if (view.composing || !view.dom.closest(".nowen-tiptap-viewport-opt")) return false;
+        const boundary = state.doc.resolve(end ? state.doc.content.size : 0);
+        const cursor = TextSelection.findFrom(boundary, end ? -1 : 1, true);
+        if (!cursor) return false;
+        view.dispatch(state.tr.setSelection(cursor).scrollIntoView());
+        return true;
+      };
+
       const isInCodeBlock = () => editor.isActive("codeBlock");
       const isInTable = () => editor.isActive("table");
       const isInTaskList = () => editor.isActive("taskList") || editor.isActive("taskItem");
@@ -170,6 +182,10 @@ export function createKeyboardExtension(flushSaveRef: React.MutableRefObject<() 
           }
           return false;
         },
+        "Meta-ArrowDown": () => moveToEdge(true),
+        "Meta-ArrowUp": () => moveToEdge(false),
+        "Ctrl-End": () => moveToEdge(true),
+        "Ctrl-Home": () => moveToEdge(false),
         Tab: () => handleTab(1),
         "Shift-Tab": () => handleTab(-1),
         "Shift-Enter": () => handleEnterInCodeBlock(),

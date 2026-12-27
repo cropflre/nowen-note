@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import type { Editor } from "@tiptap/core";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -85,8 +86,18 @@ test("rich text: Tab spaces, alignment shortcuts and draggable text boxes", asyn
     const focusedInEditor = (target: Page) => target.evaluate(() => !!document.activeElement?.closest(".ProseMirror"));
     // ProseMirror reads the caret from the DOM shortly after a click; wait for it before pressing keys.
     const caretParent = () => page.evaluate(() => {
-      const { state } = (document.querySelector(".ProseMirror") as unknown as { editor: { state: { doc: { textBetween(from: number, to: number): string }; selection: { from: number; to: number; $from: { parentOffset: number; parent: { textContent: string } } } } } }).editor;
-      return { text: state.selection.$from.parent.textContent, offset: state.selection.$from.parentOffset, selected: state.doc.textBetween(state.selection.from, state.selection.to) };
+      const dom = document.querySelector<HTMLElement & { editor: Editor }>(".ProseMirror")!;
+      const { state } = dom.editor;
+      const { $from, from, to } = state.selection;
+      const selection = window.getSelection();
+      return {
+        text: $from.parent.textContent,
+        offset: $from.parentOffset,
+        selected: state.doc.textBetween(from, to),
+        settled: document.activeElement === dom && selection?.isCollapsed
+          && selection.anchorNode?.textContent === $from.parent.textContent
+          && selection.anchorOffset === $from.parentOffset,
+      };
     });
     // On macOS Home and End scroll a page that can scroll and leave the caret alone; Cmd+Arrow moves it.
     const lineEdge = process.platform === "darwin" ? { Home: "Meta+ArrowLeft", End: "Meta+ArrowRight" } : { Home: "Home", End: "End" };
@@ -96,7 +107,12 @@ test("rich text: Tab spaces, alignment shortcuts and draggable text boxes", asyn
     };
     const placeCaret = async (text: string) => {
       await rich.getByText(text, { exact: true }).last().click();
-      await expect.poll(async () => (await caretParent()).text.includes(text)).toBe(true);
+      // The first paragraph can already be selected at offset 0 before the click.
+      // Wait for ProseMirror to read the actual browser caret before sending Home.
+      await expect.poll(async () => {
+        const caret = await caretParent();
+        return caret.settled && caret.text === text && caret.offset > 0;
+      }).toBe(true);
     };
     // Select the first characters of a paragraph; Shift+End is platform-specific (macOS extends to the document end).
     const selectStart = async (text: string, length: number) => {
@@ -251,5 +267,34 @@ test("rich text: image rotation saves in an editable note and stays temporary in
     await page.reload();
     await expect(frame).toHaveAttribute("data-image-rotation", "90");
     expect(await readNote()).toMatchObject({ content: locked.content, version: locked.version });
+  });
+});
+
+test("rich text: jumping to the end of a long note keeps the first typed character with the rest", async ({ page }) => {
+  await withRichTextBrowser(page, async ({ url, headers, notebookId, signIn }) => {
+    const blocks = Array.from({ length: 500 }, (_, i) => paragraph(i + " " + body));
+    const created = await page.request.post(`${url}/api/notes`, { headers, data: {
+      notebookId, title: "Long document", contentFormat: "tiptap-json",
+      content: JSON.stringify({ type: "doc", content: blocks }),
+    } });
+    expect(created.status(), await created.text()).toBe(201);
+    const { id } = await created.json();
+    await signIn();
+    await page.goto(`${url}/notes/${id}`);
+    const rich = page.locator(".nowen-tiptap-viewport-opt .tiptap[contenteditable=true]");
+    await expect(rich).toBeVisible();
+    await rich.focus();
+    await page.keyboard.press("Meta+ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    const marker = "〔连续输入〕";
+    await page.keyboard.type(marker, { delay: 28 });
+    const last = rich.locator(":scope > :last-child");
+    await expect(last).toHaveText(marker, { timeout: 3000 });
+    await expect(last).toHaveCSS("content-visibility", "visible", { timeout: 1000 });
+    await expect.poll(async () => {
+      const saved = await (await page.request.get(`${url}/api/notes/${id}`, { headers })).json();
+      return (JSON.parse(saved.content) as JsonNode).content?.at(-1)?.content?.[0]?.text;
+    }, { timeout: 12000 }).toBe(marker);
   });
 });
