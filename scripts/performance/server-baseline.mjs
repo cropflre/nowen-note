@@ -20,7 +20,15 @@ const server = await startServer({
 });
 const result = { kind: "server", lowPower, environment: environment(root), library: { ...library.totals, databaseMB: Math.round(library.bytes / 2 ** 20) }, startupMs: server.startupMs, phases: {} };
 try {
-  const { call } = await signIn(server.url, library.account);
+  let { call } = await signIn(server.url, library.account);
+  let signedInAt = Date.now();
+  // 旧版大库的单个阶段可能耗时数分钟。在单次请求计时前重新登录合成账号，
+  // 不延长服务端的 15 分钟令牌期限，也不重试或过滤样本里的失败请求。
+  const renewSession = async () => {
+    if (Date.now() - signedInAt < 5 * 60_000) return;
+    ({ call } = await signIn(server.url, library.account));
+    signedInAt = Date.now();
+  };
   await new Promise((resolve) => setTimeout(resolve, 1500)); // 等启动后台任务结束
   await server.probe(); // 清零，下一次读到的就是空闲状态
   await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -29,10 +37,13 @@ try {
   /** 先预热再计时；request(i) 返回一次请求。慢接口到 6 秒为止，但至少取 12 次。 */
   const phase = async (name, samples, request, warmup = 5) => {
     const wanted = Math.max(5, Math.round(samples * scale)), deadline = () => performance.now() > begun + 6000 && times.length >= 12;
+    await renewSession();
     for (let index = 0; index < warmup; index += 1) await request(index);
+    await renewSession();
     await server.probe();
     const times = [], begun = performance.now(); let bytes = 0, failed = 0;
     for (let index = 0; index < wanted && !deadline(); index += 1) {
+      await renewSession();
       const started = performance.now();
       try { bytes = Math.max(bytes, (await request(index + warmup)).bytes); } catch { failed += 1; }
       times.push(performance.now() - started);
@@ -49,6 +60,7 @@ try {
   const cursors = []; let traversal = 0, seen = new Set(), cursor = null;
   const walked = performance.now();
   do {
+    await renewSession();
     const { data: page } = await call(cursor ? `${list}&pageAfter=${encodeURIComponent(cursor)}` : list);
     for (const item of page.items) seen.add(item.id);
     traversal += page.items.length; cursor = page.nextCursor; if (cursor) cursors.push(cursor);
@@ -86,11 +98,13 @@ try {
   const snapshot = async () => {
     let cursor = "", sequence = 0, items = 0, bytes = 0;
     do {
+      await renewSession();
       const answer = await call(`/sync/v2/snapshot?scopeKey=personal${cursor ? `&cursor=${encodeURIComponent(cursor)}&snapshotSequence=${sequence}` : ""}`);
       items += answer.data.items.length; bytes += answer.bytes; cursor = answer.data.nextCursor ?? ""; sequence = answer.data.snapshotSequence;
     } while (cursor);
     return { items, bytes, sequence };
   };
+  await renewSession();
   await server.probe();
   const pulled = performance.now(), full = await snapshot();
   result.snapshot = { ms: Math.round(performance.now() - pulled), items: full.items, megabytes: Number((full.bytes / 2 ** 20).toFixed(1)), ...(await server.probe()) };
