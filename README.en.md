@@ -15,7 +15,7 @@
     <a href="./docs/tutorials/README.md">Tutorials</a> ·
     <a href="./docs/tutorials/mcp.en.md">MCP Setup</a> ·
     <a href="./.agents/skills/">AI Skills</a> ·
-    <a href="./CHANGELOG.md">Changelog</a>
+    <a href="https://github.com/cropflre/nowen-note/blob/v1.6.7/CHANGELOG.md">Changelog</a>
   </p>
 </div>
 
@@ -24,13 +24,16 @@
 [![GitHub Stars](https://img.shields.io/github/stars/cropflre/nowen-note?style=flat&logo=github)](https://github.com/cropflre/nowen-note/stargazers)
 [![GitHub Release](https://img.shields.io/github/v/release/cropflre/nowen-note?display_name=tag&sort=semver)](https://github.com/cropflre/nowen-note/releases/latest)
 [![Docker Pulls](https://img.shields.io/docker/pulls/cropflre/nowen-note?logo=docker&logoColor=white)](https://hub.docker.com/r/cropflre/nowen-note)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
+[![v1.6.7 license · AGPLv3](https://img.shields.io/badge/v1.6.7-AGPLv3-blue.svg)](https://github.com/cropflre/nowen-note/blob/v1.6.7/LICENSE)
+[![Commercial license](https://img.shields.io/badge/License-Commercial-orange.svg)](https://github.com/cropflre/nowen-note/blob/v1.6.7/COMMERCIAL.md)
 [![Node.js 24.22.1+ (24.x LTS)](https://img.shields.io/badge/Node.js-24.22.1%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Docker](https://img.shields.io/badge/Docker-Compose%20v2-2496ED?logo=docker&logoColor=white)](./docker-compose.yml)
 
 </div>
 
-> **In short**: Nowen Note (v1.6.6) is far more than a note editor — it is a user-owned workspace combining **Rich Text, Markdown, Word / Excel / PPT, and Mind Maps** in one tree, with a built-in **Finance & Physical Asset Center**, an **all-document AI Writing Copilot**, **privacy-aware RAG**, and an **MCP Server**. Self-host via Docker or on **UGREEN NAS (UGOS / UGOS Pro)** and **Feiniu NAS (fnOS)**, and work offline across Web, Desktop (Windows / macOS / Linux), Android, and HarmonyOS.
+> **Latest stable release: v1.6.7** · [Downloads](https://github.com/cropflre/nowen-note/releases/tag/v1.6.7) · [Corresponding source](https://github.com/cropflre/nowen-note/tree/v1.6.7). This README describes the release; build from the tagged source rather than assuming main is the same snapshot.
+
+> **In short**: Nowen Note (v1.6.7) is far more than a note editor — it is a user-owned workspace combining **Rich Text, Markdown, Word / Excel / PPT, and Mind Maps** in one tree, with a built-in **Finance & Physical Asset Center**, an **all-document AI Writing Copilot**, **privacy-aware RAG**, and an **MCP Server**. Self-host via Docker or on **UGREEN NAS (UGOS / UGOS Pro)** and **Feiniu NAS (fnOS)**, and work offline across Web, Desktop (Windows / macOS / Linux), Android, and HarmonyOS.
 
 <p align="center">
   <img src="./docs/screenshots/v1.6.3/01-桌面端/00-笔记编辑.png" alt="Nowen Note desktop editor and knowledge tree" width="92%" />
@@ -38,7 +41,7 @@
 
 <div align="center">
   <p>
-    <strong>Try in 30 seconds</strong>: Open the <a href="https://note.nowen.cn/">Live Demo</a> (<code>demo</code> / <code>demo123456</code>) or run <code>git clone https://github.com/cropflre/nowen-note.git &amp;&amp; cd nowen-note &amp;&amp; docker compose up -d</code>
+    <strong>Try in 30 seconds</strong>: Open the <a href="https://note.nowen.cn/">Live Demo</a> (<code>demo</code> / <code>demo123456</code>) or run <code>git clone --branch v1.6.7 https://github.com/cropflre/nowen-note.git &amp;&amp; cd nowen-note &amp;&amp; docker compose up -d</code>
   </p>
 </div>
 
@@ -46,7 +49,7 @@
 
 ## Why Nowen Note
 
-| The friction | How Nowen Note (v1.6.6) solves it |
+| The friction | How Nowen Note (v1.6.7) solves it |
 | --- | --- |
 | **Markdown, Rich Text & Office docs split across 4–5 apps** | **One tree + dual editors + native Office**: Switch freely between Tiptap 3 Rich Text (with 3-tier virtualized long-doc editing) and CodeMirror 6 Markdown, and manage **Word (DOCX), Excel (XLSX), PowerPoint (PPTX), TXT, and Mind Maps** directly in the same hierarchy — including one-click Markdown-to-PPT generation. |
 | **Expense trackers only show spending, never real asset value** | **Built-in Finance & Asset Center**: Track expenses, income, transfers, multi-account balances, budgets, and CSV exports alongside **My Assets (physical items)** — calculating holding days, depreciation, payback progress, and **daily cost**. Big purchases can auto-create items, and selling an item automatically logs resale income, with one-tap privacy masking. |
@@ -99,7 +102,7 @@ The Lite Mode screenshots use the Chinese interface.
 Docker Engine and Docker Compose v2 are required.
 
 ```bash
-git clone https://github.com/cropflre/nowen-note.git
+git clone --branch v1.6.7 https://github.com/cropflre/nowen-note.git
 cd nowen-note
 docker compose up -d
 ```
@@ -119,7 +122,7 @@ Password: admin123
 
 No server or NAS? Deploy directly to **Cloudflare Workers Free + SQLite Durable Objects** (no credit card or custom domain required):
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cropflre/nowen-note/tree/main/deploy/cloudflare)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cropflre/nowen-note/tree/v1.6.7/deploy/cloudflare)
 
 1. Click the button above and sign in to a free Cloudflare account (authorize GitHub when prompted).
 2. Set `ADMIN_PASSWORD` (at least 8 characters) as the initial password for `admin`.
@@ -130,7 +133,7 @@ No server or NAS? Deploy directly to **Cloudflare Workers Free + SQLite Durable 
 
 ### UGREEN NAS / Feiniu NAS remote connection and sign-in
 
-Nowen Note can be deployed on **UGREEN NAS (UGOS / UGOS Pro)** and **Feiniu NAS (fnOS)**. Use the corresponding `.upk` or `.fpk` package from Releases, or deploy with Docker Compose.
+Nowen Note can be deployed on **UGREEN NAS (UGOS / UGOS Pro)** and **Feiniu NAS (fnOS)**. v1.6.7 ships one AMD64 / ARM64 Docker `.fpk` for fnOS; UGREEN users can use Docker Compose. No native fnOS FPK or UGREEN UPK is included in this release.
 
 After the service starts:
 
@@ -166,7 +169,7 @@ For an existing instance, retain its Compose project name and data mounts, back 
 
 Create a full backup first and confirm that both the database and attachment directory are persisted.
 
-To pin the image to v1.6.6, set `NOWEN_IMAGE_TAG=v1.6.6` in your Compose `.env` file, then run the following commands. Published tags are listed on [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags).
+To pin the image to v1.6.7, set `NOWEN_IMAGE_TAG=v1.6.7` in your Compose `.env` file, then run the following commands. Published tags are listed on [Docker Hub](https://hub.docker.com/r/cropflre/nowen-note/tags).
 
 ```bash
 docker compose pull
@@ -174,7 +177,7 @@ docker compose up -d
 ```
 
 > [!IMPORTANT]
-> **Before upgrading, create a full backup and verify persistent database and attachment storage.** Docker / NAS users should keep an independent backup; image rollback does not restore the database. See the [changelog](./CHANGELOG.md) and [public releases](https://github.com/cropflre/nowen-note/releases).
+> **Before upgrading, create a full backup and verify persistent database and attachment storage.** Docker / NAS users should keep an independent backup; image rollback does not restore the database. See the [changelog](https://github.com/cropflre/nowen-note/blob/v1.6.7/CHANGELOG.md) and [public releases](https://github.com/cropflre/nowen-note/releases).
 
 ### Managed Docker updates (optional)
 
@@ -183,7 +186,7 @@ Managed updates only support the official [`docker-compose.yml`](./docker-compos
 ```bash
 cp .env.example .env
 printf '\nNOWEN_UPDATER_TOKEN=%s\n' "$(openssl rand -hex 32)" >> .env
-NOWEN_IMAGE_TAG=v1.6.6 docker compose --profile updater up -d
+NOWEN_IMAGE_TAG=v1.6.7 docker compose --profile updater up -d
 ```
 
 Administrators can then run preflight checks, create a full backup, update, verify health, and roll back the image from Settings → About → Version.
@@ -201,10 +204,10 @@ docker run -d \
   -p 3001:3001 \
   -e TZ=Asia/Shanghai \
   -v /opt/nowen-note/data:/app/data \
-  cropflre/nowen-note:v1.6.6
+  cropflre/nowen-note:v1.6.7
 ```
 
-## Core capabilities (v1.6.6)
+## Core capabilities (v1.6.7)
 
 | Module | Current capabilities |
 | --- | --- |
@@ -233,22 +236,24 @@ The supported source-build launcher uses Node.js 24.22.1+ (24.x LTS) and `packag
 
 ## Recent releases
 
-### v1.6.6 highlights
+### v1.6.7 highlights (released December 28, 2026)
 
-- **Sync and saving.** Opening an unedited rich-text note no longer triggers a save, reducing false conflicts and duplicate copies. Late responses no longer replace the selected notebook.
-- **Editing and attachments.** Adds note typography settings, heading styles, Chinese first-line indents, cross-workspace notebook-tree moves and copies, and direct S3 attachment previews.
-- **Tasks and mobile.** A compact calendar toolbar fits smaller screens, simplified mobile mode can switch workspaces, and PDF attachment previews are fixed on HarmonyOS.
-- **Languages and MCP.** Adds Traditional Chinese, Japanese, and Korean. ChatGPT on the web can connect with OAuth and per-notebook access.
-- **NAS.** fnOS ships only the Docker FPK for AMD64 and ARM64. This release contains no native fnOS FPK or UGREEN UPK; UGREEN NAS users can deploy with Docker.
+- **Performance.** Improves lazy loading, large-library navigation and search, initial sync, and long-document editing. Pre-release measurement of the Chinese Web first screen recorded about 30% fewer script download bytes; actual speed depends on device, data, and network.
+- **Sync and data protection.** Distinguishes local saves from server-confirmed sync, retries offline edits and attachments, improves revoked-workspace conflict recovery and export, and fixes stale overwrites and lost keystrokes.
+- **Editors and daily workspace.** Adds a dedicated Favorites page and recurring schedules, sidebar drag ordering and context actions, rich-text heading folding, mind-map node images and lightweight rich content, and improved table controls.
+- **Mobile and desktop.** Improves Android offline editing, attachment transfers and filtered search; desktop supports independent local use and per-account sync isolation. Completes more of the five-language UI and desktop menus.
+- **AI, MCP and security.** Adds Gemini OAuth, scoped extended read access for ChatGPT and Gemini, and fixes sync administration, sharing identity, scoped tokens and protected-folder authorization. Earlier releases should be upgraded promptly.
 
-[v1.6.6 release notes and downloads](https://github.com/cropflre/nowen-note/releases/tag/v1.6.6) · [Official download center](https://nowen.cn/#/note/download) · [Docker Hub v1.6.6](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.6)
+[v1.6.7 release notes and downloads](https://github.com/cropflre/nowen-note/releases/tag/v1.6.7) · [Official download center](https://nowen.cn/#/note/download) · [Docker Hub v1.6.7](https://hub.docker.com/r/cropflre/nowen-note/tags?name=v1.6.7)
 
-GitHub offers Windows setup and portable packages, macOS packages for Intel and Apple Silicon, Linux AppImage and DEB packages, Android APK and AAB, the fnOS Docker FPK, and browser clipper ZIPs. HarmonyOS has its own AppGallery review and release schedule; v1.6.6 does not include an iOS installer.
+GitHub includes Windows setup/portable EXEs, macOS Apple Silicon and Intel packages, Linux x64 AppImage/DEB, Android APK/AAB, and the fnOS Docker FPK. Docker Hub offers AMD64 and ARM64. HarmonyOS, Microsoft Store and browser clippers follow their own distribution schedules. This release includes no iOS installer, UGREEN UPK or separate clipper ZIP.
 
 > [!IMPORTANT]
-> Back up the database, attachments, and deployment configuration before upgrading, and verify that you can restore them. **Rolling back the application or Docker image does not roll back persistent data.** GitHub's macOS packages lack Apple Developer ID signing and notarization. Direct Windows EXE downloads are unsigned.
+> **Back up the database, attachments and deployment configuration before upgrading, and verify recovery.** A migrated database cannot be opened by v1.6.6 or earlier; restoring the pre-upgrade backup is required to roll back. Android requires the complete APK, not only in-app hot updates. The macOS packages are not Apple Developer ID-signed or notarized, and the direct Windows EXEs are unsigned. fnOS port 3501 listens on IPv4 only.
 
 ### Earlier highlights
+
+- **v1.6.6** (2026-12-19) improved autosave, rich-text typography, small-screen tasks, and MCP OAuth. [Release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.6.6)
 
 - **v1.6.5** (2026-12-14) added Markdown inline preview, mind-map flowcharts, and desktop quick notes and tasks. [Release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.6.5)
 
@@ -260,7 +265,7 @@ GitHub offers Windows setup and portable packages, macOS packages for Intel and 
 - **v1.5.5** (2026-11-09) improved two-way sync across web, desktop, and Android, knowledge-tree conflict recovery, and desktop startup. [Release notes](./docs/releases/v1.5.5.md)
 - **v1.5.4** (2026-11-02) introduced reviewable AI edits and Markdown chapter folding and improved attachment recovery and offline use on desktop. [Release notes](./docs/releases/v1.5.4.md)
 - **v1.5.3** (2026-10-23) improved editing, image handling, encryption controls, calendars and reminders, and cross-platform stability. [Release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.5.3)
-- Earlier: See the [v1.5.1 release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.5.1) for task reminders, AI actions, Android sync, and encrypted-note safeguards, or the [full changelog](./CHANGELOG.md) for historical updates.
+- Earlier: See the [v1.5.1 release notes](https://github.com/cropflre/nowen-note/releases/tag/v1.5.1) for task reminders, AI actions, Android sync, and encrypted-note safeguards, or the [full changelog](https://github.com/cropflre/nowen-note/blob/v1.6.7/CHANGELOG.md) for historical updates.
 
 ## Data, backups, and configuration
 
@@ -331,7 +336,7 @@ Desktop builds require macOS 12 (Monterey) or later; macOS 11 users will not be 
 Requires Node.js 24.22.1+ (24.x LTS), npm, and Git. Electron and native builds also require platform toolchains.
 
 ```bash
-git clone https://github.com/cropflre/nowen-note.git
+git clone --branch v1.6.7 https://github.com/cropflre/nowen-note.git
 cd nowen-note
 npm install
 npm run install:all
@@ -445,14 +450,14 @@ To **actually access a personal knowledge base**, follow the [MCP setup guide](.
 - **Third-party image hosting:** Upload integration is retired; only historical configuration cleanup and image migration remain.
 - **macOS:** Unsigned or unnotarized packages may require removing quarantine attributes; see the desktop tutorial.
 - **Mobile:** Android has the most complete maintenance coverage. iOS and HarmonyOS distribution, signing, and some native bridges remain platform-dependent.
-- **Releases:** Features and packages move quickly; refer to Releases, in-app version info, and [CHANGELOG.md](./CHANGELOG.md).
+- **Releases:** Features and packages move quickly; refer to Releases, in-app version info, and [CHANGELOG.md](https://github.com/cropflre/nowen-note/blob/v1.6.7/CHANGELOG.md).
 
 ## Releases
 
 The README documents stable capabilities, recent highlights, and deployment. Complete commit-level history remains in the changelog.
 
 - [Latest release](https://github.com/cropflre/nowen-note/releases/latest)
-- [Full changelog](./CHANGELOG.md)
+- [Full changelog](https://github.com/cropflre/nowen-note/blob/v1.6.7/CHANGELOG.md)
 - [Issues and roadmap](https://github.com/cropflre/nowen-note/issues)
 
 ## Contributing
@@ -493,7 +498,9 @@ Read the [author's note](./AUTHOR_STORY.md).
 
 ## License
 
-Nowen Note is licensed under the [GNU General Public License v3.0](./LICENSE).
+Nowen Note's own code in the **v1.6.7 release** is available under [GNU AGPLv3 only](https://github.com/cropflre/nowen-note/blob/v1.6.7/LICENSE) or a [separate commercial license](https://github.com/cropflre/nowen-note/blob/v1.6.7/COMMERCIAL.md). Self-hosting, business use and paid services are permitted subject to the applicable license; third-party components retain their own terms. Prior GPLv3 grants remain valid. The source snapshot on main remains governed by its own [LICENSE](./LICENSE).
+
+[Full scope and corresponding source](https://github.com/cropflre/nowen-note/blob/v1.6.7/LICENSING.md) · [Commercial inquiries](mailto:nowenlab@qq.com)
 
 <!-- CHANGELOG:BEGIN -->
 <!-- Detailed release history lives in CHANGELOG.md. Keep the README focused on stable capabilities and recent highlights. -->
