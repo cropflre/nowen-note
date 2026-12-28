@@ -443,6 +443,7 @@ export function SearchReplacePanel({
         <Search size={14} className="text-tx-secondary shrink-0 ml-1" />
         <input
           ref={queryInputRef}
+          data-editor-find-input=""
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}

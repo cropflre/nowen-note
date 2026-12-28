@@ -1,4 +1,5 @@
-﻿import { isolateHistory } from "@codemirror/commands";
+﻿import { useEditorFind } from "@/hooks/useEditorFind";
+import { isolateHistory } from "@codemirror/commands";
 import { agentMarkdownChanges } from "@/lib/agentEdits";
 import React, {
   forwardRef,
@@ -28,6 +29,7 @@ import {
 } from "@codemirror/commands";
 import {
   highlightSelectionMatches,
+  openSearchPanel,
   searchKeymap,
 } from "@codemirror/search";
 import {
@@ -616,6 +618,14 @@ const LargeMarkdownSafeEditor = forwardRef<
     if (charCountTimerRef.current) globalThis.clearTimeout(charCountTimerRef.current);
   }, []);
 
+  const findRootRef = useRef<HTMLDivElement>(null);
+  useEditorFind(findRootRef, () => {
+    const reveal = () => { if (viewRef.current) openSearchPanel(viewRef.current); };
+    if (previewMarkdown === null) return reveal();
+    setPreviewMarkdown(null);
+    requestAnimationFrame(reveal);
+  });
+
   const showPreview = useCallback(() => {
     const view = viewRef.current;
     if (!view) return;
@@ -650,7 +660,7 @@ const LargeMarkdownSafeEditor = forwardRef<
       });
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-app-bg">
+    <div ref={findRootRef} tabIndex={-1} className="flex h-full min-h-0 flex-col bg-app-bg">
       <div className={cn(
         "border-b px-4 py-3 md:px-8",
         lightweight

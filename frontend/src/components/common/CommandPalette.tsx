@@ -56,13 +56,7 @@ interface WorkspaceCommand {
   run: () => void;
 }
 
-/**
- * Cmd-K global note search and workspace commands.
- *
- * The unified content tree is now the only everyday navigation hierarchy, so
- * the former manage/focus command for restoring a middle note-list column is
- * intentionally absent.
- */
+/** 全局笔记搜索与工作台命令。选中搜索结果后，中栏接续全文搜索。 */
 export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const { t } = useTranslation();
   const { state } = useApp("activeNote", "editorFullscreen", "editorSplit", "notebooks");
@@ -260,14 +254,23 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, open, shortcutPlatform, shortcutSurface]);
 
+  const showSearchResults = useCallback((keyword: string) => {
+    actions.setSearchQuery(keyword);
+    actions.setViewMode("search");
+    actions.setMobileSidebar(false);
+  }, [actions]);
+
   const openNote = useCallback(async (item: Pick<NoteListItem, "id" | "title" | "notebookId" | "contentFormat">, locateQuery = "") => {
     const show = (note: Note) => {
       if (locateQuery) requestSearchLocate(note.id, locateQuery);
       actions.setActiveNote(note);
       actions.setSelectedNotebook(note.notebookId || null);
-      actions.setViewMode("all");
+      if (locateQuery) showSearchResults(locateQuery);
+      else {
+        actions.setViewMode("all");
+        actions.setMobileSidebar(false);
+      }
       actions.setMobileView("editor");
-      actions.setMobileSidebar(false);
       if (prefs.enableNoteTabs) {
         actions.openNoteTab({
           id: note.id,
@@ -293,37 +296,26 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
       onSuccess: show,
       onError: (error) => toast.error((error instanceof Error && error.message) || t("knowledgeTreeUi.openFailed")),
     });
-  }, [actions, cancelNoteLoad, loadNote, prefs.enableNoteTabs, state.activeNote, t]);
+  }, [actions, cancelNoteLoad, loadNote, prefs.enableNoteTabs, showSearchResults, state.activeNote, t]);
 
   const jumpTo = useCallback(async (result: SearchResult) => {
-    const locateQuery = commandOnly ? "" : normalizedQuery;
+    // 等新结果返回后才能选中，避免把旧的命中项与新的关键词配在一起。
+    if (loading || commandOnly || !normalizedQuery) return;
     try {
-      if (locateQuery) {
-        requestSearchLocate(result.id, locateQuery);
-      }
-      if (result.resourceType === "sheet") {
-        actions.setSearchQuery("");
-        actions.setMobileSidebar(false);
-        pushSheetAppPath(result.id);
+      if (!result.resourceType || result.resourceType === "note") {
+        await openNote(result, normalizedQuery);
         return;
       }
-      if (result.resourceType === "excel") {
-        actions.setSearchQuery("");
-        actions.setMobileSidebar(false);
-        pushExcelAppPath(result.id);
-        return;
-      }
-      if (result.resourceType === "mindmap") {
-        actions.setSearchQuery("");
-        actions.setMobileSidebar(false);
-        pushMindMapAppPath(result.id);
-        return;
-      }
-      await openNote(result, locateQuery);
+      requestSearchLocate(result.id, normalizedQuery);
+      if (result.resourceType === "sheet") pushSheetAppPath(result.id);
+      else if (result.resourceType === "excel") pushExcelAppPath(result.id);
+      else pushMindMapAppPath(result.id);
+      // 路由可能从其他模块切回「全部笔记」，在它之后恢复搜索视图。
+      showSearchResults(normalizedQuery);
     } finally {
       onClose();
     }
-  }, [actions, commandOnly, normalizedQuery, onClose, openNote]);
+  }, [commandOnly, loading, normalizedQuery, onClose, openNote, showSearchResults]);
 
   const notebookNameById = useMemo(
     () => new Map(state.notebooks.map((nb) => [nb.id, nb.name])),

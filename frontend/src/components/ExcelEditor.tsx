@@ -4,6 +4,7 @@
  * 本组件由 App 在打开表格时才加载；Univer 与 XLSX/CSV 转换模块也只在打开表格 / 导入导出时加载。
  * 保存可靠性由 ExcelSaveController 负责：只有服务端返回新 revision 才显示“已保存”。
  */
+import { useEditorFind } from "@/hooks/useEditorFind";
 import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronUp, Download, FileSpreadsheet, Loader2, Maximize2, Minimize2, RefreshCw, Save, Search, Sparkles, Upload, X } from "lucide-react";
@@ -261,16 +262,16 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
     if (ok) toast.success(t("sheetEditorUi.saved"));
   }, [canEdit, loadError, loading]);
 
+  const findRootRef = useRef<HTMLElement>(null);
+  useEditorFind(findRootRef, () => {
+    findInputRef.current?.focus();
+    findInputRef.current?.select();
+  });
+
   useEffect(() => {
-    // Univer 渲染在 Canvas 上：接管 Ctrl/Cmd+F 聚焦表内查找，接管 Ctrl/Cmd+S 立即保存。
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-      const key = event.key.toLowerCase();
-      if (key === "f") {
-        event.preventDefault();
-        findInputRef.current?.focus();
-        findInputRef.current?.select();
-      } else if (key === "s" && !event.shiftKey) {
+      if (event.key.toLowerCase() === "s" && !event.shiftKey) {
         event.preventDefault();
         event.stopPropagation();
         void saveNow();
@@ -577,7 +578,7 @@ export default function ExcelEditor({ noteId, onRequestClose, isFullscreen = fal
 
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden bg-app-bg">
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-app-bg" data-excel-editor>
+    <section ref={findRootRef} tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col bg-app-bg" data-excel-editor>
       <header className="flex min-h-12 items-center gap-2 border-b border-app-border px-3">
         <FileSpreadsheet size={18} className="shrink-0 text-emerald-600" />
         <div className="min-w-0 flex-1 truncate text-sm font-semibold text-tx-primary">{loading || loadError ? t("sheetEditorUi.excelTitle") : title}</div>

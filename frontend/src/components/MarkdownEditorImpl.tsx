@@ -1,4 +1,5 @@
-﻿import { isolateHistory } from "@codemirror/commands";
+﻿import { useEditorFind } from "@/hooks/useEditorFind";
+import { isolateHistory } from "@codemirror/commands";
 import { agentMarkdownChanges } from "@/lib/agentEdits";
 import { commitMarkdownEncryptedRegion, prepareMarkdownEncryptedRegionEdit, prepareMarkdownSelectionEncryption } from "@/lib/encryptedNotes/blockAuthoring";
 /**
@@ -2312,6 +2313,9 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
     revealSearch();
   }, [setMarkdownViewMode]);
 
+  const findRootRef = useRef<HTMLDivElement>(null);
+  useEditorFind(findRootRef, openMarkdownSearch);
+
   const closeMarkdownSearch = useCallback(() => {
     const view = viewRef.current;
     if (!view) return;
@@ -2464,6 +2468,8 @@ export default forwardRef<NoteEditorHandle, MarkdownEditorProps>(function Markdo
 
   return (
     <div
+      ref={findRootRef}
+      tabIndex={-1}
       data-selection-toolbar-host=""
       data-markdown-mobile-editing-compact={compactMobileEditing ? "true" : "false"}
       data-markdown-effective-view={effectiveViewMode}

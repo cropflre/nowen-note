@@ -1,3 +1,4 @@
+import { useEditorFind } from "@/hooks/useEditorFind";
 import "./diagram/MindMapCanvas.css";
 import "./diagram/NodeToolbar.css";
 import MindMapThemePicker from "./diagram/MindMapThemePicker";
@@ -1462,14 +1463,13 @@ export default function MindMapCenter({
     setSelectedNodeId(targetId);
   }, [searchIndex, searchResults]);
 
-  // Ctrl+F 打开搜索
+  useEditorFind(containerRef, () => {
+    setShowSearch(true);
+    requestAnimationFrame(() => searchInputRef.current?.focus());
+  });
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'f' && activeMap) {
-        e.preventDefault();
-        setShowSearch(true);
-        setTimeout(() => searchInputRef.current?.focus(), 50);
-      }
       if (e.key === 'Escape' && showSearch) {
         setShowSearch(false);
         setSearchQuery("");
@@ -1477,7 +1477,7 @@ export default function MindMapCenter({
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
-  }, [showSearch, activeMap]);
+  }, [showSearch]);
 
   // 加载列表
   const loadMaps = useCallback(async () => {
@@ -3796,7 +3796,7 @@ export default function MindMapCenter({
       )}
 
       {/* Center: Mind Map Canvas */}
-      <div className={cn("flex-1 flex flex-col overflow-hidden transition-colors duration-150 ease-out", !activeMap && !documentMode && !embeddedMode && "hidden")} ref={containerRef} data-mindmap-id={activeMap?.id}
+      <div className={cn("flex-1 flex flex-col overflow-hidden transition-colors duration-150 ease-out", !activeMap && !documentMode && !embeddedMode && "hidden")} ref={containerRef} tabIndex={-1} data-mindmap-id={activeMap?.id}
         data-mm-editor={isFlowchart ? undefined : true}
         data-mm-theme={isFlowchart ? undefined : theme.name}
         style={{ background: MT.canvasBg, ...themeVars }}>

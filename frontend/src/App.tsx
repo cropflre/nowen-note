@@ -1023,11 +1023,7 @@ function AppLayout() {
   useDesktopMenuBridge({
     onNewNote: () => void quickCreateNote(),
     onToggleSidebar: () => actions.toggleSidebar(),
-    /**
-     * 原生"搜索"菜单 / Dock Quick Action → 打开 Cmd-K 命令面板。
-     * 相比过去聚焦 Sidebar 搜索框的方案，命令面板是"即用即走"语义，
-     * 不污染当前 viewMode，也与 Cmd-K 键盘入口完全统一。
-     */
+    // 焦点在笔记外或使用 Dock 搜索时，与 Cmd-K 共用命令面板。
     onOpenSearch: () => setCommandPaletteOpen(true),
     // PC-MD-FILE-ASSOCIATION-OPEN-01: 双击 .md 文件打开
     onOpenFile: async (file) => {

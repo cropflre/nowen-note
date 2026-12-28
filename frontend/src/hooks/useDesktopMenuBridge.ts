@@ -7,13 +7,14 @@
  * 设计取舍：
  *   - "新建笔记" 派发自定义 DOM event "nowen:new-note"，与快捷键、空白页的按钮共用
  *     hooks/useQuickCreateNote.ts 里的同一条逻辑。
- *   - "搜索 / 设置" 等还没有全局 open state，暂用自定义事件 "nowen:open-search" /
- *     "nowen:open-settings"，后续由对应组件订阅。
+ *   - 搜索菜单按焦点分发，Dock 搜索始终打开全局命令面板。
  *   - "键盘快捷键" 由全局 ShortcutHelpCenter 订阅 "nowen:open-shortcut-help"。
  *   - "切换侧边栏" 直接调 store actions。
  */
+import { isFindShortcut, requestFocusedEditorFind } from "./useEditorFind";
 import { useEffect } from "react";
 import {
+  isDesktop,
   onMenuAction,
   onFormatMenu,
   onOpenFile,
@@ -49,18 +50,24 @@ export function useDesktopMenuBridge(opts: DesktopMenuBridgeOptions) {
         else window.dispatchEvent(new CustomEvent("nowen:new-note"));
       })
     );
-    unsubs.push(
-      onMenuAction("menu:search", () => {
-        if (opts.onOpenSearch) opts.onOpenSearch();
-        else window.dispatchEvent(new CustomEvent("nowen:open-search"));
-      })
-    );
-    unsubs.push(
-      onMenuAction("dock:search", () => {
-        if (opts.onOpenSearch) opts.onOpenSearch();
-        else window.dispatchEvent(new CustomEvent("nowen:open-search"));
-      })
-    );
+    const openGlobalSearch = () => {
+      if (opts.onOpenSearch) opts.onOpenSearch();
+      else window.dispatchEvent(new CustomEvent("nowen:open-command-palette"));
+    };
+    unsubs.push(onMenuAction("menu:search", () => {
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (!requestFocusedEditorFind()) openGlobalSearch();
+    }));
+    unsubs.push(onMenuAction("dock:search", openGlobalSearch));
+    if (isDesktop()) {
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (!isFindShortcut(event) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+        event.preventDefault();
+        openGlobalSearch();
+      };
+      window.addEventListener("keydown", onKeyDown);
+      unsubs.push(() => window.removeEventListener("keydown", onKeyDown));
+    }
     unsubs.push(
       onMenuAction("menu:open-settings", () => {
         if (opts.onOpenSettings) opts.onOpenSettings();

@@ -6,7 +6,7 @@ import CommandPalette from "@/components/common/CommandPalette";
 
 const mocks = vi.hoisted(() => ({
   search: vi.fn<[string], Promise<Array<{ id: string; title: string }>>>(async () => []),
-  getNote: vi.fn<[string], Promise<null>>(async () => null),
+  getNote: vi.fn<[string], Promise<{ id: string; title: string; notebookId: string } | null>>(async () => null),
   actions: new Proxy({} as Record<string, () => void>, { get: (target, name: string) => target[name] ??= vi.fn() }),
   state: { viewMode: "search", searchQuery: "同步", notebooks: [], activeNote: null, editorSplit: null, sidebarWidth: 260 },
 }));
@@ -21,6 +21,7 @@ vi.mock("@/lib/pluginApi", () => ({ pluginApi: { contributions: async () => [], 
 
 let root: Root;
 beforeEach(() => {
+  vi.clearAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -56,9 +57,31 @@ it("改了搜索词就按回车，不打开上一次搜到的笔记；新结果�
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 260)); });
   expect(document.body.textContent).toContain("周报的笔记");
   await type("会议");
+  await act(async () => document.querySelector<HTMLButtonElement>("[data-idx]")!.click());
   await enter();
   expect(mocks.getNote).not.toHaveBeenCalled();
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 260)); });
   await enter();
   expect(mocks.getNote.mock.calls).toEqual([["会议"]]);
+});
+
+it.each(["note", "sheet", "excel", "mindmap"])("选中 %s 后把关键词交给中栏全文搜索", async (resourceType) => {
+  Element.prototype.scrollIntoView = vi.fn();
+  const hit = { id: "12345678-1234-1234-1234-123456789abc", title: "周报", notebookId: "book", resourceType };
+  mocks.search.mockResolvedValue([hit]);
+  mocks.getNote.mockResolvedValue(hit);
+  const close = vi.fn();
+  await act(async () => root.render(<CommandPalette open onClose={close} />));
+  const input = document.querySelector("input")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, " 周报 ");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 260)); });
+  expect(mocks.actions.setSearchQuery).not.toHaveBeenCalled();
+  await act(async () => document.querySelector<HTMLButtonElement>("[data-idx]")!.click());
+  expect(close).toHaveBeenCalledOnce();
+  expect(mocks.actions.setSearchQuery).toHaveBeenLastCalledWith("周报");
+  expect(mocks.actions.setViewMode).toHaveBeenLastCalledWith("search");
+  if (resourceType === "note") expect(mocks.actions.setActiveNote).toHaveBeenCalledWith(hit);
 });

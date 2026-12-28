@@ -1,3 +1,4 @@
+import { useEditorFind } from "@/hooks/useEditorFind";
 import { readAiProvenance } from "@/lib/aiContentProvenance";
 import { applyAgentTiptapChanges, sameAgentSnapshot } from "@/lib/agentEdits";
 import { applyTiptapCjkTypography } from "@/lib/tiptapCjkTypography";
@@ -2127,29 +2128,8 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     el.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
-  // 全局 Ctrl/Cmd+F 快捷键打开查找面板，避免与浏览器原生查找冲突
-  // 仅当焦点在编辑器容器内时才拦截，最大限度尊重用户在标题输入框等其他地方的习惯。
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === "f" || e.key === "F")) {
-        const root = scrollContainerRef.current?.parentElement;
-        const active = document.activeElement;
-        const inEditor = root && active instanceof Node && root.contains(active);
-        const inOtherEditable =
-          active instanceof HTMLElement
-          && !inEditor
-          && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable);
-        const hasOpenDialog = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
-        // 编辑器内、已打开搜索面板、或未聚焦其他输入框/弹窗时接管，避免误唤起浏览器原生查找
-        if (inEditor || searchOpen || (!inOtherEditable && !hasOpenDialog)) {
-          e.preventDefault();
-          setSearchOpen(true);
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [searchOpen]);
+  const findRootRef = useRef<HTMLDivElement>(null);
+  useEditorFind(findRootRef, () => setSearchOpen(true));
 
   // 移动端 header 顶部的搜索按钮通过派发自定义事件触发查找面板。
   // 用 CustomEvent 而不是把 setSearchOpen 提到外部，是为了避免改 TiptapEditor 的对外接口。
@@ -2201,6 +2181,7 @@ const TiptapEditor = forwardRef<NoteEditorHandle, TiptapEditorProps>(function Ti
     ? extractAttachmentId(linkBubble.href) : null;
   return (
     <div
+      ref={presentationMode ? undefined : findRootRef}
       data-inline-comment-rich-text-root={note.id}
       data-selection-toolbar-host=""
       data-mobile-editing-compact={compactMobileEditing ? "true" : "false"}

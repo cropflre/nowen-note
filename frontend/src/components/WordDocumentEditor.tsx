@@ -1,3 +1,4 @@
+import { useEditorFind } from "@/hooks/useEditorFind";
 import React, {
   forwardRef,
   useCallback,
@@ -781,18 +782,12 @@ const WordDocumentEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(functio
     [announce, editable, editor, t],
   );
 
-  // 全局无障碍快捷键（Ctrl/Cmd+F 查找，Alt+P 页面设置，Alt+I 导入，Alt+E 导出，Esc 关闭面板并回正文）
+  useEditorFind(shellRef, () => setSearchOpen(true));
+
+  // 全局无障碍快捷键（Alt+P 页面设置，Alt+I 导入，Alt+E 导出，Esc 关闭面板并回正文）
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const elsewhere = isShortcutForOthers(event, shellRef.current, '[data-word-editor="true"]');
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f") {
-        const hasOpenDialog = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
-        if (!elsewhere && !hasOpenDialog) {
-          event.preventDefault();
-          setSearchOpen(true);
-          return;
-        }
-      }
       if (event.key === "Escape" && (showPageSetup || showColorPicker || showHighlightPicker)) {
         event.preventDefault();
         setShowPageSetup(false);
