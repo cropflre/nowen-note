@@ -1,36 +1,15 @@
 "use strict";
 
+const { getMenuCopy } = require("./menu");
+
 function hasSelection(params) {
   return typeof params?.selectionText === "string" && params.selectionText.length > 0;
-}
-
-function resolveContextMenuLabels(locale) {
-  const normalized = String(locale || "").toLowerCase();
-  const isEnglish = normalized.startsWith("en");
-  if (isEnglish) {
-    return {
-      undo: "Undo",
-      redo: "Redo",
-      cut: "Cut",
-      copy: "Copy",
-      paste: "Paste",
-      selectAll: "Select All",
-    };
-  }
-  return {
-    undo: "撤销",
-    redo: "重做",
-    cut: "剪切",
-    copy: "复制",
-    paste: "粘贴",
-    selectAll: "全选",
-  };
 }
 
 /**
  * 构建桌面端文本编辑菜单。所有编辑动作都使用 Electron role，确保粘贴继续进入
  * Chromium 原生 paste 事件链，不绕过编辑器的附件处理、清洗、选区和撤销历史。
- * 同时提供本地化中文/英文 label，修复 Windows 端 Electron 默认显示英文的问题（Issue #953）。
+ * 与主菜单共用五种语言的编辑命令文案。
  */
 function buildTextContextMenuTemplate(params = {}, options = {}) {
   const isEditable = params.isEditable === true;
@@ -38,7 +17,7 @@ function buildTextContextMenuTemplate(params = {}, options = {}) {
   const isMediaTarget = params.mediaType && params.mediaType !== "none";
   if (isMediaTarget || (!isEditable && !selectionAvailable)) return null;
 
-  const labels = resolveContextMenuLabels(options.locale);
+  const labels = getMenuCopy(options.locale || "zh-CN", "Nowen Note");
   const editFlags = params.editFlags || {};
   const copyItem = {
     role: "copy",
@@ -87,5 +66,4 @@ function registerTextContextMenu(browserWindow, Menu, options = {}) {
 module.exports = {
   buildTextContextMenuTemplate,
   registerTextContextMenu,
-  resolveContextMenuLabels,
 };

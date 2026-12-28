@@ -5,6 +5,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { randomUUID } = require("node:crypto");
 const { app, BrowserWindow, dialog, ipcMain, Menu } = require("electron");
+const { nativeLabels } = require("./native-labels");
 const { registerTextContextMenu } = require("./text-context-menu");
 const { bringWindowToFront } = require("./clipper-launch");
 const { isDocument, openDocument, MAX_BYTES } = require("./externalDocument");
@@ -15,7 +16,7 @@ function createFileWindows({ getFrontendDist, getMainWindow, openLibrary, getLoc
   const pending = [];
   const imports = new Map();
   let ready = false;
-  const chinese = () => getLocale().startsWith("zh");
+  const labels = () => nativeLabels(getLocale());
   const entry = () => path.join(getFrontendDist(), "document.html");
 
   function sessionFor(event) {
@@ -27,11 +28,11 @@ function createFileWindows({ getFrontendDist, getMainWindow, openLibrary, getLoc
 
   function confirmClose(session) {
     if (!session.dirty) return true;
-    const zh = chinese();
+    const copy = labels();
     return dialog.showMessageBoxSync(session.win, {
-      type: "warning", message: zh ? "文件有未保存的修改" : "This file has unsaved changes",
+      type: "warning", message: copy.fileUnsaved,
       detail: path.basename(session.doc.file),
-      buttons: zh ? ["继续编辑", "放弃修改"] : ["Keep editing", "Discard changes"],
+      buttons: [copy.keepEditing, copy.discardChanges],
       defaultId: 0, cancelId: 0, noLink: true,
     }) === 1;
   }
@@ -100,9 +101,7 @@ function createFileWindows({ getFrontendDist, getMainWindow, openLibrary, getLoc
   }
 
   function showError() {
-    dialog.showErrorBox("Nowen Note", chinese()
-      ? "无法打开文件。请选择不超过 10 MB 的本地 Markdown 或纯文本文件，且不能是符号链接。"
-      : "Choose a local Markdown or text file up to 10 MB. Symbolic links are unsupported.");
+    dialog.showErrorBox("Nowen Note", labels().fileOpenFailed);
   }
 
   ipcMain.handle("document:read", event => {
@@ -123,7 +122,8 @@ function createFileWindows({ getFrontendDist, getMainWindow, openLibrary, getLoc
     if (!session || typeof content !== "string" || Buffer.byteLength(content) > MAX_BYTES) return false;
     const { dir, name, ext } = path.parse(session.doc.file);
     const result = await dialog.showSaveDialog(session.win, {
-      defaultPath: path.join(dir, name + (chinese() ? " 副本" : " copy") + ext),
+      title: labels().saveCopy,
+      defaultPath: path.join(dir, name + " " + labels().copySuffix + ext),
       filters: [{ name: "UTF-8", extensions: [ext.slice(1)] }],
     });
     if (result.canceled || !result.filePath || !isDocument(result.filePath)) return null;
@@ -201,6 +201,11 @@ function createFileWindows({ getFrontendDist, getMainWindow, openLibrary, getLoc
         if (open(path.resolve(cwd, arg))) opened = true;
       }
       return opened;
+    },
+    updateLanguage() {
+      for (const wc of windows.keys()) {
+        if (!wc.isDestroyed()) wc.send("document:language", getLocale());
+      }
     },
     isFocused() {
       return windows.has(BrowserWindow.getFocusedWindow()?.webContents);

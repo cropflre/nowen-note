@@ -1,10 +1,12 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { syntaxHighlighting } from "@codemirror/language";
-import { searchKeymap } from "@codemirror/search";
-import { Compartment, type Text } from "@codemirror/state";
+import { closeSearchPanel, openSearchPanel, searchKeymap, searchPanelOpen } from "@codemirror/search";
+import { Compartment, EditorState, type Text } from "@codemirror/state";
 import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
 import { tagHighlighter, tags } from "@lezer/highlight";
+import { normalizeAppLanguage } from "@/i18n/locale";
+import { loadLocalePart } from "@/i18n/localeResources";
 import { markdownLiveInlineExtension } from "./markdownLiveInline";
 
 type SaveStatus = "saved" | "encoding" | "conflict" | "readonly" | "size" | "error" | "denied";
@@ -16,6 +18,7 @@ export interface DocumentBridge {
   save(text: string): Promise<SaveStatus>;
   copy(text: string): Promise<boolean | null>;
   importNote(text: string): Promise<ImportStatus>;
+  onLanguage(handler: (locale: string) => void): void;
   onChanged(handler: (changed: boolean) => void): void;
 }
 
@@ -57,13 +60,31 @@ const live = [
   ])),
 ];
 
+type EditorCopy = typeof import("../i18n/locales/en/editor.json");
+
+export async function loadDocumentCopy(language: string) {
+  const locale = normalizeAppLanguage(language);
+  const { editorExtra, localDocument } = await loadLocalePart(locale) as EditorCopy;
+  return { locale, editor: editorExtra, local: localDocument };
+}
+
+function searchPhrases({ editor, local }: Awaited<ReturnType<typeof loadDocumentCopy>>) {
+  return EditorState.phrases.of({
+    Find: editor.find, Replace: editor.replace, next: editor.next, previous: editor.previous,
+    all: editor.all, "match case": editor.matchCase, regexp: editor.regexp, "by word": editor.wholeWord,
+    replace: editor.replace, "replace all": editor.replaceAll, close: editor.close,
+    "Go to line": local.goToLine, go: local.go, "current match": local.currentMatch,
+    "on line": local.onLine, "replaced match on line $": local.replacedLine, "replaced $ matches": local.replacedAll,
+  });
+}
+
 export async function mountDocument(bridge: DocumentBridge) {
   const file = await bridge.read();
-  const zh = file.locale.startsWith("zh");
-  const t = (cn: string, en: string) => zh ? cn : en;
+  document.documentElement.lang = file.locale;
+  let language = await loadDocumentCopy(file.locale);
+  const phrases = new Compartment();
   const plain = /\.txt$/i.test(file.name);
   const lines = lineEndings(file.content);
-  document.documentElement.lang = file.locale;
   document.body.innerHTML = `
     <header>
       <strong></strong><span id="state"></span>
@@ -80,26 +101,27 @@ export async function mountDocument(bridge: DocumentBridge) {
   const warning = document.querySelector("aside")!;
   document.querySelector("strong")!.textContent = file.name;
   document.querySelector("#format")!.textContent = [file.encoding.toUpperCase() + (file.hadBom ? " BOM" : ""), lines.label].join(" · ");
-  save.textContent = t("保存", "Save");
   save.title = /Mac/.test(navigator.platform) ? "⌘S" : "Ctrl+S";
-  copy.textContent = t("另存 UTF-8 副本", "Save UTF-8 copy");
-  add.textContent = t("导入弄文笔记", "Import to Nowen Note");
-  add.title = t("把当前内容复制到笔记库，不修改原文件", "Copy current text to the library without saving the file");
-  warning.textContent = t("磁盘文件已更改或移走。为避免覆盖，请另存副本。", "File changed or moved. Save a copy to keep your edits.");
-  warning.hidden = true;
-  const messages = {
-    saved: t("已保存到原文件", "Saved to disk"),
-    encoding: t("原编码无法无损保存，请另存副本", "Encoding would lose data. Save a copy."),
-    readonly: t("文件只读或有硬链接，请另存副本", "Read-only or hard-linked. Save a copy."),
-    size: t("文件超过 10 MB", "File exceeds 10 MB"),
-    conflict: t("未覆盖原文件", "Original left untouched"),
-    error: t("保存失败，修改仍在窗口中", "Save failed. Edits kept in this window."),
-    denied: t("无权写入", "Access denied"),
-    imported: t("已导入当前内容", "Imported current text"),
-    failed: t("导入失败，请检查登录状态", "Import failed. Check sign-in."),
-    unknown: t("未能确认导入结果，请先检查笔记库", "Import unconfirmed. Check the library first."),
-    login: t("请在主窗口登录后重试", "Sign in to the main window and retry."),
-  };
+  let message: SaveStatus | ImportStatus | "copied" | "copyFailed" | "importing" | null = null;
+  function showStatus(key: typeof message) {
+    message = key;
+    status.textContent = key ? language.local[key] : "";
+  }
+
+  function renderLabels() {
+    document.documentElement.lang = language.locale;
+    const { editor } = language;
+    const copyText = language.local;
+    save.textContent = editor.save;
+    copy.textContent = copyText.copy;
+    add.textContent = copyText.importNote;
+    add.title = copyText.importHint;
+    warning.textContent = copyText.warning;
+    mode.title = large ? copyText.large : copyText.switchMode;
+    mode.textContent = preview && !large ? editor.livePreview : copyText.source;
+    showStatus(message);
+    refresh();
+  }
 
   let preview = !plain;
   const large = file.content.length > 350_000;
@@ -109,14 +131,13 @@ export async function mountDocument(bridge: DocumentBridge) {
     mode.disabled = large;
     const enabled = preview && !mode.disabled;
     mode.setAttribute("aria-pressed", String(enabled));
-    mode.textContent = enabled ? t("实时预览", "Live preview") : t("源码", "Source");
-    mode.title = mode.disabled ? t("大文件使用源码模式", "Source mode for large files") : t("切换预览和源码", "Toggle preview and source");
     return enabled ? live : [];
   }
   const view = new EditorView({
     parent: document.querySelector("main")!,
     doc: file.content,
     extensions: [
+      phrases.of(searchPhrases(language)),
       history(), keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
       EditorView.lineWrapping, EditorView.contentAttributes.of({ "aria-label": file.name, spellcheck: "false" }),
       ...(!plain && !large ? [markdown({ base: markdownLanguage })] : []),
@@ -124,7 +145,7 @@ export async function mountDocument(bridge: DocumentBridge) {
       EditorView.updateListener.of(change => {
         if (!change.docChanged) return;
         lines.update(change);
-        status.textContent = "";
+        showStatus(null);
         refresh();
       }),
     ],
@@ -137,16 +158,17 @@ export async function mountDocument(bridge: DocumentBridge) {
     if (changed !== dirty) bridge.dirty(changed);
     dirty = changed;
     document.title = (dirty ? "● " : "") + file.name + " — Nowen Note";
-    document.querySelector("#state")!.textContent = dirty ? t("未保存", "Unsaved") : t("本地文件", "Local file");
+    document.querySelector("#state")!.textContent = dirty ? language.local.unsaved : language.local.local;
     save.disabled = saving || !dirty;
   }
   function conflict(changed: boolean) {
     warning.hidden = !changed;
-    if (changed) status.textContent = "";
+    if (changed) showStatus(null);
   }
   bridge.onChanged(conflict);
   mode.onclick = () => {
     preview = !preview;
+    renderLabels();
     view.dispatch({ effects: previewMode.reconfigure(previewExtensions()) });
     view.focus();
   };
@@ -161,8 +183,8 @@ export async function mountDocument(bridge: DocumentBridge) {
         baseline = snapshot;
         conflict(false);
       } else if (result === "conflict") conflict(true);
-      status.textContent = result === "saved" && !snapshot.eq(view.state.doc) ? "" : messages[result];
-    } catch { status.textContent = messages.error; }
+      showStatus(result === "saved" && !snapshot.eq(view.state.doc) ? null : result);
+    } catch { showStatus("error"); }
     finally { saving = false; refresh(); }
   };
   document.body.onkeydown = event => {
@@ -175,18 +197,31 @@ export async function mountDocument(bridge: DocumentBridge) {
     copy.disabled = true;
     try {
       const result = await bridge.copy(lines.serialize(view.state.doc));
-      if (result !== null) status.textContent = result ? t("已另存副本", "Copy saved") : t("请选择未占用的可写文件名", "Choose a new writable file name");
-    } catch { status.textContent = messages.error; }
+      if (result !== null) showStatus(result ? "copied" : "copyFailed");
+    } catch { showStatus("error"); }
     finally { copy.disabled = false; }
   };
   add.onclick = async () => {
     add.disabled = true;
-    status.textContent = t("正在导入…", "Importing…");
-    try { status.textContent = messages[await bridge.importNote(view.state.doc.toString())]; }
-    catch { status.textContent = messages.unknown; }
+    showStatus("importing");
+    try { showStatus(await bridge.importNote(view.state.doc.toString())); }
+    catch { showStatus("unknown"); }
     finally { add.disabled = false; }
   };
-  refresh();
+  renderLabels();
   view.focus();
+  // 只替换文案和查找面板，正文、选区、撤销历史和保存基线留在原来的视图中。
+  let request = 0;
+  bridge.onLanguage(async locale => {
+    const id = ++request;
+    const next = await loadDocumentCopy(locale).catch(() => null);
+    if (!next || id !== request || next.locale === language.locale) return;
+    language = next;
+    const searching = searchPanelOpen(view.state);
+    if (searching) closeSearchPanel(view);
+    view.dispatch({ effects: phrases.reconfigure(searchPhrases(language)) });
+    if (searching) openSearchPanel(view);
+    renderLabels();
+  });
   return view;
 }

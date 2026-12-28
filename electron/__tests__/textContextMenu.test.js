@@ -184,3 +184,10 @@ test("provides localized Chinese labels by default and English labels for en loc
   assert.equal(en.find((item) => item.role === "paste").label, "Paste");
   assert.equal(en.find((item) => item.role === "selectAll").label, "Select All");
 });
+
+test("独立文档的右键菜单沿用五语编辑命令", () => {
+  for (const [locale, label] of [["zh-CN", "复制"], ["zh-TW", "複製"], ["en", "Copy"], ["ja", "コピー"], ["ko", "복사"]]) {
+    const menu = buildTextContextMenuTemplate(contextParams(), { locale });
+    assert.equal(menu.find(item => item.role === "copy").label, label);
+  }
+});

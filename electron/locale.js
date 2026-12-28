@@ -1,5 +1,23 @@
 "use strict";
 
+const fs = require("node:fs");
+const path = require("node:path");
+
+// 独立文件窗口使用隔离的会话，启动时只读取主应用上次使用的语言，不接触笔记库和登录态。
+function readDesktopLanguage(root) {
+  try {
+    const value = fs.readFileSync(path.join(root, "ui-language"), "utf8").trim();
+    return normalizeLocale(value) === value ? value : null;
+  } catch { return null; }
+}
+
+function rememberDesktopLanguage(root, language) {
+  if (!language || normalizeLocale(language) !== language) return;
+  try {
+    fs.writeFileSync(path.join(root, "ui-language"), language, { encoding: "utf8", mode: 0o600 });
+  } catch { /* 目录不可写时仍允许本次切换。 */ }
+}
+
 // 与前端 locale.ts 保持一致，空值交给下一项系统偏好。
 function normalizeLocale(raw) {
   if (typeof raw !== "string" || !raw.trim()) return null;
@@ -53,6 +71,8 @@ function isChineseLocale(locale) {
 }
 
 module.exports = {
+  readDesktopLanguage,
+  rememberDesktopLanguage,
   normalizeLocale,
   resolveSystemLocale,
   isChineseLocale,

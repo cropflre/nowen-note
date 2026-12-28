@@ -710,4 +710,4 @@ function applyFormatState(state) {
   }
 }
 
-module.exports = { buildMenu, buildMenuTemplate, applyFormatState };
+module.exports = { buildMenu, buildMenuTemplate, applyFormatState, getMenuCopy };

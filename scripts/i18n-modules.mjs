@@ -7,7 +7,7 @@ const dir = fileURLToPath(new URL("../frontend/src/i18n/locales/", import.meta.u
 const langs = ["zh-CN", "zh-TW", "en", "ja", "ko"];
 const domains = {
   core: "common auth sidebar noteList language boot coreUiI18n auditI18n note tags theme appearance fonts searchReplace slash",
-  editor: "editor tiptap editorTabs markdown markdownPluginMenu richText editorExperience editorError editorOps editorToolbar editorExtra editorActions codeToolbar codeBlockFormatting typography cjkTypography emojiPicker noteLink noteSplit comments noteSummaryCard htmlNoteFormat diagram mindMap mindMapAppearanceUi mindMapCardI18n",
+  editor: "editor tiptap editorTabs markdown markdownPluginMenu richText editorExperience editorError editorOps editorToolbar editorExtra localDocument editorActions codeToolbar codeBlockFormatting typography cjkTypography emojiPicker noteLink noteSplit comments noteSummaryCard htmlNoteFormat diagram mindMap mindMapAppearanceUi mindMapCardI18n",
   tasks: "tasks habits calendar holidayCalendar diary journal dailyRecords taskComposer taskRemoval taskDigest taskTransfer taskUiAudit taskDescriptionEditor editorTaskAudit calendarExportTarget automation",
   ai: "ai aiChat aiChatUi aiChatTask aiCollaboration aiMemory remainingAiUi aiBinaryI18n agent assetAI",
   settings: "settings securitySettings userManagement preferences shortcutsSettings shortcutUi stats diagnostics logs about whatsNew versions tokens ecosystem authorStoryUi skinUi",

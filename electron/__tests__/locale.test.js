@@ -232,3 +232,18 @@ test("native tray, popup titles and attachment chooser localize without invoking
     Object.defineProperty(process, "platform", platform);
   }
 });
+
+test("独立文件冷启动可恢复上次界面语言，无效缓存交给系统语言处理", t => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const { readDesktopLanguage, rememberDesktopLanguage } = require("../locale");
+  const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "nowen-lang-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  assert.equal(readDesktopLanguage(root), null);
+  for (const locale of ["zh-CN", "zh-TW", "en", "ja", "ko"]) {
+    rememberDesktopLanguage(root, locale);
+    assert.equal(readDesktopLanguage(root), locale);
+  }
+  fs.writeFileSync(path.join(root, "ui-language"), "bad", "utf8");
+  assert.equal(readDesktopLanguage(root), null);
+});

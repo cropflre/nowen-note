@@ -8,7 +8,7 @@ const { pathToFileURL } = require("node:url");
 const vm = require("node:vm");
 const { createRequire } = require("node:module");
 
-function setup(t) {
+function setup(t, getLocale = () => "zh-CN") {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-window-"));
   const file = path.join(dir, "外部.md");
   fs.writeFileSync(file, "original");
@@ -49,7 +49,7 @@ function setup(t) {
   library.webContents.isLoading = () => false;
   library.webContents.send = (channel, payload) => sent.push({ channel, payload });
   const windows = module.exports.createFileWindows({
-    getFrontendDist: () => dir, getLocale: () => "zh-CN", getMainWindow: () => library, openLibrary() {},
+    getFrontendDist: () => dir, getLocale, getMainWindow: () => library, openLibrary() {},
   });
   t.after(() => {
     dialog.showMessageBoxSync = () => 1;
@@ -60,7 +60,7 @@ function setup(t) {
   assert.equal(created.length, 0);
   assert.equal(windows.start(), true);
   const sender = created[0].webContents;
-  return { created, file, windows, ipcMain, sent, event: { sender, senderFrame: sender.mainFrame },
+  return { created, file, windows, ipcMain, sent, dialog, event: { sender, senderFrame: sender.mainFrame },
     main: { sender: library.webContents, senderFrame: library.webContents.mainFrame } };
 }
 
@@ -112,4 +112,22 @@ test("DCC-006: 登录未就绪不重放文件，导入只接受主窗口的对�
   ipcMain.emit("file:import-result", event, payload.id, false);
   ipcMain.emit("file:import-result", main, payload.id, true);
   assert.equal(await second, "imported");
+});
+
+test("已打开的窗口和关闭确认框同步切换语言，不发送文件内容", t => {
+  let language = "ja";
+  const { windows, event, ipcMain, dialog } = setup(t, () => language);
+  assert.equal(ipcMain["document:read"](event).locale, "ja");
+  const messages = [];
+  event.sender.send = (...args) => messages.push(args);
+  ipcMain.emit("document:dirty", event, true);
+  language = "ko";
+  windows.updateLanguage();
+  assert.deepEqual(messages, [["document:language", "ko"]]);
+  dialog.showMessageBoxSync = (_, opts) => {
+    assert.equal(opts.message, "파일에 저장하지 않은 변경 사항이 있습니다");
+    assert.deepEqual([...opts.buttons], ["계속 편집", "변경 사항 버리기"]);
+    return 0;
+  };
+  assert.equal(windows.closeAll(), false);
 });

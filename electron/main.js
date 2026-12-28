@@ -9,7 +9,7 @@ const { pathToFileURL } = require("node:url");
 
 const { buildMenu, applyFormatState } = require("./menu");
 const { createTray, updateTrayMenu, destroyTray, markQuitting, getIsQuitting } = require("./tray");
-const { resolveSystemLocale, normalizeLocale } = require("./locale");
+const { resolveSystemLocale, normalizeLocale, readDesktopLanguage, rememberDesktopLanguage } = require("./locale");
 const { nativeLabels } = require("./native-labels");
 const { initAutoUpdater, checkForUpdatesManually, setUpdaterContext } = require("./updater");
 const { isMicrosoftStorePackage } = require("./storeChannel");
@@ -1297,7 +1297,7 @@ function createWindow() {
   setTrustedMainWindowId(mainWindow.webContents.id);
   attachEncryptedAutoLock(mainWindow);
   registerTextContextMenu(mainWindow, Menu, {
-    getLocale: () => (typeof app.getLocale === "function" ? app.getLocale() : "zh-CN"),
+    getLocale: getActiveLocale,
   });
   const restoreWindowState = () => {
     if (restoredWindowState.maximized) mainWindow.maximize();
@@ -2469,6 +2469,8 @@ function registerAppIpc() {
     const next = normalizeLocale(language);
     if (!next || next === currentLocale) return;
     currentLocale = next;
+    rememberDesktopLanguage(getUserDataRoot(), next);
+    fileWindows.updateLanguage();
     refreshNativeMenus();
   });
 
@@ -3183,6 +3185,7 @@ async function recoverCompletedLocalMigration() {
 
 // 单独双击本地文件时不启动数据库、登录、网络连接或首启设置。
 app.whenReady().then(() => {
+  currentLocale = readDesktopLanguage(getUserDataRoot());
   if (!fileWindows.start() || clipperLaunch) {
     startLibrary();
   } else if (hotUpdate?.getStatus().trial) {
