@@ -22,7 +22,7 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 import TransactionDialog from "../TransactionDialog";
-import { FinanceContext, type FinanceContextValue } from "../financeUi";
+import { FinanceContext, alignFocusedFieldInScrollContainer, type FinanceContextValue } from "../financeUi";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -248,5 +248,81 @@ describe("finance quick entry dialog", () => {
     await act(async () => { buttonContaining("更多细节").click(); });
     expect(document.body.textContent).not.toContain("同时加入我的物品");
     expect(button("工资")).toBeDefined();
+  });
+
+  it("places save button in the top-right header, avoids the soft keyboard, and scrolls the note input into view", async () => {
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, "innerHeight", { value: 844, configurable: true });
+    const rafCallbacks: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+
+    try {
+      await render();
+      const header = document.body.querySelector<HTMLElement>("[data-finance-modal-header]")!;
+      const saveBtn = header.querySelector<HTMLButtonElement>("[data-finance-tx-save]");
+      const closeBtn = header.querySelector<HTMLButtonElement>('button[aria-label="关闭"]');
+      expect(saveBtn).not.toBeNull();
+      expect(closeBtn).not.toBeNull();
+      // Header places close on the left and save on the top-right.
+      const headerButtons = [...header.querySelectorAll("button")];
+      expect(headerButtons[0]).toBe(closeBtn);
+      expect(headerButtons.at(-1)).toBe(saveBtn);
+      expect(document.body.querySelector("[data-finance-modal-footer]")).not.toBeNull();
+
+      // Simulate Android overlay soft keyboard opening (340px tall).
+      await act(async () => {
+        document.documentElement.dataset.keyboard = "open";
+        document.documentElement.style.setProperty("--keyboard-height", "340px");
+        await Promise.resolve();
+        while (rafCallbacks.length > 0) rafCallbacks.shift()?.(performance.now());
+      });
+
+      const viewportShell = document.body.querySelector<HTMLElement>("[data-finance-modal-viewport]")!;
+      expect(viewportShell.dataset.keyboardOpen).toBe("true");
+      expect(viewportShell.style.height).toBe("504px");
+      // Secondary bottom footer hides while typing so note input gets full space above the keyboard.
+      expect(document.body.querySelector("[data-finance-modal-footer]")).toBeNull();
+      // Top-right save button stays visible and functional while keyboard is open.
+      expect(header.querySelector("[data-finance-tx-save]")).not.toBeNull();
+
+      // Focusing the note field scrolls it cleanly above the bottom edge of the modal body.
+      const body = document.body.querySelector<HTMLElement>("[data-finance-modal-body]")!;
+      const noteInput = document.body.querySelector<HTMLInputElement>('input[aria-label="备注"]')!;
+      body.scrollTop = 0;
+      body.getBoundingClientRect = () => new DOMRect(0, 80, 390, 320);
+      noteInput.getBoundingClientRect = () => new DOMRect(16, 460, 358, 36);
+
+      await act(async () => {
+        noteInput.focus();
+        while (rafCallbacks.length > 0) rafCallbacks.shift()?.(performance.now());
+      });
+      // Target bottom (496) exceeded visible bottom (400 - 20 = 380) by 116px.
+      expect(body.scrollTop).toBe(116);
+
+      // Direct pure-geometry check for scrolling back upward if focused field is clipped at top.
+      noteInput.getBoundingClientRect = () => new DOMRect(16, 50, 358, 36);
+      expect(alignFocusedFieldInScrollContainer(body, noteInput, 20)).toBe(true);
+      expect(body.scrollTop).toBe(66);
+
+      // Saving from the top-right header works without dismissing the keyboard.
+      await act(async () => {
+        setInput(amountInput(), "28.5");
+        setInput(noteInput, "午饭");
+      });
+      await act(async () => { saveBtn!.click(); });
+      expect(mocks.createTransaction).toHaveBeenCalledWith(expect.objectContaining({
+        amountCents: 2850,
+        note: "午饭",
+      }));
+    } finally {
+      delete document.documentElement.dataset.keyboard;
+      document.documentElement.style.removeProperty("--keyboard-height");
+      Object.defineProperty(window, "innerHeight", { value: originalInnerHeight, configurable: true });
+      vi.unstubAllGlobals();
+    }
   });
 });

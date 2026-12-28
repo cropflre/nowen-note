@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useEffect } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Sparkles, X } from "lucide-react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { useVisibleViewport } from "@/hooks/useVisibleViewport";
 import { dialogMotion, overlayMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { formatMoney, groupCategories } from "./financeFormat";
@@ -77,39 +78,155 @@ export function financeErrorMessage(t: TFunction, error: unknown): string {
   return t("finance.errors.save", { message: error instanceof Error ? error.message : String(error) });
 }
 
+const MODAL_FOCUS_SCROLL_MARGIN_PX = 20;
+
+export function alignFocusedFieldInScrollContainer(
+  container: HTMLElement | null,
+  target: HTMLElement | null,
+  marginPx = MODAL_FOCUS_SCROLL_MARGIN_PX,
+): boolean {
+  if (!container || !target || !container.contains(target)) return false;
+  const containerRect = container.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  if (containerRect.height <= 0 || targetRect.height <= 0) return false;
+
+  const safeMargin = Math.min(marginPx, Math.floor(containerRect.height * 0.2));
+  const minVisibleTop = containerRect.top + safeMargin;
+  const maxVisibleBottom = containerRect.bottom - safeMargin;
+
+  if (targetRect.bottom > maxVisibleBottom) {
+    container.scrollTop += targetRect.bottom - maxVisibleBottom;
+    return true;
+  }
+  if (targetRect.top < minVisibleTop) {
+    container.scrollTop = Math.max(0, container.scrollTop - (minVisibleTop - targetRect.top));
+    return true;
+  }
+  return false;
+}
+
+function isEditableFormControl(node: EventTarget | null): node is HTMLElement {
+  if (!(node instanceof HTMLElement)) return false;
+  if (node instanceof HTMLTextAreaElement || node instanceof HTMLSelectElement) return true;
+  if (node instanceof HTMLInputElement) {
+    return !["checkbox", "radio", "button", "submit", "reset", "hidden"].includes(node.type);
+  }
+  return node.isContentEditable;
+}
+
 export function Modal({
   open,
   title,
   headerContent,
+  headerAction,
+  closePosition = "right",
   topGlowClassName,
   onClose,
   children,
   footer,
+  hideFooterOnKeyboard = false,
   wide,
 }: {
   open: boolean;
   title: string;
   headerContent?: React.ReactNode;
+  headerAction?: React.ReactNode;
+  closePosition?: "left" | "right";
   topGlowClassName?: string;
   onClose: () => void;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  hideFooterOnKeyboard?: boolean;
   wide?: boolean;
 }) {
   const { t } = useTranslation();
+  const viewport = useVisibleViewport(open);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const alignTimersRef = useRef<number[]>([]);
+
+  const isKeyboardOpen = open && typeof document !== "undefined" && (
+    document.documentElement.dataset.keyboard === "open"
+    || (viewport.height > 0 && window.innerHeight - viewport.height > 120)
+  );
+
+  const clearAlignTimers = useCallback(() => {
+    for (const timer of alignTimersRef.current) window.clearTimeout(timer);
+    alignTimersRef.current = [];
+  }, []);
+
+  const scheduleFocusedFieldAlignment = useCallback((candidate?: HTMLElement | null) => {
+    clearAlignTimers();
+    const run = () => {
+      const active = candidate && candidate.isConnected ? candidate : document.activeElement;
+      if (!isEditableFormControl(active)) return;
+      alignFocusedFieldInScrollContainer(bodyRef.current, active);
+    };
+    window.requestAnimationFrame(run);
+    // Android 输入法（如数字键盘切中文拼音键盘）高度动画通常在 120~340ms 内完成，做二次校准。
+    alignTimersRef.current = [
+      window.setTimeout(run, 160),
+      window.setTimeout(run, 340),
+    ];
+  }, [clearAlignTimers]);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      clearAlignTimers();
+      return;
+    }
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, open]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      clearAlignTimers();
+    };
+  }, [clearAlignTimers, onClose, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const active = document.activeElement;
+    if (isEditableFormControl(active) && bodyRef.current?.contains(active)) {
+      scheduleFocusedFieldAlignment(active);
+    }
+  }, [open, scheduleFocusedFieldAlignment, viewport.height, viewport.top]);
+
+  const closeButton = (
+    <button
+      type="button"
+      onClick={onClose}
+      aria-label={t("finance.common.close")}
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+    >
+      <X size={16} />
+    </button>
+  );
+
+  const showFooter = Boolean(footer) && !(hideFooterOnKeyboard && isKeyboardOpen);
 
   return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
+          key="finance-modal-backdrop"
           {...overlayMotion}
-          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/40 backdrop-blur-[2px] sm:items-center sm:p-4"
+          aria-hidden="true"
+          className="fixed inset-0 z-[100] bg-black/40 backdrop-blur-[2px]"
+          onMouseDown={onClose}
+        />
+      )}
+      {open && (
+        <motion.div
+          key="finance-modal-viewport"
+          {...overlayMotion}
+          data-finance-modal-viewport=""
+          data-keyboard-open={isKeyboardOpen ? "true" : "false"}
+          className="fixed z-[101] flex items-end justify-center pt-[calc(var(--safe-area-top,0px)+8px)] sm:items-center sm:p-4"
+          style={{
+            top: viewport.top,
+            left: viewport.left,
+            width: viewport.width,
+            height: viewport.height,
+          }}
           onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
         >
           <MobileBackClose onBack={onClose} />
@@ -119,7 +236,8 @@ export function Modal({
             aria-modal="true"
             aria-label={title}
             className={cn(
-              "relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[26px] border border-app-border/80 bg-app-elevated shadow-2xl sm:rounded-[26px]",
+              "relative flex w-full flex-col overflow-hidden rounded-t-[26px] border border-app-border/80 bg-app-elevated shadow-2xl sm:rounded-[26px]",
+              isKeyboardOpen ? "max-h-full" : "max-h-[92%] sm:max-h-[92dvh]",
               wide ? "sm:max-w-2xl" : "sm:max-w-md",
             )}
           >
@@ -132,22 +250,63 @@ export function Modal({
                 )}
               />
             )}
-            <div className="relative z-10 flex items-center justify-between gap-2 border-b border-app-border/60 px-5 py-3">
-              {headerContent ?? <h2 className="text-sm font-semibold text-tx-primary">{title}</h2>}
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label={t("finance.common.close")}
-                className="shrink-0 rounded-full p-1.5 text-tx-tertiary transition-colors hover:bg-app-hover hover:text-tx-primary"
-              >
-                <X size={16} />
-              </button>
+            <div
+              data-finance-modal-header=""
+              className="relative z-10 flex shrink-0 items-center justify-between gap-2 border-b border-app-border/60 px-4 py-2.5 sm:px-5 sm:py-3"
+            >
+              {closePosition === "left" ? (
+                <>
+                  {closeButton}
+                  <div className="flex min-w-0 flex-1 items-center justify-center">
+                    {headerContent ?? <h2 className="truncate text-sm font-semibold text-tx-primary">{title}</h2>}
+                  </div>
+                  {headerAction ? (
+                    <div className="flex shrink-0 items-center">{headerAction}</div>
+                  ) : (
+                    <span aria-hidden className="h-8 w-8 shrink-0" />
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="flex min-w-0 flex-1 items-center">
+                    {headerContent ?? <h2 className="truncate text-sm font-semibold text-tx-primary">{title}</h2>}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {headerAction}
+                    {closeButton}
+                  </div>
+                </>
+              )}
             </div>
-            <div className="relative z-10 min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-            {footer && (
+            <div
+              ref={bodyRef}
+              data-finance-modal-body=""
+              onFocusCapture={(event) => {
+                if (isEditableFormControl(event.target)) {
+                  scheduleFocusedFieldAlignment(event.target);
+                }
+              }}
+              className={cn(
+                "relative z-10 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-5 sm:py-4",
+                isKeyboardOpen && "pb-6",
+              )}
+              style={!showFooter ? {
+                paddingBottom: isKeyboardOpen
+                  ? "20px"
+                  : "calc(var(--safe-area-bottom, 0px) + 16px)",
+              } : undefined}
+            >
+              {children}
+            </div>
+            {showFooter && (
               <div
-                className="relative z-10 flex flex-wrap items-center justify-end gap-2 border-t border-app-border/60 bg-app-surface/50 px-5 py-3"
-                style={{ paddingBottom: "calc(var(--safe-area-bottom, 0px) + 12px)" }}
+                data-finance-modal-footer=""
+                className="relative z-10 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-app-border/60 bg-app-surface/50 px-4 py-2.5 sm:px-5 sm:py-3"
+                style={{
+                  paddingBottom: isKeyboardOpen
+                    ? "10px"
+                    : "calc(var(--safe-area-bottom, 0px) + 12px)",
+                }}
               >
                 {footer}
               </div>

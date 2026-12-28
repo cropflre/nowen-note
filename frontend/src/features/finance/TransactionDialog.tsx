@@ -343,7 +343,7 @@ export default function TransactionDialog({
             aria-checked={active}
             onClick={() => handleTypeChange(value)}
             className={cn(
-              "relative rounded-full px-3.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary",
+              "relative whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary sm:px-3.5",
               active ? "text-tx-primary" : "text-tx-secondary hover:text-tx-primary",
             )}
           >
@@ -425,68 +425,71 @@ export default function TransactionDialog({
 
   const hasMoreContent = parsedTags.length > 0 || createAsset;
 
+  const saveActionButton = (
+    <motion.div whileTap={reducedMotion ? undefined : { scale: 0.96 }}>
+      <Button
+        size="sm"
+        disabled={saving}
+        data-finance-tx-save=""
+        onClick={() => void submit(false)}
+        className={cn("h-8 gap-1 rounded-full border-0 px-3 text-xs font-medium transition-all sm:px-3.5", theme.submitBtn)}
+      >
+        <Check size={14} strokeWidth={2.5} aria-hidden />
+        {t("finance.common.save")}
+      </Button>
+    </motion.div>
+  );
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       title={editing ? t("finance.dialog.editTitle") : t("finance.dialog.newTitle")}
       topGlowClassName={theme.topGlow}
+      closePosition="left"
       headerContent={
         !editing && !isAdjustment ? (
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <div className="flex min-w-0 items-center justify-center gap-2">
             <motion.span
               key={type}
               initial={reducedMotion ? false : { scale: 0.8, rotate: -14 }}
               animate={{ scale: 1, rotate: 0 }}
               transition={MOTION_SPRING.snappy}
               aria-hidden
-              className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl", theme.badgeBg)}
+              className={cn("hidden h-7 w-7 shrink-0 items-center justify-center rounded-xl sm:inline-flex", theme.badgeBg)}
             >
-              <MoodIcon size={16} />
+              <MoodIcon size={15} />
             </motion.span>
             {typeSwitcher}
           </div>
         ) : (
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center justify-center gap-2">
             <span aria-hidden className={cn("inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl", theme.badgeBg)}>
               <MoodIcon size={14} />
             </span>
-            <h2 className="text-sm font-semibold text-tx-primary">{t("finance.dialog.editTitle")}</h2>
+            <h2 className="truncate text-sm font-semibold text-tx-primary">{t("finance.dialog.editTitle")}</h2>
           </div>
         )
       }
-      footer={(
+      headerAction={saveActionButton}
+      hideFooterOnKeyboard
+      footer={!editing ? (
         <div className="flex w-full items-center justify-between gap-2">
           <Button variant="ghost" size="sm" onClick={onClose} className="rounded-full text-tx-secondary">
             {t("finance.common.cancel")}
           </Button>
-          <div className="flex items-center gap-2">
-            {!editing && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={saving}
-                onClick={() => void submit(true)}
-                className="gap-1 rounded-full border-app-border/80"
-              >
-                <Plus size={13} aria-hidden />
-                {t("finance.dialog.submitAndNew")}
-              </Button>
-            )}
-            <motion.div whileTap={reducedMotion ? undefined : { scale: 0.96 }}>
-              <Button
-                size="sm"
-                disabled={saving}
-                onClick={() => void submit(false)}
-                className={cn("gap-1 rounded-full border-0 px-4 font-medium transition-all", theme.submitBtn)}
-              >
-                <Check size={14} strokeWidth={2.5} aria-hidden />
-                {t("finance.common.save")}
-              </Button>
-            </motion.div>
-          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={saving}
+            onClick={() => void submit(true)}
+            className="gap-1 rounded-full border-app-border/80"
+          >
+            <Plus size={13} aria-hidden />
+            {t("finance.dialog.submitAndNew")}
+          </Button>
         </div>
-      )}
+      ) : undefined}
     >
       <form
         className="space-y-3.5"
@@ -633,6 +636,7 @@ export default function TransactionDialog({
           <PenLine size={14} aria-hidden className="pointer-events-none absolute left-3 text-tx-tertiary" />
           <input
             aria-label={t("finance.dialog.note")}
+            enterKeyHint="done"
             value={note}
             maxLength={2000}
             onChange={(event) => setNote(event.target.value)}
