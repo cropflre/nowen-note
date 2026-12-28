@@ -138,7 +138,8 @@ function secondInstance(mainWindow, keepMainWindowHidden = false) {
     app: { on: (_name, handler) => { context.launchAgain = handler; }, focus() {} },
     mainWindow, bringWindowToFront, clipperLaunchMode,
     process: { argv: ["nowen", ...(keepMainWindowHidden ? ["--clipper-background"] : [])] },
-    handleArgv: (argv) => files.push(argv),
+    handleArgv: (argv) => { files.push(argv); return argv.some((arg) => /\.(md|markdown|txt)$/i.test(arg)); },
+    startLibrary() {},
   };
   vm.createContext(context);
   vm.runInContext(slice("const clipperLaunch = ", "\n});"), context);
@@ -160,13 +161,23 @@ test("a background wake-up of a running app leaves its window alone", () => {
 });
 
 test("a pairing launch and an ordinary second launch bring the window to the front", () => {
-  for (const args of [["--clipper-pair"], ["--clipper-background", "--clipper-pair"], [], ["note.md"]]) {
+  for (const args of [["--clipper-pair"], ["--clipper-background", "--clipper-pair"], []]) {
     const win = fakeWindow({ minimized: true });
     const app = secondInstance(win);
     app.launch(...args);
     assert.equal(win.calls[0], "restore");
     assert.equal(win.calls.at(-1), "focus");
     assert.deepEqual([...app.files[0]], ["nowen", ...args], "files passed on the command line still open");
+  }
+});
+
+test("DCC-002: 打开外部文件不唤起导入笔记的主窗口", () => {
+  for (const file of ["note.md", "笔记.MARKDOWN", "清单.txt"]) {
+    const win = fakeWindow({ minimized: true });
+    const app = secondInstance(win);
+    app.launch(file);
+    assert.deepEqual(win.calls, []);
+    assert.deepEqual([...app.files[0]], ["nowen", file]);
   }
 });
 
@@ -259,6 +270,7 @@ test("restarting from the app never repeats a hidden or pairing launch", async (
     markQuitting() {}, taskWidget: { close() {} }, stopBackend: async () => {}, destroyTray() {},
     app: { relaunch: (...args) => relaunched.push(args), exit() {} },
     process: { argv: ["nowen", "main.js", "--clipper-background"] },
+    fileWindows: { closeAll: () => true }, isDocument: require("../externalDocument").isDocument,
     clipperLaunch: "background", withoutClipperArgs,
   };
   vm.createContext(context);

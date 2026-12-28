@@ -76,6 +76,8 @@
       "title": "本地业务写入与 Outbox 变更应在持久化后可恢复",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/documentEditor.test.ts", "case": "DCC-002: 确认保存时不覆盖保存途中继续输入的修改" },
+        { "file": "frontend/src/lib/__tests__/documentEditor.test.ts", "case": "DCC-002: 文件打开和保存不创建笔记，主动导入取当前内容且不清除未保存状态" },
         { "file": "frontend/src/components/__tests__/MindMapEditor.attachments.test.tsx", "case": "DCC-002: reopens the selected map theme and preserves manual node colors" },
         { "file": "frontend/src/components/__tests__/MindMapEditor.attachments.test.tsx", "case": "DCC-002: reopen a saved multiline branch note without losing earlier text" },
         { "file": "backend/tests/sync-v2-favorites-convergence.test.ts", "case": "DCC-002: 断网时的收藏重启后还在，联网后推上去，第二台手机也能看到" },
@@ -475,6 +477,7 @@
       "title": "冲突必须保留本机意图和服务端版本，不能静默覆盖",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/documentEditor.test.ts", "case": "DCC-004: 外部冲突和另存副本不丢本地输入，也不冒充写回成功" },
         { "file": "frontend/src/components/__tests__/SyncSettingsPanel.test.tsx", "case": "DCC-004: 目录队列阻塞时展示本机对象和原因，先预览再明确确认，诊断不含标题" },
         { "file": "backend/tests/sync-v2-tree-queue-repair.test.ts", "case": "DCC-004/008: 无冲突记录时先备份再修复指定目录队列，拒绝越权、过期预览和备份失败" },
         { "file": "backend/tests/sync-v2-favorites-convergence.test.ts", "case": "DCC-004: 笔记在电脑上彻底删除后，手机待推送的收藏被丢弃，同步继续" },

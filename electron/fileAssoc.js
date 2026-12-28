@@ -1,114 +1,218 @@
-// electron/fileAssoc.js
-// 文件关联：处理"双击 .md / 命令行参数 / macOS open-file"打开外部 Markdown 文件。
-// 流程：
-//   1. 进程启动或 second-instance 时，从命令行收集 *.md 文件路径
-//   2. macOS 的 "open-file" 事件单独处理
-//   3. 把文件内容读出来，通过 IPC("file:open") 发给 renderer，让前端把它作为外部文档打开
-// 前端需自行侦听：window.nowenDesktop.on("file:open", ({ path, name, content }) => ...)
+"use strict";
 
-const fs = require("fs");
-const path = require("path");
-const { app, BrowserWindow } = require("electron");
-const { decodeTextBuffer } = require("./textEncoding");
+const fs = require("node:fs");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { randomUUID } = require("node:crypto");
+const { app, BrowserWindow, dialog, ipcMain, Menu } = require("electron");
+const { registerTextContextMenu } = require("./text-context-menu");
+const { bringWindowToFront } = require("./clipper-launch");
+const { isDocument, openDocument, MAX_BYTES } = require("./externalDocument");
 
-const MAX_BYTES = 10 * 1024 * 1024; // 10MB 安全上限
-const VALID_EXT = new Set([".md", ".markdown", ".txt"]);
+// 文件路径只来自系统打开事件。每个窗口使用独立 preload，且仅能操作自己的文件。
+function createFileWindows({ getFrontendDist, getMainWindow, openLibrary, getLocale }) {
+  const windows = new Map();
+  const pending = [];
+  const imports = new Map();
+  let ready = false;
+  const chinese = () => getLocale().startsWith("zh");
+  const entry = () => path.join(getFrontendDist(), "document.html");
 
-const pendingFiles = []; // 窗口就绪前先暂存
+  function sessionFor(event) {
+    const session = windows.get(event.sender);
+    if (!session || event.senderFrame !== event.sender.mainFrame ||
+        event.senderFrame?.url !== pathToFileURL(entry()).href) return null;
+    return session;
+  }
 
-function isMarkdownArg(arg) {
-  if (!arg || typeof arg !== "string") return false;
-  if (arg.startsWith("-")) return false;
-  const ext = path.extname(arg).toLowerCase();
-  return VALID_EXT.has(ext);
-}
+  function confirmClose(session) {
+    if (!session.dirty) return true;
+    const zh = chinese();
+    return dialog.showMessageBoxSync(session.win, {
+      type: "warning", message: zh ? "文件有未保存的修改" : "This file has unsaved changes",
+      detail: path.basename(session.doc.file),
+      buttons: zh ? ["继续编辑", "放弃修改"] : ["Keep editing", "Discard changes"],
+      defaultId: 0, cancelId: 0, noLink: true,
+    }) === 1;
+  }
 
-function pickFilesFromArgv(argv) {
-  // argv[0] 在打包后是 exe 路径；electron dev 下前几个可能是 electron/main.js
-  // 直接过滤 *.md / *.txt 后缀
-  return (argv || []).filter(isMarkdownArg);
-}
-
-function readFileSafe(filePath) {
-  try {
-    const abs = path.resolve(filePath);
-    // SEC-ELECTRON-01-D2: 拒绝 symlink，防止穿透读取任意文件
+  function open(input) {
+    if (!isDocument(input)) return false;
+    if (!ready) {
+      pending.push(input);
+      return true;
+    }
     try {
-      const lstat = fs.lstatSync(abs);
-      if (lstat.isSymbolicLink()) return null;
-    } catch { /* 文件不存在等，后续 statSync 会处理 */ }
-    const stat = fs.statSync(abs);
-    if (!stat.isFile()) return null;
-    if (stat.size > MAX_BYTES) {
-      console.warn("[fileAssoc] file too large, skipped:", abs, stat.size);
-      return null;
+      const file = path.resolve(input);
+      const existing = [...windows.values()].find(s => s.input === file || s.doc.file === file);
+      if (existing) {
+        bringWindowToFront(existing.win, app);
+        existing.check();
+        return true;
+      }
+      const doc = openDocument(file);
+      const same = [...windows.values()].find(s => s.doc.file === doc.file);
+      if (same) {
+        bringWindowToFront(same.win, app);
+        return true;
+      }
+      const win = new BrowserWindow({
+        width: 900, height: 750, minWidth: 520, minHeight: 320, show: false,
+        title: path.basename(file), autoHideMenuBar: true,
+        webPreferences: {
+          preload: path.join(__dirname, "document-preload.js"),
+          partition: "nowen-external-documents", sandbox: true, contextIsolation: true,
+          nodeIntegration: false, spellcheck: false,
+        },
+      });
+      registerTextContextMenu(win, Menu, { getLocale });
+      const wc = win.webContents;
+      const check = () => {
+        if (!wc.isDestroyed()) wc.send("document:changed", doc.changed());
+      };
+      const session = { win, doc, check, input: file, dirty: false };
+      windows.set(wc, session);
+      wc.setWindowOpenHandler(() => ({ action: "deny" }));
+      wc.on("will-navigate", event => event.preventDefault());
+      wc.on("will-attach-webview", event => event.preventDefault());
+      wc.on("before-input-event", (event, input) => {
+        if (input.key === "F5" || ((input.meta || input.control) && input.key.toLowerCase() === "r")) event.preventDefault();
+      });
+      win.on("close", event => {
+        if (!confirmClose(session)) event.preventDefault();
+      });
+      win.on("focus", check);
+      fs.watchFile(doc.file, { interval: 1500, persistent: false }, check);
+      win.once("closed", () => {
+        fs.unwatchFile(doc.file, check);
+        windows.delete(wc);
+      });
+      win.once("ready-to-show", () => bringWindowToFront(win, app));
+      win.loadFile(entry()).catch(() => {
+        showError();
+        if (!win.isDestroyed()) win.destroy();
+      });
+      return true;
+    } catch {
+      showError();
+      return false;
     }
-
-    // 不再固定按 UTF-8 读取：Windows 上的 Markdown 常见 GBK/GB18030、
-    // UTF-16LE/BE。错误地先解码成字符串会产生不可逆的 U+FFFD（�），
-    // 后续保存只是把乱码持久化。这里保留原始字节并在 IPC 前统一解码。
-    const decoded = decodeTextBuffer(fs.readFileSync(abs));
-    if (decoded.encoding !== "utf-8" || decoded.hadBom) {
-      console.log(
-        `[fileAssoc] decoded ${path.basename(abs)} as ${decoded.encoding}` +
-          (decoded.hadBom ? " (BOM)" : ""),
-      );
-    }
-
-    return {
-      name: path.basename(abs),
-      size: stat.size,
-      content: decoded.content,
-      encoding: decoded.encoding,
-      hadBom: decoded.hadBom,
-    };
-  } catch (e) {
-    console.warn("[fileAssoc] read failed:", filePath, e?.message || e);
-    return null;
   }
-}
 
-function sendToRenderer(getMainWindow, payload) {
-  const win = getMainWindow?.();
-  if (win && !win.isDestroyed() && win.webContents && !win.webContents.isLoading()) {
-    win.webContents.send("file:open", payload);
-  } else {
-    pendingFiles.push(payload);
+  function showError() {
+    dialog.showErrorBox("Nowen Note", chinese()
+      ? "无法打开文件。请选择不超过 10 MB 的本地 Markdown 或纯文本文件，且不能是符号链接。"
+      : "Choose a local Markdown or text file up to 10 MB. Symbolic links are unsupported.");
   }
-}
 
-/**
- * 消费启动时 / second-instance 传入的文件参数。
- * 应在主窗口就绪后和 app.on("second-instance") 中调用。
- */
-function handleArgv(argv, getMainWindow) {
-  const files = pickFilesFromArgv(argv);
-  for (const f of files) {
-    const payload = readFileSafe(f);
-    if (payload) sendToRenderer(getMainWindow, payload);
-  }
-}
-
-/** macOS：open-file 事件（拖到 dock / Finder 双击） */
-function setupMacOpenFile(getMainWindow) {
-  app.on("open-file", (event, filePath) => {
-    event.preventDefault();
-    const payload = readFileSafe(filePath);
-    if (payload) sendToRenderer(getMainWindow, payload);
+  ipcMain.handle("document:read", event => {
+    const session = sessionFor(event);
+    if (!session) return null;
+    return { ...session.doc.snapshot(), locale: getLocale() };
   });
-}
+  ipcMain.on("document:dirty", (event, dirty) => {
+    const session = sessionFor(event);
+    if (session) session.dirty = dirty === true;
+  });
+  ipcMain.handle("document:save", (event, content) => {
+    const session = sessionFor(event);
+    return session ? session.doc.save(content) : "denied";
+  });
+  ipcMain.handle("document:copy", async (event, content) => {
+    const session = sessionFor(event);
+    if (!session || typeof content !== "string" || Buffer.byteLength(content) > MAX_BYTES) return false;
+    const { dir, name, ext } = path.parse(session.doc.file);
+    const result = await dialog.showSaveDialog(session.win, {
+      defaultPath: path.join(dir, name + (chinese() ? " 副本" : " copy") + ext),
+      filters: [{ name: "UTF-8", extensions: [ext.slice(1)] }],
+    });
+    if (result.canceled || !result.filePath || !isDocument(result.filePath)) return null;
+    try {
+      fs.writeFileSync(result.filePath, content, { flag: "wx", mode: 0o600, flush: true });
+      return true;
+    } catch { return false; }
+  });
 
-/** 主窗口 did-finish-load 时调用，冲刷 pending 队列 */
-function flushPending(win) {
-  if (!win || win.isDestroyed()) return;
-  while (pendingFiles.length) {
-    const p = pendingFiles.shift();
-    win.webContents.send("file:open", p);
+  // 只在点击导入时启动笔记库。首次启动等登录后的 AppLayout 挂载，超时不排队重放。
+  function fromLibrary(event) {
+    return event.sender === getMainWindow()?.webContents && event.senderFrame === event.sender.mainFrame &&
+      event.senderFrame?.url.split("?")[0].split("#")[0] === pathToFileURL(path.join(getFrontendDist(), "index.html")).href;
   }
+  let libraryFrame = null;
+  let librarySession = null;
+  ipcMain.on("file:import-ready", (event, session) => {
+    if (!fromLibrary(event)) return;
+    libraryFrame = event.senderFrame;
+    librarySession = session;
+  });
+  ipcMain.on("file:import-result", (event, id, ok) => {
+    if (fromLibrary(event)) imports.get(id)?.(ok === true ? "imported" : "failed");
+  });
+  ipcMain.handle("document:import", async (event, content) => {
+    const session = sessionFor(event);
+    if (!session || typeof content !== "string" || content.length > MAX_BYTES) return "failed";
+    const cold = !getMainWindow() || getMainWindow().webContents.isLoading();
+    if (cold) {
+      const mounted = new Promise(resolve => {
+        const finish = value => {
+          clearTimeout(timer);
+          ipcMain.off("file:import-ready", onReady);
+          resolve(value);
+        };
+        const onReady = (e, token) => { if (fromLibrary(e)) finish(!!token); };
+        const timer = setTimeout(() => finish(false), 15000);
+        ipcMain.on("file:import-ready", onReady);
+      });
+      openLibrary();
+      if (!await mounted) return "login";
+    } else openLibrary();
+    const wc = getMainWindow()?.webContents;
+    if (!wc || !windows.has(event.sender) || !librarySession || libraryFrame !== wc.mainFrame ||
+        !fromLibrary({ sender: wc, senderFrame: wc.mainFrame })) return "login";
+    return new Promise(resolve => {
+      const id = randomUUID();
+      const timer = setTimeout(() => finish("unknown"), 60000);
+      function finish(result) {
+        imports.delete(id);
+        clearTimeout(timer);
+        resolve(result);
+      }
+      imports.set(id, finish);
+      wc.send("file:import", { id, session: librarySession, name: path.basename(session.doc.file), content });
+    });
+  });
+
+  app.on("open-file", (event, file) => {
+    event.preventDefault();
+    open(file);
+  });
+
+  return {
+    start() {
+      ready = true;
+      const files = [...pending, ...process.argv.filter(isDocument)];
+      pending.length = 0;
+      for (const file of files) open(file);
+      return windows.size > 0;
+    },
+    handleArgv(argv, cwd = process.cwd()) {
+      let opened = false;
+      for (const arg of argv.filter(isDocument)) {
+        if (open(path.resolve(cwd, arg))) opened = true;
+      }
+      return opened;
+    },
+    isFocused() {
+      return windows.has(BrowserWindow.getFocusedWindow()?.webContents);
+    },
+    closeAll() {
+      for (const session of windows.values()) {
+        if (!confirmClose(session)) return false;
+      }
+      for (const { win } of [...windows.values()]) win.destroy();
+      return true;
+    },
+  };
 }
 
-module.exports = {
-  handleArgv,
-  setupMacOpenFile,
-  flushPending,
-};
+module.exports = { createFileWindows };

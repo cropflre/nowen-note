@@ -12,12 +12,12 @@
  *   - "切换侧边栏" 直接调 store actions。
  */
 import { isFindShortcut, requestFocusedEditorFind } from "./useEditorFind";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   isDesktop,
   onMenuAction,
   onFormatMenu,
-  onOpenFile,
+  onFileImport,
   type OpenFilePayload,
   type FormatMenuPayload,
 } from "@/lib/desktopBridge";
@@ -28,12 +28,17 @@ export interface DesktopMenuBridgeOptions {
   onOpenSettings?: () => void;
   onToggleSidebar?: () => void;
   onFocusNoteList?: () => void;
-  onOpenFile?: (file: OpenFilePayload) => void;
+  onFileImport?: (file: OpenFilePayload) => Promise<boolean>;
   /** 格式菜单（macOS 格式菜单 / 快捷键）。若未提供则派发 window 事件 "nowen:format"。 */
   onFormat?: (payload: FormatMenuPayload) => void;
 }
 
 export function useDesktopMenuBridge(opts: DesktopMenuBridgeOptions) {
+  const importFile = useRef(opts.onFileImport);
+  importFile.current = opts.onFileImport;
+  useEffect(() => {
+    if (importFile.current) return onFileImport(file => importFile.current?.(file) ?? Promise.resolve(false));
+  }, []);
   useEffect(() => {
     const unsubs: Array<() => void> = [];
 
@@ -101,16 +106,6 @@ export function useDesktopMenuBridge(opts: DesktopMenuBridgeOptions) {
           );
       })
     );
-    // 文件关联：双击 .md 把文件内容透传进来
-    unsubs.push(
-      onOpenFile((file) => {
-        if (opts.onOpenFile) opts.onOpenFile(file);
-        else
-          window.dispatchEvent(
-            new CustomEvent<OpenFilePayload>("nowen:open-file", { detail: file })
-          );
-      })
-    );
 
     return () => {
       for (const u of unsubs) u();
@@ -122,7 +117,6 @@ export function useDesktopMenuBridge(opts: DesktopMenuBridgeOptions) {
     opts.onOpenSettings,
     opts.onToggleSidebar,
     opts.onFocusNoteList,
-    opts.onOpenFile,
     opts.onFormat,
   ]);
 }

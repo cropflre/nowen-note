@@ -77,7 +77,7 @@ import { User } from "@/types";
 import { api, getBaseUrl, getCurrentWorkspace, getServerUrl, setCurrentWorkspace, setServerUrl, clearServerUrl, broadcastLogout } from "@/lib/api";
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { listenForMobileTaskWidgetOpen } from "@/lib/mobileTaskWidget";
-import { getDesktopQuickNoteBridge, getDesktopTaskWidgetBridge } from "@/lib/desktopBridge";
+import { getDesktopQuickNoteBridge, getDesktopTaskWidgetBridge, onFileImport } from "@/lib/desktopBridge";
 import {
   KNOWLEDGE_TREE_REVEAL_NOTE_EVENT,
   type KnowledgeTreeRevealNoteDetail,
@@ -1025,8 +1025,8 @@ function AppLayout() {
     onToggleSidebar: () => actions.toggleSidebar(),
     // 焦点在笔记外或使用 Dock 搜索时，与 Cmd-K 共用命令面板。
     onOpenSearch: () => setCommandPaletteOpen(true),
-    // PC-MD-FILE-ASSOCIATION-OPEN-01: 双击 .md 文件打开
-    onOpenFile: async (file) => {
+    // 独立文件窗口主动导入当前文本副本，不改变本地文件的保存状态。
+    onFileImport: async (file) => {
       const { toast } = await import("@/lib/toast");
       try {
         // 从文件名提取标题（去掉扩展名）
@@ -1035,7 +1035,8 @@ function AppLayout() {
         const { notebooks, selectedNotebookId } = stateRef.current;
         // 优先使用当前选中的笔记本，否则取第一个笔记本
         const target = selectedNotebookId || notebooks[0]?.id;
-        const input = { title, content: file.content, contentText: file.content, contentFormat: "markdown" as const };
+        const contentFormat = /\.txt$/i.test(file.name) ? "plaintext" as const : "markdown" as const;
+        const input = { title, content: file.content, contentText: file.content, contentFormat };
         const note = target ? await api.createNote({ notebookId: target, ...input }) : await createNoteWithoutNotebook(input);
         const notebookId = isRootDocumentNotebookId(note.notebookId) ? null : note.notebookId;
 
@@ -1046,10 +1047,11 @@ function AppLayout() {
         actions.refreshNotes();
         actions.refreshNotebooks();
 
-        toast.success(t('noteList.openFileSuccess', { defaultValue: '已打开文件：{{name}}', name: file.name }));
+        toast.success(t('urlImport.importSuccess', { defaultValue: '已导入：{{title}}', title }));
+        return true;
       } catch (err: any) {
-        console.error("Open file failed:", err);
-        toast.error(err?.message || t('noteList.openFileFailed', { defaultValue: '打开文件失败' }));
+        toast.error(err?.message || t('urlImport.importFailed', { defaultValue: '导入失败' }));
+        return false;
       }
     },
   });
@@ -1567,6 +1569,11 @@ function AuthGate() {
   //                    或用户取消，UI 应渲染 LoginPage 让用户输密码
   const [quickLoginState, setQuickLoginState] = useState<"pending" | "skipped">("pending");
   const { t } = useTranslation();
+
+  // 首次打开笔记库落到登录页时立即结束导入，登录后由用户重新发起。
+  useEffect(() => {
+    if (isAuthenticated === false) return onFileImport(null);
+  }, [isAuthenticated]);
 
   // P1: Splash Screen — 应用就绪后隐藏启动屏（必须在条件返回之前调用）
   useEffect(() => {

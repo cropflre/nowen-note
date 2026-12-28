@@ -187,7 +187,6 @@ export interface DataDirMigrationResult {
 
 export interface OpenFilePayload {
   name: string;
-  size: number;
   content: string;
 }
 
@@ -374,6 +373,7 @@ export interface DesktopHotUpdateAPI {
 }
 
 export interface NowenDesktopAPI {
+  onFileImport?: (handler: ((file: OpenFilePayload) => Promise<boolean>) | null) => () => void;
   on: (channel: string, listener: (payload: unknown) => void) => () => void;
   checkForUpdates: () => Promise<{ ok: boolean; reason?: string; version?: string }>;
   openMicrosoftStoreUpdates?: () => Promise<{ ok: boolean; reason?: string }>;
@@ -741,13 +741,9 @@ export async function changeDesktopServer(): Promise<{ ok: boolean; reason?: str
   return bridge.mode.changeServer();
 }
 
-/** 订阅文件关联：双击 .md 时触发 */
-export function onOpenFile(
-  handler: (payload: OpenFilePayload) => void
-): () => void {
-  const bridge = getBridge();
-  if (!bridge) return () => {};
-  return bridge.on("file:open", (p) => handler(p as OpenFilePayload));
+/** 仅接收独立文件窗口发起的显式导入。 */
+export function onFileImport(handler: ((file: OpenFilePayload) => Promise<boolean>) | null): () => void {
+  return getBridge()?.onFileImport?.(handler) ?? (() => {});
 }
 
 /** 打开日志目录（用户反馈问题时附带日志） */

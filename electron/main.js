@@ -17,7 +17,8 @@ const { initLogger, getLogDir } = require("./logger");
 const { createRendererRecoveryGate } = require("./renderer-recovery");
 const { allowVoicePermissionRequest, allowVoicePermissionCheck } = require("./voice-permissions");
 const { allowClipboardPermissionRequest, allowClipboardPermissionCheck } = require("./clipboard-permissions");
-const { handleArgv, setupMacOpenFile, flushPending } = require("./fileAssoc");
+const { createFileWindows } = require("./fileAssoc");
+const { isDocument } = require("./externalDocument");
 const { setSettingsPath, readSettings, writeSettings, shouldUseLocalRuntime } = require("./settings");
 const { openSetupWindow } = require("./setupWindow");
 const { chooseApplication, cleanupAttachmentCopies, openAttachmentWithApp, openLocalAttachmentWithSystem } = require("./attachment-open");
@@ -191,11 +192,11 @@ function showMainWindow() {
   return bringWindowToFront(mainWindow, app);
 }
 
-app.on("second-instance", (_event, argv) => {
+app.on("second-instance", (_event, argv, cwd) => {
+  if (handleArgv(argv, cwd)) return;
+  startLibrary();
   // 本地服务随首个实例启动，后台唤起时不打断用户，也不能在同一数据库上再起一个后端
   if (clipperLaunchMode(argv) !== "background") showMainWindow();
-  // 二次启动时传入的 .md 文件转发给现有窗口
-  handleArgv(argv, () => mainWindow);
 });
 
 // ---------- 路径工具 ----------
@@ -1490,10 +1491,8 @@ function createWindow() {
     revealMainWindow("ready-to-show");
   });
 
-  // 首次加载完成后，冲刷待送的文件关联打开请求
   mainWindow.webContents.on("did-finish-load", () => {
     revealMainWindow("did-finish-load");
-    flushPending(mainWindow);
   });
 
   mainWindow.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
@@ -1839,6 +1838,7 @@ async function clearWebStorage() {
 }
 
 async function relaunchApp() {
+  if (!fileWindows.closeAll()) return;
   // 标记退出意图，避免 close → hide 拦截
   markQuitting();
   taskWidget.close();
@@ -1847,8 +1847,9 @@ async function relaunchApp() {
   try { destroyTray(); } catch { /* ignore */ }
 
   // 重启由用户在界面里触发，不能沿用剪藏启动参数，否则新进程会一直停在后台
-  if (clipperLaunch) app.relaunch({ args: withoutClipperArgs(process.argv.slice(1)) });
-  else app.relaunch();
+  if (clipperLaunch || process.argv.some(isDocument)) {
+    app.relaunch({ args: withoutClipperArgs(process.argv.slice(1)).filter(arg => !isDocument(arg)) });
+  } else app.relaunch();
   app.exit(0);
 }
 
@@ -3133,7 +3134,17 @@ ipcMain.handle("task:notify-permission", () => {
 
 // ---------- 生命周期 ----------
 // macOS 双击 .md 的 open-file 事件需要在 ready 之前监听
-setupMacOpenFile(() => mainWindow);
+const fileWindows = createFileWindows({
+  getFrontendDist, getLocale: getActiveLocale, getMainWindow: () => mainWindow,
+  openLibrary() { startLibrary(); showMainWindow(); },
+});
+const { handleArgv } = fileWindows;
+let libraryStarted = false;
+function startLibrary() {
+  if (libraryStarted) return;
+  libraryStarted = true;
+  app.whenReady().then(initializeLibrary);
+}
 
 async function initializeDesktopDataRuntime() {
   if (currentRuntime === "remote") {
@@ -3170,7 +3181,17 @@ async function recoverCompletedLocalMigration() {
   }
 }
 
-app.whenReady().then(async () => {
+// 单独双击本地文件时不启动数据库、登录、网络连接或首启设置。
+app.whenReady().then(() => {
+  if (!fileWindows.start() || clipperLaunch) {
+    startLibrary();
+  } else if (hotUpdate?.getStatus().trial) {
+    // 文件窗口不经过主应用的就绪确认，不能把单独编辑文件记成一次热更新启动失败。
+    hotUpdate.reportEnvironmentFailure("document-only");
+  }
+});
+
+async function initializeLibrary() {
   const liteOnly = isLiteOnlyBuild();
 
   if (!liteOnly && !getDevelopmentBackendUrl()) {
@@ -3492,19 +3513,19 @@ app.whenReady().then(async () => {
     getLibraryDataDirs: () => [getUserDataPathFromRoot(getUserDataRoot()), ...(accountLibraries?.dataDirectories() || [])],
   });
 
-  // 首次启动时传入的 .md 文件（Windows/Linux 命令行）
-  handleArgv(process.argv, () => mainWindow);
-
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-    else if (mainWindow) {
-      mainWindow.show();
-      mainWindow.focus();
-    }
+    // macOS 打开文件后可能补发 activate，不能抢走文档焦点或启动登录。
+    if (fileWindows.isFocused()) return;
+    if (mainWindow) showMainWindow();
+    else if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
-});
+}
 
 app.on("window-all-closed", () => {
+  if (!libraryStarted) {
+    app.quit();
+    return;
+  }
   // 有托盘时不退出；仅 macOS 保持默认行为（本来就不退出）
   // 实际上开启了托盘 + close 拦截后，这里几乎不会走到
   if (process.platform !== "darwin" && getIsQuitting()) {
@@ -3522,6 +3543,10 @@ app.on("will-quit", () => {
   cleanupAttachmentCopies();
 });
 app.on("before-quit", (event) => {
+  if (!fileWindows.closeAll()) {
+    event.preventDefault();
+    return;
+  }
   markQuitting();
   taskWidget.close();
   quickNote.close();

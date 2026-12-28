@@ -78,10 +78,9 @@ function toMarkdown(report) {
 
 async function main() {
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-  const entry = Object.entries(manifest).find(([, value]) => value?.isEntry);
-  if (!entry) throw new Error("Vite manifest does not contain an entry chunk");
-
-  const [entryKey] = entry;
+  // 独立文件编辑器也是入口，主应用的预算必须始终核对 index.html。
+  const entryKey = "index.html";
+  if (!manifest[entryKey]?.isEntry) throw new Error("Vite manifest is missing index.html");
   const initialKeys = collectInitialManifestKeys(manifest, entryKey);
   const initialFileNames = Array.from(initialKeys)
     .map((key) => manifest[key]?.file)

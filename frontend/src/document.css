@@ -1,0 +1,43 @@
+:root {
+  color-scheme: light dark;
+  --color-bg-primary: light-dark(#fffefa, #191c24);
+  --color-text-primary: light-dark(#222835, #e7e9f1);
+  --color-text-secondary: light-dark(#60697b, #a8b2c6);
+  --color-border: light-dark(#e5e6ea, #343946);
+  --color-hover: light-dark(#edf0f8, #2b3040);
+  --color-accent-primary: light-dark(#4453c6, #a7b3ff);
+  --color-warning: light-dark(#92400e, #facc98);
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font: 13px/1.5 Inter, system-ui, sans-serif;
+}
+body { display: flex; flex-direction: column; height: 100vh; margin: 0; }
+header, footer { display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
+header { border-bottom: 1px solid var(--color-border); }
+strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#state, footer { color: var(--color-text-secondary); font-size: 12px; }
+#state, [role="status"] { margin-right: auto; }
+#state, #format, button { white-space: nowrap; }
+footer { border-top: 1px solid var(--color-border); padding-block: 5px; }
+#format { font-family: ui-monospace, monospace; }
+button {
+  background: none; border: none; color: inherit; font: inherit; cursor: pointer;
+  border-radius: 8px; padding: 6px 10px; transition: background 120ms, transform 100ms;
+}
+button:hover, button[aria-pressed="true"] { background: var(--color-hover); }
+button[aria-pressed="true"] { color: var(--color-accent-primary); }
+button:active:enabled { transform: scale(.97); }
+button:disabled { opacity: .55; cursor: default; }
+#save { color: var(--color-bg-primary); background: var(--color-accent-primary); padding-inline: 18px; }
+aside { padding: 9px 16px; color: var(--color-warning); background: color-mix(in srgb, currentColor 9%, transparent); }
+main { flex: 1; min-height: 0; }
+main .cm-editor { height: 100%; outline: none; }
+main .cm-editor .cm-scroller { font: 16px/1.8 Inter, system-ui, sans-serif; }
+main .cm-editor .cm-content { max-width: 780px; margin: auto; padding: 30px clamp(20px, 5vw, 64px) 20vh; caret-color: currentColor; }
+main .cm-editor .cm-lp-heading, .doc-strong { font-weight: 700; }
+.cm-lp-h1 { font-size: 1.85em; }
+.cm-lp-h2 { font-size: 1.48em; }
+.cm-lp-h3 { font-size: 1.24em; }
+.doc-emphasis { font-style: italic; }
+.doc-strike { text-decoration: line-through; }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }

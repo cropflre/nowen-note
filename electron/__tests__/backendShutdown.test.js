@@ -35,6 +35,7 @@ function harness(child) {
     on(name, handler) { handlers[name] = handler; },
   };
   const context = {
+    fileWindows: { closeAll: () => true },
     backendProcess: child, clipperHost: null, app, Promise,
     taskWidget: { close() {} }, quickNote: { close() {} },
     markQuitting() {}, destroyTray() {},

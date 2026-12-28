@@ -205,6 +205,7 @@ export default defineConfig(({ mode }) => ({
     // 打印 gzip 体积那一步正好在内存最高的时候，4 GB 上限下会偶发内存不足；体积由 verify:bundle 单独检查。
     reportCompressedSize: false,
     rollupOptions: {
+      input: [path.resolve(__dirname, "index.html"), path.resolve(__dirname, "document.html")],
       output: {
         // 按需加载拆得越细，首屏零碎文件越多，外网访问 NAS 时每个文件都要多等一次往返。
         // 小于 3KB 的块并进相邻的块；再调大会把首屏用不到的代码也并进来，总下载量反而增加。

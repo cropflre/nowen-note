@@ -73,7 +73,6 @@ function buildTrayMenuTemplate(deps = {}) {
     {
       label: copy.quit,
       click: () => {
-        isQuitting = true;
         app.quit();
       },
     },
