@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { formatAppDateTime, formatAppTime } from "@/lib/dateTime";
 import { AlertTriangle, Check, Cloud, CloudOff, RefreshCw } from "lucide-react";
@@ -25,7 +26,19 @@ export function SyncIndicator({
   // Android 的修改先写入本机数据库，排队上传由 SyncStatusBadge 说明，这里仍是“已保存到本机”。
   // 其它端没有这一层，服务器还没收到的修改不能显示成“已同步”。
   const waiting = syncStatus === "queued" || syncStatus === "offline";
-  const displayStatus: SyncStatus = waiting ? (android ? "idle" : "queued") : syncStatus;
+  // 协同输入可能每个按键都收到回执。只合并连续的成功提示，失败和离线状态立即显示。
+  const [savingNote, setSavingNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (syncStatus === "saved" && savingNote === noteId) {
+      const timer = window.setTimeout(() => setSavingNote(null), 150);
+      return () => window.clearTimeout(timer);
+    }
+    setSavingNote(syncStatus === "saving" ? noteId : null);
+  }, [noteId, syncStatus, savingNote]);
+
+  const displayStatus: SyncStatus = syncStatus === "saved" && savingNote === noteId
+    ? "saving"
+    : waiting ? (android ? "idle" : "queued") : syncStatus;
   const queue = useOfflineQueue();
   const refused = displayStatus === "queued" || displayStatus === "error"
     ? queue.find((item) => item.noteId === noteId && needsAttention(item))

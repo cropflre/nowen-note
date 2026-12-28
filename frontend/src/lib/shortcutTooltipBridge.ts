@@ -37,8 +37,8 @@ export function enhanceShortcutTooltips(root: ParentNode = document): number {
       if (restoreBaseTooltip(element, baseTitle)) enhancedCount += 1;
       return;
     }
-    element.dataset.shortcutBaseTitle = baseTitle;
-    element.dataset.shortcutEnhancedTitle = enhancedTitle;
+    if (element.dataset.shortcutBaseTitle !== baseTitle) element.dataset.shortcutBaseTitle = baseTitle;
+    if (element.dataset.shortcutEnhancedTitle !== enhancedTitle) element.dataset.shortcutEnhancedTitle = enhancedTitle;
     if (element.getAttribute("title") !== enhancedTitle) {
       element.setAttribute("title", enhancedTitle);
       enhancedCount += 1;

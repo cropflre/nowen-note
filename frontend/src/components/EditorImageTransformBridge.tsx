@@ -13,13 +13,7 @@ import {
 import { useEditorExperiencePrefs } from "@/lib/editorExperiencePreferences";
 import { computeEditorImageTransformLayout } from "@/lib/editorImageTransformLayout";
 
-interface TiptapEditorLike {
-  state: any;
-  view: any;
-  chain: () => any;
-  on: (event: string, callback: () => void) => void;
-  off: (event: string, callback: () => void) => void;
-}
+type TiptapEditorLike = Pick<Editor, "state" | "view" | "on" | "off">;
 
 const MOBILE_BACKDROP_SELECTOR = [
   'button[aria-label="关闭图片操作"]',
@@ -43,7 +37,7 @@ function hasSelectedEditorImage(): boolean {
   return Array.from(document.querySelectorAll<HTMLElement>('.ProseMirror[contenteditable="true"]')).some((editorDom) => {
     const editor = (editorDom as HTMLElement & { editor?: TiptapEditorLike }).editor;
     const selection = editor?.state?.selection;
-    if (!editor?.view || selection?.node?.type?.name !== "image") return false;
+    if (!editor?.view || !selection || !(selection instanceof NodeSelection) || selection.node.type.name !== "image") return false;
     return !!findImageTransformWrapper(editor.view.nodeDOM(selection.from) as HTMLElement | null);
   });
 }
@@ -111,9 +105,12 @@ export function applyImageTransformLayout(
   });
   if (!layout) return false;
 
-  wrapper.dataset.imageRotation = String(rotation);
-  wrapper.dataset.imageFlipX = flipX ? "true" : "false";
-  wrapper.dataset.nowenRotationLayout = "frame";
+  // 输入和选区变化都会重新测量图片，避免相同的属性写入反复触发 DOM 观察器。
+  const angle = String(rotation);
+  const flipped = String(flipX);
+  if (wrapper.dataset.imageRotation !== angle) wrapper.dataset.imageRotation = angle;
+  if (wrapper.dataset.imageFlipX !== flipped) wrapper.dataset.imageFlipX = flipped;
+  if (wrapper.dataset.nowenRotationLayout !== "frame") wrapper.dataset.nowenRotationLayout = "frame";
 
   // React's NodeView historically wrote the transform on this wrapper. Explicitly neutralize
   // it because wrapper children include the selection outline, four handles and size tooltip.
@@ -135,7 +132,7 @@ export function applyImageTransformLayout(
 
   const persistentTransform = getPersistentImageTransform(rotation, flipX);
   const visualTransform = `translate(-50%, -50%)${persistentTransform ? ` ${persistentTransform}` : ""}`;
-  image.dataset.nowenImageVisual = "true";
+  if (image.dataset.nowenImageVisual !== "true") image.dataset.nowenImageVisual = "true";
   setStyle(image, "position", "absolute");
   setStyle(image, "left", "50%");
   setStyle(image, "top", "50%");
@@ -151,7 +148,7 @@ export function applyImageTransformLayout(
   wrapper.querySelectorAll<HTMLElement>('span[style*="resize"]').forEach((handle) => {
     const original = handle.dataset.originalResizeCursor || handle.style.cursor;
     if (!original) return;
-    handle.dataset.originalResizeCursor = original;
+    if (!handle.dataset.originalResizeCursor) handle.dataset.originalResizeCursor = original;
     if (handle.style.cursor !== original) handle.style.cursor = original;
   });
   return true;
@@ -203,7 +200,7 @@ export function updateImageAttributesAt(
   if (node?.type?.name !== "image") return false;
 
   const selection = editor.state.selection;
-  const keepNodeSelection = selection?.node?.type?.name === "image"
+  const keepNodeSelection = selection instanceof NodeSelection && selection.node.type.name === "image"
     && Number(selection.from) === pos;
 
   let transaction = editor.state.tr.setNodeMarkup(pos, undefined, {

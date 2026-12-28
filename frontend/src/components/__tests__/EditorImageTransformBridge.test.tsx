@@ -77,6 +77,12 @@ describe("EditorImageTransformBridge", () => {
     expect(image.style.transform).toContain("scaleX(-1)");
     expect(handle.style.cursor).toBe("nwse-resize");
     expect(badge.style.transform).toBe("");
+
+    const observer = new MutationObserver(() => {});
+    observer.observe(wrapper, { attributes: true, subtree: true });
+    expect(applyImageTransformLayout(wrapper, 90, true)).toBe(true);
+    expect(observer.takeRecords().map((event) => event.attributeName)).toEqual([]);
+    observer.disconnect();
   });
 
   it("keeps quarter-turn images on their own line and restores inline flow after reset", () => {

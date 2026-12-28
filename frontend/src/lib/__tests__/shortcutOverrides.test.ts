@@ -123,6 +123,11 @@ describe("shortcutOverrides", () => {
 
     enhanceShortcutTooltips(document);
     expect(button.title).toContain("B");
+    const observer = new MutationObserver(() => {});
+    observer.observe(button, { attributes: true });
+    enhanceShortcutTooltips(document);
+    expect(observer.takeRecords().map((event) => event.attributeName)).toEqual([]);
+    observer.disconnect();
 
     setShortcutOverride("bold", detectShortcutPlatform(), []);
     enhanceShortcutTooltips(document);
