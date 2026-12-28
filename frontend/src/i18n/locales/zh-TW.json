@@ -2166,6 +2166,7 @@
     "directServerHint": "此應用程式直接操作伺服器上的資料，無需另外開啟同步。"
   },
   "desktopSyncPanel": {
+    "blockedLibrary": "無法確認原庫的唯一同步帳號，已暫停同步。請先備份原庫，再使用獨立庫連線。",
     "localLibrary": "目前本機資料庫",
     "defaultLibrary": "預設本機資料庫",
     "addLibrary": "新增獨立帳號庫",
@@ -2178,7 +2179,6 @@
     "replicaRole": "我的權限 · {{role}} · 成員請至伺服器查看",
     "replicaMembers": "請至伺服器查看擁有者和成員",
     "rerunNotice": "正在同步，已要求在本輪結束後再檢查一次。",
-    "blockedLibrary": "無法確認原庫的唯一同步帳號，已暫停同步。請先備份原庫，再使用獨立庫連線。",
     "accountDisplay": {
       "localOnly": "本機模式",
       "localSync": "本機同步",
@@ -8715,7 +8715,14 @@
     "moveRootFailed": "無法移至根目錄",
     "movedItemsRoot": "已將 {{count}} 項移至根目錄",
     "moveItemsRoot": "將 {{count}} 項移至根目錄",
-    "scrollbar": "內容樹捲動條"
+    "scrollbar": "內容樹捲動條",
+    "dropToUpperFolder": "拖到上層目錄",
+    "dropHintInto": "放開移入「{{title}}」",
+    "dropHintIntoRoot": "放開移至根目錄",
+    "dropHintReorder": "放開調整順序",
+    "dropBadgeInside": "移入",
+    "dragScrollUp": "向上捲動",
+    "dragScrollDown": "向下捲動"
   },
   "issues": {
     "title": "工作區議題",

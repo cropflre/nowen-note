@@ -931,7 +931,14 @@
     "moveRootFailed": "無法移至根目錄",
     "movedItemsRoot": "已將 {{count}} 項移至根目錄",
     "moveItemsRoot": "將 {{count}} 項移至根目錄",
-    "scrollbar": "內容樹捲動條"
+    "scrollbar": "內容樹捲動條",
+    "dropToUpperFolder": "拖到上層目錄",
+    "dropHintInto": "放開移入「{{title}}」",
+    "dropHintIntoRoot": "放開移至根目錄",
+    "dropHintReorder": "放開調整順序",
+    "dropBadgeInside": "移入",
+    "dragScrollUp": "向上捲動",
+    "dragScrollDown": "向下捲動"
   },
   "issues": {
     "title": "工作區議題",

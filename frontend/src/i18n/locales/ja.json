@@ -2166,6 +2166,7 @@
     "directServerHint": "このアプリはサーバー上のデータを直接操作するため、同期を別途有効にする必要はありません。"
   },
   "desktopSyncPanel": {
+    "blockedLibrary": "同期先のアカウントを特定できないため、同期を停止しました。バックアップしてから別のライブラリで接続してください。",
     "localLibrary": "現在のローカルライブラリ",
     "defaultLibrary": "既定のライブラリ",
     "addLibrary": "アカウント別ライブラリを追加",
@@ -2178,7 +2179,6 @@
     "replicaRole": "自分の権限 · {{role}} · メンバーはサーバーで確認",
     "replicaMembers": "所有者とメンバーはサーバーで確認",
     "rerunNotice": "同期中です。完了後の再確認を要求しました。",
-    "blockedLibrary": "同期先のアカウントを特定できないため、同期を停止しました。バックアップしてから別のライブラリで接続してください。",
     "accountDisplay": {
       "localOnly": "ローカルモード",
       "localSync": "ローカル同期",
@@ -8715,7 +8715,14 @@
     "moveRootFailed": "ルートに移動できませんでした",
     "movedItemsRoot": "{{count}} 件をルートに移動しました",
     "moveItemsRoot": "{{count}} 件をルートに移動",
-    "scrollbar": "コンテンツツリーのスクロールバー"
+    "scrollbar": "コンテンツツリーのスクロールバー",
+    "dropToUpperFolder": "上位フォルダーへ移動",
+    "dropHintInto": "離して「{{title}}」へ移動",
+    "dropHintIntoRoot": "離してルートへ移動",
+    "dropHintReorder": "離して並べ替え",
+    "dropBadgeInside": "移動",
+    "dragScrollUp": "上へスクロール",
+    "dragScrollDown": "下へスクロール"
   },
   "issues": {
     "title": "ワークスペースの問題",

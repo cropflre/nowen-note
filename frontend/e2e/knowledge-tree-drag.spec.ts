@@ -118,3 +118,123 @@ test("nested notes keep their position on drag and persist sorting and moves (#8
   await expect(row(thirdSibling.id)).toBeVisible();
   expect((await list()).filter(node => [second.id, third.id].includes(node.id)).every(node => node.parentId === b.id)).toBe(true);
 });
+
+test("deeply nested drags auto-scroll the tree, hover-expand folders, and move to upper ancestors", async ({ page, server }) => {
+  const registration = await page.request.post(`${server}/api/auth/register`, { data: { username: "scroll_drag_user", password: "drag-browser-test-password" } });
+  expect(registration.ok()).toBe(true);
+  const account = await registration.json(), headers = { Authorization: `Bearer ${account.token}` };
+  const create = async (title: string, parentId: string | null, nodeType = "folder") => {
+    const response = await page.request.post(`${server}/api/knowledge-tree/nodes?workspaceId=personal`, { headers, data: { title, parentId, nodeType } });
+    expect(response.ok()).toBe(true);
+    return response.json() as Promise<{ id: string }>;
+  };
+
+  const targetRoot = await create("00-Target Root", null);
+  const targetSub = await create("00-Target Sub", targetRoot.id);
+  await create("00-Target Seed", targetSub.id, "note");
+  const upperFolder = await create("01-Upper Folder", null);
+  const deepFolder = await create("01-Deep Folder", upperFolder.id);
+  const deepNotes: Array<{ id: string }> = [];
+  for (let i = 1; i <= 32; i++) {
+    deepNotes.push(await create(`Deep Note ${String(i).padStart(2, "0")}`, deepFolder.id, "note"));
+  }
+  const upperNote = await create("Upper Sibling Note", upperFolder.id, "note");
+
+  const list = async () => {
+    const response = await page.request.get(`${server}/api/knowledge-tree/?workspaceId=personal`, { headers });
+    expect(response.ok()).toBe(true);
+    return (await response.json()).nodes as Array<{ id: string; parentId: string | null; sortOrder: number }>;
+  };
+
+  await page.setViewportSize({ width: 1440, height: 680 });
+  await page.goto(server);
+  await page.evaluate(version => { localStorage.setItem("i18nextLng", "zh-CN"); localStorage.setItem("nowen-seen-version", version); }, version);
+  await page.reload();
+  await page.getByPlaceholder("admin", { exact: true }).fill("scroll_drag_user");
+  await page.locator("input[type=password]").fill("drag-browser-test-password");
+  await page.locator("button[type=submit]").click();
+
+  const row = (id: string) => page.locator(`[data-knowledge-tree-node-id="${id}"]`).filter({ visible: true });
+  const scrollContainer = page.locator('[data-sidebar-variant="desktop"] [data-swipe-blocker="knowledge-tree-scroll"]');
+  await expect(row(upperFolder.id)).toBeVisible();
+
+  const guide = page.locator('[data-knowledge-tree-node-id]').filter({ has: page.locator('button[title="Nowen Note 使用指南 / Guide"]') });
+  if (await guide.count()) await guide.first().getByRole("button", { name: "折叠", exact: true }).click();
+  // Ensure Target Root starts collapsed, and Upper Folder + Deep Folder are expanded.
+  const targetCollapse = row(targetRoot.id).getByRole("button", { name: "折叠", exact: true });
+  if (await targetCollapse.count()) await targetCollapse.click();
+  for (const folder of [upperFolder, deepFolder]) {
+    const expand = row(folder.id).getByRole("button", { name: "展开", exact: true });
+    if (await expand.count()) await expand.click();
+  }
+
+  // Scroll deep into Deep Folder so Target Root and Upper Folder are completely off-screen.
+  await expect(row(deepNotes[31].id)).toBeAttached();
+  await scrollContainer.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const initialScrollTop = await scrollContainer.evaluate((el) => el.scrollTop);
+  expect(initialScrollTop).toBeGreaterThan(200);
+
+  // 1) Move a deeply scrolled note directly to its upper ancestor folder via the bottom ancestor dock.
+  const noteToUpper = deepNotes[30];
+  await row(noteToUpper.id).scrollIntoViewIfNeeded();
+  const noteToUpperBox = (await row(noteToUpper.id).boundingBox())!;
+  await page.mouse.move(noteToUpperBox.x + 80, noteToUpperBox.y + noteToUpperBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(noteToUpperBox.x + 90, noteToUpperBox.y + noteToUpperBox.height / 2);
+
+  const upperAncestorPill = page.locator(`[data-knowledge-tree-ancestor-drop="${upperFolder.id}"]`);
+  await expect(upperAncestorPill).toBeVisible();
+  const upperPillBox = (await upperAncestorPill.boundingBox())!;
+  await page.mouse.move(upperPillBox.x + upperPillBox.width / 2, upperPillBox.y + upperPillBox.height / 2);
+  await page.mouse.up();
+  await expect.poll(async () => (await list()).find(node => node.id === noteToUpper.id)?.parentId).toBe(upperFolder.id);
+
+  // 2) Scroll back down, drag another deep note to the top edge to auto-scroll up,
+  //    hover-expand Target Root, and drop into Target Sub.
+  await scrollContainer.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const scrolledBeforeAuto = await scrollContainer.evaluate((el) => el.scrollTop);
+  expect(scrolledBeforeAuto).toBeGreaterThan(200);
+
+  const noteToScrollMove = deepNotes[29];
+  await row(noteToScrollMove.id).scrollIntoViewIfNeeded();
+  const sourceBox = (await row(noteToScrollMove.id).boundingBox())!;
+  const containerBox = (await scrollContainer.boundingBox())!;
+
+  await page.mouse.move(sourceBox.x + 80, sourceBox.y + sourceBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(sourceBox.x + 90, sourceBox.y + sourceBox.height / 2);
+  await expect(page.locator("[data-knowledge-tree-drop-dock]")).toBeVisible();
+
+  // Hold near top edge of the scroll viewport so auto-scroll brings Target Root back into view.
+  await page.mouse.move(containerBox.x + 80, containerBox.y + 10, { steps: 6 });
+  await expect.poll(async () => scrollContainer.evaluate((el) => el.scrollTop), { timeout: 6000 })
+    .toBeLessThan(scrolledBeforeAuto - 150);
+  await expect.poll(async () => scrollContainer.evaluate((el) => el.scrollTop), { timeout: 6000 })
+    .toBe(0);
+
+  // Hover over collapsed Target Root until it auto-expands, then drop into Target Sub.
+  const targetRootBox = (await row(targetRoot.id).boundingBox())!;
+  await page.mouse.move(targetRootBox.x + 80, targetRootBox.y + targetRootBox.height / 2, { steps: 4 });
+  await expect(row(targetSub.id)).toBeVisible({ timeout: 4000 });
+  const targetSubBox = (await row(targetSub.id).boundingBox())!;
+  await page.mouse.move(targetSubBox.x + 80, targetSubBox.y + targetSubBox.height / 2, { steps: 2 });
+  await page.mouse.up();
+
+  await expect.poll(async () => (await list()).find(node => node.id === noteToScrollMove.id)?.parentId)
+    .toBe(targetSub.id);
+
+  // 3) Cross-level edge drop: drop a deep note onto the top edge of Upper Sibling Note to move into Upper Folder.
+  const noteToUpperEdge = deepNotes[28];
+  await row(noteToUpperEdge.id).scrollIntoViewIfNeeded();
+  const edgeSourceBox = (await row(noteToUpperEdge.id).boundingBox())!;
+  await page.mouse.move(edgeSourceBox.x + 80, edgeSourceBox.y + edgeSourceBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(edgeSourceBox.x + 90, edgeSourceBox.y + edgeSourceBox.height / 2);
+  await expect(row(upperNote.id)).toBeVisible();
+  const upperNoteBox = (await row(upperNote.id).boundingBox())!;
+  await page.mouse.move(upperNoteBox.x + 80, upperNoteBox.y + 3, { steps: 3 });
+  await page.mouse.up();
+
+  await expect.poll(async () => (await list()).find(node => node.id === noteToUpperEdge.id)?.parentId)
+    .toBe(upperFolder.id);
+});

@@ -17,6 +17,7 @@ import {
 } from "@/lib/noteManualSort";
 import { resolveExternalDropNotebookId } from "@/lib/notebookExternalDropTarget";
 import { revealCreatedKnowledgeTreeNote } from "@/lib/knowledgeTreeCreateVisibility";
+import { setActiveExternalNoteDrag } from "@/lib/knowledgeTreeDrag";
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import type { TFunction } from "i18next";
 import type { ListState, ListActions, Setter } from "./types";
@@ -241,6 +242,7 @@ export function useNoteListDrag({
   // 拖拽排序处理（桌面端 HTML5 Drag API）
   const handleDragStart = useCallback((e: React.DragEvent, noteId: string) => {
     setDragNoteId(noteId);
+    setActiveExternalNoteDrag(noteId);
     desktopDropZoneRef.current = null;
     setTouchDropZone(null);
     e.dataTransfer.effectAllowed = "move";
@@ -285,6 +287,7 @@ export function useNoteListDrag({
   const handleDragEnd = useCallback(() => {
     setDragNoteId(null);
     setDragOverNoteId(null);
+    setActiveExternalNoteDrag(null);
     desktopDropZoneRef.current = null;
     setTouchDropZone(null);
   }, []);
@@ -317,6 +320,7 @@ export function useNoteListDrag({
       ?? getDropZoneFromClientY(e.clientY, e.currentTarget.getBoundingClientRect());
     setDragNoteId(null);
     setDragOverNoteId(null);
+    setActiveExternalNoteDrag(null);
     desktopDropZoneRef.current = null;
     setTouchDropZone(null);
     if (!sourceId || sourceId === targetNoteId) return;

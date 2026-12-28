@@ -2166,6 +2166,7 @@
     "directServerHint": "This app works directly with the data on the server, so there is no sync to turn on."
   },
   "desktopSyncPanel": {
+    "blockedLibrary": "Sync paused because this library has no unique verified account. Back it up and connect using a separate library.",
     "localLibrary": "Local library",
     "defaultLibrary": "Default library",
     "addLibrary": "Add account library",
@@ -2178,7 +2179,6 @@
     "replicaRole": "My role · {{role}} · View members on the server",
     "replicaMembers": "View the owner and members on the server",
     "rerunNotice": "Sync is running. Another check was requested after this one.",
-    "blockedLibrary": "Sync paused because this library has no unique verified account. Back it up and connect using a separate library.",
     "accountDisplay": {
       "localOnly": "Local mode",
       "localSync": "Local sync",
@@ -8715,7 +8715,14 @@
     "moveRootFailed": "Couldn’t move to root",
     "movedItemsRoot": "Moved to root · {{count}}",
     "moveItemsRoot": "Move selection to root ({{count}})",
-    "scrollbar": "Content tree scrollbar"
+    "scrollbar": "Content tree scrollbar",
+    "dropToUpperFolder": "Drop to upper folder",
+    "dropHintInto": "Release to move into “{{title}}”",
+    "dropHintIntoRoot": "Release to move to root",
+    "dropHintReorder": "Release to reorder",
+    "dropBadgeInside": "Into",
+    "dragScrollUp": "Scroll up",
+    "dragScrollDown": "Scroll down"
   },
   "issues": {
     "title": "Workspace issues",

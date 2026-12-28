@@ -931,7 +931,14 @@
     "moveRootFailed": "Couldn’t move to root",
     "movedItemsRoot": "Moved to root · {{count}}",
     "moveItemsRoot": "Move selection to root ({{count}})",
-    "scrollbar": "Content tree scrollbar"
+    "scrollbar": "Content tree scrollbar",
+    "dropToUpperFolder": "Drop to upper folder",
+    "dropHintInto": "Release to move into “{{title}}”",
+    "dropHintIntoRoot": "Release to move to root",
+    "dropHintReorder": "Release to reorder",
+    "dropBadgeInside": "Into",
+    "dragScrollUp": "Scroll up",
+    "dragScrollDown": "Scroll down"
   },
   "issues": {
     "title": "Workspace issues",

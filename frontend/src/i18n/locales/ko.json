@@ -2166,6 +2166,7 @@
     "directServerHint": "이 앱은 서버의 데이터를 직접 사용하므로 동기화를 따로 켤 필요가 없습니다."
   },
   "desktopSyncPanel": {
+    "blockedLibrary": "기존 라이브러리의 계정을 확인할 수 없어 동기화를 일시 중지했습니다. 백업한 후 별도 라이브러리로 연결하세요.",
     "localLibrary": "현재 로컬 라이브러리",
     "defaultLibrary": "기본 라이브러리",
     "addLibrary": "계정별 라이브러리 추가",
@@ -2178,7 +2179,6 @@
     "replicaRole": "내 권한 · {{role}} · 구성원은 서버에서 확인",
     "replicaMembers": "서버에서 소유자와 구성원을 확인하세요",
     "rerunNotice": "동기화 중입니다. 완료 후 다시 확인하도록 요청했습니다.",
-    "blockedLibrary": "기존 라이브러리의 계정을 확인할 수 없어 동기화를 일시 중지했습니다. 백업한 후 별도 라이브러리로 연결하세요.",
     "accountDisplay": {
       "localOnly": "로컬 모드",
       "localSync": "로컬 동기화",
@@ -8715,7 +8715,14 @@
     "moveRootFailed": "최상위로 이동하지 못했습니다",
     "movedItemsRoot": "{{count}}개를 최상위로 이동했습니다",
     "moveItemsRoot": "{{count}}개를 최상위로 이동",
-    "scrollbar": "콘텐츠 트리 스크롤바"
+    "scrollbar": "콘텐츠 트리 스크롤바",
+    "dropToUpperFolder": "상위 폴더로 이동",
+    "dropHintInto": "놓아서 ‘{{title}}’(으)로 이동",
+    "dropHintIntoRoot": "놓아서 최상위로 이동",
+    "dropHintReorder": "놓아서 순서 변경",
+    "dropBadgeInside": "넣기",
+    "dragScrollUp": "위로 스크롤",
+    "dragScrollDown": "아래로 스크롤"
   },
   "issues": {
     "title": "작업 공간 문제",

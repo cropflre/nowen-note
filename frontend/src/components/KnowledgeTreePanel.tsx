@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 import {
   BrainCircuit,
   Check,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   ChevronsDown,
   ChevronsUp,
   CircleAlert,
@@ -124,13 +126,24 @@ import {
   KNOWLEDGE_TREE_SORT_OPTIONS,
   loadKnowledgeTreeSortMode,
   planKnowledgeTreeSiblingReorder,
-  resolveKnowledgeTreeActiveDropPlacement,
   saveKnowledgeTreeSortMode,
   sortKnowledgeTreeMoveTargets,
-  type KnowledgeTreeDropPlacement,
   type KnowledgeTreeSiblingDropPlacement,
   type KnowledgeTreeSortMode,
 } from "@/lib/knowledgeTreeSort";
+import {
+  buildKnowledgeTreeAncestorDropTargets,
+  createKnowledgeTreeDragAutoScroller,
+  getActiveExternalNoteDrag,
+  KNOWLEDGE_TREE_HOVER_EXPAND_DELAY_MS,
+  planKnowledgeTreeCrossParentSiblingReorder,
+  resolveKnowledgeTreeDropTarget,
+  setActiveExternalNoteDrag,
+  subscribeActiveExternalNoteDrag,
+  type KnowledgeTreeDragAutoScroller,
+  type KnowledgeTreeDragScrollDirection,
+  type KnowledgeTreeResolvedDrop,
+} from "@/lib/knowledgeTreeDrag";
 import {
   detectNoteWorkspaceSurface,
   usesThreeColumnFolderNavigation,
@@ -480,15 +493,22 @@ export function KnowledgeTreePanel({
   const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
   const [compactDesktopToolbar, setCompactDesktopToolbar] = useState(false);
   const [currentSortMode, setCurrentSortMode] = useState<KnowledgeTreeSortMode>(() => loadKnowledgeTreeSortMode());
-  const [treeDropTarget, setTreeDropTarget] = useState<{
-    nodeId: string;
-    placement: KnowledgeTreeDropPlacement;
-  } | null>(null);
+  const [treeDropTarget, setTreeDropTarget] = useState<KnowledgeTreeResolvedDrop | null>(null);
   const [draggedTreeNodeId, setDraggedTreeNodeId] = useState<string | null>(null);
   const [draggedTreeNodeIds, setDraggedTreeNodeIds] = useState<string[]>([]);
-  const [rootDropActive, setRootDropActive] = useState(false);
+  const [activeDockTarget, setActiveDockTarget] = useState<{ isRoot: boolean; parentId: string | null } | null>(null);
+  const [dragScrollDirection, setDragScrollDirection] = useState<KnowledgeTreeDragScrollDirection>(0);
+  const [hoverExpandNodeId, setHoverExpandNodeId] = useState<string | null>(null);
+  const externalDraggedNoteId = useSyncExternalStore(
+    subscribeActiveExternalNoteDrag,
+    getActiveExternalNoteDrag,
+    () => null,
+  );
   const draggedTreeNodeIdRef = useRef<string | null>(null);
   const draggedTreeNodeIdsRef = useRef<string[]>([]);
+  const treeDragDepthRef = useRef(0);
+  const autoScrollerRef = useRef<KnowledgeTreeDragAutoScroller | null>(null);
+  const hoverExpandTimerRef = useRef<{ nodeId: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const selectionAnchorRef = useRef<string | null>(null);
   const { menu, menuRef, openMenu, openMenuAt, closeMenu } = useContextMenu();
   const longPressRef = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
@@ -525,13 +545,13 @@ export function KnowledgeTreePanel({
     setSearchDisclosure({ query: normalizedQuery, collapsedIds: new Set() });
   }, [normalizedQuery]);
 
-  const setSearchNodeExpanded = (nodeId: string, opening: boolean) => {
+  const setSearchNodeExpanded = useCallback((nodeId: string, opening: boolean) => {
     setSearchDisclosure((current) => {
       const collapsedIds = new Set(current.query === normalizedQuery ? current.collapsedIds : []);
       if (opening) collapsedIds.delete(nodeId); else collapsedIds.add(nodeId);
       return { query: normalizedQuery, collapsedIds };
     });
-  };
+  }, [normalizedQuery]);
 
   const setNodeExpanded = useCallback((nodeId: string, opening: boolean) => {
     const next = new Set(getKnowledgeTreeExpansionSnapshot(expansionScope).expandedNodeIds);
@@ -704,6 +724,7 @@ export function KnowledgeTreePanel({
     });
     return () => cancelAnimationFrame(frame);
   }, [pendingCreatedNodeId, setNodeExpanded, visibleNodes]);
+  const nodesById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
   const allChildren = useMemo(() => buildChildren(nodes), [nodes]);
   const selectedNodes = useMemo(
     () => visibleNodes.filter((node) => selectedNodeIds.has(node.id)),
@@ -1331,7 +1352,7 @@ export function KnowledgeTreePanel({
   };
 
   const canReorderWithTarget = (sourceId: string, target: KnowledgeTreeNode) => {
-    const source = nodes.find((node) => node.id === sourceId);
+    const source = nodesById.get(sourceId);
     return Boolean(
       source
       && source.id !== target.id
@@ -1345,7 +1366,7 @@ export function KnowledgeTreePanel({
   };
 
   const canMoveIntoTarget = (sourceId: string, target: KnowledgeTreeNode) => {
-    const source = nodes.find((node) => node.id === sourceId);
+    const source = nodesById.get(sourceId);
     if (
       !source
       || source.id === target.id
@@ -1360,6 +1381,21 @@ export function KnowledgeTreePanel({
     ) return false;
     return !descendantsOf(source.id, allChildren).has(target.id);
   };
+
+  const hasSupportedTreeDragType = (dataTransfer: DataTransfer | null | undefined) => Boolean(
+    dataTransfer
+    && (
+      dataTransfer.types.includes("application/x-nowen-tree-node")
+      || dataTransfer.types.includes("application/x-nowen-note")
+    ),
+  );
+
+  const resolveNoteTreeNodeId = useCallback((noteId: string | null | undefined): string | null => {
+    if (!noteId) return null;
+    const direct = nodesById.get(`note:${noteId}`);
+    if (direct) return direct.id;
+    return nodes.find((candidate) => candidate.resourceType === "note" && candidate.resourceId === noteId)?.id ?? null;
+  }, [nodes, nodesById]);
 
   const resolveDragSourceIds = (event: React.DragEvent): string[] => {
     const rawBatch = event.dataTransfer.getData("application/x-nowen-tree-nodes");
@@ -1378,20 +1414,131 @@ export function KnowledgeTreePanel({
       return draggedTreeNodeIdsRef.current;
     }
     const sourceId = event.dataTransfer.getData("application/x-nowen-tree-node") || draggedTreeNodeIdRef.current || "";
-    return sourceId ? [sourceId] : [];
+    if (sourceId) return [sourceId];
+    const externalNoteId = event.dataTransfer.getData("application/x-nowen-note") || getActiveExternalNoteDrag() || "";
+    const resolvedNoteNodeId = resolveNoteTreeNodeId(externalNoteId);
+    return resolvedNoteNodeId ? [resolvedNoteNodeId] : [];
   };
 
   const canMoveBatchIntoTarget = (sourceIds: string[], target: KnowledgeTreeNode) => (
     sourceIds.length > 0 && sourceIds.every((sourceId) => canMoveIntoTarget(sourceId, target))
   );
 
-  const canDropWithTarget = (
-    sourceId: string,
-    target: KnowledgeTreeNode,
-    placement: KnowledgeTreeDropPlacement,
-  ) => placement === "inside"
-    ? canMoveIntoTarget(sourceId, target)
-    : !query.trim() && currentSortMode === "manual" && canReorderWithTarget(sourceId, target);
+  const canDropToRoot = (sourceId: string) => {
+    const source = nodesById.get(sourceId);
+    return !!source
+      && !source.sharedRootId
+      && source.access.capabilities.canMove
+      && source.parentId !== null;
+  };
+
+  const canDropIdsToRoot = (sourceIds: string[]) => (
+    sourceIds.length > 0 && sourceIds.every((sourceId) => canDropToRoot(sourceId))
+  );
+
+  const canMoveIdsToParent = (
+    sourceIds: string[],
+    parentId: string | null,
+    targetForScope?: KnowledgeTreeNode,
+  ) => {
+    if (sourceIds.length === 0) return false;
+    if (parentId === null) {
+      if (targetForScope?.sharedRootId) return false;
+      return canDropIdsToRoot(sourceIds);
+    }
+    const parentNode = nodesById.get(parentId);
+    return Boolean(parentNode && canMoveBatchIntoTarget(sourceIds, parentNode));
+  };
+
+  const clearHoverExpandTimer = useCallback(() => {
+    if (hoverExpandTimerRef.current) {
+      clearTimeout(hoverExpandTimerRef.current.timer);
+      hoverExpandTimerRef.current = null;
+    }
+    setHoverExpandNodeId((current) => (current === null ? current : null));
+  }, []);
+
+  const scheduleHoverExpand = useCallback((node: KnowledgeTreeNode | null) => {
+    if (!node) {
+      clearHoverExpandTimer();
+      return;
+    }
+    if (hoverExpandTimerRef.current?.nodeId === node.id) return;
+    clearHoverExpandTimer();
+    setHoverExpandNodeId(node.id);
+    const timer = setTimeout(() => {
+      hoverExpandTimerRef.current = null;
+      setHoverExpandNodeId(null);
+      if (normalizedQuery) {
+        setSearchNodeExpanded(node.id, true);
+      } else {
+        setNodeExpanded(node.id, true);
+      }
+    }, KNOWLEDGE_TREE_HOVER_EXPAND_DELAY_MS);
+    hoverExpandTimerRef.current = { nodeId: node.id, timer };
+  }, [clearHoverExpandTimer, normalizedQuery, setNodeExpanded, setSearchNodeExpanded]);
+
+  const resetTreeDragState = useCallback(() => {
+    draggedTreeNodeIdRef.current = null;
+    draggedTreeNodeIdsRef.current = [];
+    treeDragDepthRef.current = 0;
+    setDraggedTreeNodeId(null);
+    setDraggedTreeNodeIds([]);
+    setActiveDockTarget(null);
+    setTreeDropTarget(null);
+    setActiveExternalNoteDrag(null);
+    clearHoverExpandTimer();
+    autoScrollerRef.current?.stop();
+  }, [clearHoverExpandTimer]);
+
+  useEffect(() => {
+    const scroller = createKnowledgeTreeDragAutoScroller({
+      getContainer: () => scrollContainerRef.current,
+      onDirectionChange: (direction) => {
+        setDragScrollDirection(direction);
+        if (direction !== 0) clearHoverExpandTimer();
+      },
+    });
+    autoScrollerRef.current = scroller;
+    return () => {
+      scroller.stop();
+      clearHoverExpandTimer();
+      autoScrollerRef.current = null;
+    };
+  }, [clearHoverExpandTimer]);
+
+  const activeDraggedIds = useMemo(() => {
+    if (draggedTreeNodeIds.length > 0) return draggedTreeNodeIds;
+    if (draggedTreeNodeId) return [draggedTreeNodeId];
+    const externalTreeNodeId = resolveNoteTreeNodeId(externalDraggedNoteId);
+    return externalTreeNodeId ? [externalTreeNodeId] : [];
+  }, [draggedTreeNodeId, draggedTreeNodeIds, externalDraggedNoteId, resolveNoteTreeNodeId]);
+
+  const activeDraggedIdSet = useMemo(() => new Set(activeDraggedIds), [activeDraggedIds]);
+  const isDraggingTree = activeDraggedIds.length > 0;
+
+  useEffect(() => {
+    if (!isDraggingTree) return;
+    const onWindowDragOver = (event: DragEvent) => {
+      const targetEl = event.target instanceof HTMLElement ? event.target : null;
+      if (targetEl?.closest("[data-knowledge-tree-drop-dock]")) {
+        autoScrollerRef.current?.pause();
+        return;
+      }
+      autoScrollerRef.current?.updatePointer(event.clientX, event.clientY);
+    };
+    const onWindowFinish = () => {
+      resetTreeDragState();
+    };
+    window.addEventListener("dragover", onWindowDragOver, true);
+    window.addEventListener("dragend", onWindowFinish, true);
+    window.addEventListener("blur", onWindowFinish);
+    return () => {
+      window.removeEventListener("dragover", onWindowDragOver, true);
+      window.removeEventListener("dragend", onWindowFinish, true);
+      window.removeEventListener("blur", onWindowFinish);
+    };
+  }, [isDraggingTree, resetTreeDragState]);
 
   const dropReorder = async (
     sourceId: string,
@@ -1399,7 +1546,7 @@ export function KnowledgeTreePanel({
     placement: KnowledgeTreeSiblingDropPlacement,
   ) => {
     if (!sourceId || sourceId === target.id) return;
-    const source = nodes.find((node) => node.id === sourceId);
+    const source = nodesById.get(sourceId);
     if (!source) return;
     if ((source.parentId ?? null) !== (target.parentId ?? null)) {
       toast.error(t("knowledgeTreeUi.sortSiblings"));
@@ -1421,6 +1568,43 @@ export function KnowledgeTreePanel({
     } catch (requestError: any) {
       void reload();
       toast.error(requestError?.message || t("knowledgeTreeUi.sortFailed"));
+    }
+  };
+
+  const dropMoveAsSibling = async (
+    sourceId: string,
+    target: KnowledgeTreeNode,
+    placement: KnowledgeTreeSiblingDropPlacement,
+  ) => {
+    const targetParentId = target.parentId ?? null;
+    if (!canMoveIdsToParent([sourceId], targetParentId, target)) {
+      toast.error(t("knowledgeTreeUi.invalidMove"));
+      return;
+    }
+    const reorderPlan = !query.trim() && currentSortMode === "manual"
+      ? planKnowledgeTreeCrossParentSiblingReorder(nodes, sourceId, target.id, placement)
+      : null;
+    try {
+      await knowledgeTreeApi.move(sourceId, { parentId: targetParentId });
+      if (targetParentId) setNodeExpanded(targetParentId, true);
+      if (reorderPlan) {
+        try {
+          await knowledgeTreeApi.reorder(reorderPlan.items);
+        } catch {
+          // Move succeeded; reload reconciles sibling ordering if reorder failed.
+        }
+      }
+      emitTreeChanged(targetParentId === null ? "node-moved-root" : "node-moved");
+      await reload();
+      actions.refreshNotebooks();
+      actions.refreshNotes({ treeNotified: true });
+      toast.success(targetParentId === null ? t("knowledgeTreeUi.movedRoot") : t("knowledgeTreeUi.moved"));
+    } catch (caughtError: unknown) {
+      const requestError = caughtError as Error & { code?: string };
+      toast.error(
+        requestError?.message
+          || (targetParentId === null ? t("knowledgeTreeUi.moveRootFailed") : t("knowledgeTreeUi.moveFailed")),
+      );
     }
   };
 
@@ -1461,18 +1645,6 @@ export function KnowledgeTreePanel({
     }
   };
 
-  const canDropToRoot = (sourceId: string) => {
-    const source = nodes.find((node) => node.id === sourceId);
-    return !!source
-      && !source.sharedRootId
-      && source.access.capabilities.canMove
-      && source.parentId !== null;
-  };
-
-  const canDropIdsToRoot = (sourceIds: string[]) => (
-    sourceIds.length > 0 && sourceIds.every((sourceId) => canDropToRoot(sourceId))
-  );
-
   const dropToRoot = async (sourceId: string) => {
     if (!canDropToRoot(sourceId)) return;
     try {
@@ -1501,6 +1673,25 @@ export function KnowledgeTreePanel({
     } catch (caughtError: unknown) {
       const requestError = caughtError as Error & { code?: string };
       toast.error(requestError?.message || t("knowledgeTreeUi.moveRootFailed"));
+    }
+  };
+
+  const dropIdsIntoParent = async (sourceIds: string[], parentId: string | null) => {
+    if (sourceIds.length === 0) return;
+    if (parentId === null) {
+      if (sourceIds.length > 1) {
+        await dropBatchToRoot(sourceIds);
+      } else {
+        await dropToRoot(sourceIds[0]);
+      }
+      return;
+    }
+    const targetNode = nodesById.get(parentId);
+    if (!targetNode) return;
+    if (sourceIds.length > 1) {
+      await dropBatchIntoNode(sourceIds, targetNode);
+    } else {
+      await dropIntoNode(sourceIds[0], targetNode);
     }
   };
 
@@ -1615,11 +1806,64 @@ export function KnowledgeTreePanel({
       )
     );
     const selected = selectedNodeIds.has(node.id);
+    const isDraggedSource = activeDraggedIdSet.has(node.id);
     const actionVisibility = variant === "mobile" ? "flex" : "hidden group-hover:flex";
-    const effectiveActionVisibility = multiSelectMode ? "hidden" : actionVisibility;
+    const effectiveActionVisibility = (multiSelectMode || isDraggingTree) ? "hidden" : actionVisibility;
     const firstLevelNoteCount = depth === 0 && node.nodeType === "folder" && !node.sharedRootId && isFolderUnlocked(node, unlockedFolderIds)
       ? firstLevelNoteCounts.get(node.id) ?? 0
       : null;
+    const rowIndentPx = depth * treeIndent + treeInset;
+    const isRowDropTarget = treeDropTarget?.nodeId === node.id;
+    const isRowDropInside = isRowDropTarget && treeDropTarget.placement === "inside";
+    const isRowDropLine = isRowDropTarget && (treeDropTarget.placement === "before" || treeDropTarget.placement === "after");
+    const isHoverExpanding = hoverExpandNodeId === node.id;
+    const handleRowDragTarget = (event: React.DragEvent) => {
+      if (!hasSupportedTreeDragType(event.dataTransfer)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const sourceIds = resolveDragSourceIds(event);
+      const rect = event.currentTarget.getBoundingClientRect();
+      const resolved = resolveKnowledgeTreeDropTarget({
+        sourceIds,
+        target: node,
+        nodesById,
+        pointerY: event.clientY,
+        rowTop: rect.top,
+        rowHeight: rect.height,
+        isFiltered: Boolean(query.trim()),
+        sortMode: currentSortMode,
+        isTargetExpanded: isExpanded && hasChildren,
+        canMoveIntoTarget: canMoveBatchIntoTarget,
+        canMoveToParent: canMoveIdsToParent,
+        canReorderWithTarget,
+      });
+      setActiveDockTarget(null);
+      if (!resolved) {
+        event.dataTransfer.dropEffect = "none";
+        setTreeDropTarget(null);
+        clearHoverExpandTimer();
+        return;
+      }
+      event.dataTransfer.dropEffect = "move";
+      setTreeDropTarget((current) => (
+        current?.nodeId === resolved.nodeId
+        && current.placement === resolved.placement
+        && current.intent === resolved.intent
+        && current.destinationParentId === resolved.destinationParentId
+          ? current
+          : resolved
+      ));
+      const canAutoExpand = resolved.placement === "inside"
+        && node.nodeType === "folder"
+        && !isExpanded
+        && (childNodes.length > 0 || node.childCount > 0)
+        && isFolderUnlocked(node, unlockedFolderIds);
+      if (canAutoExpand) {
+        scheduleHoverExpand(node);
+      } else {
+        clearHoverExpandTimer();
+      }
+    };
     return (
       // 子节点随父节点展开挂载时轻量浮现（只动 opacity / transform，不做高度动画，大树也不重排）；
       // 折叠立即收起，保持树的操作手感。刷新 / 拖拽排序复用同一 key，不会重播。
@@ -1631,14 +1875,10 @@ export function KnowledgeTreePanel({
             variant === "mobile" ? "gap-0.5 rounded-sm" : "rounded-md",
             active && "bg-app-active text-tx-primary",
             selected && "bg-accent-primary/10 text-tx-primary ring-1 ring-inset ring-accent-primary/25",
-            treeDropTarget?.nodeId === node.id && treeDropTarget.placement === "before"
-              && "before:absolute before:inset-x-0 before:top-0 before:z-10 before:h-0.5 before:bg-accent-primary",
-            treeDropTarget?.nodeId === node.id && treeDropTarget.placement === "after"
-              && "after:absolute after:inset-x-0 after:bottom-0 after:z-10 after:h-0.5 after:bg-accent-primary",
-            treeDropTarget?.nodeId === node.id && treeDropTarget.placement === "inside"
-              && "bg-accent-primary/10 text-tx-primary ring-1 ring-inset ring-accent-primary/50",
+            isDraggedSource && "opacity-45",
+            isRowDropInside && "bg-accent-primary/12 text-tx-primary ring-1 ring-inset ring-accent-primary/60",
           )}
-          style={{ paddingLeft: `${depth * treeIndent + treeInset}px` }}
+          style={{ paddingLeft: `${rowIndentPx}px` }}
           draggable={node.access.capabilities.canMove && !isSharedRoot(node)}
           onDragStart={(event) => {
             const batchIds = selectedNodeIds.has(node.id) && topLevelSelectedNodes.length > 1
@@ -1649,79 +1889,57 @@ export function KnowledgeTreePanel({
             const dragIds = batchIds.length > 0 ? batchIds : [node.id];
             draggedTreeNodeIdRef.current = node.id;
             draggedTreeNodeIdsRef.current = dragIds;
+            treeDragDepthRef.current = 1;
             setDraggedTreeNodeId(node.id);
             setDraggedTreeNodeIds(dragIds);
-            setRootDropActive(false);
+            setActiveDockTarget(null);
+            setTreeDropTarget(null);
             event.dataTransfer.effectAllowed = "move";
             event.dataTransfer.setData("application/x-nowen-tree-node", node.id);
             event.dataTransfer.setData("application/x-nowen-tree-nodes", JSON.stringify(dragIds));
           }}
-          onDragOver={(event) => {
-            if (!event.dataTransfer.types.includes("application/x-nowen-tree-node")) return;
-            event.preventDefault();
-            event.stopPropagation();
-            const sourceIds = resolveDragSourceIds(event);
-            const rect = event.currentTarget.getBoundingClientRect();
-            const placement = sourceIds.length > 1
-              ? "inside"
-              : resolveKnowledgeTreeActiveDropPlacement(event.clientY, rect.top, rect.height, {
-                isFiltered: Boolean(query.trim()),
-                sortMode: currentSortMode,
-              });
-            const allowed = sourceIds.length > 1
-              ? canMoveBatchIntoTarget(sourceIds, node)
-              : (sourceIds.length === 1 && canDropWithTarget(sourceIds[0], node, placement));
-            if (!allowed) {
-              event.dataTransfer.dropEffect = "none";
-              setTreeDropTarget(null);
-              return;
-            }
-            event.dataTransfer.dropEffect = "move";
-            setTreeDropTarget((current) => (
-              current?.nodeId === node.id && current.placement === placement
-                ? current
-                : { nodeId: node.id, placement }
-            ));
-          }}
+          onDragEnter={handleRowDragTarget}
+          onDragOver={handleRowDragTarget}
           onDrop={(event) => {
-            if (!event.dataTransfer.types.includes("application/x-nowen-tree-node")) return;
+            if (!hasSupportedTreeDragType(event.dataTransfer)) return;
             event.preventDefault();
             event.stopPropagation();
             const sourceIds = resolveDragSourceIds(event);
             const rect = event.currentTarget.getBoundingClientRect();
-            const placement = sourceIds.length > 1
-              ? "inside"
-              : resolveKnowledgeTreeActiveDropPlacement(event.clientY, rect.top, rect.height, {
-                isFiltered: Boolean(query.trim()),
-                sortMode: currentSortMode,
-              });
-            setTreeDropTarget(null);
-            setDraggedTreeNodeId(null);
-            setDraggedTreeNodeIds([]);
-            setRootDropActive(false);
-            draggedTreeNodeIdRef.current = null;
-            draggedTreeNodeIdsRef.current = [];
-            if (sourceIds.length > 1) {
-              if (canMoveBatchIntoTarget(sourceIds, node)) {
+            const resolved = resolveKnowledgeTreeDropTarget({
+              sourceIds,
+              target: node,
+              nodesById,
+              pointerY: event.clientY,
+              rowTop: rect.top,
+              rowHeight: rect.height,
+              isFiltered: Boolean(query.trim()),
+              sortMode: currentSortMode,
+              isTargetExpanded: isExpanded && hasChildren,
+              canMoveIntoTarget: canMoveBatchIntoTarget,
+              canMoveToParent: canMoveIdsToParent,
+              canReorderWithTarget,
+            });
+            resetTreeDragState();
+            if (!resolved || sourceIds.length === 0) return;
+            if (resolved.intent === "move-into") {
+              if (sourceIds.length > 1) {
                 void dropBatchIntoNode(sourceIds, node);
+              } else {
+                void dropIntoNode(sourceIds[0], node);
               }
               return;
             }
-            const sourceId = sourceIds[0] || "";
-            if (!sourceId || !canDropWithTarget(sourceId, node, placement)) return;
-            if (placement === "inside") {
-              void dropIntoNode(sourceId, node);
-            } else {
-              void dropReorder(sourceId, node, placement);
+            if (resolved.intent === "reorder" && resolved.placement !== "inside") {
+              void dropReorder(sourceIds[0], node, resolved.placement);
+              return;
+            }
+            if (resolved.intent === "move-sibling" && resolved.placement !== "inside") {
+              void dropMoveAsSibling(sourceIds[0], node, resolved.placement);
             }
           }}
           onDragEnd={() => {
-            draggedTreeNodeIdRef.current = null;
-            draggedTreeNodeIdsRef.current = [];
-            setDraggedTreeNodeId(null);
-            setDraggedTreeNodeIds([]);
-            setRootDropActive(false);
-            setTreeDropTarget(null);
+            resetTreeDragState();
           }}
           onContextMenu={(event) => openMenu(event, node.id, "knowledge-node")}
           onTouchStart={(event) => beginLongPress(event, node)}
@@ -1730,15 +1948,30 @@ export function KnowledgeTreePanel({
           onTouchCancel={cancelLongPress}
           data-knowledge-tree-node-id={node.id}
           data-knowledge-tree-select-id={node.id}
-          data-knowledge-tree-drop-placement={treeDropTarget?.nodeId === node.id ? treeDropTarget.placement : undefined}
+          data-knowledge-tree-drop-placement={isRowDropTarget ? treeDropTarget.placement : undefined}
+          data-knowledge-tree-drop-intent={isRowDropTarget ? treeDropTarget.intent : undefined}
           aria-selected={selected}
         >
+          {isRowDropLine && (
+            <span
+              data-knowledge-tree-drop-line={treeDropTarget.placement}
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute right-1.5 z-20 h-0.5 rounded-full bg-accent-primary",
+                treeDropTarget.placement === "before" ? "top-0" : "bottom-0",
+              )}
+              style={{ left: `${rowIndentPx + 8}px` }}
+            >
+              <span className="absolute -left-1.5 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full border-2 border-app-sidebar bg-accent-primary" />
+            </span>
+          )}
           <button
             type="button"
             onClick={() => hasChildren && void toggleDisclosure(node)}
             className={cn(
               "flex shrink-0 items-center justify-center text-tx-tertiary",
               variant === "mobile" ? "h-8 w-5" : "h-7 w-5",
+              isHoverExpanding && "text-accent-primary",
             )}
             aria-label={isExpanded ? t("codeToolbar.collapse") : t("codeToolbar.expand")}
             aria-expanded={hasChildren ? isExpanded : undefined}
@@ -1750,7 +1983,11 @@ export function KnowledgeTreePanel({
             {hasChildren ? (
               <ChevronRight
                 size={13}
-                className={cn("transition-transform duration-fast ease-standard", isExpanded && "rotate-90")}
+                className={cn(
+                  "transition-transform duration-fast ease-standard",
+                  isExpanded && "rotate-90",
+                  isHoverExpanding && "translate-x-0.5 text-accent-primary motion-reduce:translate-x-0",
+                )}
               />
             ) : null}
           </button>
@@ -1829,6 +2066,15 @@ export function KnowledgeTreePanel({
             {isSharedRoot(node) && <span className="rounded bg-accent-primary/10 px-1 text-[9px] text-accent-primary">{t("auditI18n.shared")}</span>}
             {node.access.source === "inherited" && <span className="rounded bg-app-active px-1 text-[9px] text-tx-tertiary">{t("auditI18n.inherited")}</span>}
           </button>}
+          {isRowDropInside && (
+            <span
+              data-knowledge-tree-drop-badge=""
+              aria-hidden="true"
+              className="pointer-events-none mr-1.5 shrink-0 rounded-full bg-accent-primary px-1.5 py-0.5 text-[10px] font-medium leading-none text-white"
+            >
+              {t("knowledgeTreeUi.dropBadgeInside")}
+            </span>
+          )}
           {node.access.capabilities.canCreate && isFolderUnlocked(node, unlockedFolderIds) && (
             <button
               type="button"
@@ -1859,7 +2105,7 @@ export function KnowledgeTreePanel({
               "items-center justify-center rounded text-tx-tertiary hover:bg-app-active",
               variant === "mobile" ? "h-8 w-8" : "h-6 w-6",
               // Mac 键盘没有菜单键：键盘停在这一行时也显示，才能打开行菜单。
-              multiSelectMode ? "hidden" : variant === "mobile" ? "flex" : ROW_MENU_BUTTON,
+              (multiSelectMode || isDraggingTree) ? "hidden" : variant === "mobile" ? "flex" : ROW_MENU_BUTTON,
             )}
             title={t("auditI18n.more")}
             aria-label={t("knowledgeTreeUi.more", { title: node.title })}
@@ -1952,6 +2198,51 @@ export function KnowledgeTreePanel({
     </>
   );
 
+  const ancestorDropTargets = useMemo(
+    () => buildKnowledgeTreeAncestorDropTargets(
+      activeDraggedIds,
+      nodes,
+      (sourceIds, parentId) => canMoveIdsToParent(sourceIds, parentId),
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeDraggedIds, nodes, unlockedFolderIds],
+  );
+
+  const visibleAncestorDropTargets = useMemo(() => {
+    if (ancestorDropTargets.length <= 4) {
+      return { items: ancestorDropTargets, collapsedMiddle: false };
+    }
+    return {
+      items: [ancestorDropTargets[0], ...ancestorDropTargets.slice(-2)],
+      collapsedMiddle: true,
+    };
+  }, [ancestorDropTargets]);
+
+  const activeDropStatusLabel = useMemo(() => {
+    if (activeDockTarget) {
+      if (activeDockTarget.isRoot || activeDockTarget.parentId === null) {
+        return t("knowledgeTreeUi.dropHintIntoRoot");
+      }
+      const targetNode = nodesById.get(activeDockTarget.parentId);
+      if (targetNode) {
+        return t("knowledgeTreeUi.dropHintInto", { title: targetNode.title });
+      }
+    }
+    if (treeDropTarget) {
+      if (treeDropTarget.intent === "reorder") {
+        return t("knowledgeTreeUi.dropHintReorder");
+      }
+      if (treeDropTarget.destinationParentId === null) {
+        return t("knowledgeTreeUi.dropHintIntoRoot");
+      }
+      const destNode = nodesById.get(treeDropTarget.destinationParentId);
+      if (destNode) {
+        return t("knowledgeTreeUi.dropHintInto", { title: destNode.title });
+      }
+    }
+    return t("knowledgeTreeUi.dropToUpperFolder");
+  }, [activeDockTarget, nodesById, t, treeDropTarget]);
+
   return (
     <section
       ref={rootRef}
@@ -1961,6 +2252,45 @@ export function KnowledgeTreePanel({
       data-knowledge-tree-variant={variant}
       data-knowledge-tree-compact-toolbar={compactToolbar ? "true" : "false"}
       data-sidebar-surface-active={surfaceActive ? "true" : "false"}
+      onDragEnterCapture={(event) => {
+        if (!hasSupportedTreeDragType(event.dataTransfer) && !event.dataTransfer.types.includes("Files")) return;
+        treeDragDepthRef.current += 1;
+        const targetEl = event.target instanceof HTMLElement ? event.target : null;
+        if (targetEl?.closest("[data-knowledge-tree-drop-dock]")) {
+          autoScrollerRef.current?.pause();
+          return;
+        }
+        autoScrollerRef.current?.updatePointer(event.clientX, event.clientY);
+      }}
+      onDragOverCapture={(event) => {
+        if (!hasSupportedTreeDragType(event.dataTransfer) && !event.dataTransfer.types.includes("Files")) return;
+        const targetEl = event.target instanceof HTMLElement ? event.target : null;
+        if (targetEl?.closest("[data-knowledge-tree-drop-dock]")) {
+          autoScrollerRef.current?.pause();
+          return;
+        }
+        autoScrollerRef.current?.updatePointer(event.clientX, event.clientY);
+      }}
+      onDragLeaveCapture={(event) => {
+        if (!hasSupportedTreeDragType(event.dataTransfer) && !event.dataTransfer.types.includes("Files")) return;
+        treeDragDepthRef.current = Math.max(0, treeDragDepthRef.current - 1);
+        const nextTarget = event.relatedTarget as Node | null;
+        const leftByRelatedTarget = nextTarget !== null && !rootRef.current?.contains(nextTarget);
+        const rect = rootRef.current?.getBoundingClientRect();
+        const hasCoords = event.clientX !== 0 || event.clientY !== 0;
+        const stillInsideRoot = Boolean(
+          rect && hasCoords
+          && event.clientX >= rect.left && event.clientX <= rect.right
+          && event.clientY >= rect.top && event.clientY <= rect.bottom,
+        );
+        if ((treeDragDepthRef.current === 0 && !stillInsideRoot) || leftByRelatedTarget) {
+          treeDragDepthRef.current = 0;
+          setTreeDropTarget(null);
+          setActiveDockTarget(null);
+          clearHoverExpandTimer();
+          autoScrollerRef.current?.stop();
+        }
+      }}
     >
       <div className={cn(
         "flex",
@@ -2105,6 +2435,17 @@ export function KnowledgeTreePanel({
         />
       )}
 
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      {dragScrollDirection === -1 && (
+        <div
+          data-knowledge-tree-scroll-indicator="up"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-8 items-start justify-center bg-gradient-to-b from-accent-primary/20 via-accent-primary/8 to-transparent pt-0.5 text-accent-primary"
+        >
+          <ChevronUp size={14} className="animate-bounce motion-reduce:animate-none" />
+          <span className="sr-only">{t("knowledgeTreeUi.dragScrollUp")}</span>
+        </div>
+      )}
       <div
         ref={scrollContainerRef}
         className={cn(
@@ -2113,6 +2454,15 @@ export function KnowledgeTreePanel({
           controlsCollapsed && "pt-1.5",
         )}
         data-swipe-blocker="knowledge-tree-scroll"
+        onDragOver={(event) => {
+          if (!hasSupportedTreeDragType(event.dataTransfer)) return;
+          event.preventDefault();
+          const scrolling = autoScrollerRef.current?.getDirection() !== 0;
+          event.dataTransfer.dropEffect = scrolling ? "move" : "none";
+          setTreeDropTarget(null);
+          setActiveDockTarget(null);
+          clearHoverExpandTimer();
+        }}
         onClick={(event) => {
           const target = event.target as HTMLElement;
           if (!target.closest("[data-knowledge-tree-select-id]")) clearSelection();
@@ -2242,6 +2592,17 @@ export function KnowledgeTreePanel({
           />
         )}
       </div>
+      {dragScrollDirection === 1 && (
+        <div
+          data-knowledge-tree-scroll-indicator="down"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex h-8 items-end justify-center bg-gradient-to-t from-accent-primary/20 via-accent-primary/8 to-transparent pb-0.5 text-accent-primary"
+        >
+          <ChevronDown size={14} className="animate-bounce motion-reduce:animate-none" />
+          <span className="sr-only">{t("knowledgeTreeUi.dragScrollDown")}</span>
+        </div>
+      )}
+      </div>
       {/* 放在滚动区外面：放在里面时，目录滚动后面板会停在可视区上方，看起来像没有反应。 */}
       {movingNode && (
         <MovePanel
@@ -2270,56 +2631,172 @@ export function KnowledgeTreePanel({
           onClose={() => setBatchMoving(false)}
         />
       )}
-      {/* Keep the root target outside the scroll flow so starting a child drag never shifts its source. */}
-      {(() => {
-        const activeDraggedIds = draggedTreeNodeIds.length > 0
-          ? draggedTreeNodeIds
-          : (draggedTreeNodeId ? [draggedTreeNodeId] : []);
-        return activeDraggedIds.length > 0 && canDropIdsToRoot(activeDraggedIds);
-      })() && (
+      {/* Dock upper-level & root targets below the scroll viewport so starting a child drag
+          never shifts any tree row vertically (#869) and never covers the last visible item. */}
+      {isDraggingTree && ancestorDropTargets.length > 0 && (
         <div
-          data-knowledge-tree-root-drop=""
-          className={cn(
-            "absolute inset-x-2 bottom-2 z-20 flex items-center justify-center gap-2 rounded-lg border border-dashed bg-app-surface px-3 py-2 text-xs font-medium shadow-sm transition-colors",
-            rootDropActive
-              ? "border-accent-primary bg-accent-primary/10 text-accent-primary"
-              : "border-app-border text-tx-tertiary",
-          )}
+          data-knowledge-tree-drop-dock=""
+          className="shrink-0 border-t border-app-border/80 bg-app-sidebar/95 px-2 py-2 shadow-[0_-4px_12px_-6px_rgba(0,0,0,0.18)]"
           onDragOver={(event) => {
-            if (!event.dataTransfer.types.includes("application/x-nowen-tree-node")) return;
-            const sourceIds = resolveDragSourceIds(event);
-            if (!canDropIdsToRoot(sourceIds)) return;
-            event.preventDefault();
-            event.stopPropagation();
-            event.dataTransfer.dropEffect = "move";
-            setRootDropActive(true);
-            setTreeDropTarget(null);
-          }}
-          onDragLeave={() => setRootDropActive(false)}
-          onDrop={(event) => {
-            if (!event.dataTransfer.types.includes("application/x-nowen-tree-node")) return;
-            event.preventDefault();
-            event.stopPropagation();
-            const sourceIds = resolveDragSourceIds(event);
-            setRootDropActive(false);
-            setDraggedTreeNodeId(null);
-            setDraggedTreeNodeIds([]);
-            draggedTreeNodeIdRef.current = null;
-            draggedTreeNodeIdsRef.current = [];
-            if (!canDropIdsToRoot(sourceIds)) return;
-            if (sourceIds.length > 1) {
-              void dropBatchToRoot(sourceIds);
-            } else {
-              void dropToRoot(sourceIds[0]);
-            }
+            if (!hasSupportedTreeDragType(event.dataTransfer)) return;
+            autoScrollerRef.current?.pause();
           }}
         >
-          <TreePine size={14} className="shrink-0" />
-          <span>
-            {draggedTreeNodeIds.length > 1
-              ? t("knowledgeTreeUi.moveItemsRoot", { count: draggedTreeNodeIds.length })
-              : t("auditI18n.moveToRoot")}
-          </span>
+          {ancestorDropTargets.length === 1 && ancestorDropTargets[0].isRoot ? (
+            <div
+              data-knowledge-tree-root-drop=""
+              className={cn(
+                "flex items-center justify-center gap-2 rounded-lg border border-dashed bg-app-surface px-3 py-2 text-xs font-medium shadow-sm transition-colors",
+                activeDockTarget?.isRoot
+                  ? "border-accent-primary bg-accent-primary/12 text-accent-primary"
+                  : "border-app-border text-tx-tertiary",
+              )}
+              onDragEnter={(event) => {
+                if (!hasSupportedTreeDragType(event.dataTransfer)) return;
+                const sourceIds = resolveDragSourceIds(event);
+                if (!canDropIdsToRoot(sourceIds)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.dataTransfer.dropEffect = "move";
+                autoScrollerRef.current?.pause();
+                clearHoverExpandTimer();
+                setActiveDockTarget({ isRoot: true, parentId: null });
+                setTreeDropTarget(null);
+              }}
+              onDragOver={(event) => {
+                if (!hasSupportedTreeDragType(event.dataTransfer)) return;
+                const sourceIds = resolveDragSourceIds(event);
+                if (!canDropIdsToRoot(sourceIds)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.dataTransfer.dropEffect = "move";
+                autoScrollerRef.current?.pause();
+                clearHoverExpandTimer();
+                setActiveDockTarget({ isRoot: true, parentId: null });
+                setTreeDropTarget(null);
+              }}
+              onDragLeave={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                const stillInside = event.clientX >= rect.left && event.clientX <= rect.right
+                  && event.clientY >= rect.top && event.clientY <= rect.bottom;
+                if (!stillInside) setActiveDockTarget((current) => (current?.isRoot ? null : current));
+              }}
+              onDrop={(event) => {
+                if (!hasSupportedTreeDragType(event.dataTransfer)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const sourceIds = resolveDragSourceIds(event);
+                resetTreeDragState();
+                if (!canDropIdsToRoot(sourceIds)) return;
+                void dropIdsIntoParent(sourceIds, null);
+              }}
+            >
+              <TreePine size={14} className="shrink-0" />
+              <span className="truncate">
+                {treeDropTarget
+                  ? activeDropStatusLabel
+                  : activeDraggedIds.length > 1
+                    ? t("knowledgeTreeUi.moveItemsRoot", { count: activeDraggedIds.length })
+                    : t("auditI18n.moveToRoot")}
+              </span>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <div
+                data-knowledge-tree-drop-status=""
+                className="flex items-center justify-between gap-2 px-0.5 text-[11px] font-medium text-tx-secondary"
+              >
+                <span className="min-w-0 truncate">{activeDropStatusLabel}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {visibleAncestorDropTargets.items.map((target, index) => {
+                  const targetKey = target.isRoot ? "dock:root" : `dock:node:${target.parentId!}`;
+                  const isActiveTarget = Boolean(
+                    activeDockTarget
+                    && activeDockTarget.isRoot === target.isRoot
+                    && activeDockTarget.parentId === target.parentId,
+                  );
+                  const showEllipsisBefore = visibleAncestorDropTargets.collapsedMiddle && index === 1;
+                  return (
+                    <React.Fragment key={targetKey}>
+                      {index > 0 && (
+                        <ChevronRight size={11} className="shrink-0 text-tx-tertiary/70" aria-hidden="true" />
+                      )}
+                      {showEllipsisBefore && (
+                        <>
+                          <span className="px-0.5 text-[11px] text-tx-tertiary" aria-hidden="true">…</span>
+                          <ChevronRight size={11} className="shrink-0 text-tx-tertiary/70" aria-hidden="true" />
+                        </>
+                      )}
+                      <div
+                        data-knowledge-tree-root-drop={target.isRoot ? "" : undefined}
+                        data-knowledge-tree-ancestor-drop={target.isRoot ? undefined : target.parentId!}
+                        title={target.isRoot ? t("knowledgeTreeUi.root") : target.node?.title}
+                        className={cn(
+                          "flex min-h-[28px] max-w-[136px] items-center gap-1.5 rounded-md border border-dashed bg-app-surface px-2 py-1 text-xs transition-colors",
+                          target.isImmediateUpper && !isActiveTarget && "border-accent-primary/35 font-medium text-tx-primary",
+                          !target.isImmediateUpper && !isActiveTarget && "border-app-border text-tx-secondary",
+                          isActiveTarget && "border-accent-primary bg-accent-primary/15 font-medium text-accent-primary ring-1 ring-accent-primary/30",
+                        )}
+                        onDragEnter={(event) => {
+                          if (!hasSupportedTreeDragType(event.dataTransfer)) return;
+                          const sourceIds = resolveDragSourceIds(event);
+                          if (!canMoveIdsToParent(sourceIds, target.parentId)) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          event.dataTransfer.dropEffect = "move";
+                          autoScrollerRef.current?.pause();
+                          clearHoverExpandTimer();
+                          setActiveDockTarget({ isRoot: target.isRoot, parentId: target.parentId });
+                          setTreeDropTarget(null);
+                        }}
+                        onDragOver={(event) => {
+                          if (!hasSupportedTreeDragType(event.dataTransfer)) return;
+                          const sourceIds = resolveDragSourceIds(event);
+                          if (!canMoveIdsToParent(sourceIds, target.parentId)) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          event.dataTransfer.dropEffect = "move";
+                          autoScrollerRef.current?.pause();
+                          clearHoverExpandTimer();
+                          setActiveDockTarget({ isRoot: target.isRoot, parentId: target.parentId });
+                          setTreeDropTarget(null);
+                        }}
+                        onDragLeave={(event) => {
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          const stillInside = event.clientX >= rect.left && event.clientX <= rect.right
+                            && event.clientY >= rect.top && event.clientY <= rect.bottom;
+                          if (!stillInside) {
+                            setActiveDockTarget((current) => (
+                              current && current.isRoot === target.isRoot && current.parentId === target.parentId
+                                ? null
+                                : current
+                            ));
+                          }
+                        }}
+                        onDrop={(event) => {
+                          if (!hasSupportedTreeDragType(event.dataTransfer)) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const sourceIds = resolveDragSourceIds(event);
+                          resetTreeDragState();
+                          if (!canMoveIdsToParent(sourceIds, target.parentId)) return;
+                          void dropIdsIntoParent(sourceIds, target.parentId);
+                        }}
+                      >
+                        {target.isRoot
+                          ? <TreePine size={12} className="shrink-0 text-accent-primary" />
+                          : <Folder size={12} className="shrink-0 text-amber-500" />}
+                        <span className="truncate">
+                          {target.isRoot ? t("knowledgeTreeUi.root") : target.node?.title}
+                        </span>
+                      </div>
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
       <KnowledgeTreeNodeMenu

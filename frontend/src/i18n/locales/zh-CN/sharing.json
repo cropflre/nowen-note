@@ -931,7 +931,14 @@
     "moveRootFailed": "移动到根目录失败",
     "movedItemsRoot": "已将 {{count}} 项移动到根目录",
     "moveItemsRoot": "将 {{count}} 项移动到根目录",
-    "scrollbar": "内容树滚动条"
+    "scrollbar": "内容树滚动条",
+    "dropToUpperFolder": "拖到上层目录",
+    "dropHintInto": "松开移入“{{title}}”",
+    "dropHintIntoRoot": "松开移到根目录",
+    "dropHintReorder": "松开调整顺序",
+    "dropBadgeInside": "移入",
+    "dragScrollUp": "向上滚动",
+    "dragScrollDown": "向下滚动"
   },
   "issues": {
     "title": "工作区议题",

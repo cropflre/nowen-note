@@ -931,7 +931,14 @@
     "moveRootFailed": "ルートに移動できませんでした",
     "movedItemsRoot": "{{count}} 件をルートに移動しました",
     "moveItemsRoot": "{{count}} 件をルートに移動",
-    "scrollbar": "コンテンツツリーのスクロールバー"
+    "scrollbar": "コンテンツツリーのスクロールバー",
+    "dropToUpperFolder": "上位フォルダーへ移動",
+    "dropHintInto": "離して「{{title}}」へ移動",
+    "dropHintIntoRoot": "離してルートへ移動",
+    "dropHintReorder": "離して並べ替え",
+    "dropBadgeInside": "移動",
+    "dragScrollUp": "上へスクロール",
+    "dragScrollDown": "下へスクロール"
   },
   "issues": {
     "title": "ワークスペースの問題",

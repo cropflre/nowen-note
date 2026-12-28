@@ -45,10 +45,12 @@ describe("knowledge tree native drag and drop", () => {
   let root: Root;
   let host: HTMLDivElement;
   let nodes: KnowledgeTreeNode[];
+  let scopeCounter = 0;
 
   beforeEach(async () => {
     await i18n.changeLanguage("zh-CN");
     localStorage.clear();
+    localStorage.setItem("nowen-self-userid", `drag-test-user-${++scopeCounter}`);
     vi.clearAllMocks();
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     nodes = [node("root", null, 0, true), node("sub", "root", 0, true), node("destination", null, 1, true),
@@ -262,5 +264,193 @@ describe("knowledge tree native drag and drop", () => {
     expect(candidateButtons().map((btn) => btn.textContent)).toEqual([
       "驰铭-13010219_CM5015C-新建文件夹A02-来料加工",
     ]);
+  });
+
+  it("moves a deeply nested note to an upper ancestor folder via the ancestor drop dock", async () => {
+    await act(async () => root.render(<KnowledgeTreePanel />));
+    const data = new Map<string, string>();
+    const dataTransfer = {
+      types: ["application/x-nowen-tree-node"],
+      effectAllowed: "",
+      dropEffect: "",
+      setData: (type: string, value: string) => data.set(type, value),
+      getData: (type: string) => data.get(type) || "",
+    };
+    const dispatch = async (element: HTMLElement, type: string, clientY = 120) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, { dataTransfer, clientY });
+      await act(async () => { element.dispatchEvent(event); });
+    };
+
+    await dispatch(row("level3-a"), "dragstart");
+    const upperPill = host.querySelector<HTMLElement>('[data-knowledge-tree-ancestor-drop="root"]');
+    expect(upperPill).not.toBeNull();
+    expect(host.querySelector("[data-knowledge-tree-root-drop]")).not.toBeNull();
+
+    await dispatch(upperPill!, "dragover");
+    expect(dataTransfer.dropEffect).toBe("move");
+    await dispatch(upperPill!, "drop");
+
+    expect(mock.move).toHaveBeenCalledWith("level3-a", { parentId: "root" });
+    expect(nodes.find((item) => item.id === "level3-a")?.parentId).toBe("root");
+    expect(host.querySelector("[data-knowledge-tree-drop-dock]")).toBeNull();
+  });
+
+  it("moves a nested note up into the upper folder when dropped on its own parent's top edge or an upper note's edge", async () => {
+    await act(async () => root.render(<KnowledgeTreePanel />));
+    await drag("level3-a", "sub", 104);
+    expect(mock.move).toHaveBeenCalledWith("level3-a", { parentId: "root" });
+    expect(nodes.find((item) => item.id === "level3-a")?.parentId).toBe("root");
+
+    mock.move.mockClear();
+    mock.reorder.mockClear();
+
+    await drag("level3-b", "level2-a", 104);
+    expect(mock.move).toHaveBeenCalledWith("level3-b", { parentId: "root" });
+    expect(mock.reorder).toHaveBeenCalledOnce();
+    expect(nodes.find((item) => item.id === "level3-b")?.parentId).toBe("root");
+  });
+
+  it("accepts dropping a note onto a sibling folder across its full row height", async () => {
+    await act(async () => root.render(<KnowledgeTreePanel />));
+    await drag("level2-a", "sub", 103);
+    expect(mock.move).toHaveBeenCalledWith("level2-a", { parentId: "sub" });
+    expect(mock.reorder).not.toHaveBeenCalled();
+  });
+
+  it("auto-scrolls the tree container when dragging near top or bottom edges and pauses on the drop dock", async () => {
+    const callbacks: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      callbacks.push(cb);
+      return callbacks.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+
+    await act(async () => root.render(<KnowledgeTreePanel />));
+    const scrollEl = host.querySelector<HTMLElement>('[data-swipe-blocker="knowledge-tree-scroll"]')!;
+    scrollEl.getBoundingClientRect = () => new DOMRect(0, 100, 260, 400);
+    Object.defineProperty(scrollEl, "clientHeight", { value: 400, configurable: true });
+    Object.defineProperty(scrollEl, "scrollHeight", { value: 1400, configurable: true });
+    scrollEl.scrollTop = 300;
+
+    const data = new Map<string, string>();
+    const dataTransfer = {
+      types: ["application/x-nowen-tree-node"],
+      effectAllowed: "",
+      dropEffect: "",
+      setData: (type: string, value: string) => data.set(type, value),
+      getData: (type: string) => data.get(type) || "",
+    };
+    const send = async (element: HTMLElement, type: string, clientX: number, clientY: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, { dataTransfer, clientX, clientY });
+      await act(async () => { element.dispatchEvent(event); });
+    };
+
+    await send(row("level3-a"), "dragstart", 100, 250);
+    await send(scrollEl, "dragover", 100, 104);
+    expect(host.querySelector('[data-knowledge-tree-scroll-indicator="up"]')).not.toBeNull();
+
+    await act(async () => {
+      const cb = callbacks.shift();
+      cb?.(performance.now() + 32);
+    });
+    expect(scrollEl.scrollTop).toBeLessThan(300);
+
+    // Moving onto the drop dock pauses auto-scroll.
+    const dock = host.querySelector<HTMLElement>("[data-knowledge-tree-drop-dock]")!;
+    await send(dock, "dragover", 100, 515);
+    expect(host.querySelector("[data-knowledge-tree-scroll-indicator]")).toBeNull();
+
+    await send(row("level3-a"), "dragend", 100, 515);
+  });
+
+  it("auto-expands an unlocked collapsed folder on drag hover and skips password-locked folders", async () => {
+    vi.useFakeTimers();
+    try {
+      nodes = [
+        node("root", null, 0, true),
+        { ...node("collapsed-folder", null, 1, true), isExpanded: 0, childCount: 1 },
+        node("inside-collapsed", "collapsed-folder", 0),
+        { ...node("locked-folder", null, 2, true), isExpanded: 0, childCount: 1, isPasswordProtected: 1 },
+        node("inside-locked", "locked-folder", 0),
+        node("drag-source", "root", 0),
+      ];
+      await act(async () => root.render(<KnowledgeTreePanel />));
+      expect(host.querySelector('[data-knowledge-tree-node-id="inside-collapsed"]')).toBeNull();
+
+      const data = new Map<string, string>();
+      const dataTransfer = {
+        types: ["application/x-nowen-tree-node"],
+        effectAllowed: "",
+        dropEffect: "",
+        setData: (type: string, value: string) => data.set(type, value),
+        getData: (type: string) => data.get(type) || "",
+      };
+      const send = async (element: HTMLElement, type: string, clientY = 120) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.assign(event, { dataTransfer, clientX: 100, clientY });
+        await act(async () => { element.dispatchEvent(event); });
+      };
+
+      await send(row("drag-source"), "dragstart");
+      const target = row("collapsed-folder");
+      target.getBoundingClientRect = () => new DOMRect(0, 100, 250, 40);
+      await send(target, "dragenter", 120);
+      await send(row("drag-source"), "dragleave", 120);
+      await send(target, "dragover", 120);
+
+      await act(async () => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(host.querySelector('[data-knowledge-tree-node-id="inside-collapsed"]')).not.toBeNull();
+
+      // Locked folder must never auto-expand on drag hover.
+      const locked = row("locked-folder");
+      locked.getBoundingClientRect = () => new DOMRect(0, 180, 250, 40);
+      await send(locked, "dragover", 200);
+      await act(async () => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(host.querySelector('[data-knowledge-tree-node-id="inside-locked"]')).toBeNull();
+      await send(row("drag-source"), "dragend");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("accepts dropping a note dragged from NoteList into a folder", async () => {
+    const { setActiveExternalNoteDrag } = await import("@/lib/knowledgeTreeDrag");
+    nodes = [
+      node("folder-a", null, 0, true),
+      node("folder-b", null, 1, true),
+      { ...node("note:n-1", "folder-a", 0, false), resourceId: "n-1" },
+    ];
+    await act(async () => root.render(<KnowledgeTreePanel />));
+
+    await act(async () => {
+      setActiveExternalNoteDrag("n-1");
+    });
+
+    const dataTransfer = {
+      types: ["application/x-nowen-note"],
+      effectAllowed: "move",
+      dropEffect: "",
+      setData: vi.fn(),
+      getData: (type: string) => (type === "application/x-nowen-note" ? "n-1" : ""),
+    };
+    const target = row("folder-b");
+    target.getBoundingClientRect = () => new DOMRect(0, 100, 250, 40);
+
+    const dragOver = new Event("dragover", { bubbles: true, cancelable: true });
+    Object.assign(dragOver, { dataTransfer, clientY: 120 });
+    await act(async () => { target.dispatchEvent(dragOver); });
+    expect(dataTransfer.dropEffect).toBe("move");
+
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    Object.assign(drop, { dataTransfer, clientY: 120 });
+    await act(async () => { target.dispatchEvent(drop); });
+
+    expect(mock.move).toHaveBeenCalledWith("note:n-1", { parentId: "folder-b" });
   });
 });
