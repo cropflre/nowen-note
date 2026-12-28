@@ -122,13 +122,13 @@ test("Android staging uses the installed pinned SDK even when a newer SDK is pre
   assert.ok(!fs.existsSync(path.join(directory, "release-android")));
 });
 
-test("Android string resources localize app name to 弄文笔记 for Chinese and NowenNote for English/default", () => {
+test("Android app and activity names match Simplified Chinese, Traditional Chinese and English resources", () => {
   const resRoot = fileURLToPath(new URL("../../frontend/android/app/src/main/res", import.meta.url));
   const expectedByDir = [
     ["values", "NowenNote"],
     ["values-en", "NowenNote"],
     ["values-zh", "弄文笔记"],
-    ["values-b+zh+Hant", "弄文笔记"],
+    ["values-b+zh+Hant", "弄文筆記"],
   ];
   for (const [dir, expectedName] of expectedByDir) {
     const content = fs.readFileSync(path.join(resRoot, dir, "strings.xml"), "utf8");

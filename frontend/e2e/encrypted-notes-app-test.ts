@@ -12,6 +12,15 @@ const root = path.resolve("..");
 const executable = createRequire(import.meta.url)("electron") as string;
 const appVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version as string;
 export const forbidden = ["PRIVATE_ENCRYPTED_APP_SENTINEL", "test-only-app-encryption-password"];
+// 仅用于隔离账号的局部加密测试。恢复会话后读取已保存密文，不加载普通笔记的本地草稿。
+export async function useSavedRegionNote(page: Page) {
+  const draft = page.getByRole("alert").filter({ hasText: "检测到未保存的修改" });
+  if (await draft.isVisible()) {
+    await draft.getByRole("button", { name: "丢弃", exact: true }).click();
+    await expect(draft).toHaveCount(0);
+  }
+}
+
 type Product = { app: ElectronApplication; page: Page; server: string; directory: string; restart: () => Promise<Page> };
 export const test = base.extend<{ product: Product }>({
   product: async ({ browserName }, provide, testInfo) => {
@@ -52,7 +61,8 @@ export const test = base.extend<{ product: Product }>({
         const page = (await app.windows()).find((window) => window.url().includes("/frontend/dist/index.html"))!;
         await page.waitForLoadState();
         if (full) {
-          await expect(page.getByRole("button", { name: "在根目录新建", exact: true })).toBeVisible();
+          // 首次启动沿用系统语言，写入中文偏好并重载后再验证中文标签。
+          await expect(page.locator('button[data-knowledge-tree-create-trigger="root"]:visible').first()).toBeVisible();
           server = new URL(page.url()).searchParams.get("serverUrl")!;
           expect(new URL(server).hostname).toBe("127.0.0.1");
           expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(packaged);

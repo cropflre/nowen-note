@@ -1,5 +1,5 @@
 import type { EncryptedTestWindow, EncryptedTestGlobals } from "./encrypted-notes-runtime";
-import { test, expect, forbidden } from "./encrypted-notes-app-test";
+import { test, expect, forbidden, useSavedRegionNote } from "./encrypted-notes-app-test";
 import type { Page } from "@playwright/test";
 import path from "node:path";
 import fs from "node:fs";
@@ -7,6 +7,16 @@ import fs from "node:fs";
 const passphrase = forbidden[1];
 const plaintext = `${forbidden[0]} saved`;
 const accountPassword = "test-only-account-password";
+
+async function registerAndLogin(page: Page, server: string) {
+  const registered = await page.request.post(`${server}/api/auth/register`, { data: { username: "encryption_a", password: accountPassword } });
+  expect(registered.ok()).toBe(true);
+  // 首次登录自动打开欢迎文档，先完成引导，避免覆盖刚创建的笔记。
+  const { token } = await registered.json();
+  const welcome = await page.request.post(`${server}/api/onboarding/welcome`, { headers: { Authorization: `Bearer ${token}` } });
+  expect(welcome.ok()).toBe(true);
+  await login(page, "encryption_a", server);
+}
 
 async function login(page: Page, username: string, server: string) {
   await page.getByRole("textbox", { name: "服务器地址", exact: true }).fill(new URL(server).host);
@@ -25,9 +35,7 @@ async function switchAccount(page: Page, username: string) {
 for (const format of ["markdown", "tiptap-json"]) {
 test(`full AppShell autosaves encrypted ${format}, persists on background and clears its session on ${format === "markdown" ? "logout" : "account switch"}`, async ({ product }) => {
   const { page, server, app } = product;
-  const registered = await page.request.post(`${server}/api/auth/register`, { data: { username: "encryption_a", password: accountPassword } });
-  expect(registered.ok()).toBe(true);
-  await login(page, "encryption_a", server);
+  await registerAndLogin(page, server);
   if (format === "tiptap-json") {
     const response = await page.request.post(`${server}/api/auth/register`, { data: { username: "encryption_b", password: accountPassword } });
     expect(response.ok()).toBe(true); const account = await response.json();
@@ -37,6 +45,7 @@ test(`full AppShell autosaves encrypted ${format}, persists on background and cl
     }), { server, account })).toMatchObject({ ok: true });
   }
   await page.getByRole("button", { name: "在根目录新建", exact: true }).click();
+  await page.getByRole("button", { name: "更多类型", exact: true }).click();
   await page.getByRole("menuitem", { name: "加密笔记", exact: true }).click();
   await page.getByLabel("加密笔记标题", { exact: true }).fill("Public encrypted product note");
   await page.getByLabel("加密笔记格式", { exact: true }).selectOption(format);
@@ -44,6 +53,7 @@ test(`full AppShell autosaves encrypted ${format}, persists on background and cl
   await page.getByLabel("确认密码", { exact: true }).fill(passphrase);
   await page.getByRole("button", { name: "创建", exact: true }).click();
   async function unlock() {
+    await expect(page.getByRole("button", { name: "解锁", exact: true })).toBeVisible();
     await page.getByLabel("密码", { exact: true }).fill(passphrase);
     await page.getByRole("button", { name: "解锁", exact: true }).click();
   }
@@ -84,9 +94,7 @@ test(`full AppShell autosaves encrypted ${format}, persists on background and cl
 for (const format of ["markdown", "tiptap-json"]) {
 test(`full ${format} region editor clears unsaved plaintext on a real cross-window logout`, async ({ product }) => {
   const { page, app, server, directory } = product;
-  const registered = await page.request.post(`${server}/api/auth/register`, { data: { username: "encryption_a", password: accountPassword } });
-  expect(registered.ok()).toBe(true);
-  await login(page, "encryption_a", server);
+  await registerAndLogin(page, server);
   await page.getByRole("button", { name: "在根目录新建", exact: true }).click();
   await page.getByRole("menuitem", { name: format === "markdown" ? "Markdown 文档" : "富文本文档", exact: true }).click();
   await page.getByLabel("新内容名称", { exact: true }).fill("Public region product note");
@@ -136,6 +144,7 @@ test(`full ${format} region editor clears unsaved plaintext on a real cross-wind
   await page.getByText("Public region product note", { exact: true }).first().click();
   if (format === "tiptap-json") await expect(main).toBeVisible();
   else await expect(page.getByRole("button", { name: "源码", exact: true })).toBeVisible();
+  await useSavedRegionNote(page);
   await viewRegion();
   await expect(page.getByLabel("区域临时正文", { exact: true })).toHaveValue(plaintext);
   await page.getByRole("button", { name: "关闭", exact: true }).click();

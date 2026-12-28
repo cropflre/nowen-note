@@ -1,4 +1,4 @@
-import { test, expect, forbidden } from "./encrypted-notes-app-test";
+import { test, expect, forbidden, useSavedRegionNote } from "./encrypted-notes-app-test";
 import type { Page } from "@playwright/test";
 
 const plaintext = `${forbidden[0]} embedded saved`;
@@ -13,6 +13,7 @@ for (const format of ["markdown", "tiptap-json"]) {
   test(`embedded ${format} whole note saves on background and survives process restart with ciphertext`, async ({ product }) => {
     let page = product.page;
     await page.getByRole("button", { name: "在根目录新建", exact: true }).click();
+    await page.getByRole("button", { name: "更多类型", exact: true }).click();
     await page.getByRole("menuitem", { name: "加密笔记", exact: true }).click();
     await page.getByLabel("加密笔记标题", { exact: true }).fill("Public embedded encrypted note");
     await page.getByLabel("加密笔记格式", { exact: true }).selectOption(format);
@@ -27,7 +28,7 @@ for (const format of ["markdown", "tiptap-json"]) {
     await editor.fill(`${forbidden[0]} embedded unsaved`);
     await product.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((window: { webContents: { getURL(): string } }) => window.webContents.getURL().includes("/frontend/dist/index.html"))!.hide());
     await expect(editor).toHaveCount(0);
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "加密笔记", exact: true }).getByRole("status")).toHaveCount(0);
     await product.app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows().find((window: { webContents: { getURL(): string } }) => window.webContents.getURL().includes("/frontend/dist/index.html"))!; window.show(); window.focus(); });
     page = await product.restart();
     await page.getByText("Public embedded encrypted note", { exact: true }).first().click();
@@ -84,6 +85,7 @@ for (const format of ["markdown", "tiptap-json"]) {
     await expect(page.getByLabel("区域临时正文", { exact: true })).toHaveCount(0);
     if (format === "tiptap-json") await expect(page.locator(".tiptap").first()).toBeVisible();
     else await expect(page.getByRole("button", { name: "源码", exact: true })).toBeVisible();
+    await useSavedRegionNote(page);
     await viewRegion();
     await expect(page.getByLabel("区域临时正文", { exact: true })).toHaveValue(plaintext);
     await page.getByRole("button", { name: "关闭", exact: true }).click();

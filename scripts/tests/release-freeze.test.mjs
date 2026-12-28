@@ -11,23 +11,23 @@ const root = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const read = path => readFile(resolve(root, path), 'utf8');
 const json = async path => JSON.parse(await read(path));
 
-test('v1.6.0 root and backend package/lock versions are identical', async () => {
+test('v1.6.7 root and backend package/lock versions are identical', async () => {
   for (const prefix of ['', 'backend/']) {
     const pkg = await json(prefix + 'package.json');
     const lock = await json(prefix + 'package-lock.json');
-    assert.equal(pkg.version, '1.6.0', prefix + 'package.json');
+    assert.equal(pkg.version, '1.6.7', prefix + 'package.json');
     assert.equal(lock.version, pkg.version);
     assert.equal(lock.packages[''].version, pkg.version);
     assert.deepEqual(lock.packages[''].engines, pkg.engines);
   }
 });
 
-test('Android identity and versionCode advance beyond released v1.5.5', async () => {
+test('Android identity and versionCode advance beyond released v1.6.6', async () => {
   const gradle = await read('frontend/android/app/build.gradle');
   assert.match(gradle, /applicationId\s+"com\.nowen\.note"/);
-  assert.equal(gradle.match(/versionName\s+"([^"]+)"/)?.[1], '1.6.0');
+  assert.equal(gradle.match(/versionName\s+"([^"]+)"/)?.[1], '1.6.7');
   const code = Number(gradle.match(/versionCode\s+(\d+)/)?.[1]);
-  assert.ok(Number.isSafeInteger(code) && code > 10511, 'must exceed published v1.5.5 code 10511');
+  assert.ok(Number.isSafeInteger(code) && code > 10607, 'must exceed published v1.6.6 code 10607');
 });
 
 test('source Xcode build configurations carry v1.6.0 defaults', async () => {

@@ -15,7 +15,10 @@ app.setPath("userData", path.join(directory, "profile"));
 app.setPath("sessionData", path.join(directory, "profile"));
 fs.mkdirSync(path.join(directory, "profile", "nowen-data"), { recursive: true });
 const settings = path.join(directory, "profile", "nowen-data", "settings.json");
-if (!fs.existsSync(settings)) fs.writeFileSync(settings, JSON.stringify({ mode: full ? "full" : "lite", remoteUrl: target?.origin || "" }));
+// Match switchToLite: the remote fixture must stay on the isolated server, not start a legacy local migration.
+if (!fs.existsSync(settings)) fs.writeFileSync(settings, JSON.stringify(full
+  ? { mode: "full", remoteUrl: "" }
+  : { mode: "lite", remoteUrl: target.origin, directRemote: true, runtime: "remote", liteMigrationStatus: "none", activeSyncProfileId: null }));
 if (full) {
   process.env.DISABLE_MDNS = "1";
   process.env.BACKUP_AUTO_ENABLED = "false";
