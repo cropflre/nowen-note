@@ -105,7 +105,7 @@ async function androidStage() {
     "application-label-en:'NowenNote'",
     "application-label-zh:'弄文笔记'",
     "application-label-zh-CN:'弄文笔记'",
-    "application-label-zh-Hant:'弄文笔记'",
+    "application-label-zh-Hant:'弄文筆記'",
   ]) {
     if (!badgingLines.has(label)) {
       throw Error(`Android APK 中英文应用名称配置不完整：缺少 ${label}`);

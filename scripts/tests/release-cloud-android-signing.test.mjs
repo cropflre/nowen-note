@@ -87,7 +87,11 @@ test("Android staging uses the installed pinned SDK even when a newer SDK is pre
   const command = (file, body) => { fs.mkdirSync(path.dirname(file), { recursive:true }); fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode:0o700 }); };
   command(path.join(sdk, "build-tools/37.0.0/apksigner"), "exit 99");
   command(path.join(sdk, "build-tools/36.0.0/apksigner"), 'if [ "$2" = "--print-certs" ]; then echo "Signer #1 certificate SHA-256 digest: $FIXTURE_CERT"; fi');
-  command(path.join(sdk, "build-tools/36.0.0/aapt"), 'printf "%s\\n" "package: name=\'com.nowen.note\' versionCode=\'10510\' versionName=\'1.5.4\'" "application-label:\'NowenNote\'" "application-label-en:\'NowenNote\'" "application-label-zh:\'弄文笔记\'" "application-label-zh-CN:\'弄文笔记\'" "application-label-zh-Hant:\'弄文笔记\'"');
+  const setLabels = (traditionalName) => command(
+    path.join(sdk, "build-tools/36.0.0/aapt"),
+    `printf "%s\\n" "package: name='com.nowen.note' versionCode='10510' versionName='1.5.4'" "application-label:'NowenNote'" "application-label-en:'NowenNote'" "application-label-zh:'弄文笔记'" "application-label-zh-CN:'弄文笔记'" "application-label-zh-Hant:'${traditionalName}'"`,
+  );
+  setLabels("弄文筆記");
   command(path.join(bin, "jarsigner"), "echo 'jar verified.'");
   const gitDirectory = execFileSync("git", ["-C", repository, "rev-parse", "--absolute-git-dir"], { encoding: "utf8" }).trim();
   const run = certificate => spawnSync(process.execPath, [fileURLToPath(new URL("../release-cloud-ci.mjs", import.meta.url)), "android-stage"], {
@@ -113,6 +117,12 @@ test("Android staging uses the installed pinned SDK even when a newer SDK is pre
   const rejected = run("cd".repeat(32));
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stderr, /does not match NOWEN_ANDROID_CERT_SHA256/);
+  assert.ok(!fs.existsSync(path.join(directory, "release-android")));
+
+  setLabels("弄文笔记");
+  const wrongTraditionalLabel = run(fingerprint);
+  assert.notEqual(wrongTraditionalLabel.status, 0);
+  assert.match(wrongTraditionalLabel.stderr, /application-label-zh-Hant:'弄文筆記'/);
   assert.ok(!fs.existsSync(path.join(directory, "release-android")));
 
   command(path.join(sdk, "build-tools/36.0.0/aapt"), 'printf "%s\\n" "package: name=\'com.nowen.note\' versionCode=\'10510\' versionName=\'1.5.4\'" "application-label:\'NowenNote\'" "application-label-en:\'NowenNote\'"');
