@@ -35,3 +35,9 @@ npm run deploy -- --secrets-file /path/to/protected/deploy-secrets.env
 - 全文搜索在 Workers 中的字面匹配只折叠 ASCII 大小写；FTS 索引不受影响。
 - 普通附件上传请求最多 8 MiB，包含 multipart 表单开销。附件读写复用现有的权限校验，缩略图和需要原生工具转码的预览可能降级。
 - 免费部署停用外部 AI 调用和日历对象存储导出。其他 Cloudflare 项目的费用由对应产品的用量决定。
+
+## 官方演示站专属设置
+
+仅在 `NOWEN_CLOUDFLARE_DEMO=1` 时启用每日北京时间 00:00 重置（UTC `0 16 * * *`）。旧 demo 登录失效，重新登录取得空白账号；事务检测跨账号级联变化并拒绝，不提供公开重置 HTTP 接口。附件对象字节保留，避免误删其他账号复用的存储。线上只更新 Worker 版本且保留原静态资源、数据库绑定和密钥。
+
+本地合成测试：`cd tools/cloudflare-storage-check && npm ci && node demo-reset.test.mjs`（使用 Miniflare 模拟 DO，不连接线上数据）。

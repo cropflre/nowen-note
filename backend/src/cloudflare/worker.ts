@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { storageQuotaResponse } from "./storageQuota";
 import { createDurableAttachmentStorage } from "./attachment-do";
 import { setRuntimeAttachmentStorage } from "../services/attachment-runtime-storage";
 export { AttachmentDO } from "./attachment-do";
@@ -14,7 +15,9 @@ interface Env {
   NOWEN: DurableObjectNamespace;
   ASSETS: Fetcher;
   ATTACHMENTS: DurableObjectNamespace;
+  CF_VERSION_METADATA?: { id: string };
   ADMIN_PASSWORD?: string;
+  NOWEN_CLOUDFLARE_DEMO?: string;
 }
 
 function randomSecret(): string {
@@ -26,6 +29,7 @@ function randomSecret(): string {
 
 export class NowenDO extends DurableObject<Env> {
   private app?: { fetch(request: Request): Response | Promise<Response> };
+  private resetDemo?: (day: string) => unknown;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -44,27 +48,56 @@ export class NowenDO extends DurableObject<Env> {
       processEnv.NODE_ENV = "production";
       processEnv.NOWEN_APP_VERSION = __NOWEN_WORKER_VERSION__;
       processEnv.ADMIN_PASSWORD = env.ADMIN_PASSWORD;
+      processEnv.NOWEN_CLOUDFLARE_DEMO = env.NOWEN_CLOUDFLARE_DEMO === "1" ? "1" : "0";
       await import("./preload");
       setRuntimeAttachmentStorage(createDurableAttachmentStorage(env.ATTACHMENTS));
       const { bootWorkerRuntime, fetchApp } = await import("./app");
-      const app = bootWorkerRuntime(ctx.storage);
+      const app = bootWorkerRuntime(ctx.storage, env.CF_VERSION_METADATA?.id);
       this.app = { fetch: request => fetchApp(app, request) };
+      if (env.NOWEN_CLOUDFLARE_DEMO === "1") {
+        const { resetDemoAccount } = await import("./demoReset");
+        this.resetDemo = day => resetDemoAccount(ctx.storage, day);
+      }
     });
   }
 
   fetch(request: Request): Response | Promise<Response> {
     return this.app!.fetch(request);
   }
+
+  // Durable Object RPC only: no publicly reachable HTTP reset route.
+  async resetDailyDemo(day: string): Promise<unknown> {
+    if (!this.resetDemo) throw new Error("Demo reset is disabled");
+    return this.resetDemo(day);
+  }
 }
 
 export default {
-  fetch(request: Request, env: Env): Response | Promise<Response> {
+  async scheduled(controller: { scheduledTime: number }, env: Env): Promise<void> {
+    if (env.NOWEN_CLOUDFLARE_DEMO !== "1") return;
+    // Asia/Shanghai has no DST. The day marker makes duplicate deliveries idempotent.
+    const day = new Date(controller.scheduledTime + 8 * 3600_000).toISOString().slice(0, 10);
+    const stub = env.NOWEN.get(env.NOWEN.idFromName("main")) as unknown as { resetDailyDemo(day: string): Promise<unknown> };
+    const result = await stub.resetDailyDemo(day);
+    console.log("[demo-reset]", JSON.stringify(result));
+  },
+  async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url);
     if (pathname === "/ws") {
       return Response.json({ code: "REALTIME_UNAVAILABLE" }, { status: 501 });
     }
     if (pathname.startsWith("/api/")) {
-      return env.NOWEN.get(env.NOWEN.idFromName("main")).fetch(request);
+      // HEAD 只测网络连通性，不为定时探活唤醒数据库。GET 仍验证后端启动。
+      if (pathname === "/api/health" && request.method === "HEAD") {
+        return new Response(null, { headers: { "Cache-Control": "no-store" } });
+      }
+      try {
+        return await env.NOWEN.get(env.NOWEN.idFromName("main")).fetch(request);
+      } catch (error) {
+        const unavailable = storageQuotaResponse(error);
+        if (unavailable) return unavailable;
+        throw error;
+      }
     }
     return env.ASSETS.fetch(request);
   },
