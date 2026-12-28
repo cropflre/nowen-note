@@ -13,7 +13,8 @@ vi.mock("@/hooks/useSiteSettings", () => ({
 }));
 vi.mock("@/hooks/useCapacitor", () => ({ useKeyboardLayout: () => {} }));
 vi.mock("@/hooks/useKeyboardVisible", () => ({ useKeyboardVisible: () => ({ height: 0 }) }));
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/api")>(),
   clearServerUrl: vi.fn(),
   fetchRegisterConfig: vi.fn(),
   getServerUrl: vi.fn(),

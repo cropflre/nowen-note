@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "../LoginPage";
 
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let mockIcpBeian = "";
 
@@ -33,7 +33,8 @@ vi.mock("@/hooks/useKeyboardVisible", () => ({
   useKeyboardVisible: () => ({ height: 0 }),
 }));
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/api")>(),
   clearServerUrl: vi.fn(),
   fetchRegisterConfig: vi.fn(async () => ({ allowRegistration: true, hasUsers: true })),
   getServerUrl: vi.fn(() => ""),
@@ -58,8 +59,8 @@ describe("LoginPage ICP 备案号", () => {
 
   beforeEach(() => {
     mockIcpBeian = "";
-    delete (window as any).nowenDesktop;
-    delete (window as any).Capacitor;
+    vi.stubGlobal("nowenDesktop", undefined);
+    vi.stubGlobal("Capacitor", undefined);
     localStorage.clear();
   });
 
@@ -70,6 +71,7 @@ describe("LoginPage ICP 备案号", () => {
     }
     document.body.innerHTML = "";
     localStorage.clear();
+    vi.unstubAllGlobals();
     vi.clearAllMocks();
   });
 
@@ -104,10 +106,10 @@ describe("LoginPage ICP 备案号", () => {
 
   it("移动端原生客户端运行时不展示备案号", async () => {
     mockIcpBeian = "粤ICP备12345678号-1";
-    (window as any).Capacitor = {
+    vi.stubGlobal("Capacitor", {
       isNativePlatform: () => true,
       platform: "android",
-    };
+    });
 
     const rendered = await renderLoginPage();
     root = rendered.root;
@@ -117,7 +119,7 @@ describe("LoginPage ICP 备案号", () => {
 
   it("Electron 桌面端登录页仍展示备案号", async () => {
     mockIcpBeian = "粤ICP备12345678号-1";
-    (window as any).nowenDesktop = { isDesktop: true };
+    vi.stubGlobal("nowenDesktop", { isDesktop: true });
 
     const rendered = await renderLoginPage();
     root = rendered.root;

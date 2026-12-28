@@ -8,7 +8,8 @@ const mocks = vi.hoisted(() => ({ switchAccount: vi.fn(), toastError: vi.fn(), r
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@/lib/accountLoginSwitch", () => ({ switchAccountLogin: mocks.switchAccount }));
 vi.mock("@/lib/toast", () => ({ toast: { error: mocks.toastError } }));
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/api")>(),
   getServerUrl: () => "https://current.example.com",
   setServerUrl: vi.fn(), testServerConnection: vi.fn(), broadcastLogout: vi.fn(),
 }));
