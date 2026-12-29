@@ -274,7 +274,8 @@ export class NativeLocalRepository implements LocalRepository {
   }
 
   async listTagsForWorkspace(workspaceId?:string):Promise<Tag[]> {
-    return this.listTags(this.scopeFromWorkspace(workspaceId).scopeKey);
+    const tags = await this.listTags(this.scopeFromWorkspace(workspaceId).scopeKey);
+    return tags.filter(tag => (tag.noteCount ?? 0) > 0);
   }
 
   async listNotesWithTags(tagIds:string[],workspaceId?:string,limit?:number):Promise<NoteListItem[]> {
@@ -1055,7 +1056,8 @@ export class NativeLocalRepository implements LocalRepository {
   private async listTags(requestedScopeKey?:string): Promise<Tag[]> {
     const scopeKey=requestedScopeKey||this.scope().scopeKey;
     return await this.db.query<Tag>(`SELECT t.*,
-      (SELECT COUNT(*) FROM note_tags nt WHERE nt.scopeKey=t.scopeKey AND nt.tagId=t.id) AS noteCount
+      (SELECT COUNT(*) FROM note_tags nt JOIN notes n ON n.scopeKey=nt.scopeKey AND n.id=nt.noteId
+       WHERE nt.scopeKey=t.scopeKey AND nt.tagId=t.id AND n.isTrashed=0) AS noteCount
       FROM tags t WHERE t.scopeKey=? ORDER BY t.name`, [scopeKey]);
   }
 

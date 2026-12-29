@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import Database from "better-sqlite3";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -18,6 +19,17 @@ const {
 } = await import("../src/services/noteTransfer.js");
 const { getAttachmentsDir } = await import("../src/services/attachment-storage.js");
 
+const { tagsRepository } = await import("../src/repositories/tagsRepository.js");
+const { noteTagsRepository } = await import("../src/repositories/noteTagsRepository.js");
+const { applyMutation } = await import("../src/sync/apply.js");
+const { applyRemoteChanges } = await import("../src/sync/applyLocal.js");
+const { assertSyncMutationAccess, resolveAuthorizedScope } = await import("../src/sync/scope.js");
+const { coalesceMutations } = await import("../src/sync/push.js");
+const { listPendingMutationBatch } = await import("../src/sync/outbox.js");
+const { createProfile, switchActiveProfile } = await import("../src/sync/profile.js");
+const { ensureDevice } = await import("../src/sync/device.js");
+const { ensureNormalizedSearchFts } = await import("../src/lib/searchIndex.js");
+
 const db = getDb();
 initAuditTables();
 
@@ -28,6 +40,8 @@ const ATTACHMENT = "11111111-1111-4111-8111-111111111111";
 function resetDb() {
   db.pragma("foreign_keys = OFF");
   for (const table of [
+    "sync_outbox",
+    "sync_profiles",
     "audit_logs",
     "note_links",
     "attachment_references",
@@ -194,6 +208,10 @@ test("moves a team note to personal only after the target copy verifies", async 
   seedNotebook("personal", "u1", null);
   seedNote({ id: "team-note", userId: "u1", workspaceId: "w1", notebookId: "source", version: 7 });
 
+  db.exec(`
+    INSERT INTO tags (id,userId,workspaceId,name) VALUES ('team-tag','u1','w1','团队标签');
+    INSERT INTO note_tags (noteId, tagId) VALUES ('team-note','team-tag');
+  `);
   const preview = await previewNoteTransfer({
     actorUserId: "u1",
     sourceNoteIds: ["team-note"],
@@ -221,6 +239,10 @@ test("moves a team note to personal only after the target copy verifies", async 
   assert.equal(target.workspaceId, null);
   assert.equal(target.notebookId, "personal");
   assert.equal(target.isTrashed, 0);
+  const [personal] = noteTagsRepository.listTagsByNoteId(result.items[0].targetNoteId);
+  assert.equal(personal.workspaceId, null);
+  assert.equal(personal.name, "团队标签");
+  assert.deepEqual(tagsRepository.listByUser("u1", "w1"), []);
 });
 
 test("blocks move when an attachment object is missing and leaves the source untouched", async () => {
@@ -257,4 +279,116 @@ test("blocks move when an attachment object is missing and leaves the source unt
   );
   assert.equal((db.prepare("SELECT isTrashed FROM notes WHERE id = 'n1'").get() as any).isTrashed, 0);
   assert.equal((db.prepare("SELECT COUNT(*) AS c FROM notes WHERE notebookId = 'target'").get() as any).c, 0);
+});
+
+function seedTaggedMove() {
+  seedUser("u1");
+  seedWorkspace("w1", "u1");
+  seedNotebook("personal", "u1", null);
+  seedNotebook("target", "u1", "w1");
+  seedNote({ id: NOTE_ONE, userId: "u1", workspaceId: null, notebookId: "personal", content: "移动正文" });
+  db.prepare("INSERT INTO tags (id,userId,name,color) VALUES ('personal-tag','u1','Test','#123456')").run();
+  db.prepare("INSERT INTO note_tags (noteId,tagId) VALUES (?,'personal-tag')").run(NOTE_ONE);
+  return {
+    actorUserId: "u1", sourceNoteIds: [NOTE_ONE], targetWorkspaceId: "w1",
+    targetNotebookId: "target", mode: "move" as const, includeTags: true,
+  };
+}
+
+test("DCC-007: 移动后原标签不计回收站和跨空间误绑，恢复后重新计入", async () => {
+  const input = seedTaggedMove();
+  const result = await executeNoteTransfer({ ...input, includeTags: false });
+  const targetId = result.items[0].targetNoteId;
+  assert.deepEqual(noteTagsRepository.listTagsByNoteId(targetId), []);
+  assert.deepEqual(tagsRepository.listByUser("u1"), []);
+  assert.equal(tagsRepository.listByUser("u1", null, true)[0].noteCount, 0);
+  // 模拟旧版本误绑，仍不能为个人空间增加计数。
+  db.prepare("INSERT INTO note_tags (noteId,tagId) VALUES (?,'personal-tag')").run(targetId);
+  assert.equal(tagsRepository.getByIdWithCount("personal-tag")?.noteCount, 0);
+  assert.deepEqual(await tagsRepository.listByUserAsync("u1"), []);
+  db.prepare("UPDATE notes SET isTrashed=0, trashedAt=NULL WHERE id=?").run(NOTE_ONE);
+  assert.equal(tagsRepository.listByUser("u1")[0].noteCount, 1);
+  assert.equal((await tagsRepository.getByIdWithCountAsync("personal-tag"))?.noteCount, 1);
+});
+
+test("DCC-006: 移动复用目标空间其他成员的同名标签并保留颜色", async () => {
+  const input = seedTaggedMove();
+  seedUser("u2");
+  db.exec(`
+    INSERT INTO workspace_members (workspaceId,userId,role) VALUES ('w1','u2','editor');
+    INSERT INTO tags (id,userId,workspaceId,name,color) VALUES ('existing','u2','w1',' test ','#abcdef');
+  `);
+  const result = await executeNoteTransfer(input);
+  assert.equal(result.copiedTagCount, 0);
+  assert.deepEqual(noteTagsRepository.listNoteIdsByTagFilter(["existing"]), [result.items[0].targetNoteId]);
+  assert.equal(tagsRepository.listByUser("u1", "w1")[0].color, "#abcdef");
+  assert.deepEqual(tagsRepository.listByUser("u1"), []);
+});
+
+test("DCC-006: 禁止转移不属于源账号的个人标签", async () => {
+  const input = seedTaggedMove();
+  seedUser("u2");
+  db.exec("UPDATE tags SET userId='u2' WHERE id='personal-tag'");
+  await assert.rejects(executeNoteTransfer(input), { code: "SOURCE_TAG_FORBIDDEN", status: 403 });
+  assert.deepEqual(tagsRepository.listByUser("u1", "w1", true), []);
+  assert.equal(db.prepare("SELECT isTrashed FROM notes WHERE id=?").pluck().get(NOTE_ONE), 0);
+});
+
+test("DCC-002: 带标签移动先入队目标标签再入队关联，服务端接受并能按标签读取正文", async (t) => {
+  const input = seedTaggedMove();
+  const serverPath = path.join(tempDir, "server.db");
+  await db.backup(serverPath);
+  const server = new Database(serverPath);
+  t.after(() => server.close());
+  ensureNormalizedSearchFts(server);
+  const replicaPath = path.join(tempDir, "replica.db");
+  await db.backup(replicaPath);
+  const replica = new Database(replicaPath);
+  t.after(() => replica.close());
+  ensureNormalizedSearchFts(replica);
+  server.exec("DELETE FROM sync_changes_v2");
+  const profile = createProfile(db, { name: "测试", serverUrl: "http://sync.test" });
+  switchActiveProfile(db, profile.id);
+  db.prepare("UPDATE sync_profiles SET bootstrapStatus='ready',localUserId='u1' WHERE id=?").run(profile.id);
+  const device = ensureDevice(db, { profileId: profile.id, platform: "win32" });
+
+  const result = await executeNoteTransfer(input);
+  const targetId = result.items[0].targetNoteId;
+  const scope = resolveAuthorizedScope(server, "u1", "workspace:w1", "write");
+  const rows = coalesceMutations(listPendingMutationBatch(db, 100, profile.id, scope.scopeKey, false));
+  for (const row of rows) {
+    if (row.entityType === "knowledge_tree_node" || row.entityType === "attachment_organization") continue;
+    assertSyncMutationAccess(server, "u1", scope, { ...row, entityType: row.entityType });
+    const ack = server.transaction(() => applyMutation(server, {
+      ...row, userId: "u1", workspaceId: scope.workspaceId, deviceId: device.id,
+    }))();
+    assert.equal(ack.status, "applied");
+  }
+  assert.deepEqual(rows.map(row => row.entityType), ["note", "tag", "note_tag"]);
+  const [tag] = tagsRepository.listByUser("u1", "w1");
+  assert.equal(tag.noteCount, 1);
+  assert.equal(result.copiedTagCount, 1);
+  assert.deepEqual(noteTagsRepository.listNoteIdsByTagFilter([tag.id]), [targetId]);
+  const feed = server.prepare(`
+    SELECT entityType,entityId,operation FROM sync_changes_v2
+    WHERE workspaceId='w1' AND entityType IN ('note','tag','note_tag') ORDER BY sequence
+  `).all() as Array<{ entityType: "note" | "tag" | "note_tag"; entityId: string; operation: "upsert" }>;
+  const changes = feed.map(item => {
+    if (item.entityType === "note_tag") return item;
+    const table = item.entityType === "note" ? "notes" : "tags";
+    return { ...item, payload: server.prepare(`SELECT * FROM ${table} WHERE id=?`).get(item.entityId) as Record<string, unknown> };
+  });
+  const applied = applyRemoteChanges(replica, changes, { userId: "u1", workspaceId: "w1" });
+  assert.deepEqual(applied.pendingConflicts, []);
+  for (const target of [server, replica]) {
+    assert.deepEqual(target.prepare(`
+      SELECT n.id, n.content, t.name, t.color FROM notes n
+      JOIN note_tags nt ON nt.noteId=n.id JOIN tags t ON t.id=nt.tagId
+      WHERE t.id=? AND n.workspaceId='w1' AND t.workspaceId=n.workspaceId
+    `).all(tag.id), [{ id: targetId, content: "移动正文", name: "Test", color: "#123456" }]);
+  }
+  assert.throws(() => applyMutation(server, {
+    userId: "u1", workspaceId: "w1", deviceId: device.id, mutationId: "wrong-scope",
+    entityType: "note_tag", entityId: targetId + ":personal-tag", operation: "upsert",
+  }), { code: "MISSING_DEPENDENCY" });
 });

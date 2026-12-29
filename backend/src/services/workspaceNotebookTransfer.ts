@@ -8,6 +8,7 @@ import { syncReferences as syncAttachmentReferences } from "../lib/attachmentRef
 import { listLockedFolderNodeIds } from "../lib/knowledgeTreePasswordAccess";
 import { syncNoteLinks } from "../lib/noteLinks";
 import { ensureAttachmentsDir, getAttachmentsDir, getUploadMonthPath } from "./attachment-storage";
+import { ensureScopedTag } from "./tagScope.js";
 import { logAudit } from "./audit";
 
 type TransferStatus = 400 | 403 | 404 | 409 | 500;
@@ -409,43 +410,24 @@ export function copyPersonalNotebookToWorkspace(input: CopyPersonalNotebookInput
           .prepare(`SELECT noteId, tagId FROM note_tags WHERE noteId IN (${notePlaceholders})`)
           .all(...oldNoteIds) as Array<{ noteId: string; tagId: string }>;
         const oldTagIds = Array.from(new Set(noteTags.map((nt) => nt.tagId)));
-        const selectTargetTag = db.prepare(
-          "SELECT * FROM tags WHERE userId = ? AND name = ? AND workspaceId = ? LIMIT 1",
-        );
-        const selectPersonalTargetTag = db.prepare(
-          "SELECT * FROM tags WHERE userId = ? AND name = ? AND workspaceId IS NULL LIMIT 1",
-        );
-        const selectAnyTagByName = db.prepare("SELECT * FROM tags WHERE userId = ? AND name = ? LIMIT 1");
-        const insertTag = db.prepare(
-          "INSERT INTO tags (id, userId, workspaceId, name, color) VALUES (?, ?, ?, ?, ?)",
-        );
-
         if (oldTagIds.length > 0) {
           const tagPlaceholders = oldTagIds.map(() => "?").join(",");
           const tags = db
             .prepare(`SELECT * FROM tags WHERE id IN (${tagPlaceholders})`)
             .all(...oldTagIds) as TagRow[];
           for (const tag of tags) {
-            let targetTag = targetWorkspaceId
-              ? (selectTargetTag.get(actorUserId, tag.name, targetWorkspaceId) as TagRow | undefined)
-              : (selectPersonalTargetTag.get(actorUserId, tag.name) as TagRow | undefined);
-            if (!targetTag && targetWorkspaceId) {
-              targetTag = selectPersonalTargetTag.get(actorUserId, tag.name) as TagRow | undefined;
-              if (targetTag) warnings.push(`tag_reused_due_unique_constraint:${tag.name}`);
+            if (tag.workspaceId !== null || tag.userId !== actorUserId) {
+              fail(403, "SOURCE_TAG_FORBIDDEN", "标签归属与源空间不一致，请先核对标签或取消携带标签");
             }
-            if (!targetTag) {
-              const newTagId = uuid();
-              try {
-                insertTag.run(newTagId, actorUserId, targetWorkspaceId, tag.name, tag.color || "#58a6ff");
-                targetTag = { ...tag, id: newTagId, userId: actorUserId, workspaceId: targetWorkspaceId };
-                tagCount++;
-              } catch (error) {
-                targetTag = selectAnyTagByName.get(actorUserId, tag.name) as TagRow | undefined;
-                if (!targetTag) throw error;
-                warnings.push(`tag_reused_due_unique_constraint:${tag.name}`);
-              }
-            }
-            tagIdMap.set(tag.id, targetTag.id);
+            const target = ensureScopedTag(db, {
+              id: uuid(),
+              userId: actorUserId,
+              workspaceId: targetWorkspaceId,
+              name: tag.name,
+              color: tag.color || "#58a6ff",
+            });
+            if (target.created) tagCount++;
+            tagIdMap.set(tag.id, target.tag.id);
           }
         }
 

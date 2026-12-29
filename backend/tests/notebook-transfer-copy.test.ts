@@ -227,17 +227,18 @@ test("attachments are copied and content urls are rewritten", () => {
   assert.ok(ref);
 });
 
-test("tags are mapped with existing global tag uniqueness", () => {
+test("DCC-006: 复制笔记本时目标空间创建独立标签", () => {
   seedUsersAndWorkspaces("editor");
   seedPersonalNotebookTree();
   getDb().prepare("INSERT INTO tags (id, userId, workspaceId, name, color) VALUES (?, ?, NULL, ?, ?)").run("tag-old", USER, "Important", "#f00");
   getDb().prepare("INSERT INTO note_tags (noteId, tagId) VALUES (?, ?)").run("11111111-1111-1111-1111-111111111111", "tag-old");
 
   const result = copy();
-  assert.equal(result.tagCount, 0);
-  assert.deepEqual(result.warnings, ["tag_reused_due_unique_constraint:Important"]);
-  const tag = getDb().prepare("SELECT * FROM tags WHERE workspaceId IS NULL AND name = ?").get("Important") as any;
-  assert.ok(tag);
+  assert.equal(result.tagCount, 1);
+  assert.deepEqual(result.warnings, []);
+  const tag = getDb().prepare("SELECT * FROM tags WHERE workspaceId = ? AND name = ?").get(WS, "Important") as any;
+  assert.notEqual(tag.id, "tag-old");
+  assert.equal(tag.color, "#f00");
   const binding = getDb()
     .prepare(`SELECT nt.* FROM note_tags nt JOIN notes n ON n.id = nt.noteId WHERE n.workspaceId = ? AND nt.tagId = ?`)
     .get(WS, tag.id);

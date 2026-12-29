@@ -403,6 +403,17 @@ describe("native note list bridge payloads", () => {
     expect((await repository.notes.list({ limit:2,offset:2 })).map((note) => note.id)).toEqual(notes.slice(2,4).map((note) => note.id));
   });
 
+  it("DCC-007: 本机标签计数排除回收站，保留原关联供恢复", async () => {
+    await insertNote("moved");
+    await db.run("INSERT INTO tags (id,userId,name,createdAt,updatedAt) VALUES ('a','user','测试','now','now')");
+    await db.run("INSERT INTO note_tags (noteId,tagId,createdAt) VALUES ('moved','a','now')");
+    await db.run("UPDATE notes SET isTrashed=1 WHERE id='moved'");
+    expect((await repository.tags.list())[0].noteCount).toBe(0);
+    expect(await repository.listTagsForWorkspace("personal")).toEqual([]);
+    await db.run("UPDATE notes SET isTrashed=0 WHERE id='moved'");
+    expect((await repository.listTagsForWorkspace("personal"))[0].noteCount).toBe(1);
+  });
+
   it("bounds single and multiple tag lists and still requires every selected tag", async () => {
     await insertNote("both", "x".repeat(1_000_000), "y".repeat(50_000));
     await insertNote("one");

@@ -21,6 +21,23 @@ function getAdapter() {
   return new SqliteAdapter(getDb());
 }
 
+// 保留回收站原件的关联以便恢复。旧版转移可能误绑其他空间的标签，计数时同时校验笔记归属。
+const tagCounts = `
+  SELECT t.*, COUNT(n.id) AS noteCount
+  FROM tags t
+  LEFT JOIN note_tags nt ON nt."tagId" = t.id
+  LEFT JOIN notes n ON n.id = nt."noteId" AND n."isTrashed" = 0
+    AND (n."workspaceId" = t."workspaceId"
+      OR (t."workspaceId" IS NULL AND n."workspaceId" IS NULL AND n."userId" = t."userId"))`;
+
+const tagByIdWithCount = `${tagCounts} WHERE t.id = ? GROUP BY t.id`;
+
+function tagListSql(workspaceId: string | null, includeEmpty: boolean) {
+  const scope = workspaceId ? 't."workspaceId" = ?' : 't."userId" = ? AND t."workspaceId" IS NULL';
+  return `${tagCounts} WHERE ${scope} GROUP BY t.id
+    ${includeEmpty ? "" : "HAVING COUNT(n.id) > 0"} ORDER BY t.name ASC`;
+}
+
 export const tagsRepository = {
   /**
    * 列出当前空间的标签 + 笔记数。
@@ -36,44 +53,7 @@ export const tagsRepository = {
     workspaceId: string | null = null,
     includeEmpty: boolean = false,
   ): TagWithCount[] {
-    const db = getDb();
-    const joinType = includeEmpty ? "LEFT JOIN" : "INNER JOIN";
-
-    if (workspaceId) {
-      // 工作区视角：先按 tagId 聚合 note_tags，避免在标签列表查询中逐条回表扫描 notes。
-      return db
-        .prepare(
-          `
-          SELECT t.*, COALESCE(c.noteCount, 0) AS noteCount
-          FROM tags t
-          ${joinType} (
-            SELECT nt."tagId" AS tagId, COUNT(*) AS noteCount
-            FROM note_tags nt
-            GROUP BY nt."tagId"
-          ) c ON c.tagId = t.id
-          WHERE t."workspaceId" = ?
-          ORDER BY t.name ASC
-          `,
-        )
-        .all(workspaceId) as TagWithCount[];
-    } else {
-      // 个人空间：仅看自己的、且 workspaceId IS NULL 的标签
-      return db
-        .prepare(
-          `
-          SELECT t.*, COALESCE(c.noteCount, 0) AS noteCount
-          FROM tags t
-          ${joinType} (
-            SELECT nt."tagId" AS tagId, COUNT(*) AS noteCount
-            FROM note_tags nt
-            GROUP BY nt."tagId"
-          ) c ON c.tagId = t.id
-          WHERE t."userId" = ? AND t."workspaceId" IS NULL
-          ORDER BY t.name ASC
-          `,
-        )
-        .all(userId) as TagWithCount[];
-    }
+    return getDb().prepare(tagListSql(workspaceId, includeEmpty)).all(workspaceId || userId) as TagWithCount[];
   },
 
   /**
@@ -109,16 +89,7 @@ export const tagsRepository = {
    * @returns 标签信息（含笔记数），或 undefined（标签不存在）
    */
   getByIdWithCount(tagId: string): TagWithCount | undefined {
-    const db = getDb();
-    return db
-      .prepare(
-        `
-        SELECT t.*, COUNT(nt."noteId") AS noteCount
-        FROM tags t LEFT JOIN note_tags nt ON t.id = nt."tagId"
-        WHERE t.id = ? GROUP BY t.id
-        `,
-      )
-      .get(tagId) as TagWithCount | undefined;
+    return getDb().prepare(tagByIdWithCount).get(tagId) as TagWithCount | undefined;
   },
 
   /**
@@ -193,34 +164,7 @@ export const tagsRepository = {
     workspaceId: string | null = null,
     includeEmpty: boolean = false,
   ): Promise<TagWithCount[]> {
-    const joinType = includeEmpty ? "LEFT JOIN" : "INNER JOIN";
-    if (workspaceId) {
-      return getAdapter().queryMany<TagWithCount>(
-        `SELECT t.*, COALESCE(c.noteCount, 0) AS noteCount
-         FROM tags t
-         ${joinType} (
-           SELECT nt."tagId" AS tagId, COUNT(*) AS noteCount
-           FROM note_tags nt
-           GROUP BY nt."tagId"
-         ) c ON c.tagId = t.id
-         WHERE t."workspaceId" = ?
-         ORDER BY t.name ASC`,
-        [workspaceId],
-      );
-    } else {
-      return getAdapter().queryMany<TagWithCount>(
-        `SELECT t.*, COALESCE(c.noteCount, 0) AS noteCount
-         FROM tags t
-         ${joinType} (
-           SELECT nt."tagId" AS tagId, COUNT(*) AS noteCount
-           FROM note_tags nt
-           GROUP BY nt."tagId"
-         ) c ON c.tagId = t.id
-         WHERE t."userId" = ? AND t."workspaceId" IS NULL
-         ORDER BY t.name ASC`,
-        [userId],
-      );
-    }
+    return getAdapter().queryMany<TagWithCount>(tagListSql(workspaceId, includeEmpty), [workspaceId || userId]);
   },
 
   async getOwnerAsync(tagId: string): Promise<{ userId: string; workspaceId: string | null } | undefined> {
@@ -235,12 +179,7 @@ export const tagsRepository = {
   },
 
   async getByIdWithCountAsync(tagId: string): Promise<TagWithCount | undefined> {
-    return getAdapter().queryOne<TagWithCount>(
-      `SELECT t.*, COUNT(nt."noteId") AS noteCount
-       FROM tags t LEFT JOIN note_tags nt ON t.id = nt."tagId"
-       WHERE t.id = ? GROUP BY t.id`,
-      [tagId],
-    );
+    return getAdapter().queryOne<TagWithCount>(tagByIdWithCount, [tagId]);
   },
 
   async createAsync(input: {

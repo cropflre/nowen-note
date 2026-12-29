@@ -8,6 +8,7 @@ import {
   resolveNotePermission,
   resolveNotebookPermission,
 } from "../middleware/acl.js";
+import { ensureScopedTag } from "./tagScope.js";
 import { NoteTransferError } from "./noteTransferError.js";
 import { buildFolderPlan, createTransferFolders, applyTransferHierarchy, trashTransferFolders } from "./noteTransferFolders.js";
 import { describeLockedFolder } from "./folderUnlockRequirement.js";
@@ -387,6 +388,10 @@ function analyzeStatic(input: NoteTransferRequest, db = getDb()): TransferAnalys
     warnings.push(`未选择复制附件，${attachments.length} 个附件引用可能在目标空间不可用`);
   }
   const tags = input.includeTags === false ? [] : loadTags(db, ids);
+  if (tags.some(tag => tag.workspaceId !== sourceWorkspaceId
+      || (sourceWorkspaceId === null && tag.userId !== input.actorUserId))) {
+    addBlocker(blockers, "SOURCE_TAG_FORBIDDEN", "标签归属与源空间不一致，请先核对标签或取消携带标签");
+  }
   const noteIdMap = new Map(ids.map((id) => [id.toLowerCase(), crypto.randomUUID()]));
   let internalNoteLinkCount = 0;
   let externalNoteLinkCount = 0;
@@ -518,27 +523,6 @@ function attachmentSignature(rows: AttachmentRow[]): string {
     .join("\n");
 }
 
-function targetTagFor(
-  db: Database.Database,
-  source: TagRow,
-  actorUserId: string,
-  targetWorkspaceId: string | null,
-): { id: string; created: boolean } {
-  const exact = targetWorkspaceId === null
-    ? db.prepare("SELECT id FROM tags WHERE userId = ? AND workspaceId IS NULL AND name = ? COLLATE NOCASE").get(actorUserId, source.name)
-    : db.prepare("SELECT id FROM tags WHERE userId = ? AND workspaceId = ? AND name = ? COLLATE NOCASE").get(actorUserId, targetWorkspaceId, source.name);
-  if (exact && typeof (exact as any).id === "string") return { id: (exact as any).id, created: false };
-
-  // SQLite 旧结构仍有 UNIQUE(userId, name)，同名标签只能在该用户范围内复用。
-  const legacy = db.prepare("SELECT id FROM tags WHERE userId = ? AND name = ? COLLATE NOCASE").get(actorUserId, source.name) as { id: string } | undefined;
-  if (legacy) return { id: legacy.id, created: false };
-
-  const id = crypto.randomUUID();
-  db.prepare("INSERT INTO tags (id, userId, workspaceId, name, color) VALUES (?, ?, ?, ?, ?)")
-    .run(id, actorUserId, targetWorkspaceId, source.name, source.color || "#58a6ff");
-  return { id, created: true };
-}
-
 function noteTagIds(db: Database.Database, noteId: string): string[] {
   return (db.prepare("SELECT tagId FROM note_tags WHERE noteId = ?").all(noteId) as Array<{ tagId: string }>)
     .map((row) => row.tagId);
@@ -628,6 +612,7 @@ export async function executeNoteTransfer(input: NoteTransferRequest): Promise<N
       const { folderPlan } = revalidated;
       const folderIds = folderPlan ? createTransferFolders(db, folderPlan, input) : new Map<string, string>();
       let copiedTagCount = 0;
+      const targetTagIds = new Map<string, string>();
       let sortOrder = folderPlan ? 0 : nextSortOrder(db, input.targetNotebookId);
       const attachmentIdMap = new Map<string, string>();
       for (const item of staged) attachmentIdMap.set(item.source.id.toLowerCase(), item.targetId);
@@ -677,6 +662,19 @@ export async function executeNoteTransfer(input: NoteTransferRequest): Promise<N
         );
       }
 
+      // 先在目标空间按名称查找或创建，确保同步时标签先于关联入队。
+      for (const source of revalidated.tags) {
+        const { tag, created } = ensureScopedTag(db, {
+          id: crypto.randomUUID(),
+          userId: input.actorUserId,
+          workspaceId: revalidated.targetWorkspaceId,
+          name: source.name,
+          color: source.color || "#58a6ff",
+        });
+        targetTagIds.set(source.id, tag.id);
+        if (created) copiedTagCount++;
+      }
+
       for (const note of revalidated.notes) {
         const newId = noteIdMap.get(note.id.toLowerCase())!;
         const linked = rewriteInternalNoteLinks(note.content || "", noteIdMap);
@@ -685,11 +683,9 @@ export async function executeNoteTransfer(input: NoteTransferRequest): Promise<N
 
         if (input.includeTags !== false) {
           for (const sourceTagId of noteTagIds(db, note.id)) {
-            const sourceTag = revalidated.tags.find((tag) => tag.id === sourceTagId);
-            if (!sourceTag) continue;
-            const target = targetTagFor(db, sourceTag, input.actorUserId, revalidated.targetWorkspaceId);
-            db.prepare("INSERT OR IGNORE INTO note_tags (noteId, tagId) VALUES (?, ?)").run(newId, target.id);
-            if (target.created) copiedTagCount += 1;
+            const targetTagId = targetTagIds.get(sourceTagId);
+            if (!targetTagId) throw new NoteTransferError("SOURCE_TAG_MISSING", "源标签缺失，操作已回滚", 409);
+            db.prepare("INSERT OR IGNORE INTO note_tags (noteId, tagId) VALUES (?, ?)").run(newId, targetTagId);
           }
         }
 

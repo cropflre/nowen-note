@@ -159,6 +159,8 @@ function seedFolders() {
   `);
   seedNote(NOTE_ONE, null, "personal", `note://${NOTE_TWO} /api/attachments/${ATTACHMENT}`, 3);
   seedNote(NOTE_TWO, null, "child", "Nested");
+  db.prepare("INSERT INTO tags (id,userId,name) VALUES ('shared','u1','共同标签')").run();
+  db.prepare("INSERT INTO note_tags (noteId,tagId) VALUES (?,'shared'),(?,'shared')").run(NOTE_ONE, NOTE_TWO);
   seedNote("trash", null, "child", "Already trashed");
   db.exec("UPDATE notes SET isTrashed=1 WHERE id='trash'");
   fs.writeFileSync(path.join(getAttachmentsDir(), "nested.txt"), "hello");
@@ -185,6 +187,10 @@ test("DCC-007: folder move preserves nested and empty folders, links and attachm
     expectedFolderRevision: preview.body.folderRevision });
   assert.equal(result.status, 201, JSON.stringify(result.body));
   assert.equal(result.body.copiedNotebookCount, 3);
+  assert.equal(result.body.copiedTagCount, 1);
+  const { tagsRepository } = await import("../src/repositories/tagsRepository.js");
+  assert.deepEqual(tagsRepository.listByUser("u1"), []);
+  assert.deepEqual(tagsRepository.listByUser("u1", "w1").map(tag => [tag.name, tag.noteCount]), [["共同标签", 2]]);
   const target = db.prepare(`SELECT a.id AS root, b.id AS child FROM notebooks a
     JOIN notebooks b ON b.parentId=a.id JOIN notebooks c ON c.parentId=b.id
     WHERE a.workspaceId='w1' AND a.parentId IS NULL AND a.name='Personal' AND b.name='Child' AND c.name='Empty'`).get() as any;
@@ -198,6 +204,7 @@ test("DCC-007: folder move preserves nested and empty folders, links and attachm
   const { restoreKnowledgeNode } = await import("../src/services/knowledgeTreeRestore.js");
   const restored = restoreKnowledgeNode({ db, actorUserId: "u1", nodeId: "notebook:personal" });
   assert.equal(restored.restoredNodeIds.length, 5);
+  assert.equal(tagsRepository.getByIdWithCount("shared")?.noteCount, 2);
   assert.equal(db.prepare("SELECT isTrashed FROM notes WHERE id='trash'").pluck().get(), 1);
 });
 
@@ -258,6 +265,8 @@ test("a mid-move failure rolls back both trees and cleans up staged attachments"
     assert.equal(db.prepare("SELECT count(*) FROM notebooks WHERE workspaceId='w1' OR isDeleted=1").pluck().get(), 1);
     assert.equal(db.prepare("SELECT count(*) FROM notes WHERE workspaceId='w1'").pluck().get(), 0);
     assert.equal(db.prepare("SELECT count(*) FROM notes WHERE isTrashed=0").pluck().get(), 2);
+    assert.equal(db.prepare("SELECT count(*) FROM tags WHERE workspaceId='w1'").pluck().get(), 0);
+    assert.equal(db.prepare("SELECT count(*) FROM note_tags WHERE tagId='shared'").pluck().get(), 2);
     assert.deepEqual(fs.readdirSync(getAttachmentsDir(), { recursive: true }).filter(p => String(p).endsWith(".txt")), ["nested.txt"]);
   } finally {
     db.exec("DROP TRIGGER fail_folder_transfer");
