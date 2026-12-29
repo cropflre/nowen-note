@@ -29,47 +29,65 @@ export function heldEntities(
 ) {
   const roots = db
     .prepare(
-      `SELECT entityType,entityId,'conflict' AS reason FROM sync_conflicts
+      `SELECT entityType,entityId,'conflict' AS reason,remotePayload FROM sync_conflicts
     WHERE profileId=? AND scopeKey=? AND status='unresolved'
-    UNION ALL SELECT entityType,entityId,lastError FROM sync_outbox WHERE profileId=? AND scopeKey=? AND status='failed'`,
+    UNION ALL SELECT entityType,entityId,lastError,NULL AS remotePayload FROM sync_outbox WHERE profileId=? AND scopeKey=? AND status='failed'`,
     )
     .all(profile, scope, profile, scope) as {
     entityType: string;
     entityId: string;
     reason: string;
+    remotePayload: string | null;
   }[];
   if (!roots.length) return [];
   const blocked = new Set<string>(),
+    propagate = new Set<string>(),
     queue: string[] = [];
-  const hold = (k: string) => {
-    if (!blocked.has(k)) {
-      blocked.add(k);
+  const hold = (k: string, cascade = true) => {
+    blocked.add(k);
+    if (cascade && !propagate.has(k)) {
+      propagate.add(k);
       queue.push(k);
     }
   };
+  const remoteExists = (raw: string | null) => {
+    if (!raw) return false;
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+      return Boolean(parsed && typeof parsed === "object" && parsed.deleted !== true);
+    } catch {
+      return false;
+    }
+  };
   for (const r of roots) {
-    if (
-      r.reason === "conflict" ||
-      (!retryOnly &&
-        [
-          "INVALID_PAYLOAD",
-          "VALIDATION_FAILED",
-          "DATA_STRUCTURE",
-          "NOTE_LOCKED",
-          "NOTE_NOT_TRASHED",
-        ].includes(r.reason))
-    )
-      hold(entityKey(r.entityType, r.entityId));
+    const key = entityKey(r.entityType, r.entityId);
+    if (r.reason === "conflict") {
+      // Unresolved conflict always holds edits to the same entity, but only cascades
+      // to child upserts when the remote entity is absent/deleted.
+      hold(key, !remoteExists(r.remotePayload));
+    } else if (
+      !retryOnly &&
+      [
+        "INVALID_PAYLOAD",
+        "VALIDATION_FAILED",
+        "DATA_STRUCTURE",
+        "NOTE_LOCKED",
+        "NOTE_NOT_TRASHED",
+      ].includes(r.reason)
+    ) {
+      hold(key, true);
+    }
   }
   if (!blocked.size) return [];
   const edges = new Map<string, string[]>();
   for (const row of db
     .prepare(
-      "SELECT entityType,entityId,payload FROM sync_outbox WHERE profileId=? AND scopeKey=?",
+      "SELECT entityType,entityId,operation,payload FROM sync_outbox WHERE profileId=? AND scopeKey=?",
     )
     .iterate(profile, scope) as Iterable<{
     entityType: string;
     entityId: string;
+    operation: string;
     payload: string;
   }>) {
     const key = entityKey(row.entityType, row.entityId);
@@ -77,9 +95,10 @@ export function heldEntities(
     try {
       data = JSON.parse(row.payload);
     } catch {
-      hold(key);
+      hold(key, true);
       continue;
     }
+    if (row.operation === "delete") continue;
     for (const parent of parents(row.entityType, data)) {
       const list = edges.get(parent) ?? [];
       list.push(key);
@@ -87,6 +106,6 @@ export function heldEntities(
     }
   }
   for (let i = 0; i < queue.length; i++)
-    for (const child of edges.get(queue[i]) ?? []) hold(child);
-  return queue.map((k) => k.split("\u0000"));
+    for (const child of edges.get(queue[i]) ?? []) hold(child, true);
+  return [...blocked].map((k) => k.split("\u0000"));
 }

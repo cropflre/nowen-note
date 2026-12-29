@@ -1197,3 +1197,42 @@ test("DCC-004: stale conflict choices cannot discard the edit made after the con
   assert.equal(sync.countPendingMutations(db,profileId),1);
   assert.equal(db.prepare("SELECT content FROM notes WHERE id=?").pluck().get(entityId),"later unsent edit");
 });
+
+test("DCC-003/004: remote-existing note conflict holds same-note edits without blocking note_tag cleanup, while missing-remote conflict holds child upserts", async () => {
+  resetSyncTables();
+  const { engine, remote, profileId } = createEngine();
+  const db = getDb();
+  sync.recordConflict(db, {
+    profileId, entityType: "note", entityId: "existing-note",
+    localPayload: { title: "local" }, remotePayload: { title: "remote" },
+  });
+  sync.recordConflict(db, {
+    profileId, entityType: "note", entityId: "deleted-note",
+    localPayload: { title: "local" }, remotePayload: null,
+  });
+  sync.enqueueMutation(db, {
+    profileId, deviceId: DEVICE_ID, entityType: "note", entityId: "existing-note",
+    operation: "upsert", payload: { title: "later edit" },
+  });
+  sync.enqueueMutation(db, {
+    profileId, deviceId: DEVICE_ID, entityType: "note_tag", entityId: "existing-note:old-tag",
+    operation: "delete", payload: { noteId: "existing-note", tagId: "old-tag" },
+  });
+  sync.enqueueMutation(db, {
+    profileId, deviceId: DEVICE_ID, entityType: "note_tag", entityId: "existing-note:new-tag",
+    operation: "upsert", payload: { noteId: "existing-note", tagId: "new-tag" },
+  });
+  sync.enqueueMutation(db, {
+    profileId, deviceId: DEVICE_ID, entityType: "note_tag", entityId: "deleted-note:tag",
+    operation: "upsert", payload: { noteId: "deleted-note", tagId: "tag" },
+  });
+  await engine.syncOnce();
+  assert.deepEqual(
+    remote.pushCalls[0].map((m) => `${m.entityType}:${m.entityId}:${m.operation}`).sort(),
+    ["note_tag:existing-note:new-tag:upsert", "note_tag:existing-note:old-tag:delete"],
+  );
+  assert.deepEqual(
+    sync.listPendingMutations(db, 10, profileId).map((m) => `${m.entityType}:${m.entityId}`).sort(),
+    ["note:existing-note", "note_tag:deleted-note:tag"],
+  );
+});

@@ -492,6 +492,7 @@
       "title": "冲突必须保留本机意图和服务端版本，不能静默覆盖",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-engine.test.ts", "case": "DCC-003/004: remote-existing note conflict holds same-note edits without blocking note_tag cleanup, while missing-remote conflict holds child upserts" },
         { "file": "backend/tests/sync-v2-engine.test.ts", "case": "DCC-004: stale conflict choices cannot discard the edit made after the conflict" },
         { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-004: Markdown merge requires a confirmed base, retains history and pushes via CAS" },
         { "file": "backend/tests/sync-v2-engine.test.ts", "case": "DCC-004: one conflict out of 100 isolates later edits while unrelated notes continue" },
