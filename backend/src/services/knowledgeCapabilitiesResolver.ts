@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { getDb } from "../db/schema.js";
 import { ensureKnowledgeTreeTables } from "../db/knowledgeTreeMigration.js";
 import { prepareCached } from "../lib/preparedStatements.js";
+import { hasWorkspaceGroupAcl } from "../db/workspaceGroupAclMigration.js";
 import { memberQueryService } from "../queries/memberQueryService.js";
 import { findNearestRestrictedKnowledgePolicy } from "./knowledgeAccessPolicy.js";
 import { findNearestKnowledgeDenial } from "./knowledgeDenyPolicy.js";
@@ -30,6 +31,7 @@ type ResourceIdentity = {
 };
 
 type AclRow = {
+  groupId?: string;
   nodeId: string;
   rolePreset: KnowledgeRolePreset;
   canView: number;
@@ -47,6 +49,7 @@ type AclRow = {
 type KnowledgeAccessTreeLookup = {
   parentById: Map<string, string | null>;
   explicitAclByNodeId: Map<string, Omit<AclRow, "depth">>;
+  groupAclByNodeId?: Map<string, Omit<AclRow, "depth">>;
   deniedNodeIds: Set<string>;
   restrictedNodeIds: Set<string>;
 };
@@ -185,6 +188,7 @@ function effectiveResourceIdentity(
 function resolvePreloadedAncestors(
   nodeId: string,
   lookup: KnowledgeAccessTreeLookup,
+  allowGroups: boolean,
 ): {
   complete: boolean;
   explicit: AclRow | null;
@@ -205,7 +209,7 @@ function resolvePreloadedAncestors(
     }
     visited.add(current);
     if (!explicit) {
-      const acl = lookup.explicitAclByNodeId.get(current);
+      const acl = lookup.explicitAclByNodeId.get(current) || (allowGroups ? lookup.groupAclByNodeId?.get(current) : undefined);
       if (acl) explicit = { ...acl, depth };
     }
     if (!denial && lookup.deniedNodeIds.has(current)) {
@@ -239,6 +243,68 @@ function nearestExplicitAcl(db: Database.Database, nodeId: string, userId: strin
     ORDER BY ancestors.depth ASC
     LIMIT 1
   `).get(nodeId, userId) as AclRow | undefined) || null;
+}
+
+/** Only an active, same-workspace member qualifies for a group grant. */
+export function groupAclRow(grant: { nodeId: string; groupId: string; rolePreset: KnowledgeRolePreset }): Omit<AclRow, "depth"> {
+  const role = KNOWLEDGE_ROLE_PRESETS[grant.rolePreset];
+  return { ...grant, canView: Number(role.canView), canComment: Number(role.canComment),
+    canCreate: Number(role.canCreate), canEdit: Number(role.canEdit), canDelete: Number(role.canDelete),
+    canMove: Number(role.canMove), canDownload: Number(role.canDownload),
+    canReshare: Number(role.canReshare), canManageMembers: Number(role.canManageMembers) };
+}
+
+const GROUP_STRENGTH = `CASE a.rolePreset WHEN 'admin' THEN 4 WHEN 'maintainer' THEN 3 WHEN 'editor' THEN 2 ELSE 1 END`;
+
+/** Trust the underlying business object, not a stale tree mirror, for group grant ancestry. */
+export function canonicalGroupNodeScopeSql(node: "n" | "root", workspace: "g"): string {
+  return `CASE ${node}.resourceType
+    WHEN 'notebook' THEN EXISTS(SELECT 1 FROM notebooks x WHERE x.id=${node}.resourceId AND x.workspaceId=${workspace}.workspaceId)
+    WHEN 'note' THEN EXISTS(SELECT 1 FROM notes x WHERE x.id=${node}.resourceId AND x.workspaceId=${workspace}.workspaceId)
+    WHEN 'mindmap' THEN EXISTS(SELECT 1 FROM mindmaps x WHERE x.id=${node}.resourceId AND x.workspaceId=${workspace}.workspaceId)
+    WHEN 'file' THEN EXISTS(SELECT 1 FROM attachments x WHERE x.id=${node}.resourceId AND x.workspaceId=${workspace}.workspaceId)
+    ELSE 0 END`;
+}
+
+
+function nearestGroupAcl(db: Database.Database, nodeId: string, workspaceId: string, userId: string): AclRow | null {
+  if (!hasWorkspaceGroupAcl(db)) return null;
+  const grant = prepareCached(db, `
+    WITH RECURSIVE ancestors(id,parentId,depth) AS (
+      SELECT id,parentId,0 FROM knowledge_tree_nodes WHERE id=? AND workspaceId=?
+      UNION ALL
+      SELECT p.id,p.parentId,ancestors.depth+1 FROM knowledge_tree_nodes p
+      JOIN ancestors ON p.id=ancestors.parentId WHERE p.workspaceId=?
+    )
+    SELECT a.nodeId,a.groupId,a.rolePreset,ancestors.depth
+    FROM ancestors JOIN knowledge_tree_group_acl a ON a.nodeId=ancestors.id
+    JOIN knowledge_tree_nodes n ON n.id=a.nodeId
+    JOIN workspace_groups g ON g.id=a.groupId AND g.workspaceId=?
+    JOIN workspace_group_members gm ON gm.groupId=g.id AND gm.userId=?
+    JOIN workspace_members wm ON wm.workspaceId=g.workspaceId AND wm.userId=gm.userId
+    JOIN users u ON u.id=gm.userId AND u.isDisabled=0
+    WHERE ${canonicalGroupNodeScopeSql("n", "g")}
+    ORDER BY ancestors.depth ASC, ${GROUP_STRENGTH} DESC, a.groupId ASC LIMIT 1
+  `).get(nodeId, workspaceId, workspaceId, workspaceId, userId) as
+    { nodeId: string; groupId: string; rolePreset: KnowledgeRolePreset; depth: number } | undefined;
+  return grant ? { ...groupAclRow(grant), depth: grant.depth } : null;
+}
+
+export function loadGroupAclByNodeId(db: Database.Database, workspaceId: string, scopeKey: string, userId: string) {
+  const result = new Map<string, Omit<AclRow, "depth">>();
+  if (!hasWorkspaceGroupAcl(db)) return result;
+  const rows = prepareCached(db, `
+    SELECT a.nodeId,a.groupId,a.rolePreset FROM knowledge_tree_group_acl a
+    JOIN knowledge_tree_nodes n ON n.id=a.nodeId AND n.workspaceId=? AND n.scopeKey=?
+    JOIN workspace_groups g ON g.id=a.groupId AND g.workspaceId=n.workspaceId
+    JOIN workspace_group_members gm ON gm.groupId=g.id AND gm.userId=?
+    JOIN workspace_members wm ON wm.workspaceId=g.workspaceId AND wm.userId=gm.userId
+    JOIN users u ON u.id=gm.userId AND u.isDisabled=0
+    WHERE ${canonicalGroupNodeScopeSql("n", "g")}
+    ORDER BY a.nodeId, ${GROUP_STRENGTH} DESC, a.groupId
+  `).all(workspaceId, scopeKey, userId) as Array<{ nodeId: string; groupId: string; rolePreset: KnowledgeRolePreset }>;
+  for (const row of rows) if (!result.has(row.nodeId)) result.set(row.nodeId, groupAclRow(row));
+  return result;
 }
 
 function rowCapabilities(row: AclRow): KnowledgeCapabilities {
@@ -369,12 +435,18 @@ export function resolveLoadedKnowledgeNodeAccess(
     };
   }
 
+  // A stale tree mirror must not allow an ACL from another workspace.
+  const allowGroups = !!identity.workspaceId && identity.workspaceId === node.workspaceId && !!workspaceRole;
   const preloadedAncestors = preloaded?.treeLookup
-    ? resolvePreloadedAncestors(nodeId, preloaded.treeLookup)
+    ? resolvePreloadedAncestors(nodeId, preloaded.treeLookup, allowGroups)
     : null;
-  const explicit = preloadedAncestors?.complete
+  let explicit = preloadedAncestors?.complete
     ? preloadedAncestors.explicit
     : nearestExplicitAcl(db, nodeId, userId);
+  if (!preloadedAncestors?.complete && allowGroups && (!explicit || explicit.depth > 0)) {
+    const group = nearestGroupAcl(db, nodeId, identity.workspaceId!, userId);
+    if (group && (!explicit || group.depth < explicit.depth)) explicit = group;
+  }
   const denial = preloadedAncestors?.complete
     ? preloadedAncestors.denial
     : findNearestKnowledgeDenial(nodeId, userId, db);
@@ -396,6 +468,7 @@ export function resolveLoadedKnowledgeNodeAccess(
       capabilities: rowCapabilities(explicit),
       source: explicit.depth === 0 ? "direct" : "inherited",
       sourceNodeId: explicit.nodeId,
+      ...(explicit.groupId ? { sourceGroupId: explicit.groupId } : {}),
     };
   }
 

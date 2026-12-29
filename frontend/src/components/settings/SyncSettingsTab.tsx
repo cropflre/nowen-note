@@ -8,10 +8,10 @@
  * - SettingsModal 已经很长，不该继续堆同步相关状态。
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from 'react-i18next';
 import { Capacitor } from "@capacitor/core";
-import { AlertTriangle, CheckCircle2, Download, FolderInput, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 
 import { ConflictCenter } from "@/components/settings/ConflictCenter";
 import { SyncSettingsPanel } from "@/components/settings/SyncSettingsPanel";
@@ -19,10 +19,6 @@ import ServerConnectionSettings from "@/components/settings/ServerConnectionSett
 import {
   SyncV2DisabledError,
   fetchSyncDiagnostics,
-  copySyncScopeToPersonal,
-  exportSyncScope,
-  fetchSyncScopes,
-  type SyncScopeStatus,
 } from "@/lib/syncLocalApi";
 import {
   getAppInfo,
@@ -37,6 +33,7 @@ import { isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 import { getQueueLength } from '@/lib/offlineQueue';
 import { isLocalAccountBootstrapFailure, needsLocalAccountRecovery } from '@/lib/desktopLocalSession';
 import MobileSyncSettings from "./MobileSyncSettings";
+import { WorkspaceScopePanel } from "./WorkspaceScopePanel";
 
 export default function SyncSettingsTab() {
   return <SyncSettingsContent mobile={isAndroidNativeRuntime()} />;
@@ -135,13 +132,15 @@ function SyncSettingsContent({ mobile }: { mobile: boolean }) {
     <div className="space-y-8">
       <ServerConnectionSettings />
       {mobile ? <MobileSyncSettings /> : <SyncSettingsPanel onQueueBlocked={setQueueBlocked} />}
-      <WorkspaceScopePanel />
+      <WorkspaceScopePanel reloadKey={reloadKey} />
       {/* 冲突解决后刷新 deviceId 与诊断，避免显示已处理的冲突数 */}
-      <ConflictCenter
-        queueBlocked={queueBlocked}
-        deviceId={deviceId}
-        onResolved={() => setReloadKey((n) => n + 1)}
-      />
+      <div id="workspace-sync-conflict-center" tabIndex={-1}>
+        <ConflictCenter
+          queueBlocked={queueBlocked}
+          deviceId={deviceId}
+          onResolved={() => setReloadKey((n) => n + 1)}
+        />
+      </div>
     </div>
   );
 }
@@ -231,119 +230,4 @@ function LiteMigrationWizard({progress,previousRemoteUrl,onProgress}:{
           {stage === "failed" || stage === "auth_required" ? t("syncSettingsTab.retryMigration") : t("syncSettingsTab.startMigration")}
         </button>}
   </section>;
-}
-
-function WorkspaceScopePanel() {
-  const { t } = useTranslation();
-  const [items, setItems] = useState<SyncScopeStatus[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const reload = useCallback(async () => {
-    setLoading(true);
-    try {
-      setItems((await fetchSyncScopes()).items.filter((item) => item.workspaceId));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { void reload(); }, [reload]);
-
-  const download = async (scope: SyncScopeStatus) => {
-    setBusy(scope.scopeKey);
-    setError(null);
-    try {
-      const payload = await exportSyncScope(scope.scopeKey);
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `nowen-${scope.workspaceName || scope.workspaceId}-recovery.json`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const copy = async (scope: SyncScopeStatus) => {
-    if (!window.confirm(t("conflictCenter.confirmCopyRecovery"))) return;
-    setBusy(scope.scopeKey);
-    setError(null);
-    try {
-      await copySyncScopeToPersonal(scope.scopeKey);
-      await reload();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  if (loading) {
-    return <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <Loader2 className="h-3.5 w-3.5 animate-spin" />{t("syncSettingsTab.loadingWorkspace")}
-    </div>;
-  }
-  if (items.length === 0) return null;
-
-  return (
-    <section className="space-y-3">
-      <h3 className="text-sm font-medium">{t("syncSettingsTab.workspaceSync")}</h3>
-      <div className="space-y-2">
-        {items.map((scope) => (
-          <div key={scope.scopeKey} className="rounded-md border p-3 text-xs">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-medium">{scope.workspaceName || scope.workspaceId}</p>
-                <p className="mt-1 text-muted-foreground">
-                  {t("syncSettingsTab.workspaceSummary", {
-                    role: scope.role ? t(`workspaceMembers.roles.${scope.role}`, { defaultValue: scope.role }) : t("syncSettingsTab.member"),
-                    pending: scope.pendingMutations,
-                    conflicts: scope.conflictCount,
-                  })}
-                </p>
-              </div>
-              <span className={scope.accessStatus === "access_revoked"
-                ? "text-destructive"
-                : scope.accessStatus === "replan_required"
-                  ? "text-amber-600"
-                  : "text-emerald-600"}
-              >
-                {scope.accessStatus === "access_revoked" ? t("syncSettingsTab.accessRevoked")
-                  : scope.accessStatus === "replan_required" ? t("syncSettingsTab.replanning") : t("syncSettingsTab.syncing")}
-              </span>
-            </div>
-            {scope.accessStatus === "access_revoked" ? (
-              <div className="mt-3 space-y-2">
-                <p className="flex gap-2 text-muted-foreground">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                  {t("syncSettingsTab.revokedHint")}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" disabled={busy === scope.scopeKey}
-                    onClick={() => { void download(scope); }}
-                    className="inline-flex items-center gap-1 rounded border px-2 py-1 hover:bg-accent disabled:opacity-50">
-                    <Download className="h-3.5 w-3.5" />{t("syncSettingsTab.exportLocal")}
-                  </button>
-                  <button type="button" disabled={busy === scope.scopeKey}
-                    onClick={() => { void copy(scope); }}
-                    className="inline-flex items-center gap-1 rounded border px-2 py-1 hover:bg-accent disabled:opacity-50">
-                    <FolderInput className="h-3.5 w-3.5" />{t("syncSettingsTab.copyPersonal")}
-                  </button>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        ))}
-      </div>
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
-    </section>
-  );
 }

@@ -8,6 +8,7 @@ import { ensureKnowledgeAccessPolicyTable } from "./knowledgeAccessPolicy.js";
 import { ensureKnowledgeDenyTable } from "./knowledgeDenyPolicy.js";
 import {
   resolveLoadedKnowledgeNodeAccess,
+  loadGroupAclByNodeId,
   type KnowledgeAccessPreload,
 } from "./knowledgeCapabilitiesResolver.js";
 import type { KnowledgeRolePreset } from "./knowledgeCapabilitiesCore.js";
@@ -199,7 +200,8 @@ export function listKnowledgeTree(input: {
       `).pluck().all(key) as string[],
     );
 
-    treeLookup = { parentById, explicitAclByNodeId, deniedNodeIds, restrictedNodeIds };
+    const groupAclByNodeId = input.workspaceId ? loadGroupAclByNodeId(db, input.workspaceId, key, input.userId) : undefined;
+    treeLookup = { parentById, explicitAclByNodeId, groupAclByNodeId, deniedNodeIds, restrictedNodeIds };
   }
 
   const visible: KnowledgeTreeNode[] = [];

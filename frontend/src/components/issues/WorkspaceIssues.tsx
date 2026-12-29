@@ -3,14 +3,14 @@ import { ArrowLeft, CircleDot, CheckCircle2, FileText, MessageSquare, Plus, Refr
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useTranslation } from "react-i18next";
-import { api, getCurrentWorkspace, setCurrentWorkspace } from "@/lib/api";
+import { api, getCurrentWorkspace, setCurrentWorkspace, SERVER_URL_CHANGED_EVENT } from "@/lib/api";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { openWorkspaceIssue, NOTIFICATIONS_CHANGED_EVENT } from "@/lib/workspaceIssueNavigation";
 import { pushAppPathState } from "@/lib/appPathNavigation";
 import { useVisibleViewport } from "@/hooks/useVisibleViewport";
 import { useAppActions } from "@/store/AppContext";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
-import type { IssueActivity, IssueListResponse, WorkspaceIssueDetail } from "@/types/workspaceIssues";
+import type { IssueActivity, IssueListResponse, WorkspaceIssueDetail, IssuePriority, IssueWorkflowOptions, IssueWorkflowFields } from "@/types/workspaceIssues";
 
 const buttonClass = "inline-flex items-center justify-center gap-1.5 rounded-xl border border-app-border/80 bg-app-surface/85 px-3 py-1.5 text-sm font-medium text-tx-primary shadow-sm backdrop-blur-sm transition-all duration-150 hover:-translate-y-[1px] hover:border-accent-primary/40 hover:bg-app-hover active:translate-y-[0.5px] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50";
 const primaryButtonClass = "inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-1.5 text-sm font-medium text-white shadow-sm shadow-indigo-500/25 transition-all duration-150 hover:-translate-y-[1px] hover:from-indigo-500 hover:to-violet-500 hover:shadow-md hover:shadow-indigo-500/30 active:translate-y-[0.5px] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50";
@@ -29,6 +29,12 @@ export default function WorkspaceIssues({ issueId }: { issueId: string | null })
   const actions = useAppActions();
   const [workspaceId, setWorkspaceId] = useState(getCurrentWorkspace);
   const [filter, setFilter] = useState("open");
+  const [searchDraft, setSearchDraft] = useState("");
+  const [query, setQuery] = useState("");
+  const [relatedOnly, setRelatedOnly] = useState(false);
+  const [priorityFilter, setPriorityFilter] = useState("all");
+  const [assignmentFilter, setAssignmentFilter] = useState("all");
+  const [workflowSupported, setWorkflowSupported] = useState(false);
   const [list, setList] = useState<IssueListResponse | null>(null);
   const [detail, setDetail] = useState<WorkspaceIssueDetail | null>(null);
   const [activity, setActivity] = useState<{ items: IssueActivity[]; total: number }>({ items: [], total: 0 });
@@ -36,10 +42,15 @@ export default function WorkspaceIssues({ issueId }: { issueId: string | null })
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
-  const [form, setForm] = useState<"create" | "edit" | null>(null);
+  const [form, setForm] = useState<"create" | "edit" | "workflow" | null>(null);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [relatedNoteId, setRelatedNoteId] = useState("");
+  const [assigneeId, setAssigneeId] = useState("");
+  const [priority, setPriority] = useState<IssuePriority>("normal");
+  const [dueDate, setDueDate] = useState("");
+  const [relatedTaskId, setRelatedTaskId] = useState("");
+  const [workflowOptions, setWorkflowOptions] = useState<IssueWorkflowOptions | null>(null);
   const [notes, setNotes] = useState<{ id: string; title: string }[]>([]);
   const [reply, setReply] = useState("");
   const [editingComment, setEditingComment] = useState<string | null>(null);
@@ -62,13 +73,19 @@ export default function WorkspaceIssues({ issueId }: { issueId: string | null })
       generation.current += 1;
       setWorkspaceId(getCurrentWorkspace());
       setList(null);
+      setDetail(null); setActivity({items:[],total:0}); setRevision(value=>value+1);
+      setSearchDraft("");
+      setQuery("");
+      setRelatedOnly(false);
+      setFilter("open"); setPriorityFilter("all"); setAssignmentFilter("all"); setWorkflowSupported(false); setWorkflowOptions(null);
       setForm(null);
       setReply("");
       setEditingComment(null);
       setError("");
     };
     window.addEventListener("nowen:workspace-changed", change);
-    return () => { generation.current += 1; window.removeEventListener("nowen:workspace-changed", change); };
+    window.addEventListener(SERVER_URL_CHANGED_EVENT, change);
+    return () => { generation.current += 1; window.removeEventListener("nowen:workspace-changed", change); window.removeEventListener(SERVER_URL_CHANGED_EVENT, change); };
   }, []);
 
   useEffect(() => {
@@ -89,19 +106,37 @@ export default function WorkspaceIssues({ issueId }: { issueId: string | null })
         .finally(() => { if (!cancelled) setLoading(false); });
     } else {
       setList(null);
-      api.issues.list(workspaceId, filter).then((result) => { if (!cancelled) setList(result); })
+      const resultPromise = query || relatedOnly || priorityFilter !== "all" || assignmentFilter !== "all"
+        ? api.issues.list(workspaceId, filter, 0, { query, related: relatedOnly ? "me" : undefined, ...(priorityFilter !== "all" ? { priority: priorityFilter } : {}), ...(assignmentFilter !== "all" ? { assignment: assignmentFilter } : {}) })
+        : api.issues.list(workspaceId, filter);
+      resultPromise.then((result) => {
+        if (cancelled) return;
+        if ((query || relatedOnly) && (!result.filters || result.filters.query !== query || result.filters.related !== (relatedOnly ? "me" : "all"))) {
+          setError(t("issues.filterUpgradeRequired"));
+          return;
+        }
+        if ((priorityFilter !== "all" && result.filters?.priority !== priorityFilter) || (assignmentFilter !== "all" && result.filters?.assignment !== assignmentFilter) || (filter === "in_progress" && !result.workflow)) {
+          setError(t("issues.filterUpgradeRequired")); return;
+        }
+        setWorkflowSupported(result.workflow === true);
+        setList(result);
+      })
         .catch((err) => { if (!cancelled) setError(errorMessage(err)); })
         .finally(() => { if (!cancelled) setLoading(false); });
     }
     return () => { cancelled = true; };
-  }, [issueId, workspaceId, filter, revision, local, personal]);
+  }, [issueId, workspaceId, filter, query, relatedOnly, priorityFilter, assignmentFilter, revision, local, personal]);
 
   useEffect(() => {
     if (!form) return;
     let cancelled = false;
-    api.getNotes().then((items) => { if (!cancelled) setNotes(items); }).catch(() => { if (!cancelled) setNotes([]); });
+    if (form !== "workflow") api.getNotes().then((items) => { if (!cancelled) setNotes(items); }).catch(() => { if (!cancelled) setNotes([]); });
+    setWorkflowOptions(null);
+    if ((form === "create" && workflowSupported) || form === "workflow") {
+      api.issues.workflowOptions(workspaceId).then((data) => { if (!cancelled) setWorkflowOptions(data); }).catch((err) => { if (!cancelled) setError(errorMessage(err)); });
+    }
     return () => { cancelled = true; };
-  }, [form, workspaceId]);
+  }, [form, workspaceId, workflowSupported, revision]);
 
   const run = useCallback(async (operation: (isCurrent: () => boolean) => Promise<unknown>, after?: () => void, refresh = true) => {
     const currentGeneration = generation.current;
@@ -117,8 +152,13 @@ export default function WorkspaceIssues({ issueId }: { issueId: string | null })
     finally { setBusy(false); }
   }, []);
 
-  const showForm = (mode: "create" | "edit") => {
+  const showForm = (mode: "create" | "edit" | "workflow") => {
     setForm(mode);
+    setAssigneeId(mode === "create" ? "" : detail?.assigneeId ?? "");
+    setPriority(mode === "create" ? "normal" : detail?.priority ?? "normal");
+    setDueDate(mode === "create" ? "" : detail?.dueDate ?? "");
+    setRelatedTaskId(mode === "create" ? "" : detail?.relatedTaskId ?? "");
+
     setTitle(mode === "edit" ? detail?.title ?? "" : "");
     setContent(mode === "edit" ? detail?.content ?? "" : "");
     setRelatedNoteId(mode === "edit" ? detail?.relatedNoteId ?? "" : "");
@@ -128,8 +168,13 @@ export default function WorkspaceIssues({ issueId }: { issueId: string | null })
       const result = await api.issues.activity(issueId, activity.items.length);
       if (isCurrent()) setActivity((previous) => ({ ...result, items: [...previous.items, ...result.items] }));
     } else if (list) {
-      const result = await api.issues.list(workspaceId, filter, list.items.length);
-      if (isCurrent()) setList((previous) => ({ ...result, items: [...(previous?.items ?? []), ...result.items] }));
+      const result = query || relatedOnly || priorityFilter !== "all" || assignmentFilter !== "all"
+        ? await api.issues.list(workspaceId, filter, list.items.length, { query, related: relatedOnly ? "me" : undefined, ...(priorityFilter !== "all" ? { priority: priorityFilter } : {}), ...(assignmentFilter !== "all" ? { assignment: assignmentFilter } : {}) })
+        : await api.issues.list(workspaceId, filter, list.items.length);
+      if (!isCurrent()) return;
+      if ((query || relatedOnly) && (!result.filters || result.filters.query !== query || result.filters.related !== (relatedOnly ? "me" : "all"))) throw new Error(t("issues.filterUpgradeRequired"));
+      if ((priorityFilter !== "all" && result.filters?.priority !== priorityFilter) || (assignmentFilter !== "all" && result.filters?.assignment !== assignmentFilter) || (filter === "in_progress" && !result.workflow)) throw new Error(t("issues.filterUpgradeRequired"));
+      setList((previous) => ({ ...result, items: [...(previous?.items ?? []), ...result.items] }));
     }
   }, undefined, false);
 
@@ -171,26 +216,55 @@ export default function WorkspaceIssues({ issueId }: { issueId: string | null })
             event.preventDefault();
             void run(async (isCurrent) => {
               if (form === "create") {
-                const issue = await api.issues.create({ workspaceId, title, content, relatedNoteId: relatedNoteId || null });
+                const workflow: IssueWorkflowFields = workflowOptions ? { priority, dueDate: dueDate || null, relatedTaskId: relatedTaskId || null, ...(workflowOptions.canAssign ? { assigneeId: assigneeId || null } : {}) } : {};
+                const issue = await api.issues.create({ workspaceId, title, content, relatedNoteId: relatedNoteId || null, ...workflow });
                 if (isCurrent() && getCurrentWorkspace() === workspaceId) openWorkspaceIssue(issue.id);
-              } else if (issueId) await api.issues.update(issueId, { title, content, relatedNoteId: relatedNoteId || null });
+              } else if (issueId && form === "workflow" && workflowOptions) {
+                await api.issues.update(issueId, {
+                  priority, dueDate: dueDate || null,
+                  ...(assigneeId !== (detail?.assigneeId || "") && workflowOptions.canAssign ? { assigneeId: assigneeId || null } : {}),
+                  ...(relatedTaskId !== (detail?.relatedTaskId || "") ? { relatedTaskId: relatedTaskId || null } : {}),
+                });
+              } else if (issueId && form === "edit") {
+                // A hidden related note is intentionally masked by the server. Editing text must not unlink it.
+                const previousRelatedNote = detail?.relatedNoteId || "";
+                await api.issues.update(issueId, { title, content, ...(relatedNoteId !== previousRelatedNote ? { relatedNoteId: relatedNoteId || null } : {}) });
+              }
             }, () => setForm(null));
           }}>
-            <label className="block text-xs font-semibold text-tx-secondary">{t("issues.heading")}<input className={fieldClass} maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} required autoFocus /></label>
+            {form !== "workflow" && <> <label className="block text-xs font-semibold text-tx-secondary">{t("issues.heading")}<input className={fieldClass} maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} required autoFocus /></label>
             <label className="block text-xs font-semibold text-tx-secondary">{t("issues.content")}<textarea className={fieldClass} rows={5} maxLength={100000} value={content} onChange={(event) => setContent(event.target.value)} /></label>
             <label className="block text-xs font-semibold text-tx-secondary">{t("issues.relatedNote")}<select className={fieldClass} value={relatedNoteId} onChange={(event) => setRelatedNoteId(event.target.value)}>
               <option value="">{t("issues.noNote")}</option>
               {detail?.relatedNote && !notes.some((note) => note.id === detail.relatedNoteId) && <option value={detail.relatedNote.id}>{detail.relatedNote.title}</option>}
               {notes.map((note) => <option key={note.id} value={note.id}>{note.title}</option>)}
-            </select></label>
+            </select></label></>}
+            {(form === "create" || form === "workflow") && workflowOptions && <div className="grid gap-3 sm:grid-cols-2">
+              {workflowOptions.canAssign && <label className="block text-xs font-semibold text-tx-secondary">{t("issues.assignee")}<select className={fieldClass} value={assigneeId} onChange={event => setAssigneeId(event.target.value)}><option value="">{t("issues.unassigned")}</option>{workflowOptions.members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>}
+              <label className="block text-xs font-semibold text-tx-secondary">{t("issues.priority")}<select className={fieldClass} value={priority} onChange={event => setPriority(event.target.value as IssuePriority)}>{["low","normal","high","urgent"].map(value => <option key={value} value={value}>{t(`issues.priority_${value}`)}</option>)}</select></label>
+              <label className="block min-w-0 text-xs font-semibold text-tx-secondary">{t("issues.dueDate")}<input type="date" className={fieldClass} value={dueDate} onChange={event => setDueDate(event.target.value)} /></label>
+              <label className="block min-w-0 text-xs font-semibold text-tx-secondary">{t("issues.relatedTask")}<select className={fieldClass} value={relatedTaskId} onChange={event => setRelatedTaskId(event.target.value)}><option value="">{t("issues.noTask")}</option>{workflowOptions.tasks.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
+            </div>}
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button className={primaryButtonClass} disabled={busy || !title.trim()} type="submit">{t(form === "create" ? "issues.submit" : "issues.save")}</button>
+              <button className={primaryButtonClass} disabled={busy || (form !== "workflow" && !title.trim()) || (form === "workflow" && !workflowOptions) || (form === "create" && workflowSupported && !workflowOptions)} type="submit">{t(form === "create" ? "issues.submit" : "issues.save")}</button>
               <button className={buttonClass} type="button" disabled={busy} onClick={() => setForm(null)}>{t("issues.cancel")}</button>
             </div>
           </form>}
           {!issueId && <>
+            <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => {
+              event.preventDefault();
+              generation.current += 1;
+              setQuery(searchDraft.trim());
+            }}>
+              <input type="search" aria-label={t("issues.search")} placeholder={t("issues.search")} maxLength={200} value={searchDraft}
+                className="min-w-[12rem] flex-1 rounded-xl border border-app-border/80 bg-app-bg px-3 py-2 text-sm text-tx-primary placeholder:text-tx-tertiary"
+                onChange={(event) => setSearchDraft(event.target.value)} />
+              <button type="submit" className={buttonClass}>{t("issues.searchButton")}</button>
+              {query && <button type="button" className={buttonClass} onClick={() => { generation.current += 1; setQuery(""); setSearchDraft(""); }}>{t("issues.clearSearch")}</button>}
+              <button type="button" className={buttonClass} aria-pressed={relatedOnly} title={t("issues.relatedToMeHelp")} onClick={() => { generation.current += 1; setRelatedOnly((value) => !value); }}>{t("issues.relatedToMe")}</button>
+            </form>
             <div className="inline-flex items-center gap-1 rounded-2xl border border-app-border/75 bg-app-surface/80 p-1 shadow-sm backdrop-blur-md" aria-label={t("issues.title")}>
-              {["all", "open", "closed"].map((value) => (
+              {(workflowSupported ? ["all", "open", "in_progress", "closed"] : ["all", "open", "closed"]).map((value) => (
                 <button
                   key={value}
                   aria-pressed={filter === value}
@@ -201,6 +275,10 @@ export default function WorkspaceIssues({ issueId }: { issueId: string | null })
                 </button>
               ))}
             </div>
+            {workflowSupported && <div className="flex flex-wrap items-center gap-2">
+              <select className={buttonClass} value={priorityFilter} aria-label={t("issues.priority")} onChange={event => { generation.current += 1; setPriorityFilter(event.target.value); }}><option value="all">{t("issues.allPriorities")}</option>{["low","normal","high","urgent"].map(value => <option key={value} value={value}>{t(`issues.priority_${value}`)}</option>)}</select>
+              <select className={buttonClass} value={assignmentFilter} aria-label={t("issues.assignee")} onChange={event => { generation.current += 1; setAssignmentFilter(event.target.value); }}><option value="all">{t("issues.allAssignees")}</option><option value="me">{t("issues.assignedToMe")}</option><option value="unassigned">{t("issues.unassigned")}</option></select>
+            </div>}
             {list?.items.length === 0 && (
               <div className={`${bentoCardClass} flex flex-col items-center px-6 py-12 text-center`}>
                 <span aria-hidden="true" className="mb-3 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500/14 to-sky-500/14 text-indigo-500 ring-1 ring-indigo-500/20 dark:text-indigo-300"><MessageSquare size={22} /></span>
@@ -227,6 +305,10 @@ export default function WorkspaceIssues({ issueId }: { issueId: string | null })
                       <span>{t("issues.comments", { count: issue.commentCount })}</span>
                       <span>·</span>
                       <span>{formatAppDateTime(issue.updatedAt)}</span>
+                      {issue.workflowState === "in_progress" && <span>{t("issues.in_progress")}</span>}
+                      {issue.priority && <span>{t(`issues.priority_${issue.priority}`)}</span>}
+                      {issue.assigneeName && <span>{issue.assigneeName}</span>}
+                      {issue.dueDate && <span>{issue.dueDate}</span>}
                     </p>
                   </div>
                 </button>
@@ -243,7 +325,7 @@ export default function WorkspaceIssues({ issueId }: { issueId: string | null })
                 <p className="flex flex-wrap items-center gap-2 text-xs text-tx-secondary">
                   <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ring-1 ring-inset ${detail.status === "open" ? "bg-emerald-500/12 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300" : "bg-violet-500/12 text-violet-700 ring-violet-500/25 dark:text-violet-300"}`}>
                     {detail.status === "open" ? <CircleDot size={12} aria-hidden="true" /> : <CheckCircle2 size={12} aria-hidden="true" />}
-                    {t(`issues.${detail.status}`)}
+                    {t(detail.workflowState === "open" ? "issues.stage_open" : `issues.${detail.workflowState ?? detail.status}`)}
                   </span>
                   <span>·</span>
                   <span className="font-medium text-tx-primary">{detail.authorName || t("issues.unknown")}</span>
@@ -252,6 +334,21 @@ export default function WorkspaceIssues({ issueId }: { issueId: string | null })
                 </p>
               </div>
               <Content text={detail.content} />
+              {detail.workflowState && <div className="grid grid-cols-1 gap-2 rounded-xl bg-app-hover/50 p-3 text-xs sm:grid-cols-2">
+                <span>{t("issues.assignee")}: {detail.assigneeName || t("issues.unassigned")}</span>
+                <span>{t("issues.priority")}: {t(`issues.priority_${detail.priority || "normal"}`)}</span>
+                <span>{t("issues.dueDate")}: {detail.dueDate || "—"}</span>
+                {detail.relatedTask && <button className={buttonClass} disabled={busy} onClick={() => void run(async (isCurrent) => {
+                  const taskId = detail.relatedTask!.id;
+                  const task = await api.getTask(taskId);
+                  if (!isCurrent() || getCurrentWorkspace() !== detail.workspaceId) return;
+                  if (task.workspaceId !== detail.workspaceId || task.archivedAt) throw new Error(t("issues.taskUnavailable"));
+                  const { queueTaskNavigation } = await import("@/lib/taskNotifications");
+                  if (!isCurrent() || getCurrentWorkspace() !== detail.workspaceId) return;
+                  queueTaskNavigation(taskId);
+                  window.dispatchEvent(new CustomEvent("nowen:open-task-center", {detail: {taskId}}));
+                }, undefined, false)}>{t("issues.relatedTask")}: {detail.relatedTask.title}</button>}
+              </div>}
               {detail.relatedNote && (
                 <div className="pt-1">
                   <button className={buttonClass} disabled={busy} onClick={() => void run(async (isCurrent) => {
@@ -264,9 +361,11 @@ export default function WorkspaceIssues({ issueId }: { issueId: string | null })
                   })}><FileText size={14} className="text-accent-primary" aria-hidden="true" />{t("issues.relatedNote")}: {detail.relatedNote.title}</button>
                 </div>
               )}
-              {(detail.canEdit || detail.canChangeStatus) && (
+              {(detail.canEdit || detail.canChangeStatus || detail.canEditWorkflow) && (
                 <div className="flex flex-wrap gap-2 border-t border-app-border/60 pt-3">
                   {detail.canEdit && <button className={buttonClass} disabled={busy} onClick={() => showForm("edit")}>{t("issues.edit")}</button>}
+                  {detail.canEditWorkflow && <button className={buttonClass} disabled={busy} onClick={() => showForm("workflow")}>{t("issues.editWorkflow")}</button>}
+                  {detail.canChangeStatus && detail.workflowState && detail.status === "open" && <button className={buttonClass} disabled={busy} onClick={() => void run(() => api.issues.update(issueId, { workflowState: detail.workflowState === "in_progress" ? "open" : "in_progress" }))}>{t(detail.workflowState === "in_progress" ? "issues.returnOpen" : "issues.startProgress")}</button>}
                   {detail.canChangeStatus && <button className={buttonClass} disabled={busy} onClick={() => void run(() => api.issues.update(issueId, { status: detail.status === "open" ? "closed" : "open" }))}>{t(detail.status === "open" ? "issues.close" : "issues.reopen")}</button>}
                 </div>
               )}
@@ -279,7 +378,7 @@ export default function WorkspaceIssues({ issueId }: { issueId: string | null })
               {activity.items.map((item) => item.type !== "comment" ? (
                 <p key={item.id} className="ml-3 flex items-center gap-2 border-l-2 border-accent-primary/30 py-1 pl-3.5 text-xs text-tx-tertiary">
                   <span className="font-medium text-tx-secondary">{item.authorName || t("issues.unknown")}</span>
-                  <span>{t(item.type === "closed" ? "issues.closedEvent" : "issues.reopenedEvent")}</span>
+                  <span>{t(item.type === "closed" ? "issues.closedEvent" : item.type === "started" ? "issues.startedEvent" : item.type === "returned" ? "issues.returnedEvent" : "issues.reopenedEvent")}</span>
                   <span>·</span>
                   <span>{formatAppDateTime(item.createdAt)}</span>
                 </p>

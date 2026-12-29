@@ -1010,17 +1010,29 @@ app.get("/diagnostics", async (c) => {
 app.get("/scopes", (c) => {
   const db = getDb();
   const active = ownActiveProfile(c);
-  if (!active) return c.json({ items: [] });
-  return c.json({
-    items: listWorkspaceScopeStates(db, active.id).map((scope) => ({
-      ...scope,
-      pendingMutations: countPendingMutations(db, active.id, scope.scopeKey),
-      conflictCount: Number((db.prepare(`
-        SELECT COUNT(*) AS count FROM sync_conflicts
-        WHERE profileId = ? AND scopeKey = ? AND status = 'unresolved'
-      `).get(active.id, scope.scopeKey) as { count: number } | undefined)?.count || 0),
-    })),
-  });
+  if (!active) return c.json({ profileId: null, items: [] });
+  // A single local read snapshot, including frozen and inflight work. A zero
+  // queue is not a server receipt for every document or every attachment.
+  return c.json(db.transaction(() => {
+    const recovery = readRecoveryScopes(db, active.id);
+    const counts = new Map(recovery.scopes.map((item) => [item.scopeKey, item]));
+    const states = new Map((db.prepare(`
+      SELECT scopeKey, lastSyncAt, lastError FROM sync_state WHERE profileId=?
+    `).all(active.id) as Array<{scopeKey: string; lastSyncAt: string|null; lastError: string|null}>)
+      .map((row) => [row.scopeKey, row]));
+    return {
+      profileId: active.id,
+      recovery,
+      items: listWorkspaceScopeStates(db, active.id).map((scope) => ({
+        ...scope,
+        pendingMutations: counts.get(scope.scopeKey)?.pendingMutations ?? 0,
+        inflightMutations: counts.get(scope.scopeKey)?.inflightMutations ?? 0,
+        conflictCount: counts.get(scope.scopeKey)?.conflictCount ?? 0,
+        lastSyncAt: states.get(scope.scopeKey)?.lastSyncAt ?? null,
+        lastError: states.get(scope.scopeKey)?.lastError ?? null,
+      })),
+    };
+  })());
 });
 
 app.get("/scopes/:scopeKey/export", (c) => {
@@ -1030,6 +1042,12 @@ app.get("/scopes/:scopeKey/export", (c) => {
   // Exports include private snapshots, never infer a legacy profile's owner from an arbitrary caller.
   if (!active?.localUserId || active.localUserId !== c.req.header("X-User-Id")) {
     return c.json({ error: "仅当前同步账号可导出恢复记录", code: "SCOPE_FORBIDDEN" }, 403);
+  }
+  // The workspace ID may also exist on another server; stale UI must not
+  // apply a recovery request to whichever profile became active meanwhile.
+  const expectedProfileId = c.req.query("profileId");
+  if (expectedProfileId !== undefined && active?.id !== expectedProfileId) {
+    return c.json({ error: "同步账号或服务器已切换，请刷新后重试", code: "SCOPE_FORBIDDEN" }, 409);
   }
   const scope = listWorkspaceScopeStates(db, active.id).find((item) => item.scopeKey === scopeKey);
   if (!scope?.workspaceId && scopeKey !== SYNC_PERSONAL_SCOPE_KEY
@@ -1045,6 +1063,12 @@ app.post("/scopes/:scopeKey/copy-to-personal", (c) => {
   const db = getDb();
   const active = ownActiveProfile(c);
   const scopeKey = decodeURIComponent(c.req.param("scopeKey"));
+  // The workspace ID may also exist on another server; stale UI must not
+  // apply a recovery request to whichever profile became active meanwhile.
+  const expectedProfileId = c.req.query("profileId");
+  if (expectedProfileId !== undefined && active?.id !== expectedProfileId) {
+    return c.json({ error: "同步账号或服务器已切换，请刷新后重试", code: "SCOPE_FORBIDDEN" }, 409);
+  }
   const scope = active
     ? listWorkspaceScopeStates(db, active.id).find((item) => item.scopeKey === scopeKey)
     : null;

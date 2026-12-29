@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-notification-pref-"));
+process.env.DB_PATH = path.join(temp, "notifications.db");
+let closeDb: (() => void) | undefined;
+test.after(() => { closeDb?.(); fs.rmSync(temp, { recursive: true, force: true }); delete process.env.DB_PATH; });
+
+test("team notification subscriptions preserve unread history, priority and membership isolation", async () => {
+  await import("../src/runtime/knowledge-tree-migration-bootstrap.js");
+  const { getDb, closeDb: close } = await import("../src/db/schema.js"); closeDb = close;
+  const { default: notifications } = await import("../src/routes/notifications.js");
+  const { default: issues } = await import("../src/routes/workspace-issues.js");
+  const { attentionUnreadCount } = await import("../src/services/workspaceNotificationPreferences.js");
+  const { workspaceNotificationPreferencesMigration } = await import("../src/db/workspaceNotificationPreferencesMigration.js");
+  const db = getDb(); workspaceNotificationPreferencesMigration.up(db); workspaceNotificationPreferencesMigration.up(db);
+  for (const id of ["owner", "member", "other"]) db.prepare("INSERT INTO users (id,username,passwordHash,role) VALUES (?,?,'hash','user')").run(id, id);
+  for (const id of ["team", "second", "replica"]) {
+    db.prepare("INSERT INTO workspaces (id,name,ownerId) VALUES (?,?,'owner')").run(id,id);
+    db.prepare("INSERT INTO workspace_members (workspaceId,userId,role) VALUES (?,'owner','owner'),(?,'member','viewer')").run(id,id);
+  }
+  db.prepare("INSERT INTO sync_profiles(id,name,serverUrl) VALUES ('profile','profile','https://example.invalid')").run();
+  db.prepare("INSERT INTO sync_workspace_scopes(profileId,scopeKey,workspaceId) VALUES ('profile','replica','replica')").run();
+  const headers = (userId: string) => ({ "X-User-Id": userId, "Content-Type": "application/json" });
+  const call = (url = "/", user = "member", method = "GET", body?: unknown) => notifications.request(`http://localhost${url}`, { method, headers: headers(user), body: body === undefined ? undefined : JSON.stringify(body) });
+  const update = (team: string, body: unknown, user = "member") => call(`/preferences/${team}`,user,"PATCH",body);
+  const issue = await (await issues.request("http://localhost/", { method: "POST", headers: headers("owner"), body: JSON.stringify({ workspaceId: "team", title: "notice test", content: "body" }) })).json() as { id: string };
+  assert.ok(issue.id);
+  const notice = db.prepare("INSERT INTO notifications(id,userId,workspaceId,type,resourceType,resourceId,title,body,createdAt) VALUES (?,'member','team',?,'workspace_issue',?,'test','body','2026-12-12T00:00:00Z')");
+  notice.run("mention","issue_mentioned",issue.id); notice.run("assigned","issue_assigned",issue.id);
+  let result = await (await call()).json();
+  assert.equal(result.unreadCount, 3); assert.equal(result.attentionUnreadCount, 3);
+  assert.equal(result.workspacePreferencesOnlineRequired, true);
+  assert.deepEqual(result.workspacePreferences.map((item: {workspaceId:string}) => item.workspaceId), ["second","team"]);
+  assert.equal((await update("team", { subscription:"direct" })).status, 200);
+  result = await (await call()).json(); assert.equal(result.unreadCount,3); assert.equal(result.attentionUnreadCount,2); assert.equal(result.total,3);
+  assert.equal((await update("team", { muteForMinutes:60 })).status, 200);
+  const pref = await (await update("team", { subscription:"all" })).json(); assert.ok(pref.mutedUntil);
+  assert.equal((await (await call()).json()).attentionUnreadCount,2);
+  const direct = await (await call("/?direct=true")).json(); assert.equal(direct.total,2); assert.equal(direct.filteredUnreadCount,2);
+  assert.equal((await update("team", { muteForMinutes:0 })).status,200);
+  assert.equal((await (await call()).json()).attentionUnreadCount,3);
+  assert.equal((await update("team", { subscription:"direct", userId:"owner" })).status,400);
+  assert.equal((await update("team", { muteForMinutes:999 })).status,400);
+  assert.equal((await update("team", { subscription:"direct" }, "other")).status,404);
+  assert.equal((await update("replica", { subscription:"direct" })).status,403);
+  assert.equal((await (await call("/","owner")).json()).workspacePreferences.find((item: {workspaceId:string})=>item.workspaceId==="team").subscription,"all");
+  assert.equal(attentionUnreadCount([{ workspaceId:"team", type:"issue_created",readAt:null }], [{ workspaceId:"team",name:"team",subscription:"all",mutedUntil:"2026-12-12T00:00:00Z" }], Date.parse("2026-12-13")),1);
+  assert.equal((db.prepare("SELECT COUNT(*) as count FROM notifications WHERE userId='member' AND readAt IS NULL").get() as {count:number}).count,3);
+  db.prepare("DELETE FROM workspace_members WHERE workspaceId='team' AND userId='member'").run();
+  result = await (await call()).json(); assert.equal(result.total,0); assert.equal(result.unreadCount,0); assert.equal(result.attentionUnreadCount,0);
+  assert.equal((await update("team", { subscription:"all" })).status,404);
+  assert.equal((db.prepare("SELECT COUNT(*) as count FROM workspace_notification_preferences WHERE workspaceId='team' AND userId='member'").get() as {count:number}).count,0);
+});

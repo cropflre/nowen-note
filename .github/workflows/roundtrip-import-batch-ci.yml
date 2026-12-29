@@ -6,7 +6,6 @@ on:
     paths:
       - "backend/src/db/migrations.ts"
       - "backend/src/db/roundtripImportBatchesMigration.ts"
-      - "backend/src/db/postgres/migrations/0054-roundtrip-import-batches.sql"
       - "backend/src/routes/export.ts"
       - "backend/src/routes/import-batches.ts"
       - "backend/src/routes/settings.ts"
@@ -28,7 +27,6 @@ on:
     paths:
       - "backend/src/db/migrations.ts"
       - "backend/src/db/roundtripImportBatchesMigration.ts"
-      - "backend/src/db/postgres/migrations/0054-roundtrip-import-batches.sql"
       - "backend/src/routes/export.ts"
       - "backend/src/routes/import-batches.ts"
       - "backend/src/routes/settings.ts"

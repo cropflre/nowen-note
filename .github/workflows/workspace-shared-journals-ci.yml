@@ -8,7 +8,6 @@ on:
     paths:
       - backend/src/db/migrations.ts
       - backend/src/db/workspaceJournalsMigration.ts
-      - backend/src/db/postgres/schema.base.sql
       - backend/src/routes/journals.ts
       - backend/src/services/workspaceJournals.ts
       - backend/tests/workspace-journals.test.ts
@@ -66,10 +65,8 @@ jobs:
       - name: Backend typecheck
         working-directory: backend
         run: npm run build:tsc
-      - name: PostgreSQL schema parity
+      - name: SQLite migration registration
         run: |
-          grep -q 'CREATE TABLE IF NOT EXISTS workspace_journals' backend/src/db/postgres/schema.base.sql
-          grep -q 'PRIMARY KEY ("workspaceId", "journalDate")' backend/src/db/postgres/schema.base.sql
           grep -q 'workspaceJournalsMigration' backend/src/db/migrations.ts
 
   frontend:

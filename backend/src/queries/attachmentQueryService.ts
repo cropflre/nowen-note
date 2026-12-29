@@ -10,7 +10,7 @@
  * 设计原则：
  * - 单表 CRUD 仍由各 Repository 负责
  * - 跨表查询、复杂搜索、统计归 QueryService
- * - 未来 PostgreSQL 接入时，只需为 QueryService 提供 pg 实现
+ * - 数据库查询实现与业务调用分离
  */
 
 import { getDb } from "../db/schema";

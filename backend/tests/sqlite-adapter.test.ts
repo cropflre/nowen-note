@@ -9,7 +9,7 @@
  * - SQLite ? 占位符
  *
  * 使用内存 SQLite，不访问真实 DB_PATH。
- * 不涉及 withTransaction，不涉及 PostgreSQL。
+ * 不涉及 withTransaction。
  */
 
 import assert from "node:assert/strict";

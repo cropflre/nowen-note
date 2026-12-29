@@ -231,7 +231,7 @@ jobs:
         run: npx tsc --noEmit --pretty false
         working-directory: backend
       - name: Storage, Sync and recovery fixture typecheck
-        run: npx tsc --noEmit --pretty false --target ES2022 --module ESNext --moduleResolution bundler --esModuleInterop --skipLibCheck --strict tests/encrypted-json-evaluation-migration.test.ts tests/encrypted-notes-upgrade.test.ts tests/encrypted-notes-upgrade-worker.ts tests/encrypted-notes-sync.test.ts tests/encrypted-notes-backup.test.ts tests/encrypted-notes-recovery-worker.ts tests/encrypted-notes-block-writers.test.ts tests/encrypted-notes-postgres.test.ts tests/encrypted-notes-app-server.ts tests/encrypted-notes-conversion-preflight.test.ts tests/encrypted-notes-conversion.test.ts src/types/word-extractor.d.ts src/types/readability.d.ts src/lunar-javascript.d.ts
+        run: npx tsc --noEmit --pretty false --target ES2022 --module ESNext --moduleResolution bundler --esModuleInterop --skipLibCheck --strict tests/encrypted-json-evaluation-migration.test.ts tests/encrypted-notes-upgrade.test.ts tests/encrypted-notes-upgrade-worker.ts tests/encrypted-notes-sync.test.ts tests/encrypted-notes-backup.test.ts tests/encrypted-notes-recovery-worker.ts tests/encrypted-notes-block-writers.test.ts tests/encrypted-notes-app-server.ts tests/encrypted-notes-conversion-preflight.test.ts tests/encrypted-notes-conversion.test.ts src/types/word-extractor.d.ts src/types/readability.d.ts src/lunar-javascript.d.ts
         working-directory: backend
       - name: Crypto core and Worker lifecycle regressions
         run: npm run test:encrypted-notes
@@ -248,32 +248,3 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Bundled Worker, Web Crypto and WASM under CSP
         run: npm run test:encrypted-notes:browser
-
-  postgres:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: test
-          POSTGRES_PASSWORD: test-only-fixture-password
-          POSTGRES_DB: encrypted_notes_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U test -d encrypted_notes_test"
-          --health-interval 10s --health-timeout 5s --health-retries 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24.22.1"
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-      - run: npm ci
-        working-directory: backend
-      - name: PostgreSQL encrypted storage guards
-        run: node --import tsx --test tests/encrypted-notes-postgres.test.ts
-        working-directory: backend
-        env:
-          TEST_PG_DATABASE_URL: postgres://test:test-only-fixture-password@127.0.0.1:5432/encrypted_notes_test

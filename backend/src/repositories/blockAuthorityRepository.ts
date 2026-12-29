@@ -1,7 +1,7 @@
 /**
  * Block 权威存储 Repository。
  *
- * 保持现有同步 store 不变，为 SQLite/PostgreSQL 共用查询和原子替换提供 async 边界。
+ * 保持现有同步 store 不变，为 SQLite 查询和原子替换提供 async 边界。
  */
 import { getDb } from "../db/schema";
 import { SqliteAdapter } from "../db/adapters";

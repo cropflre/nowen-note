@@ -84,6 +84,12 @@ export class EventPublisher {
   replay(eventId: string, actorUserId: string): NowenEvent {
     const row = getDb().prepare("SELECT * FROM automation_events WHERE id=?").get(eventId) as Record<string, unknown> | undefined;
     if (!row) throw Object.assign(new Error("事件不存在"), { code: "AUTOMATION_EVENT_NOT_FOUND" });
+    // Completed records of a deleted workspace may be retained for history.
+    // They are not permission to generate fresh events in that deleted scope.
+    if (typeof row.workspaceId === "string" && row.workspaceId &&
+        !getDb().prepare("SELECT 1 FROM workspaces WHERE id=?").get(row.workspaceId)) {
+      throw Object.assign(new Error("原工作区已删除，历史事件不可重放"), { code: "RESOURCE_FORBIDDEN" });
+    }
     return this.publish({
       type: String(row.type), userId: actorUserId, workspaceId: row.workspaceId as string | null,
       resourceType: String(row.resourceType), resourceId: String(row.resourceId), source: "system",

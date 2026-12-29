@@ -173,7 +173,5 @@ test("通知迁移保留议题、已读状态、索引和外键，允许个人�
     assert.deepEqual(db.prepare("SELECT * FROM notifications").all(), before);
     db.prepare("INSERT INTO notifications(id,userId,workspaceId,type,resourceType,resourceId,title,createdAt) VALUES('personal','user',NULL,'note_commented','note_comment','comment','笔记','created')").run();
     assert.deepEqual(db.pragma("foreign_key_check"), []);
-    const pg = fs.readFileSync(new URL("../src/db/postgres/migrations/0116-note-comment-notifications.sql", import.meta.url), "utf8");
-    assert.match(pg, /ALTER COLUMN "workspaceId" DROP NOT NULL/);
   } finally { db.close(); }
 });

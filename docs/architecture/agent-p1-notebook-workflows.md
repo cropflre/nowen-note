@@ -1,5 +1,8 @@
 # Notebook Agent P1 architecture
 
+> 1.7.0 数据库策略更新：正式运行时仅支持 SQLite；本文如提及 PostgreSQL 试点、历史测试或迁移脚本，均为当时记录，相关实现和 CI 已移出正式主线，历史分支保留。参见 [数据库策略](../architecture/sqlite-only-runtime.md)。
+
+
 Implementation date: 2026-10-23. Worktree branch: `codex/ai-agent-p1`, based on `cab1d96b737326e00dcd97def2e9a07f1092c8a3`. The maintainer explicitly requested P1 implementation while the P0 device gates remain open. The earlier local-only workflow-permission patch on `feat/ai-agent-v1` is not part of this branch. This work does not imply merge, release or device acceptance.
 
 ## Product flow and reuse

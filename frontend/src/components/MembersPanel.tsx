@@ -1,14 +1,16 @@
 /**
  * MembersPanel - 工作区成员与邀请管理面板（Phase 1）
  */
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Copy, Trash2, Plus, ChevronDown, UserPlus, Link2, Crown, Search, Loader2, Users, Activity, RefreshCw, X } from "lucide-react";
+import { Copy, Trash2, Plus, ChevronDown, UserPlus, Link2, Crown, Search, Loader2, Users, Activity, RefreshCw, X, Download } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api } from "@/lib/api";
+import { api, getBaseUrl } from "@/lib/api";
+import { getToken } from "@/lib/api/client";
+import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { formatAppDate, formatAppDateTime } from "@/lib/dateTime";
 import {
   Workspace,
@@ -17,12 +19,14 @@ import {
   WorkspaceGroup,
   WorkspaceActivityCategory,
   WorkspaceActivityItem,
+  WorkspaceActivityFilters,
   WorkspaceRole,
   WorkspaceFeatures,
   WORKSPACE_FEATURE_META,
   type UserPublicInfo,
 } from "@/types";
 import { Modal } from "@/components/WorkspaceSwitcher";
+import WorkspaceTeamOverview from "@/components/WorkspaceTeamOverview";
 import { useMobileBackClose } from "@/hooks/useMobileBackClose";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -46,19 +50,47 @@ const ACTIVITY_CATEGORY_META: Record<
   permissions: { label: "permissions", badgeClass: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
 };
 
+type TeamTab = "overview" | "members" | "groups" | "activity" | "invites" | "features";
+const MEMBER_PAGE_SIZE = 20;
+const filterPrefix = "workspaceMembers.panel.memberFilter";
+const activityFilterPrefix = "workspaceMembers.panel.activityFilter";
+
+function nextUtcDay(date: string): string | undefined {
+  if (!date) return undefined;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (!Number.isFinite(parsed.getTime())) return undefined;
+  parsed.setUTCDate(parsed.getUTCDate() + 1);
+  return parsed.toISOString().slice(0, 10);
+}
+
 interface Props {
   workspaceId: string;
   onClose: () => void;
+  initialTab?: "overview" | "members";
 }
 
-export default function MembersPanel({ workspaceId, onClose }: Props) {
+export default function MembersPanel(props: Props) {
+  // Scope changes remount the panel: never retain the previous team's records/focus.
+  return <MembersPanelContent key={props.workspaceId} {...props} />;
+}
+
+function MembersPanelContent({ workspaceId, onClose, initialTab = "members" }: Props) {
   const { t, i18n } = useTranslation();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
   const [invites, setInvites] = useState<WorkspaceInvite[]>([]);
   const [groups, setGroups] = useState<WorkspaceGroup[]>([]);
   const [features, setFeatures] = useState<WorkspaceFeatures | null>(null);
-  const [tab, setTab] = useState<"members" | "groups" | "activity" | "invites" | "features">("members");
+  const [tab, setTab] = useState<TeamTab>(initialTab);
+  const [groupsAvailable, setGroupsAvailable] = useState(false);
+  const [memberQuery, setMemberQuery] = useState("");
+  const [memberRoleFilter, setMemberRoleFilter] = useState<WorkspaceRole | "all">("all");
+  const [memberGroupFilter, setMemberGroupFilter] = useState("all");
+  const [memberPage, setMemberPage] = useState(1);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const loadRevision = useRef(0);
+  const activityRevision = useRef(0);
+  const rolesUpdating = useRef(new Set<string>());
   const [loading, setLoading] = useState(true);
   const [showCreateInvite, setShowCreateInvite] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string>("");
@@ -79,71 +111,200 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
   // P2：空间动态流状态
   const [activityCategory, setActivityCategory] = useState<WorkspaceActivityCategory>("all");
   const [activityItems, setActivityItems] = useState<WorkspaceActivityItem[]>([]);
+  const [activityActors, setActivityActors] = useState<Record<string, string>>({});
   const [canViewPermissions, setCanViewPermissions] = useState(false);
   const [activityLoading, setActivityLoading] = useState(false);
+  const [auditExportAvailable, setAuditExportAvailable] = useState(false);
+  const [auditExporting, setAuditExporting] = useState(false);
+  const [activityFailed, setActivityFailed] = useState(false);
+  const [activityActor, setActivityActor] = useState("");
+  const [activitySince, setActivitySince] = useState("");
+  const [activityThrough, setActivityThrough] = useState("");
+  const [activityNextOffset, setActivityNextOffset] = useState<number | null>(null);
+  const [advancedActivity, setAdvancedActivity] = useState(false);
+  const dateRangeInvalid = Boolean(activitySince && activityThrough && activitySince > activityThrough);
 
   const locale = i18n.resolvedLanguage || i18n.language;
   const isManager = workspace?.role === "owner" || workspace?.role === "admin";
   // 功能开关与管理员治理：按后端约束，仅 owner 可改；admin 可见但受同级保护约束。
   const isOwner = workspace?.role === "owner";
 
+  const groupedUsers = useMemo(() => {
+    const ids = new Set<string>();
+    for (const group of groups) for (const member of group.members) ids.add(member.userId);
+    return ids;
+  }, [groups]);
+  const filteredMembers = useMemo(() => {
+    const query = memberQuery.trim().normalize("NFKC").toLowerCase();
+    const selected = groups.find((group) => `group:${group.id}` === memberGroupFilter);
+    const selectedUsers = new Set(selected?.members.map((member) => member.userId) ?? []);
+    return members.filter((member) => {
+      if (memberRoleFilter !== "all" && member.role !== memberRoleFilter) return false;
+      if (groupsAvailable && memberGroupFilter === "ungrouped" && groupedUsers.has(member.userId)) return false;
+      if (groupsAvailable && memberGroupFilter.startsWith("group:") && !selectedUsers.has(member.userId)) return false;
+      return !query || [member.username, member.email].some((value) =>
+        value?.normalize("NFKC").toLowerCase().includes(query));
+    });
+  }, [members, groups, groupedUsers, groupsAvailable, memberQuery, memberRoleFilter, memberGroupFilter]);
+  const pageCount = Math.max(1, Math.ceil(filteredMembers.length / MEMBER_PAGE_SIZE));
+  const visiblePage = Math.min(memberPage, pageCount);
+  const visibleMembers = filteredMembers.slice((visiblePage - 1) * MEMBER_PAGE_SIZE, visiblePage * MEMBER_PAGE_SIZE);
+
+  useEffect(() => {
+    if (!groupsAvailable || (memberGroupFilter.startsWith("group:") &&
+      !groups.some((group) => `group:${group.id}` === memberGroupFilter))) {
+      setMemberGroupFilter("all");
+      setMemberPage(1);
+    }
+  }, [groups, groupsAvailable, memberGroupFilter]);
+
   const loadAll = async () => {
+    const revision = ++loadRevision.current;
+    const isCurrent = () => revision === loadRevision.current;
     setLoading(true);
+    setLoadFailed(false);
     try {
       const [ws, mem, me, grp] = await Promise.all([
         api.getWorkspace(workspaceId),
         api.getWorkspaceMembers(workspaceId),
         api.getMe().catch(() => null),
-        api.getWorkspaceGroups(workspaceId).catch(() => [] as WorkspaceGroup[]),
+        api.getWorkspaceGroups(workspaceId).catch(() => null),
       ]);
+      if (!isCurrent()) return;
+      if (ws.id !== workspaceId) throw new Error("WORKSPACE_SCOPE_MISMATCH");
       setWorkspace(ws);
-      setMembers(mem);
-      setGroups(grp);
-      if (me?.id) setCurrentUserId(me.id);
+      setMembers(mem.filter((member) => member.workspaceId === workspaceId));
+      setGroups((grp ?? []).filter((group) => group.workspaceId === workspaceId));
+      setGroupsAvailable(grp !== null);
+      setCurrentUserId(me?.id ?? "");
+      setInvites([]);
+      setFeatures(null);
+      // All authorized roles can read module visibility. Only the owner can change it.
+      const featureResult = await api.getWorkspaceFeatures(workspaceId).catch(() => null);
+      if (!isCurrent()) return;
+      setFeatures(featureResult);
       // 只有管理员才能看邀请码
       if (ws.role === "owner" || ws.role === "admin") {
         try {
           const inv = await api.getWorkspaceInvites(workspaceId);
-          setInvites(inv);
+          if (isCurrent()) setInvites(inv);
         } catch {
-          // 忽略
-        }
-        // 功能开关：任何成员都能读（后端允许），但我们这里只在管理员视图里用。
-        try {
-          const feat = await api.getWorkspaceFeatures(workspaceId);
-          setFeatures(feat);
-        } catch {
-          // 后端暂不可用时，降级为 null，不阻断成员管理。
+          // 不阻断成员管理
         }
       }
     } catch (e: any) {
-      toast.error(e.message || t("workspaceMembers.loadFailed"));
+      if (isCurrent()) {
+        setWorkspace(null);
+        setMembers([]);
+        setGroups([]);
+        setGroupsAvailable(false);
+        setFeatures(null);
+        setInvites([]);
+        setCurrentUserId("");
+        setLoadFailed(true);
+        toast.error(t("workspaceMembers.loadFailed"));
+      }
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
-  const loadActivity = async (category: WorkspaceActivityCategory = activityCategory) => {
+  const exportActivity = async () => {
+    if (!isManager || !auditExportAvailable || auditExporting || dateRangeInvalid) return;
+    const revision = activityRevision.current;
+    const scope = getOfflineQueueStorageKey();
+    const base = getBaseUrl();
+    const token = getToken();
+    const isCurrent = () => revision === activityRevision.current && scope === getOfflineQueueStorageKey()
+      && base === getBaseUrl() && token === getToken();
+    setAuditExporting(true);
+    try {
+      const result = await api.exportWorkspaceActivity(workspaceId, activityCategory, {
+        actorId: activityActor || undefined, since: activitySince || undefined,
+        until: nextUtcDay(activityThrough),
+      });
+      if (!isCurrent()) return;
+      if (typeof result.csv !== "string") throw new Error("WORKSPACE_AUDIT_EXPORT_UNAVAILABLE");
+      const { saveGeneratedFile } = await import("@/lib/generatedFileDownload");
+      if (!isCurrent()) return;
+      const saved = await saveGeneratedFile(new Blob([result.csv], { type: "text/csv;charset=utf-8" }), "workspace-audit.csv");
+      if (saved === true && isCurrent()) toast.success(t(`${activityFilterPrefix}.exportSuccess`));
+    } catch (error) {
+      if (isCurrent()) toast.error(t(`${activityFilterPrefix}.${(error as {code?: string})?.code === "WORKSPACE_AUDIT_EXPORT_LIMIT" ? "exportLimit" : "exportFailed"}`));
+    } finally {
+      setAuditExporting(false);
+    }
+  };
+
+  const loadActivity = async (category: WorkspaceActivityCategory = activityCategory, offset?: number) => {
+    const revision = ++activityRevision.current;
+    const profile = getOfflineQueueStorageKey();
+    const base = getBaseUrl();
+    const token = getToken();
+    const isCurrent = () => revision === activityRevision.current && profile === getOfflineQueueStorageKey()
+      && base === getBaseUrl() && token === getToken();
+    const append = offset !== undefined && offset > 0;
+    if (!append) {
+      setActivityItems([]);
+      setActivityNextOffset(null);
+    }
+    setActivityFailed(false);
+    if (dateRangeInvalid) { setActivityLoading(false); return; }
     setActivityLoading(true);
     try {
-      const res = await api.getWorkspaceActivity(workspaceId, category, 40);
-      setActivityItems(res.items || []);
-      setCanViewPermissions(Boolean(res.canViewPermissions));
-    } catch (e: any) {
-      toast.error(e?.message || t("workspaceMembers.panel.activityFailed"));
+      const filter: WorkspaceActivityFilters = {
+        ...(append ? { offset } : {}),
+        ...(activityActor ? { actorId: activityActor } : {}),
+        ...(activitySince ? { since: activitySince } : {}),
+        ...(activityThrough ? { until: nextUtcDay(activityThrough) } : {}),
+      };
+      const res = Object.keys(filter).length
+        ? await api.getWorkspaceActivity(workspaceId, category, 40, filter)
+        : await api.getWorkspaceActivity(workspaceId, category, 40);
+      if (isCurrent()) {
+        const supportsFilters = typeof res.hasMore === "boolean";
+        setAdvancedActivity(supportsFilters);
+        if (!supportsFilters && Object.keys(filter).length) {
+          // Server may have changed to an older version; don't present ignored filters as applied.
+          setActivityItems([]);
+          setActivityNextOffset(null);
+          setActivityActor(""); setActivitySince(""); setActivityThrough("");
+          return;
+        }
+        setActivityItems((previous) => append
+          ? [...new Map([...previous, ...(res.items || [])].map((item) => [item.id, item])).values()]
+          : res.items || []);
+        // Actors are taken only from records that passed the server's visibility
+        // check; retain discovered former members when narrowing the filter.
+        setActivityActors(previous => {
+          const next = { ...previous };
+          for (const item of res.items || []) if (item.actorId) next[item.actorId] = item.actorName;
+          return next;
+        });
+        setActivityNextOffset(res.hasMore && typeof res.nextOffset === "number" && res.nextOffset > (offset ?? 0) ? res.nextOffset : null);
+        setCanViewPermissions(Boolean(res.canViewPermissions));
+        setAuditExportAvailable(res.canExport === true);
+      }
+    } catch {
+      if (isCurrent()) {
+        if (!append) { setActivityItems([]); setCanViewPermissions(false); setAuditExportAvailable(false); }
+        setActivityFailed(true);
+        toast.error(t("workspaceMembers.panel.activityFailed"));
+      }
     } finally {
-      setActivityLoading(false);
+      if (isCurrent()) setActivityLoading(false);
     }
   };
 
   useEffect(() => {
-    loadAll();
+    void loadAll();
+    return () => { loadRevision.current += 1; activityRevision.current += 1; };
   }, [workspaceId]);
 
   useEffect(() => {
     if (tab !== "activity") return;
     void loadActivity(activityCategory);
-  }, [tab, activityCategory, workspaceId]);
+  }, [tab, activityCategory, workspaceId, activityActor, activitySince, activityThrough]);
 
   // 站内搜索候选用户（自动过滤已在工作区中的成员）
   useEffect(() => {
@@ -203,12 +364,29 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
   };
 
   const handleRoleChange = async (userId: string, role: WorkspaceRole) => {
+    const target = members.find((member) => member.userId === userId);
+    if (!target || target.role === role || target.userId === currentUserId || target.role === "owner" ||
+      !isManager || (!isOwner && (target.role === "admin" || role === "admin")) ||
+      rolesUpdating.current.has(userId)) return;
+    const revision = loadRevision.current;
+    rolesUpdating.current.add(userId);
     try {
+      const ok = await confirmDialog({
+        title: t(`${filterPrefix}.confirmRole`, { name: target.username }),
+        description: t(`${filterPrefix}.roleChange`, {
+          before: t(`workspaceMembers.roles.${target.role}`),
+          after: t(`workspaceMembers.roles.${role}`),
+        }),
+        confirmText: t(`${filterPrefix}.confirm`),
+      });
+      if (!ok || revision !== loadRevision.current) return;
       await api.updateWorkspaceMember(workspaceId, userId, role);
       toast.success(t("workspaceMembers.roleUpdated"));
-      loadAll();
+      void loadAll();
     } catch (e: any) {
       toast.error(e.message || t("workspaceMembers.updateFailed"));
+    } finally {
+      rolesUpdating.current.delete(userId);
     }
   };
 
@@ -350,9 +528,17 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
     >
       {loading ? (
         <div className="py-8 text-center text-muted-foreground">{t("workspaceMembers.loading")}</div>
+      ) : loadFailed || !workspace ? (
+        <div className="py-8 text-center space-y-3">
+          <p role="alert" className="text-sm text-destructive">{t("workspaceMembers.loadFailed")}</p>
+          <Button type="button" variant="outline" onClick={() => void loadAll()}>{t("workspaceMembers.panel.teamOverview.refresh")}</Button>
+        </div>
       ) : (
         <div className="flex flex-col h-full min-h-0">
           <div className="flex flex-wrap gap-1 mb-4 border-b border-border shrink-0" role="tablist" aria-label={t("workspaceMembers.panel.tabList")}>
+            <TabBtn active={tab === "overview"} onClick={() => setTab("overview")}>
+              {t("workspaceMembers.panel.teamOverview.title")}
+            </TabBtn>
             <TabBtn active={tab === "members"} onClick={() => setTab("members")}>
               {t("workspaceMembers.membersCount", { count: members.length })}
             </TabBtn>
@@ -373,6 +559,9 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
               </TabBtn>
             )}
           </div>
+
+          {tab === "overview" && <WorkspaceTeamOverview workspace={workspace} features={features} currentUserId={currentUserId}
+            memberCount={members.length} groupCount={groupsAvailable ? groups.length : undefined} onClose={onClose} />}
 
           {tab === "members" && (
             <div className="flex flex-col flex-1 min-h-0 space-y-2">
@@ -460,8 +649,35 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                 </div>
               )}
 
+              <div className="shrink-0 space-y-2 rounded-lg border border-border p-2 bg-muted/15">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <Input value={memberQuery} onChange={(event) => { setMemberQuery(event.target.value); setMemberPage(1); }}
+                      placeholder={t(`${filterPrefix}.search`)} aria-label={t(`${filterPrefix}.search`)} className="pl-8 h-8 text-xs" />
+                  </div>
+                  <select aria-label={t(`${filterPrefix}.role`)} className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+                    value={memberRoleFilter} onChange={(event) => { setMemberRoleFilter(event.target.value as WorkspaceRole | "all"); setMemberPage(1); }}>
+                    <option value="all">{t(`${filterPrefix}.allRoles`)}</option>
+                    {(Object.keys(ROLE_BADGE_CLASS) as WorkspaceRole[]).map((role) => <option key={role} value={role}>{t(`workspaceMembers.roles.${role}`)}</option>)}
+                  </select>
+                  {groupsAvailable && <select aria-label={t(`${filterPrefix}.group`)} className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+                    value={memberGroupFilter} onChange={(event) => { setMemberGroupFilter(event.target.value); setMemberPage(1); }}>
+                    <option value="all">{t(`${filterPrefix}.allGroups`)}</option>
+                    <option value="ungrouped">{t(`${filterPrefix}.ungrouped`)}</option>
+                    {groups.map((group) => <option key={group.id} value={`group:${group.id}`}>{group.name}</option>)}
+                  </select>}
+                </div>
+                <div className="flex justify-between gap-2 items-center">
+                  <span aria-live="polite" className="text-xs text-muted-foreground">{t(`${filterPrefix}.results`, { count: filteredMembers.length, total: members.length })}</span>
+                  <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => {
+                    setMemberQuery(""); setMemberRoleFilter("all"); setMemberGroupFilter("all"); setMemberPage(1);
+                  }}>{t(`${filterPrefix}.reset`)}</Button>
+                </div>
+              </div>
               <div className="space-y-1 flex-1 min-h-0 overflow-auto">
-                {members.map((m) => {
+                {visibleMembers.length === 0 && <p role="status" className="text-center py-6 text-xs text-muted-foreground">{t(`${filterPrefix}.empty`)}</p>}
+                {visibleMembers.map((m) => {
                   const joinedDate = formatAppDate(m.joinedAt, undefined, undefined, locale);
                   const isSelf = m.userId === currentUserId;
                   const canEditTarget =
@@ -528,6 +744,11 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                   );
                 })}
               </div>
+              {pageCount > 1 && <div className="shrink-0 flex items-center justify-center gap-3 text-xs text-muted-foreground">
+                <Button type="button" variant="outline" size="sm" disabled={visiblePage <= 1} onClick={() => setMemberPage(visiblePage - 1)}>{t(`${filterPrefix}.previous`)}</Button>
+                <span aria-live="polite">{t(`${filterPrefix}.page`, { page: visiblePage, total: pageCount })}</span>
+                <Button type="button" variant="outline" size="sm" disabled={visiblePage >= pageCount} onClick={() => setMemberPage(visiblePage + 1)}>{t(`${filterPrefix}.next`)}</Button>
+              </div>}
             </div>
           )}
 
@@ -714,6 +935,13 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                     </button>
                   ))}
                 </div>
+                <div className="flex flex-wrap gap-1.5">
+                {isManager && auditExportAvailable && <Button type="button" size="sm" variant="outline"
+                  disabled={auditExporting || activityLoading || dateRangeInvalid}
+                  className="h-7 px-2.5 text-xs" onClick={() => void exportActivity()}>
+                  <Download className="w-3.5 h-3.5 mr-1" />
+                  {t(`${activityFilterPrefix}.exportCsv`)}
+                </Button>}
                 <Button
                   type="button"
                   size="sm"
@@ -726,15 +954,35 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                   <RefreshCw className={cn("w-3.5 h-3.5 mr-1", activityLoading && "animate-spin")} />
                   {t("workspaceMembers.panel.refresh")}
                 </Button>
+                </div>
               </div>
+              {isManager && auditExportAvailable && <p className="text-xs text-muted-foreground">{t(`${activityFilterPrefix}.historyNotice`)}</p>}
 
+              {advancedActivity && <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 shrink-0">
+                <label className="text-xs text-muted-foreground space-y-1">{t(`${activityFilterPrefix}.actor`)}
+                  <select className="w-full h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground" value={activityActor} onChange={(event) => setActivityActor(event.target.value)}>
+                    <option value="">{t(`${activityFilterPrefix}.allActors`)}</option>
+                    {[...new Map([...Object.entries(activityActors), ...members.map(member => [member.userId, member.username] as const)]).entries()].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs text-muted-foreground space-y-1">{t(`${activityFilterPrefix}.since`)}
+                  <input type="date" className="w-full h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground" value={activitySince} max={activityThrough || undefined} onChange={(event) => setActivitySince(event.target.value)} />
+                </label>
+                <label className="text-xs text-muted-foreground space-y-1">{t(`${activityFilterPrefix}.through`)}
+                  <input type="date" className="w-full h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground" min={activitySince || undefined} value={activityThrough} onChange={(event) => setActivityThrough(event.target.value)} />
+                </label>
+                {(activityActor || activitySince || activityThrough) && <Button type="button" variant="ghost" size="sm" className="h-8 text-xs" onClick={() => { setActivityActor(""); setActivitySince(""); setActivityThrough(""); }}>{t(`${filterPrefix}.reset`)}</Button>}
+              </div>}
+              {dateRangeInvalid && <p role="alert" className="text-xs text-destructive">{t(`${activityFilterPrefix}.invalidRange`)}</p>}
               <div className="space-y-1.5 flex-1 min-h-0 overflow-auto">
-                {activityLoading ? (
+                {activityLoading && !activityItems.length ? (
                   <div className="py-10 flex items-center justify-center gap-2 text-sm text-muted-foreground" role="status">
                     <Loader2 className="w-4 h-4 animate-spin" />
                     {t("workspaceMembers.panel.activityLoading")}
                   </div>
-                ) : activityItems.length === 0 ? (
+                ) : activityFailed && !activityItems.length ? (
+                  <p role="alert" className="text-center py-4 text-xs text-destructive">{t("workspaceMembers.panel.activityFailed")}</p>
+                ) : dateRangeInvalid ? null : activityItems.length === 0 ? (
                   <div className="py-10 text-center text-sm text-muted-foreground" role="status">
                     <Activity className="w-6 h-6 mx-auto mb-2 opacity-50" />
                     {t("workspaceMembers.panel.noActivity")}
@@ -758,11 +1006,13 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="leading-5">
                             <span className="font-medium text-foreground">{item.actorName}</span>{" "}
-                            <span className="text-muted-foreground">{item.action}</span>{" "}
+                            <span className="text-muted-foreground">{item.actionCode ? t(`workspaceMembers.panel.activityActions.${item.actionCode}`, { defaultValue: item.action }) : item.action}</span>{" "}
                             <span className="font-medium text-foreground">「{item.targetTitle}」</span>
                           </div>
                           {item.detail && (
-                            <div className="text-[11px] text-muted-foreground">{item.detail}</div>
+                            <div className="text-[11px] text-muted-foreground">{item.category === "members" && item.detail.split(" → ").every(role => role in ROLE_BADGE_CLASS)
+                              ? item.detail.split(" → ").map(role => t(`workspaceMembers.roles.${role}`)).join(" → ")
+                              : item.detail}</div>
                           )}
                         </div>
                         <time className="shrink-0 text-[11px] text-muted-foreground whitespace-nowrap">
@@ -772,7 +1022,10 @@ export default function MembersPanel({ workspaceId, onClose }: Props) {
                     );
                   })
                 )}
+                {activityFailed && activityItems.length > 0 && <p role="alert" className="text-xs text-destructive">{t("workspaceMembers.panel.activityFailed")}</p>}
               </div>
+              {activityNextOffset !== null && !dateRangeInvalid && <Button type="button" variant="outline" size="sm" className="shrink-0 h-8" disabled={activityLoading}
+                onClick={() => void loadActivity(activityCategory, activityNextOffset)}>{t(`${activityFilterPrefix}.loadMore`)}</Button>}
             </div>
           )}
 

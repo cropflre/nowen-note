@@ -43,6 +43,7 @@ class RealtimeClient {
   private listeners = new Map<string, Set<Listener>>();
   private subscribedRooms = new Set<string>();
   private pendingSubs = new Set<string>();
+  private revokedNoteRooms = new Set<string>();
   private connectionId: string | null = null;
   /**
    * 服务端在 "connected" 首帧里告知的当前用户 userId。
@@ -191,6 +192,18 @@ class RealtimeClient {
           }
           return;
         }
+        if (msg.type === "note:permission-changed" && typeof msg.noteId === "string") {
+          const room = `note:${msg.noteId}`;
+          if (msg.permission === null && this.subscribedRooms.has(room)) this.revokedNoteRooms.add(room);
+          else if (msg.permission === "read" || msg.permission === "comment" || msg.permission === "write" || msg.permission === "manage") this.revokedNoteRooms.delete(room);
+        }
+        if (msg.type === "workspace:permissions-changed") {
+          // A confirmed revoked room is removed server-side; an ACL change can
+          // grant access back. Re-probe only still-open note intents, never content.
+          for (const room of this.revokedNoteRooms) {
+            if (this.subscribedRooms.has(room)) this.sendRaw({type: "subscribe", room});
+          }
+        }
         this.emit(msg.type, msg);
       });
 
@@ -244,6 +257,7 @@ class RealtimeClient {
     if (!preserveSubscriptions) {
       this.subscribedRooms.clear();
       this.pendingSubs.clear();
+      this.revokedNoteRooms.clear();
     }
   }
 
@@ -339,6 +353,7 @@ class RealtimeClient {
   unsubscribe(room: string) {
     if (!this.subscribedRooms.has(room)) return;
     this.subscribedRooms.delete(room);
+    this.revokedNoteRooms.delete(room);
     if (this.isOpen()) {
       this.sendRaw({ type: "unsubscribe", room });
     }

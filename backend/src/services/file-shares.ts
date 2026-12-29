@@ -46,7 +46,7 @@ let schemaReadyFor: ReturnType<typeof getDb> | null = null;
  * 独立文件分享是附件之上的 capability，不复用 notes shares 表：
  * 否则一个“文件外链”token 会同时变成整篇笔记的公开入口。
  *
- * 目前先保持为内部能力表；等 PostgreSQL 迁移链稳定后再纳入统一 schema migration。
+ * 目前先保持为内部能力表；后续按 SQLite 数据一致性契约纳入统一 schema migration。
  */
 export function ensureFileSharesTable(): void {
   const db = getDb();

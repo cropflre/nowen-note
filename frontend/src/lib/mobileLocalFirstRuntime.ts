@@ -21,6 +21,7 @@ import { createMobileServerEndpointRuntime } from "./mobileServerEndpointRuntime
 import { installMobileSyncRealtime } from "./mobileSyncRealtime";
 import { createNativeAttachmentStore, type NativeAttachmentStore } from "./nativeAttachmentStore";
 import { openNativeDatabase, type NativeDatabase } from "./nativeDatabase";
+import { readMobileWorkspaceScopes } from "./mobileScopeDiagnostics";
 import { createNativeLocalRepository } from "./nativeLocalRepository";
 import { setBeforeReload } from "./nativeRuntimeReload";
 import { registerMobileBoundLocalAccount } from "./nativeRuntimeState";
@@ -402,9 +403,10 @@ function createNativeAdminAdapter(
       return {retried:restored.length} as T;
     }
     if(path==="/scopes"){
-      const rows=await db.query<Record<string,unknown>>("SELECT * FROM sync_workspace_scopes WHERE profileId=? ORDER BY workspaceName",[profileId]);
-      for(const row of rows){row.pendingMutations=(await db.query<{count:number}>("SELECT COUNT(*) AS count FROM sync_outbox WHERE profileId=? AND scopeKey=? AND status IN ('pending','failed')",[profileId,row.scopeKey]))[0]?.count||0;row.conflictCount=(await db.query<{count:number}>("SELECT COUNT(*) AS count FROM sync_conflicts WHERE profileId=? AND scopeKey=? AND status='unresolved'",[profileId,row.scopeKey]))[0]?.count||0;}
-      return {items:rows} as T;
+      if (currentRuntimeIdentity() !== `${serverUrl.replace(/\/+$/, "")}\n${userId}`) throw new Error("同步账号或服务器已切换，请刷新后重试");
+      const summary = await readMobileWorkspaceScopes(db, profileId);
+      if (currentRuntimeIdentity() !== `${serverUrl.replace(/\/+$/, "")}\n${userId}`) throw new Error("同步账号或服务器已切换，请刷新后重试");
+      return summary as T;
     }
     if (method === "POST" && (path === "/knowledge-tree/repair/preview" || path === "/knowledge-tree/repair/apply")) {
       if (active?.enabled !== 1 || active.authStatus !== "ready") rejectNativeTreeRepair("请先登录并启用同步。");
@@ -474,10 +476,38 @@ function createNativeAdminAdapter(
       const noteId = await engine.forkLocalConflict(decodeURIComponent(forkMatch[1]), body.side as "local" | "remote", resolveOriginal);
       return { noteId, resolvedOriginal: resolveOriginal } as T;
     }
-    const exportMatch=path.match(/^\/scopes\/([^/]+)\/export$/);
-    if(exportMatch)return await repository.exportWorkspaceScope(decodeURIComponent(exportMatch[1])) as T;
-    const copyMatch=path.match(/^\/scopes\/([^/]+)\/copy-to-personal$/);
-    if(copyMatch&&method==="POST"){const copied=await repository.copyWorkspaceScopeToPersonal(decodeURIComponent(copyMatch[1]));return {copied,message:"已复制到个人空间，原工作区副本保持不变。"} as T;}
+    const [recoveryPath, recoveryQuery=""] = path.split("?", 2);
+    const exportMatch=recoveryPath.match(/^\/scopes\/([^/]+)\/export$/);
+    const copyMatch=recoveryPath.match(/^\/scopes\/([^/]+)\/copy-to-personal$/);
+    if ((exportMatch && method === "GET") || (copyMatch && method === "POST")) {
+      const expected = new URLSearchParams(recoveryQuery).get("profileId");
+      const stillCurrent = () => currentRuntimeIdentity() === `${serverUrl.replace(/\/+$/, "")}\n${userId}`
+        && (!expected || expected === profileId);
+      if (!stillCurrent()) throw new Error("同步账号或服务器已切换，请刷新后重试");
+      const scopeKey = decodeURIComponent((exportMatch || copyMatch)![1]);
+      const scope = await db.query<{workspaceId:string|null;accessStatus:string}>(
+        "SELECT workspaceId,accessStatus FROM sync_workspace_scopes WHERE profileId=? AND scopeKey=?", [profileId,scopeKey]);
+      if (!stillCurrent()) throw new Error("同步账号或服务器已切换，请刷新后重试");
+      if (exportMatch) {
+        const [pendingMutations, conflicts] = await Promise.all([
+          db.query("SELECT * FROM sync_outbox WHERE profileId=? AND scopeKey=? ORDER BY rowid", [profileId,scopeKey]),
+          db.query("SELECT * FROM sync_conflicts WHERE profileId=? AND scopeKey=? ORDER BY rowid", [profileId,scopeKey]),
+        ]);
+        if (scopeKey !== "personal" && !scope[0]?.workspaceId && !pendingMutations.length && !conflicts.length) throw new Error("工作区 Scope 不存在");
+        if (!stillCurrent()) throw new Error("同步账号或服务器已切换，请刷新后重试");
+        const recovery = {format:"nowen-sync-recovery-intent-v1",profileId,scopeKey,exportedAt:now(),pendingMutations,conflicts};
+        // Unverified scopes retain their exact intents but don't expose a
+        // potentially unrelated materialized local document cache.
+        if (!scope[0]?.workspaceId && scopeKey !== "personal") return recovery as T;
+        const payload = await repository.exportWorkspaceScope(scopeKey);
+        if (!stillCurrent()) throw new Error("同步账号或服务器已切换，请刷新后重试");
+        return {...payload,recovery} as T;
+      }
+      if (!scope[0]?.workspaceId) throw new Error("工作区 Scope 不存在");
+      if (scope[0].accessStatus !== "access_revoked") throw new Error("仅撤权后的本地副本需要恢复");
+      const copied=await repository.copyWorkspaceScopeToPersonal(scopeKey);
+      return {copied,message:"已复制到个人空间，原工作区副本保持不变。"} as T;
+    }
     throw new Error(`移动端同步管理接口不支持：${method} ${path}`);
   };
 }

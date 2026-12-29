@@ -184,6 +184,23 @@ function workspaceAccessFingerprint(db: Database.Database, workspaceId: string):
       `).all(workspaceId)
     : [];
 
+  const knowledgeTreeGroupAcl = hasKnowledgeTreeNodes && tableExists(db, "knowledge_tree_group_acl")
+    ? db.prepare(`
+        SELECT a.nodeId,a.groupId,a.rolePreset,a.grantedBy
+        FROM knowledge_tree_group_acl a JOIN workspace_groups g ON g.id=a.groupId
+        JOIN knowledge_tree_nodes n ON n.id=a.nodeId AND n.workspaceId=g.workspaceId
+        WHERE g.workspaceId=? ORDER BY a.nodeId,a.groupId
+      `).all(workspaceId) : [];
+  const knowledgeTreeGroupMembers = knowledgeTreeGroupAcl.length ? db.prepare(`
+    SELECT gm.groupId,gm.userId,u.isDisabled
+    FROM workspace_group_members gm
+    JOIN workspace_groups g ON g.id=gm.groupId
+    JOIN workspace_members wm ON wm.workspaceId=g.workspaceId AND wm.userId=gm.userId
+    JOIN users u ON u.id=gm.userId
+    WHERE g.workspaceId=? AND EXISTS (SELECT 1 FROM knowledge_tree_group_acl a WHERE a.groupId=g.id)
+    ORDER BY gm.groupId,gm.userId
+  `).all(workspaceId) : [];
+
   return sha256(JSON.stringify({
     workspace,
     members,
@@ -193,6 +210,7 @@ function workspaceAccessFingerprint(db: Database.Database, workspaceId: string):
     knowledgeTreeAcl,
     knowledgeTreeAccessPolicies,
     knowledgeTreeDenials,
+    ...(knowledgeTreeGroupAcl.length ? { knowledgeTreeGroupAcl, knowledgeTreeGroupMembers } : {}),
   }));
 }
 

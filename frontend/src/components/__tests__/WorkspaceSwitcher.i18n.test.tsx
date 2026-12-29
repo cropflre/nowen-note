@@ -80,6 +80,23 @@ describe("workspace switcher localizes dropdown and create/join dialogs", () => 
     await act(async () => button.click());
   };
 
+  it("opens the real workspaces in collapsed navigation and supports accessible keyboard dismissal", async () => {
+    await i18n.changeLanguage("en");
+    await act(async () => root.render(createElement(WorkspaceSwitcher, { collapsed: true })));
+    await openDropdown();
+    const trigger = host.querySelector<HTMLButtonElement>("button")!;
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(host.textContent).toContain("工作区原名");
+    const row = [...host.querySelectorAll<HTMLButtonElement>("button")].find(item => item.title === "工作区原名");
+    expect(row).toBeTruthy();
+    await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+    await openDropdown();
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(item => item.title === "工作区原名")!.click());
+    expect(mocks.setWorkspace).toHaveBeenCalledWith("team");
+  });
+
   it("shows the local role instead of counting a single replica as the whole team", async () => {
     mocks.getWorkspaces.mockResolvedValue([{ id: "team", name: "NAS", ownerId: "sync-remote-owner", role: "editor", memberCount: 1 }]);
     await i18n.changeLanguage("zh-CN");

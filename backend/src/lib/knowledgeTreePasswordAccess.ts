@@ -161,6 +161,16 @@ function listProtectedFolderNodeIds(db: Database.Database, startWhere: string, .
   return folders.map((folder) => folder.nodeId).reverse();
 }
 
+/** 按树节点 ID 检查真实祖先链，适用于活动、文件等跨资源类型的元数据读取。 */
+export function listLockedFolderNodeIdsForTreeNode(
+  db: Database.Database,
+  nodeId: string,
+  unlockedFolderNodeIds: Set<string>,
+): string[] {
+  return listProtectedFolderNodeIds(db, "id = ?", nodeId)
+    .filter((folderId) => !unlockedFolderNodeIds.has(folderId));
+}
+
 /**
  * 列出资源自身和各级上级里带密码、但当前还没解锁的目录节点。
  * 没有统一知识树节点的旧数据继续按原权限规则处理，避免升级后误隐藏历史笔记。

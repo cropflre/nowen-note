@@ -2,8 +2,10 @@ import type Database from "better-sqlite3";
 
 import { getDb } from "../db/schema.js";
 import { ensureKnowledgeTreeTables } from "../db/knowledgeTreeMigration.js";
+import { hasWorkspaceGroupAcl } from "../db/workspaceGroupAclMigration.js";
 import { ensureKnowledgeTreePasswordTable } from "../db/knowledgeTreePasswordMigration.js";
 import { resolveLoadedKnowledgeNodeAccess } from "./knowledgeCapabilities.js";
+import { canonicalGroupNodeScopeSql } from "./knowledgeCapabilitiesResolver.js";
 import type { KnowledgeTreeNode } from "./knowledgeTreeCore.js";
 
 export interface SharedKnowledgeTreeNode extends KnowledgeTreeNode {
@@ -59,6 +61,7 @@ export function listSharedKnowledgeTree(input: {
   ensureKnowledgeTreePasswordTable(db);
   const currentScopeKey = scopeKey(input.userId, input.workspaceId);
 
+  const hasGroupAcl = hasWorkspaceGroupAcl(db);
   const candidates = db.prepare(`
     WITH RECURSIVE
     direct_roots(sharedRootId, rootWeight, sourcePriority) AS (
@@ -77,6 +80,20 @@ export function listSharedKnowledgeTree(input: {
         AND acl.canView <> 0
         AND root.isDeleted = 0
         AND root.scopeKey <> ?
+
+      ${hasGroupAcl ? `
+      UNION ALL
+      SELECT a.nodeId,
+        CASE a.rolePreset WHEN 'admin' THEN 4 WHEN 'maintainer' THEN 3 WHEN 'editor' THEN 2 ELSE 1 END,
+        0
+      FROM knowledge_tree_group_acl a
+      JOIN knowledge_tree_nodes root ON root.id=a.nodeId AND root.isDeleted=0
+      JOIN workspace_groups g ON g.id=a.groupId AND g.workspaceId=root.workspaceId
+      JOIN workspace_group_members gm ON gm.groupId=g.id
+      JOIN workspace_members wm ON wm.workspaceId=g.workspaceId AND wm.userId=gm.userId
+      JOIN users u ON u.id=gm.userId AND u.isDisabled=0
+      WHERE gm.userId=? AND root.scopeKey<>? AND ${canonicalGroupNodeScopeSql("root", "g")}
+      ` : ""}
 
       UNION ALL
 
@@ -145,6 +162,7 @@ export function listSharedKnowledgeTree(input: {
   `).all(
     input.userId,
     currentScopeKey,
+    ...(hasGroupAcl ? [input.userId, currentScopeKey] : []),
     input.userId,
     input.userId,
     currentScopeKey,

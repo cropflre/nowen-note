@@ -201,7 +201,7 @@ test("团队 P2：工作区用户组、按组批量目录授权、生效权限�
   assert.equal(diag.effective.capabilities.canEdit, true);
   assert.equal(diag.effective.capabilities.canDelete, true);
   assert.equal(diag.effective.capabilities.canManageMembers, false);
-  assert.match(diag.explanation, /独立授权/);
+  assert.match(diag.explanation, /动态用户组/);
 
   // 5. 工作区动态流与空间级权限审计
   // 创建一条议题以便动态流覆盖 issues
@@ -248,7 +248,7 @@ test("团队 P2：工作区用户组、按组批量目录授权、生效权限�
     items: Array<{ category: string; targetTitle: string; detail?: string }>;
   };
   assert.equal(ownerPermData.canViewPermissions, true);
-  assert.ok(ownerPermData.items.length >= 2);
+  assert.ok(ownerPermData.items.length >= 1);
   assert.equal(ownerPermData.items.every((item) => item.category === "permissions"), true);
 
   // 6. 删除用户组（editor 拒绝，owner 成功）
@@ -263,4 +263,89 @@ test("团队 P2：工作区用户组、按组批量目录授权、生效权限�
     headers: headers(owner),
   });
   assert.equal(ownerDelGrp.status, 200);
+});
+
+
+test("DCC-006: dynamic group grants follow membership, preserve direct ACL and reject cross-workspace access", async () => {
+  const { app, db } = await setup();
+  const { resolveKnowledgeNodeAccess } = await import("../src/services/knowledgeCapabilities");
+  const { resolveAuthorizedScope } = await import("../src/sync/scope");
+  const { setSyncBroadcaster } = await import("../src/sync/notify");
+  const request = async (path: string, method = "GET", user = owner, body?: unknown) => {
+    const response = await app.request(path, {
+      method, headers: headers(user), ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const text=await response.text();
+    try { return { status: response.status, data: JSON.parse(text) as any }; } catch { throw new Error(method+" "+path+" returned "+response.status+": "+text); }
+  };
+  const ws = (await request("/api/workspaces", "POST", owner, { name: "动态组回归" })).data.id as string;
+  const space = `/api/workspaces/${ws}`;
+  for (const uid of [editorA, viewerB]) assert.equal((await request(space+"/members", "POST", owner, { userId: uid, role: "editor" })).status, 201);
+  const group = (await request(space+"/groups", "POST", owner, { name: "动态 ACL" })).data.id as string;
+  const groupPath = space+"/groups/"+group;
+  const tree = `/api/knowledge-tree/nodes?workspaceId=${ws}`;
+  const folder = (await request(tree,"POST",owner,{ parentId: null, nodeType: "folder", title: "受限团队目录" })).data.id as string;
+  const child = (await request(tree,"POST",owner,{ parentId: folder, nodeType: "markdown", title: "受限文档" })).data.id as string;
+  const perms = `/api/knowledge-tree/nodes/${folder}/permissions`;
+  const grants = perms+"/grant-group";
+  const fingerprint = () => resolveAuthorizedScope(db, viewerB, `workspace:${ws}`).accessFingerprint;
+  const before = fingerprint();
+  // A zero-member group is a valid policy for future members.
+  assert.equal((await request(grants, "POST", owner, { groupId: group, rolePreset: "maintainer" })).data.appliedCount, 0);
+  assert.notEqual(fingerprint(), before);
+  assert.equal(resolveKnowledgeNodeAccess(folder, viewerB, db).capabilities.canView, false);
+  assert.equal(resolveKnowledgeNodeAccess(child, viewerB, db).capabilities.canView, false);
+  const restrictedFingerprint = fingerprint();
+  const notices: Array<{ userId: string; payload: any }> = [];
+  setSyncBroadcaster((userId, payload) => notices.push({ userId, payload }));
+  try {
+    assert.equal((await request(groupPath+"/members","POST",owner,{userId:viewerB})).status, 201);
+    assert.notEqual(fingerprint(), restrictedFingerprint);
+    assert.equal(resolveKnowledgeNodeAccess(child, viewerB, db).rolePreset, "maintainer");
+    assert.equal(resolveKnowledgeNodeAccess(child, viewerB, db).sourceGroupId, group);
+    assert.equal(resolveKnowledgeNodeAccess(child, outsider, db).capabilities.canView, false);
+    const deny = await import("../src/services/knowledgeDenyPolicy");
+    deny.setKnowledgeNodeDenied({ nodeId:folder,targetUserId:viewerB,actorUserId:owner,db });
+    assert.equal(resolveKnowledgeNodeAccess(child,viewerB,db).capabilities.canView,false);
+    deny.clearKnowledgeNodeDenied({ nodeId:folder,targetUserId:viewerB,actorUserId:owner,db });
+    assert.equal(resolveKnowledgeNodeAccess(child,viewerB,db).rolePreset,"maintainer");
+
+    assert.ok(notices.some(n => n.userId===viewerB && n.payload.scopeKey===`workspace:${ws}` && n.payload.accessFingerprint===fingerprint()));
+    const listed = (await request(tree.replace("/nodes?","?"),"GET",viewerB)).data.nodes;
+    assert.ok(listed.some((row:any) => row.id===child), "batch listing must agree with single-node resolver");
+    const shared = (await request("/api/knowledge-tree/shared-with-me?workspaceId=personal","GET",viewerB)).data.nodes;
+    assert.ok(shared.some((row:any)=>row.id===child),"shared tree includes dynamic group roots");
+    assert.equal((await request(perms,"GET",owner)).data.direct.length,0,"group must not materialize direct ACL");
+    assert.equal((await request(perms,"GET",owner)).data.groups[0].groupId,group);
+    // Preserve deliberate independent rules, even when the same user belongs to a stronger group.
+    assert.equal((await request(perms,"PUT",owner,{userId:viewerB,rolePreset:"readonly"})).status,200);
+    assert.equal(resolveKnowledgeNodeAccess(child,viewerB,db).rolePreset,"readonly");
+    assert.equal(resolveKnowledgeNodeAccess(child,viewerB,db).sourceGroupId,undefined);
+    assert.equal((await request(groupPath+"/members","POST",owner,{userId:editorA})).status,201);
+    const joinedFingerprint = fingerprint();
+    assert.equal((await request(groupPath+"/members/"+editorA,"DELETE",owner)).status,200);
+    assert.notEqual(fingerprint(),joinedFingerprint);
+    assert.equal(resolveKnowledgeNodeAccess(child,editorA,db).capabilities.canView,false);
+    assert.equal(resolveKnowledgeNodeAccess(child,viewerB,db).rolePreset,"readonly");
+    assert.ok(!(await request(tree.replace("/nodes?","?"),"GET",editorA)).data.nodes.some((row:any)=>row.id===child));
+    assert.ok(!(await request("/api/knowledge-tree/shared-with-me?workspaceId=personal","GET",editorA)).data.nodes.some((row:any)=>row.id===child));
+    assert.equal((await request(perms+"/group/"+group,"DELETE",editorA)).status,403);
+    assert.equal((await request(perms+"/group/"+group,"DELETE",owner)).status,200);
+    assert.equal(resolveKnowledgeNodeAccess(child,viewerB,db).rolePreset,"readonly");
+    assert.equal((await request(perms,"GET",owner)).data.groups.length,0);
+    assert.equal(db.prepare("SELECT rolePreset FROM knowledge_tree_acl WHERE nodeId=? AND userId=?").pluck().get(folder,viewerB),"readonly");
+    // Re-adding a member after leaving the workspace must not resurrect their old group membership.
+    await request(grants,"POST",owner,{groupId:group,rolePreset:"maintainer"});
+    await request(groupPath+"/members","POST",owner,{userId:editorA});
+    assert.equal((await request(space+"/members/"+editorA,"DELETE",owner)).status,200);
+    assert.equal(resolveKnowledgeNodeAccess(child,editorA,db).capabilities.canView,false);
+    assert.equal((await request(space+"/members","POST",owner,{userId:editorA,role:"editor"})).status,201);
+    assert.equal(resolveKnowledgeNodeAccess(child,editorA,db).capabilities.canView,false);
+    assert.equal((await request(groupPath,"DELETE",owner)).status,200);
+    assert.equal(resolveKnowledgeNodeAccess(child,editorA,db).capabilities.canView,false,"group deletion must not reopen restricted boundary");
+    assert.equal(resolveKnowledgeNodeAccess(child,viewerB,db).rolePreset,"readonly");
+    assert.equal((await request(perms,"GET",owner)).data.groups.length,0);
+  } finally {
+    setSyncBroadcaster(null);
+  }
 });

@@ -947,6 +947,10 @@ export class SyncEngine {
   }
 
   private async runPush(scope: SyncScopeDescriptor, options: { withoutAssets?: boolean } = {}): Promise<void> {
+    // A viewer still has read access. Sending its retained edits would return
+    // SCOPE_FORBIDDEN and make the whole scope look revoked, skipping Pull.
+    // Keep the frozen queue untouched until the server grants writes again.
+    if (scope.workspaceId && !scope.canWrite) return;
     this.phase = "pushing";
     const treeSubscription = this.treeSubscription(scope.scopeKey);
     const subscription = options.withoutAssets && treeSubscription

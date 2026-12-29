@@ -27,6 +27,7 @@ export interface EffectiveKnowledgeAccess {
   capabilities: KnowledgeCapabilities;
   source: KnowledgeAccessSource;
   sourceNodeId: string | null;
+  sourceGroupId?: string;
 }
 
 export interface KnowledgeTreeNode {
@@ -75,8 +76,16 @@ export interface KnowledgeTreeResponse {
   passwordAuthorizedNotes?: Array<{ noteId: string; folderIds: string[] }>;
 }
 
+export interface KnowledgeGroupPermission {
+  nodeId: string;
+  groupId: string;
+  groupName: string;
+  rolePreset: Exclude<KnowledgeRolePreset, "deny">;
+}
+
 export interface KnowledgePermissionsResponse {
   direct: KnowledgePermissionRow[];
+  groups?: KnowledgeGroupPermission[];
   inheritsFromParent: string | null;
   accessMode: KnowledgeAccessMode;
   isExplicit: boolean;
@@ -296,6 +305,13 @@ export const knowledgeTreeApi = {
     return request<KnowledgeGroupGrantResponse>(
       `/nodes/${encodeURIComponent(nodeId)}/permissions/grant-group`,
       { method: "POST", body: JSON.stringify({ groupId, rolePreset }) },
+    );
+  },
+
+  revokeGroupPermission(nodeId: string, groupId: string) {
+    return request<{ success: true; removed: boolean }>(
+      `/nodes/${encodeURIComponent(nodeId)}/permissions/group/${encodeURIComponent(groupId)}`,
+      { method: "DELETE" },
     );
   },
 

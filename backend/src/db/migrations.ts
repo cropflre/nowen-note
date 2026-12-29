@@ -4,6 +4,8 @@ import { diaryFileAttachmentsMigration } from "./diaryFileAttachmentsMigration.j
 import { excelSyncOutboxMigration, excelWorkbookDocumentsMigration } from "./excelWorkbookDocumentsMigration.js";
 import { taskAssigneeMigration } from "./taskAssigneeMigration.js";
 import { workspaceGroupsMigration } from "./workspaceGroupsMigration.js";
+import { workspaceAuditMigration } from "./workspaceAuditMigration.js";
+import { workspaceGroupAclMigration } from "./workspaceGroupAclMigration.js";
 import { syncAttachmentUpdateTriggerMigration } from "./syncAttachmentUpdateTriggerMigration.js";
 import { syncAttachmentGapsMigration } from "./syncAttachmentGapsMigration.js";
 import { copiedAttachmentRepairMigration } from "./copiedAttachmentRepairMigration.js";
@@ -15,6 +17,9 @@ import { syncedNoteTypeRepairMigration } from "./syncedNoteTypeRepairMigration.j
 import { collabSavedTextMigration } from "./collabSavedTextMigration.js";
 import { misfiledRichTextRepairMigration } from "./misfiledRichTextRepairMigration.js";
 import { syncOutboxAccountGuardMigration } from "./syncOutboxAccountGuardMigration.js";
+import { workspaceIssueWorkflowMigration } from "./workspaceIssueWorkflowMigration.js";
+import { workspaceArchiveMigration } from "./workspaceArchiveMigration.js";
+import { workspaceNotificationPreferencesMigration } from "./workspaceNotificationPreferencesMigration.js";
 import { transferTagRepairMigration, transferTagQueueMigration } from "./transferTagRepairMigration.js";
 import { queryIndexMigration } from "./queryIndexMigration.js";
 import { diaryAttachmentSyncMigration } from "./diaryAttachmentSyncMigration.js";
@@ -521,6 +526,11 @@ export const MIGRATIONS: Migration[] = [
   queryIndexMigration,
   transferTagRepairMigration,
   transferTagQueueMigration,
+  workspaceArchiveMigration,
+  workspaceIssueWorkflowMigration,
+  workspaceGroupAclMigration,
+  workspaceAuditMigration,
+  workspaceNotificationPreferencesMigration,
 ].sort((a, b) => a.version - b.version);
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

@@ -24,13 +24,13 @@ import {
   Pencil,
   X,
   RefreshCcw,
-  AlertTriangle,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api } from "@/lib/api";
 import { realtime } from "@/lib/realtime";
 import { WorkspaceAdminItem } from "@/types";
 import { toast } from "@/lib/toast";
+import WorkspaceLifecycleReview from "@/components/WorkspaceLifecycleReview";
 import WorkspaceIconField, { DEFAULT_WORKSPACE_ICON } from "@/components/WorkspaceIconField";
 import { MobileBackClose } from "@/hooks/useMobileBackClose";
 
@@ -44,7 +44,6 @@ interface EditState {
 interface DeleteState {
   workspace: WorkspaceAdminItem;
   submitting: boolean;
-  error: string;
 }
 
 export default function WorkspaceManagement() {
@@ -128,27 +127,6 @@ export default function WorkspaceManagement() {
       setEditError(err?.message || t("workspaceManagement.saveFailed"));
     } finally {
       setEditLoading(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!del) return;
-    setDel({ ...del, submitting: true, error: "" });
-    try {
-      await api.deleteWorkspace(del.workspace.id);
-      toast.success(t("workspaceManagement.deleteSuccess"));
-      setDel(null);
-      void fetchList();
-    } catch (err: any) {
-      setDel((prev) =>
-        prev
-          ? {
-              ...prev,
-              submitting: false,
-              error: err?.message || t("workspaceManagement.deleteFailed"),
-            }
-          : prev,
-      );
     }
   };
 
@@ -236,7 +214,7 @@ export default function WorkspaceManagement() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="truncate text-sm font-bold text-tx-primary">
-                          {w.name}
+                          {w.name}{w.archivedAt && <span className="ml-2 text-[10px] text-tx-secondary">{t("workspaceManagement.lifecycle.archivedLabel")}</span>}
                         </span>
                       </div>
                       {w.description && (
@@ -291,10 +269,10 @@ export default function WorkspaceManagement() {
                       </button>
                       <button
                         onClick={() =>
-                          setDel({ workspace: w, submitting: false, error: "" })
+                          setDel({ workspace: w, submitting: false })
                         }
                         className="rounded-xl p-2 text-tx-secondary transition-all hover:bg-rose-500/12 hover:text-rose-500"
-                        title={t("workspaceManagement.delete")}
+                        title={t("workspaceManagement.lifecycle.manageAction")}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -371,58 +349,14 @@ export default function WorkspaceManagement() {
         {del && (
           <Modal
             onClose={() => !del.submitting && setDel(null)}
-            title={t("workspaceManagement.deleteTitle", { name: del.workspace.name })}
+            title={t("workspaceManagement.lifecycle.title", { name: del.workspace.name })}
           >
-            <div className="space-y-4 text-sm">
-              <div className="flex items-start gap-2.5 rounded-xl border border-rose-400/35 bg-rose-500/10 p-3.5">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
-                <p className="text-xs leading-relaxed text-rose-700 dark:text-rose-300">
-                  {del.workspace.ownerName || del.workspace.ownerUsername
-                    ? t("workspaceManagement.deleteConfirmHint", {
-                        owner:
-                          del.workspace.ownerName ||
-                          del.workspace.ownerUsername ||
-                          "",
-                      })
-                    : t("workspaceManagement.deleteConfirmHintNoOwner")}
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-app-border/80 bg-app-surface/75 p-3.5">
-                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-tx-primary">
-                  <SummaryRow
-                    label={t("workspaceManagement.deleteSummaryMembers")}
-                    value={del.workspace.memberCount ?? 0}
-                  />
-                  <SummaryRow
-                    label={t("workspaceManagement.deleteSummaryNotebooks")}
-                    value={del.workspace.notebookCount ?? 0}
-                  />
-                </div>
-              </div>
-
-              {del.error && <p className="text-xs font-medium text-rose-500">{del.error}</p>}
-
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={del.submitting}
-                  onClick={() => setDel(null)}
-                  className="rounded-xl px-3.5 py-2 text-xs font-semibold text-tx-secondary transition-colors hover:bg-app-hover disabled:opacity-40"
-                >
-                  {t("common.cancel")}
-                </button>
-                <button
-                  type="button"
-                  disabled={del.submitting}
-                  onClick={handleDelete}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-50"
-                >
-                  {del.submitting && <Loader2 className="h-3 w-3 animate-spin" />}
-                  {t("workspaceManagement.confirmDelete")}
-                </button>
-              </div>
-            </div>
+            <WorkspaceLifecycleReview workspace={del.workspace}
+              onClose={() => setDel(null)}
+              onBusy={submitting => setDel(prev => prev ? { ...prev, submitting } : null)}
+              onDeleted={() => { setDel(null); void fetchList(); }}
+              onChanged={() => { setDel(null); void fetchList(); }}
+            />
           </Modal>
         )}
       </AnimatePresence>
@@ -431,17 +365,6 @@ export default function WorkspaceManagement() {
 }
 
 // ============ 内部 UI 元素 ============
-
-function SummaryRow({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="flex items-center justify-between">
-      <span className="text-tx-tertiary">{label}</span>
-      <span className={value > 0 ? "font-semibold tabular-nums text-tx-primary" : "tabular-nums text-tx-tertiary"}>
-        {value}
-      </span>
-    </div>
-  );
-}
 
 function FieldInput({
   label,

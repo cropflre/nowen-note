@@ -13,8 +13,6 @@ on:
       - "backend/src/lib/knowledgeTreePasswordAccess.ts"
       - "backend/src/db/assetAIMigration.ts"
       - "backend/tests/asset-ai.test.ts"
-      - "backend/tests/asset-ai-postgres.test.ts"
-      - "backend/src/db/postgres/migrations/0130-asset-ai-metadata.sql"
       - "backend/scripts/files-assets*"
       - "frontend/src/components/fileExplorer/**"
       - "frontend/src/components/attachmentDetail/**"
@@ -34,33 +32,6 @@ concurrency:
   group: asset-ai-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  postgres:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: test
-          POSTGRES_PASSWORD: test-only-fixture-password
-          POSTGRES_DB: asset_ai_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24.22.1"
-      - run: npm ci --prefix backend
-      - run: node --import tsx --test tests/asset-ai-postgres.test.ts
-        working-directory: backend
-        env:
-          TEST_PG_DATABASE_URL: postgres://test:test-only-fixture-password@127.0.0.1:5432/asset_ai_test
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20

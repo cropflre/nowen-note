@@ -37,7 +37,7 @@ describe("打开笔记之前先收好正在写的字", () => {
   const prepare = () => seen.push(`主栏收好，分屏${state.editorSplit ? "已经打开" : "还没打开"}`);
   const Page = ({ palette = false }) => {
     actions = useAppActions();
-    state = useApp("activeNote", "editorSplit", "viewMode").state as typeof state;
+    state = useApp("activeNote", "editorSplit", "viewMode", "searchQuery").state as typeof state;
     loadNote = useNoteLoader().loadNote;
     return palette ? <CommandPalette open onClose={() => {}} /> : null;
   };
@@ -99,6 +99,9 @@ describe("打开笔记之前先收好正在写的字", () => {
     const found = [...document.querySelectorAll("button")].find((button) => button.textContent?.includes("found"))!;
     await act(async () => { found.click(); });
     expect(state.activeNote).toMatchObject({ id: "found", content: "本机缓存里的" });
-    expect(state.viewMode).toBe("all");
+    // 全局搜索命中项打开后，中栏应保留搜索结果（1.7.0 交互）；离线读缓存仍与其他入口一致。
+    expect(state.viewMode).toBe("search");
+    expect(state.searchQuery).toBe("found");
+    expect(server.getNote).toHaveBeenCalledWith("found");
   });
 });

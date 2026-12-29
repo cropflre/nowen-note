@@ -7,7 +7,7 @@
  * 设计原则：
  * - QueryService 不处理 HTTP / 鉴权 / 文件删除
  * - QueryService 使用 getDb() 获取数据库实例
- * - 未来 PostgreSQL 接入时，只需为 QueryService 提供 pg 实现
+ * - 数据库查询实现与业务调用分离
  */
 
 export { attachmentQueryService } from "./attachmentQueryService";

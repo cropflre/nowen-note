@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { v4 as uuid } from "uuid";
 import { getDb } from "../db/schema.js";
-import { broadcastNotificationCreated, IssueError, issueForRead, notifyIssue, requireIssue, textField, validateRelatedNote, workspaceIssueAccess, type WorkspaceIssue } from "../services/workspaceIssues.js";
+import { resolveUnlockedFolderNodeIds } from "../lib/knowledgeTreePasswordAccess.js";
+import { broadcastNotificationCreated, IssueError, issueForRead, notifyIssue, requireIssue, textField, validateRelatedNote, validateIssueAssignee, validateIssuePriority, validateIssueDueDate, validateIssueTask, canReadIssueTasks, workspaceIssueAccess, type WorkspaceIssue } from "../services/workspaceIssues.js";
 
 const app = new Hono();
 // V1 为登录账号的协作入口，尚未定义公共 API Token 权限范围。
@@ -37,44 +38,91 @@ app.get("/", (c) => {
   const userId = c.req.header("X-User-Id") || "";
   const access = workspaceIssueAccess(workspaceId, userId);
   const status = c.req.query("status") || "all";
-  if (!["all", "open", "closed"].includes(status)) throw new IssueError("议题状态无效", 400);
+  if (!["all", "open", "in_progress", "closed"].includes(status)) throw new IssueError("议题状态无效", 400);
   const { limit, offset } = pageParams(c.req.query("limit"), c.req.query("offset"));
   const db = getDb();
-  const where = "workspaceId = ?" + (status === "all" ? "" : " AND status = ?");
-  const params = status === "all" ? [workspaceId] : [workspaceId, status];
-  const rows = db.prepare(`SELECT * FROM workspace_issues WHERE ${where} ORDER BY updatedAt DESC, id DESC LIMIT ? OFFSET ?`).all(...params, limit, offset) as WorkspaceIssue[];
-  const total = (db.prepare(`SELECT COUNT(*) AS total FROM workspace_issues WHERE ${where}`).get(...params) as { total: number }).total;
-  return c.json({ items: rows.map((row) => issueForRead(row, userId)), total, canCreate: access.canComment, role: access.role });
+  const query = (c.req.query("q") || "").trim();
+  if (query.length > 200) throw new IssueError("搜索内容不能超过 200 字符", 400);
+  const related = c.req.query("related") || "all";
+  if (related !== "all" && related !== "me") throw new IssueError("议题筛选参数无效", 400);
+  const conditions = ["i.workspaceId = ?"];
+  const params: string[] = [workspaceId];
+  if (status === "in_progress") conditions.push("i.status = 'open' AND i.inProgress = 1");
+  else if (status !== "all") { conditions.push("i.status = ?"); params.push(status); }
+  const priority = c.req.query("priority") || "all";
+  if (priority !== "all") { conditions.push("i.priority = ?"); params.push(validateIssuePriority(priority)); }
+  const assignment = c.req.query("assignment") || "all";
+  if (!["all","me","unassigned"].includes(assignment)) throw new IssueError("负责人筛选参数无效",400);
+  if (assignment === "me") {conditions.push("i.assigneeId = ?");params.push(userId);}
+  if (assignment === "unassigned") conditions.push("NOT EXISTS (SELECT 1 FROM workspace_members m JOIN users u ON u.id=m.userId WHERE m.workspaceId=i.workspaceId AND m.userId=i.assigneeId AND u.isDisabled=0)");
+
+  if (query) {
+    // instr treats %, _, and quotes literally instead of turning user text into LIKE patterns.
+    conditions.push("(instr(lower(i.title), lower(?)) > 0 OR instr(lower(i.content), lower(?)) > 0 OR ('#' || i.number) = ?)");
+    params.push(query, query, query);
+  }
+  if (related === "me") {
+    // Only the logged-in user's participation counts; notification rows must still refer to this issue and space.
+    conditions.push(`(i.assigneeId = ? OR i.createdBy = ? OR EXISTS (SELECT 1 FROM workspace_issue_comments c WHERE c.issueId = i.id AND c.userId = ?)
+      OR EXISTS (SELECT 1 FROM notifications n WHERE n.userId = ? AND n.workspaceId = i.workspaceId
+        AND n.resourceType = 'workspace_issue' AND n.resourceId = i.id AND n.type = 'issue_mentioned'))`);
+    params.push(userId, userId, userId, userId);
+  }
+  const where = conditions.join(" AND ");
+  const rows = db.prepare(`SELECT i.* FROM workspace_issues i WHERE ${where} ORDER BY i.updatedAt DESC, i.id DESC LIMIT ? OFFSET ?`).all(...params, limit, offset) as WorkspaceIssue[];
+  const total = (db.prepare(`SELECT COUNT(*) AS total FROM workspace_issues i WHERE ${where}`).get(...params) as { total: number }).total;
+  const unlocked = resolveUnlockedFolderNodeIds(db, userId, c.req.header("X-Folder-Unlock-Tokens"));
+  return c.json({ items: rows.map((row) => issueForRead(row, userId, unlocked)), total, canCreate: access.canComment, role: access.role, filters: { query, related, priority, assignment }, workflow: true });
 });
 
 app.post("/", async (c) => {
   const userId = c.req.header("X-User-Id") || "";
   const body = await jsonBody(c.req);
   const workspaceId = typeof body.workspaceId === "string" ? body.workspaceId : "";
-  if (!workspaceIssueAccess(workspaceId, userId).canComment) throw new IssueError("当前角色不能创建议题", 403);
+  const access = workspaceIssueAccess(workspaceId, userId);
+  if (!access.canComment) throw new IssueError("当前角色不能创建议题", 403);
   const title = textField(body.title, "标题", 200);
   const content = textField(body.content ?? "", "正文", 100000, true);
-  const relatedNoteId = validateRelatedNote(body.relatedNoteId, workspaceId, userId);
   const db = getDb();
+  const unlocked = resolveUnlockedFolderNodeIds(db, userId, c.req.header("X-Folder-Unlock-Tokens"));
+  const relatedNoteId = validateRelatedNote(body.relatedNoteId, workspaceId, userId, unlocked);
+  const assigneeId = validateIssueAssignee(body.assigneeId, workspaceId);
+  if (assigneeId && !access.canManage) throw new IssueError("当前角色不能指派负责人",403);
+  const priority = validateIssuePriority(body.priority ?? "normal");
+  const dueDate = validateIssueDueDate(body.dueDate);
+  const relatedTaskId = validateIssueTask(body.relatedTaskId, workspaceId, userId);
   let notifiedUserIds: string[] = [];
   const issue = db.transaction(() => {
     const number = (db.prepare("SELECT COALESCE(MAX(number), 0) + 1 AS number FROM workspace_issues WHERE workspaceId = ?").get(workspaceId) as { number: number }).number;
     const now = new Date().toISOString();
-    const row: WorkspaceIssue = { id: uuid(), workspaceId, number, title, content, status: "open", createdBy: userId, closedBy: null, closedAt: null, relatedNoteId, createdAt: now, updatedAt: now };
-    db.prepare(`INSERT INTO workspace_issues (id, workspaceId, number, title, content, createdBy, relatedNoteId, createdAt, updatedAt)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(row.id, workspaceId, number, title, content, userId, relatedNoteId, now, now);
+    const row: WorkspaceIssue = { id: uuid(), workspaceId, number, title, content, status: "open", createdBy: userId, closedBy: null, closedAt: null, relatedNoteId, assigneeId, priority, dueDate, relatedTaskId, inProgress: 0, createdAt: now, updatedAt: now };
+    db.prepare(`INSERT INTO workspace_issues (id, workspaceId, number, title, content, createdBy, relatedNoteId, assigneeId, priority, dueDate, relatedTaskId, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(row.id, workspaceId, number, title, content, userId, relatedNoteId, assigneeId, priority, dueDate, relatedTaskId, now, now);
     notifiedUserIds = notifyIssue(row, userId, "issue_created", content, now);
     return row;
   }).immediate();
   broadcastNotificationCreated(notifiedUserIds, { workspaceId, resourceType: "workspace_issue", resourceId: issue.id, type: "issue_created" });
-  return c.json(issueForRead(issue, userId), 201);
+  return c.json(issueForRead(issue, userId, unlocked), 201);
+});
+
+app.get("/workflow-options", (c) => {
+  const workspaceId = c.req.query("workspaceId") || "";
+  const userId = c.req.header("X-User-Id") || "";
+  const access = workspaceIssueAccess(workspaceId, userId);
+  const db = getDb();
+  const members = access.canManage ? db.prepare(`SELECT u.id, COALESCE(NULLIF(u.displayName,''),u.username) AS name
+    FROM workspace_members m JOIN users u ON u.id=m.userId WHERE m.workspaceId=? AND u.isDisabled=0 ORDER BY name,u.id`).all(workspaceId) : [];
+  const tasks = canReadIssueTasks(workspaceId, userId) ? db.prepare("SELECT id,title,isCompleted FROM tasks WHERE workspaceId=? AND archivedAt IS NULL ORDER BY isCompleted,title,id").all(workspaceId) : [];
+  return c.json({ members, tasks, canAssign: access.canManage });
 });
 
 app.get("/:id", (c) => {
   const userId = c.req.header("X-User-Id") || "";
   const { issue, access } = requireIssue(c.req.param("id"), userId);
-  return c.json({ ...issueForRead(issue, userId), canComment: access.canComment,
-    canChangeStatus: access.canManage || (access.canComment && issue.createdBy === userId),
+  const unlocked = resolveUnlockedFolderNodeIds(getDb(), userId, c.req.header("X-Folder-Unlock-Tokens"));
+  return c.json({ ...issueForRead(issue, userId, unlocked), canComment: access.canComment,
+    canChangeStatus: access.canManage || (access.canComment && (issue.createdBy === userId || issue.assigneeId === userId)),
+    canEditWorkflow: access.canManage || (access.canComment && issue.createdBy === userId), canAssign: access.canManage,
     canEdit: access.canAdmin || (access.canComment && issue.createdBy === userId) });
 });
 
@@ -84,17 +132,30 @@ app.patch("/:id", async (c) => {
   const { issue, access } = requireIssue(c.req.param("id"), userId);
   const editing = body.title !== undefined || body.content !== undefined || body.relatedNoteId !== undefined;
   if (editing && !(access.canAdmin || (access.canComment && issue.createdBy === userId))) throw new IssueError("无权编辑该议题", 403);
-  if (body.status !== undefined && !(access.canManage || (access.canComment && issue.createdBy === userId))) throw new IssueError("无权改变该议题状态", 403);
+  const workflowEditing = body.priority !== undefined || body.dueDate !== undefined || body.relatedTaskId !== undefined || body.assigneeId !== undefined;
+  if (workflowEditing && !(access.canManage || (access.canComment && issue.createdBy === userId))) throw new IssueError("无权编辑议题计划",403);
+  if (body.assigneeId !== undefined && !access.canManage) throw new IssueError("无权指派议题",403);
+  if ((body.status !== undefined || body.workflowState !== undefined) && !(access.canManage || (access.canComment && (issue.createdBy === userId || issue.assigneeId === userId)))) throw new IssueError("无权改变该议题状态", 403);
   if (body.status !== undefined && body.status !== "open" && body.status !== "closed") throw new IssueError("议题状态无效", 400);
+  const db = getDb();
+  const unlocked = resolveUnlockedFolderNodeIds(db, userId, c.req.header("X-Folder-Unlock-Tokens"));
+  if (body.workflowState !== undefined && body.workflowState !== "open" && body.workflowState !== "in_progress" && body.workflowState !== "closed") throw new IssueError("议题状态无效",400);
+  if (body.workflowState !== undefined && body.status !== undefined) throw new IssueError("请只使用一种状态参数",400);
+  const stage = body.workflowState;
   const next = { ...issue,
     title: body.title === undefined ? issue.title : textField(body.title, "标题", 200),
     content: body.content === undefined ? issue.content : textField(body.content, "正文", 100000, true),
-    relatedNoteId: body.relatedNoteId === undefined ? issue.relatedNoteId : validateRelatedNote(body.relatedNoteId, issue.workspaceId, userId),
-    status: (body.status ?? issue.status) as WorkspaceIssue["status"],
+    relatedNoteId: body.relatedNoteId === undefined ? issue.relatedNoteId : validateRelatedNote(body.relatedNoteId, issue.workspaceId, userId, unlocked),
+    assigneeId: body.assigneeId === undefined ? issue.assigneeId : validateIssueAssignee(body.assigneeId, issue.workspaceId),
+    priority: body.priority === undefined ? issue.priority : validateIssuePriority(body.priority),
+    dueDate: body.dueDate === undefined ? issue.dueDate : validateIssueDueDate(body.dueDate),
+    relatedTaskId: body.relatedTaskId === undefined ? issue.relatedTaskId : validateIssueTask(body.relatedTaskId, issue.workspaceId, userId),
+    status: (stage !== undefined ? stage === "closed" ? "closed" : "open" : body.status ?? issue.status) as WorkspaceIssue["status"],
+    inProgress: stage !== undefined ? Number(stage === "in_progress") : body.status !== undefined && body.status !== issue.status ? 0 : issue.inProgress,
+
   };
   const changed = next.status !== issue.status;
-  if (!editing && !changed) return c.json(issueForRead(issue, userId));
-  const db = getDb();
+  if (!editing && !changed && !workflowEditing && next.inProgress === issue.inProgress) return c.json(issueForRead(issue, userId, unlocked));
   let notifiedUserIds: string[] = [];
   let statusEventType = "";
   db.transaction(() => {
@@ -104,19 +165,30 @@ app.patch("/:id", async (c) => {
       next.closedAt = next.status === "closed" ? now : null;
       next.closedBy = next.status === "closed" ? userId : null;
     }
-    db.prepare(`UPDATE workspace_issues SET title = ?, content = ?, relatedNoteId = ?, status = ?, closedAt = ?, closedBy = ?, updatedAt = ? WHERE id = ?`)
-      .run(next.title, next.content, next.relatedNoteId, next.status, next.closedAt, next.closedBy, now, next.id);
+    db.prepare(`UPDATE workspace_issues SET title = ?, content = ?, relatedNoteId = ?, status = ?, closedAt = ?, closedBy = ?, updatedAt = ?,
+      assigneeId=?, priority=?, dueDate=?, relatedTaskId=?, inProgress=? WHERE id = ?`)
+      .run(next.title, next.content, next.relatedNoteId, next.status, next.closedAt, next.closedBy, now,
+        next.assigneeId, next.priority,next.dueDate,next.relatedTaskId,next.inProgress,next.id);
     if (changed) {
       const type = next.status === "closed" ? "closed" : "reopened";
       statusEventType = `issue_${type}`;
       db.prepare("INSERT INTO workspace_issue_events (id, issueId, userId, type, createdAt) VALUES (?, ?, ?, ?, ?)").run(uuid(), next.id, userId, type, now);
       notifiedUserIds = notifyIssue(next, userId, statusEventType, "", now);
     }
+    if (next.status === "open" && next.inProgress !== issue.inProgress) {
+      db.prepare("INSERT INTO workspace_issue_workflow_events (id,issueId,userId,type,createdAt) VALUES (?,?,?,?,?)").run(uuid(),next.id,userId,next.inProgress ? "started" : "returned",now);
+    }
+    if (next.assigneeId && next.assigneeId !== issue.assigneeId && next.assigneeId !== userId) {
+      db.prepare(`INSERT INTO notifications (id,userId,workspaceId,type,actorUserId,resourceType,resourceId,title,body,createdAt)
+        VALUES (?,?,?,'issue_assigned',?,'workspace_issue',?,?,'',?)`).run(uuid(),next.assigneeId,next.workspaceId,userId,next.id,next.title,now);
+      notifiedUserIds.push(next.assigneeId);
+      if (!statusEventType) statusEventType = "issue_assigned";
+    }
   })();
   if (notifiedUserIds.length > 0) {
     broadcastNotificationCreated(notifiedUserIds, { workspaceId: next.workspaceId, resourceType: "workspace_issue", resourceId: next.id, type: statusEventType });
   }
-  return c.json(issueForRead(next, userId));
+  return c.json(issueForRead(next, userId, unlocked));
 });
 
 app.get("/:id/activity", (c) => {
@@ -125,10 +197,11 @@ app.get("/:id/activity", (c) => {
   const { limit, offset } = pageParams(c.req.query("limit"), c.req.query("offset"));
   const db = getDb();
   const union = `SELECT id, issueId, userId, parentId, content, 'comment' AS type, createdAt, updatedAt FROM workspace_issue_comments WHERE issueId = ?
-    UNION ALL SELECT id, issueId, userId, NULL AS parentId, '' AS content, type, createdAt, createdAt AS updatedAt FROM workspace_issue_events WHERE issueId = ?`;
+    UNION ALL SELECT id, issueId, userId, NULL AS parentId, '' AS content, type, createdAt, createdAt AS updatedAt FROM workspace_issue_events WHERE issueId = ?
+    UNION ALL SELECT id,issueId,userId,NULL AS parentId,'' AS content,type,createdAt,createdAt AS updatedAt FROM workspace_issue_workflow_events WHERE issueId = ?`;
   const items = db.prepare(`SELECT a.*, COALESCE(NULLIF(u.displayName, ''), u.username) AS authorName FROM (${union}) a
-    LEFT JOIN users u ON u.id = a.userId ORDER BY a.createdAt ASC, a.id ASC LIMIT ? OFFSET ?`).all(issue.id, issue.id, limit, offset) as { userId: string | null; type: string }[];
-  const total = (db.prepare(`SELECT COUNT(*) AS total FROM (${union})`).get(issue.id, issue.id) as { total: number }).total;
+    LEFT JOIN users u ON u.id = a.userId ORDER BY a.createdAt ASC, a.id ASC LIMIT ? OFFSET ?`).all(issue.id, issue.id, issue.id, limit, offset) as { userId: string | null; type: string }[];
+  const total = (db.prepare(`SELECT COUNT(*) AS total FROM (${union})`).get(issue.id, issue.id, issue.id) as { total: number }).total;
   return c.json({ items: items.map((item) => ({ ...item, canEdit: item.type === "comment" && access.canComment && item.userId === userId })), total });
 });
 

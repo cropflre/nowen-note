@@ -23,6 +23,8 @@
  * 视同任意工作区的 owner，可执行所有写操作；这是"运维兜底"语义。
  */
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { exportWorkspaceBackup, previewWorkspaceBackup, restoreWorkspaceBackup, MAX_WORKSPACE_BACKUP_BYTES } from "../services/workspace-backup";
 import { randomBytes } from "node:crypto";
 import { v4 as uuid } from "uuid";
 import { getDb } from "../db/schema";
@@ -41,9 +43,14 @@ import {
   normalizeWorkspaceIcon,
   workspaceIconForRead,
 } from "../lib/workspace-icon";
-import { broadcastToUser } from "../services/realtime";
+import { broadcastToUser, reauthorizeWorkspaceRealtime } from "../services/realtime";
 import { transferWorkspaceNotesToOwner, WorkspaceHierarchyTransferError } from "../services/workspace-deletion";
+import { isWorkspaceSyncReplica, transferWorkspaceDerivedIndexes, workspaceDeletionPreview } from "../services/workspace-lifecycle";
 import { transferWorkspaceNovelProjectsToOwner } from "../novel-studio/repository";
+import { ensureKnowledgeAccessPolicyTable } from "../services/knowledgeAccessPolicy.js";
+import { recordWorkspaceOperation } from "../services/workspaceOperationAudit.js";
+import { listWorkspaceActivity, workspaceActivityCsv, type WorkspaceActivityCategory } from "../services/workspaceActivity";
+import { notifyWorkspaceGroupAclChanged, isWorkspaceGroupReplica } from "../services/workspaceGroupAclNotices.js";
 
 const app = new Hono();
 
@@ -70,6 +77,9 @@ function broadcastWorkspaceMembershipChanged(
     role?: WorkspaceRole;
   },
 ): void {
+  // A removed member is absent from the new member list, but their socket may
+  // still be subscribed. Recheck all existing rooms after the membership commit.
+  try { reauthorizeWorkspaceRealtime(payload.workspaceId); } catch { /* send-time ACL checks are authoritative */ }
   const uniqueIds = new Set(userIds.filter(Boolean));
   for (const uid of uniqueIds) {
     broadcastToUser(uid, {
@@ -165,6 +175,7 @@ app.post("/", async (c) => {
       `INSERT INTO workspaces (id, name, description, icon, ownerId) VALUES (?, ?, ?, ?, ?)`,
     ).run(id, name.trim(), typeof description === "string" ? description : "", normalizedIcon.icon, userId);
     workspaceMembersRepository.create(id, userId, "owner");
+    recordWorkspaceOperation(db, { workspaceId: id, actorId: userId, action: "member_joined", targetUserId: userId, afterRole: "owner" });
   });
   tx();
 
@@ -173,6 +184,41 @@ app.post("/", async (c) => {
     normalizeWorkspaceRow({ ...workspace, role: "owner", memberCount: 1, notebookCount: 0 }),
     201,
   );
+});
+
+// Workspace archive v1 is deliberately bounded, and never restores into an
+// existing workspace. This is not the instance backup API.
+function workspaceBackupError(c: any, error: unknown) {
+  const code = String((error as { code?: string }).code || "");
+  if (!code.startsWith("WORKSPACE_BACKUP_")) return c.json({ code:"WORKSPACE_BACKUP_FAILED" }, 409);
+  return c.json({ code }, code==="WORKSPACE_BACKUP_FORBIDDEN"?403:code==="WORKSPACE_BACKUP_TOO_LARGE"?413:409);
+}
+app.get("/:id/backup", (c) => {
+  const actor=c.req.header("X-User-Id")||"";
+  if(!actor || c.req.header("X-Auth-Mode")==="api-token" || getUserWorkspaceRole(c.req.param("id"),actor)!=="owner") return c.json({code:"WORKSPACE_BACKUP_FORBIDDEN"},403);
+  try {
+    const backup=exportWorkspaceBackup(getDb(),c.req.param("id"),actor);
+    c.header("Cache-Control","no-store");
+    return c.json(backup);
+  } catch(e){return workspaceBackupError(c,e);}
+});
+app.post("/backup/preview", bodyLimit({maxSize:MAX_WORKSPACE_BACKUP_BYTES}), async (c)=>{
+  const actor=c.req.header("X-User-Id")||"";
+  if(!actor || c.req.header("X-Auth-Mode")==="api-token") return c.json({code:"WORKSPACE_BACKUP_FORBIDDEN"},403);
+  try {
+    const result=previewWorkspaceBackup(getDb(),await c.req.json(),actor);
+    c.header("Cache-Control","no-store");
+    return c.json(result);
+  }catch(e){return workspaceBackupError(c,e);}
+});
+app.post("/backup/restore", bodyLimit({maxSize:MAX_WORKSPACE_BACKUP_BYTES}), async (c)=>{
+  const actor=c.req.header("X-User-Id")||"";
+  if(!actor || c.req.header("X-Auth-Mode")==="api-token") return c.json({code:"WORKSPACE_BACKUP_FORBIDDEN"},403);
+  try {
+    const body=await c.req.json();
+    const result=restoreWorkspaceBackup(getDb(),body.backup,actor,body.confirmation);
+    return c.json(result,201);
+  }catch(e){return workspaceBackupError(c,e);}
 });
 
 // 查看工作区详情
@@ -242,17 +288,46 @@ app.put("/:id", requireWorkspaceRole("admin"), async (c) => {
   return c.json(ws);
 });
 
-// 删除工作区（仅 owner）
-app.delete("/:id", requireWorkspaceRole("owner"), (c) => {
+// 删除影响预览：只返回资源类型/数量，不返回正文、路径或成员隐私信息。
+app.get("/:id/deletion-preview", requireWorkspaceRole("owner"), (c) => {
+  const preview = workspaceDeletionPreview(getDb(), c.req.param("id"), c.req.header("X-User-Id") || "");
+  if (!preview) return c.json({ error: "工作区不存在", code: "NOT_FOUND" }, 404);
+  c.header("Cache-Control", "no-store");
+  return c.json(preview);
+});
+
+// 归档/恢复只改变组织标记，不撤销成员权限、不冻结编辑、不删除同步队列。
+app.post("/:id/archive", requireWorkspaceRole("owner"), (c) => {
+  const db = getDb();
+  const id = c.req.param("id");
+  if (isWorkspaceSyncReplica(db, id)) return c.json({ error: "请在线登录同步服务端归档工作区", code: "WORKSPACE_DELETE_REQUIRES_SERVER" }, 409);
+  const result = db.prepare("UPDATE workspaces SET archivedAt=COALESCE(archivedAt,datetime('now')) WHERE id=?").run(id);
+  if (!result.changes) return c.json({ error: "工作区不存在", code: "NOT_FOUND" }, 404);
+  const ws = normalizeWorkspaceRow(db.prepare("SELECT * FROM workspaces WHERE id=?").get(id) as Record<string, any>);
+  broadcastWorkspaceProfileUpdated(id, ws);
+  return c.json(ws);
+});
+
+app.post("/:id/restore", requireWorkspaceRole("owner"), (c) => {
+  const db = getDb();
+  const id = c.req.param("id");
+  if (isWorkspaceSyncReplica(db, id)) return c.json({ error: "请在线登录同步服务端恢复工作区", code: "WORKSPACE_DELETE_REQUIRES_SERVER" }, 409);
+  const result = db.prepare("UPDATE workspaces SET archivedAt=NULL WHERE id=?").run(id);
+  if (!result.changes) return c.json({ error: "工作区不存在", code: "NOT_FOUND" }, 404);
+  const ws = normalizeWorkspaceRow(db.prepare("SELECT * FROM workspaces WHERE id=?").get(id) as Record<string, any>);
+  broadcastWorkspaceProfileUpdated(id, ws);
+  return c.json(ws);
+});
+
+// 删除工作区（仅 owner），不可恢复的删除必须显式确认最新影响预览。
+app.delete("/:id", requireWorkspaceRole("owner"), async (c) => {
   const db = getDb();
   const actorUserId = c.req.header("X-User-Id") || "";
   const id = c.req.param("id");
   // A local Sync V2 workspace is only a replica. Its synthetic owner is not
   // the authoritative owner; deleting it locally emits false personal writes
   // and remote workspace deletes. Use the server/Web UI for this operation.
-  if (db.prepare(`SELECT 1 FROM sync_workspace_scopes s
-    JOIN sync_profiles p ON p.id=s.profileId
-    WHERE s.workspaceId=? LIMIT 1`).get(id)) {
+  if (isWorkspaceSyncReplica(db, id)) {
     return c.json({ error: "该工作区由同步服务器管理，请在线登录服务端删除工作区。本机数据及待同步修改已保留。", code: "WORKSPACE_DELETE_REQUIRES_SERVER" }, 409);
   }
   // CASCADE 会连带删除 workspace_members / workspace_invites
@@ -262,17 +337,42 @@ app.delete("/:id", requireWorkspaceRole("owner"), (c) => {
     | undefined;
   if (!ws) return c.json({ error: "工作区不存在" }, 404);
 
+  const confirmation = await c.req.json().catch(() => null);
   const memberIds = (workspaceMembersRepository.listByWorkspaceWithUser(id) as Array<{ userId?: string }>)
     .map((m) => m.userId)
     .filter((uid): uid is string => Boolean(uid) && uid !== actorUserId);
 
   const tx = db.transaction(() => {
+    // Recheck after acquiring the writer lock; a stale count or changed scope
+    // must never execute the previously confirmed destructive operation.
+    if (!isOwnerOrSystemAdmin(id, actorUserId)) return { error: "FORBIDDEN", preview: null };
+    const preview = workspaceDeletionPreview(db, id, actorUserId);
+    if (!preview || !preview.canDelete) return { error: "WORKSPACE_DELETE_BLOCKED", preview };
+    if (confirmation?.token !== preview.token || confirmation?.confirmName !== preview.workspaceName) {
+      return { error: "WORKSPACE_DELETE_CONFIRM_REQUIRED", preview };
+    }
     // 把所有工作区笔记本和笔记归属权转给 owner 的个人空间
-    transferWorkspaceNotesToOwner(db, id, ws.ownerId);
-    transferWorkspaceNovelProjectsToOwner(db, id, ws.ownerId);
+    transferWorkspaceDerivedIndexes(db, id, preview.ownerId);
+    transferWorkspaceNotesToOwner(db, id, preview.ownerId);
+    transferWorkspaceNovelProjectsToOwner(db, id, preview.ownerId);
+    // Fail closed if the transfer unexpectedly left durable workspace resources
+    // behind. The whole transaction, including staged transfers, is rolled back.
+    const remaining = workspaceDeletionPreview(db, id, actorUserId)?.resources.filter(row =>
+      row.count > 0 && (row.disposition === "transfer" || row.disposition === "blocked")) ?? [];
+    if (remaining.length) throw new WorkspaceHierarchyTransferError("仍有工作区数据未完成安全迁移；迁移已回滚，工作区及数据已保留。");
     db.prepare("DELETE FROM workspaces WHERE id = ?").run(id);
+    return { error: null };
   });
-  try { tx(); }
+  try {
+    const outcome = tx.immediate();
+    if (outcome.error === "FORBIDDEN") return c.json({ error: "权限不足", code: "FORBIDDEN" }, 403);
+    if (outcome.error) {
+      const message = outcome.error === "WORKSPACE_DELETE_BLOCKED"
+        ? "该工作区仍有未能安全迁移的数据，请先归档或核对备份；数据未删除。"
+        : "请先获取最新删除预览并输入工作区名称确认；数据未删除。";
+      return c.json({ error: message, code: outcome.error, preview: outcome.preview }, 409);
+    }
+  }
   catch (error) {
     if (error instanceof WorkspaceHierarchyTransferError) return c.json({ error: error.message, code: error.code }, 409);
     throw error;
@@ -315,6 +415,7 @@ app.post("/:id/transfer-owner", requireWorkspaceRole("owner"), async (c) => {
     if (workspaceMembersRepository.getRole(id, ws.ownerId)) {
       workspaceMembersRepository.updateRole(id, ws.ownerId, "admin");
     }
+    recordWorkspaceOperation(db, { workspaceId: id, actorId: c.req.header("X-User-Id") || "", action: "owner_transferred", targetUserId, beforeRole: target.role, afterRole: "owner" });
   });
   tx();
 
@@ -379,7 +480,10 @@ app.post("/:id/members", requireWorkspaceRole("admin"), async (c) => {
     return c.json({ error: "该用户已是工作区成员" }, 409);
   }
 
-  workspaceMembersRepository.create(id, targetUserId, targetRole);
+  db.transaction(() => {
+    workspaceMembersRepository.create(id, targetUserId, targetRole);
+    recordWorkspaceOperation(db, { workspaceId: id, actorId: actorUserId, action: "member_added", targetUserId, afterRole: targetRole });
+  })();
   broadcastWorkspaceMembershipChanged([targetUserId], {
     workspaceId: id,
     workspaceName: ws.name,
@@ -418,7 +522,11 @@ app.put("/:id/members/:userId", requireWorkspaceRole("admin"), async (c) => {
     return c.json({ error: "仅工作区所有者可调整管理员角色" }, 403);
   }
 
-  workspaceMembersRepository.updateRole(id, targetUserId, role);
+  if (target.role === role) return c.json({ success: true });
+  db.transaction(() => {
+    workspaceMembersRepository.updateRole(id, targetUserId, role);
+    recordWorkspaceOperation(db, { workspaceId: id, actorId: actorUserId, action: "member_role_changed", targetUserId, beforeRole: target.role, afterRole: role });
+  })();
   const ws = db.prepare("SELECT name FROM workspaces WHERE id = ?").get(id) as { name?: string } | undefined;
   broadcastWorkspaceMembershipChanged([targetUserId], {
     workspaceId: id,
@@ -455,6 +563,7 @@ app.delete("/:id/members/:userId", requireWorkspaceRole("admin"), (c) => {
     workspaceMembersRepository.delete(id, targetUserId);
     // 同步清理 note_acl
     noteAclRepository.deleteByUserAndWorkspace(targetUserId, id);
+    recordWorkspaceOperation(db, { workspaceId: id, actorId: actorUserId, action: "member_removed", targetUserId, beforeRole: target.role });
   });
   tx();
 
@@ -478,7 +587,12 @@ app.post("/:id/leave", (c) => {
     return c.json({ error: "owner 不能退出工作区，请先转让或删除工作区" }, 400);
   }
 
-  workspaceMembersRepository.delete(id, userId);
+  const db = getDb();
+  db.transaction(() => {
+    workspaceMembersRepository.delete(id, userId);
+    recordWorkspaceOperation(db, { workspaceId: id, actorId: userId, action: "member_left", targetUserId: userId, beforeRole: row.role });
+  })();
+  broadcastWorkspaceMembershipChanged([userId], { workspaceId: id, action: "removed" });
   return c.json({ success: true });
 });
 
@@ -564,6 +678,7 @@ app.post("/join", async (c) => {
   const tx = db.transaction(() => {
     workspaceMembersRepository.create(invite.workspaceId, userId, invite.role);
     workspaceInvitesRepository.incrementUseCount(invite.id);
+    recordWorkspaceOperation(db, { workspaceId: invite.workspaceId, actorId: userId, action: "member_joined", targetUserId: userId, afterRole: invite.role });
   });
   tx();
 
@@ -689,6 +804,9 @@ app.post("/:id/groups", requireWorkspaceRole("admin"), async (c) => {
   const db = getDb();
   const userId = c.req.header("X-User-Id") || "";
   const id = c.req.param("id");
+  if (isWorkspaceGroupReplica(db, id)) {
+    return c.json({ error: "团队用户组由同步服务器管理，请在线登录服务端操作。", code: "WORKSPACE_GROUP_REQUIRES_SERVER" }, 409);
+  }
   const body = (await c.req.json().catch(() => ({}))) as { name?: string; description?: string };
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const description = typeof body.description === "string" ? body.description.trim().slice(0, 200) : "";
@@ -698,10 +816,13 @@ app.post("/:id/groups", requireWorkspaceRole("admin"), async (c) => {
 
   const groupId = uuid();
   try {
+    db.transaction(() => {
     db.prepare(
       `INSERT INTO workspace_groups (id, workspaceId, name, description, createdBy)
        VALUES (?, ?, ?, ?, ?)`,
     ).run(groupId, id, name, description, userId);
+    recordWorkspaceOperation(db, { workspaceId: id, actorId: userId, action: "group_created", groupId, groupName: name });
+    })();
   } catch (err: any) {
     if (String(err?.code || "").includes("UNIQUE") || String(err?.message || "").includes("UNIQUE")) {
       return c.json({ error: "工作区内已存在同名用户组" }, 409);
@@ -716,6 +837,9 @@ app.post("/:id/groups", requireWorkspaceRole("admin"), async (c) => {
 app.put("/:id/groups/:groupId", requireWorkspaceRole("admin"), async (c) => {
   const db = getDb();
   const id = c.req.param("id");
+  if (isWorkspaceGroupReplica(db, id)) {
+    return c.json({ error: "团队用户组由同步服务器管理，请在线登录服务端操作。", code: "WORKSPACE_GROUP_REQUIRES_SERVER" }, 409);
+  }
   const groupId = c.req.param("groupId");
   const existing = db
     .prepare("SELECT * FROM workspace_groups WHERE id = ? AND workspaceId = ?")
@@ -730,10 +854,14 @@ app.put("/:id/groups/:groupId", requireWorkspaceRole("admin"), async (c) => {
   }
 
   try {
+    if (existing.name === name && existing.description === description) return c.json(existing);
+    db.transaction(() => {
     db.prepare(
       `UPDATE workspace_groups SET name = ?, description = ?, updatedAt = datetime('now')
        WHERE id = ? AND workspaceId = ?`,
     ).run(name, description, groupId, id);
+    recordWorkspaceOperation(db, { workspaceId: id, actorId: c.req.header("X-User-Id") || "", action: "group_updated", groupId, groupName: name });
+    })();
   } catch (err: any) {
     if (String(err?.code || "").includes("UNIQUE") || String(err?.message || "").includes("UNIQUE")) {
       return c.json({ error: "工作区内已存在同名用户组" }, 409);
@@ -746,17 +874,36 @@ app.put("/:id/groups/:groupId", requireWorkspaceRole("admin"), async (c) => {
 app.delete("/:id/groups/:groupId", requireWorkspaceRole("admin"), (c) => {
   const db = getDb();
   const id = c.req.param("id");
+  if (isWorkspaceGroupReplica(db, id)) {
+    return c.json({ error: "团队用户组由同步服务器管理，请在线登录服务端操作。", code: "WORKSPACE_GROUP_REQUIRES_SERVER" }, 409);
+  }
   const groupId = c.req.param("groupId");
-  const result = db.prepare("DELETE FROM workspace_groups WHERE id = ? AND workspaceId = ?").run(groupId, id);
+  const result = db.transaction(() => {
+    ensureKnowledgeAccessPolicyTable(db);
+    // Retain restricted boundaries for former group grants; never reopen the folder implicitly.
+    db.prepare(`UPDATE knowledge_tree_access_policies SET isExplicit=1,updatedAt=datetime('now')
+      WHERE accessMode='restricted' AND nodeId IN (
+        SELECT a.nodeId FROM knowledge_tree_group_acl a JOIN workspace_groups g ON g.id=a.groupId
+        WHERE a.groupId=? AND g.workspaceId=?
+      )`).run(groupId, id);
+    const group = db.prepare("SELECT name FROM workspace_groups WHERE id=? AND workspaceId=?").get(groupId, id) as { name: string } | undefined;
+    const result = db.prepare("DELETE FROM workspace_groups WHERE id = ? AND workspaceId = ?").run(groupId, id);
+    if (result.changes && group) recordWorkspaceOperation(db, { workspaceId: id, actorId: c.req.header("X-User-Id") || "", action: "group_deleted", groupId, groupName: group.name });
+    return result;
+  })();
   if (result.changes === 0) return c.json({ error: "用户组不存在" }, 404);
+  notifyWorkspaceGroupAclChanged(db, id);
   return c.json({ success: true });
 });
 
 app.post("/:id/groups/:groupId/members", requireWorkspaceRole("admin"), async (c) => {
   const db = getDb();
   const id = c.req.param("id");
+  if (isWorkspaceGroupReplica(db, id)) {
+    return c.json({ error: "团队用户组由同步服务器管理，请在线登录服务端操作。", code: "WORKSPACE_GROUP_REQUIRES_SERVER" }, 409);
+  }
   const groupId = c.req.param("groupId");
-  const group = db.prepare("SELECT id FROM workspace_groups WHERE id = ? AND workspaceId = ?").get(groupId, id);
+  const group = db.prepare("SELECT id,name FROM workspace_groups WHERE id = ? AND workspaceId = ?").get(groupId, id) as {id: string; name: string} | undefined;
   if (!group) return c.json({ error: "用户组不存在" }, 404);
 
   const body = (await c.req.json().catch(() => ({}))) as { userId?: string };
@@ -766,18 +913,31 @@ app.post("/:id/groups/:groupId/members", requireWorkspaceRole("admin"), async (c
     return c.json({ error: "只能将当前工作区成员加入用户组" }, 400);
   }
 
-  db.prepare("INSERT OR IGNORE INTO workspace_group_members (groupId, userId) VALUES (?, ?)").run(groupId, targetUserId);
+  const added = db.transaction(() => {
+    const result = db.prepare("INSERT OR IGNORE INTO workspace_group_members (groupId, userId) VALUES (?, ?)").run(groupId, targetUserId);
+    if (result.changes) recordWorkspaceOperation(db, { workspaceId: id, actorId: c.req.header("X-User-Id") || "", action: "group_member_added", targetUserId, groupId, groupName: group.name });
+    return result;
+  })();
+  if (added.changes) notifyWorkspaceGroupAclChanged(db, id);
   return c.json({ success: true }, 201);
 });
 
 app.delete("/:id/groups/:groupId/members/:userId", requireWorkspaceRole("admin"), (c) => {
   const db = getDb();
   const id = c.req.param("id");
+  if (isWorkspaceGroupReplica(db, id)) {
+    return c.json({ error: "团队用户组由同步服务器管理，请在线登录服务端操作。", code: "WORKSPACE_GROUP_REQUIRES_SERVER" }, 409);
+  }
   const groupId = c.req.param("groupId");
   const targetUserId = c.req.param("userId");
-  const group = db.prepare("SELECT id FROM workspace_groups WHERE id = ? AND workspaceId = ?").get(groupId, id);
+  const group = db.prepare("SELECT id,name FROM workspace_groups WHERE id = ? AND workspaceId = ?").get(groupId, id) as {id: string; name: string} | undefined;
   if (!group) return c.json({ error: "用户组不存在" }, 404);
-  db.prepare("DELETE FROM workspace_group_members WHERE groupId = ? AND userId = ?").run(groupId, targetUserId);
+  const removed = db.transaction(() => {
+    const result = db.prepare("DELETE FROM workspace_group_members WHERE groupId = ? AND userId = ?").run(groupId, targetUserId);
+    if (result.changes) recordWorkspaceOperation(db, { workspaceId: id, actorId: c.req.header("X-User-Id") || "", action: "group_member_removed", targetUserId, groupId, groupName: group.name });
+    return result;
+  })();
+  if (removed.changes) notifyWorkspaceGroupAclChanged(db, id);
   return c.json({ success: true });
 });
 
@@ -790,137 +950,53 @@ app.get("/:id/activity", (c) => {
   const role = isSystemAdmin(userId) ? "owner" : getUserWorkspaceRole(id, userId);
   if (!role) return c.json({ error: "无权访问该工作区" }, 403);
 
-  const category = c.req.query("category") || "all";
-  const rawLimit = Number.parseInt(c.req.query("limit") || "30", 10);
-  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 30;
+  const exporting = c.req.query("export") === "csv";
+  const membershipRole = getUserWorkspaceRole(id, userId);
+  const auditReplica = isWorkspaceSyncReplica(db, id);
+  if (exporting && auditReplica) {
+    return c.json({ error: "请在线登录同步服务端导出审计记录", code: "WORKSPACE_AUDIT_REQUIRES_SERVER" }, 409);
+  }
+  if (exporting && membershipRole !== "owner" && membershipRole !== "admin") {
+    return c.json({ error: "仅工作区所有者或管理员可以导出", code: "WORKSPACE_AUDIT_FORBIDDEN" }, 403);
+  }
+  const category = (c.req.query("category") || "all") as WorkspaceActivityCategory;
+  if (!["all", "docs", "issues", "members", "permissions"].includes(category)) {
+    return c.json({ error: "动态分类无效" }, 400);
+  }
   const canViewPermissions = role === "owner" || role === "admin";
   if (category === "permissions" && !canViewPermissions) {
     return c.json({ error: "仅管理员可查看权限审计记录" }, 403);
   }
-
-  type ActivityItem = {
-    id: string;
-    category: "docs" | "issues" | "members" | "permissions";
-    action: string;
-    actorName: string;
-    targetTitle: string;
-    detail?: string;
-    createdAt: string;
-  };
-  const items: ActivityItem[] = [];
-
-  if (category === "all" || category === "docs" || category === "permissions") {
-    const allowedActions =
-      category === "permissions"
-        ? ["permission_set", "permission_clear"]
-        : category === "docs"
-          ? ["create", "move", "delete_subtree", "delete_promote", "restore"]
-          : canViewPermissions
-            ? ["create", "move", "delete_subtree", "delete_promote", "restore", "permission_set", "permission_clear"]
-            : ["create", "move", "delete_subtree", "delete_promote", "restore"];
-    const placeholders = allowedActions.map(() => "?").join(",");
-    const historyRows = db
-      .prepare(
-        `SELECT h.id, h.action, h.metadata, h.createdAt,
-                COALESCE(NULLIF(u.displayName, ''), u.username, '未知用户') AS actorName,
-                COALESCE(NULLIF(tu.displayName, ''), tu.username) AS targetUserName,
-                CASE
-                  WHEN n.resourceType = 'notebook' THEN COALESCE(nb.name, '未命名文件夹')
-                  WHEN n.resourceType = 'note' THEN COALESCE(note.title, '无标题笔记')
-                  WHEN n.resourceType = 'mindmap' THEN COALESCE(mm.title, n.resourceId)
-                  WHEN n.resourceType = 'file' THEN COALESCE(f.filename, n.resourceId)
-                  ELSE n.resourceId
-                END AS nodeTitle,
-                n.nodeType
-         FROM knowledge_tree_history h
-         JOIN knowledge_tree_nodes n ON n.id = h.nodeId
-         LEFT JOIN notebooks nb ON n.resourceType = 'notebook' AND nb.id = n.resourceId
-         LEFT JOIN notes note ON n.resourceType = 'note' AND note.id = n.resourceId
-         LEFT JOIN mindmaps mm ON n.resourceType = 'mindmap' AND mm.id = n.resourceId
-         LEFT JOIN files f ON n.resourceType = 'file' AND f.id = n.resourceId
-         LEFT JOIN users u ON u.id = h.actorUserId
-         LEFT JOIN users tu ON tu.id = h.targetUserId
-         WHERE n.workspaceId = ? AND h.action IN (${placeholders})
-         ORDER BY h.createdAt DESC LIMIT ?`,
-      )
-      .all(id, ...allowedActions, limit) as Array<Record<string, any>>;
-
-    const ACTION_LABELS: Record<string, string> = {
-      create: "创建了内容",
-      move: "移动了位置",
-      delete_subtree: "删除了目录或文档",
-      delete_promote: "移除了目录",
-      restore: "恢复了内容",
-      permission_set: "更新了目录权限",
-      permission_clear: "移除了目录权限",
-    };
-
-    for (const row of historyRows) {
-      const isPerm = row.action === "permission_set" || row.action === "permission_clear";
-      let detail: string | undefined;
-      if (isPerm && row.targetUserName) {
-        detail = `成员：${row.targetUserName}`;
-      }
-      items.push({
-        id: `kth:${row.id}`,
-        category: isPerm ? "permissions" : "docs",
-        action: ACTION_LABELS[row.action] || row.action,
-        actorName: row.actorName,
-        targetTitle: row.nodeTitle || "未命名节点",
-        detail,
-        createdAt: row.createdAt,
-      });
-    }
+  const rawLimit = Number.parseInt(c.req.query("limit") || "30", 10);
+  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 30;
+  const rawOffset = Number(c.req.query("offset") || "0");
+  if (!Number.isSafeInteger(rawOffset) || rawOffset < 0 || rawOffset > 10000) {
+    return c.json({ error: "分页偏移超出有效范围" }, 400);
   }
-
-  if (category === "all" || category === "issues") {
-    const issueRows = db
-      .prepare(
-        `SELECT i.id, i.title, i.status, i.createdAt,
-                COALESCE(NULLIF(u.displayName, ''), u.username, '未知用户') AS actorName
-         FROM workspace_issues i
-         LEFT JOIN users u ON u.id = i.createdBy
-         WHERE i.workspaceId = ?
-         ORDER BY i.createdAt DESC LIMIT ?`,
-      )
-      .all(id, limit) as Array<Record<string, any>>;
-    for (const row of issueRows) {
-      items.push({
-        id: `issue:${row.id}`,
-        category: "issues",
-        action: row.status === "closed" ? "关闭了议题" : "创建了议题",
-        actorName: row.actorName,
-        targetTitle: row.title,
-        createdAt: row.createdAt,
-      });
-    }
+  const actorId = c.req.query("actorId")?.trim() || undefined;
+  const since = c.req.query("since") || undefined;
+  const until = c.req.query("until") || undefined;
+  const validDate = (value: string | undefined) => !value || (
+    /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z)?$/.test(value)
+    && Number.isFinite(Date.parse(value))
+  );
+  if (!validDate(since) || !validDate(until)
+    || (since && until && Date.parse(since) >= Date.parse(until))
+    || (actorId && actorId.length > 200)) {
+    return c.json({ error: "动态筛选条件无效" }, 400);
   }
-
-  if (category === "all" || category === "members") {
-    const memberJoinRows = db
-      .prepare(
-        `SELECT wm.userId, wm.role, wm.joinedAt,
-                COALESCE(NULLIF(u.displayName, ''), u.username, '未知用户') AS actorName
-         FROM workspace_members wm
-         LEFT JOIN users u ON u.id = wm.userId
-         WHERE wm.workspaceId = ?
-         ORDER BY wm.joinedAt DESC LIMIT ?`,
-      )
-      .all(id, limit) as Array<Record<string, any>>;
-    for (const row of memberJoinRows) {
-      items.push({
-        id: `member:${row.userId}:${row.joinedAt}`,
-        category: "members",
-        action: "加入了工作区",
-        actorName: row.actorName,
-        targetTitle: `角色：${row.role}`,
-        createdAt: row.joinedAt,
-      });
-    }
+  const data = listWorkspaceActivity({
+    db, workspaceId: id, userId, category, canViewPermissions,
+    limit: exporting ? 5000 : limit, offset: exporting ? 0 : rawOffset,
+    actorId, since, until, unlockTokens: c.req.header("X-Folder-Unlock-Tokens"),
+  });
+  if (exporting) {
+    // Never silently truncate an export: require narrowed dates/filter if it exceeds the bound.
+    if (data.hasMore) return c.json({ error: "导出记录超过 5000 条，请缩小筛选范围", code: "WORKSPACE_AUDIT_EXPORT_LIMIT" }, 400);
+    c.header("Cache-Control", "no-store");
+    return c.json({ csv: workspaceActivityCsv(data.items), count: data.items.length });
   }
-
-  items.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  return c.json({ items: items.slice(0, limit), canViewPermissions });
+  return c.json({ ...data, canExport: !auditReplica && (membershipRole === "owner" || membershipRole === "admin") });
 });
 
 export default app;

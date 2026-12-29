@@ -10,6 +10,9 @@ import { yFollowVersionOnlyWrite } from "../services/yjs.js";
 import { syncChangeNoticeMiddleware } from "../sync/feedNotifier";
 import { isExcelWorkbookCreationEnabled } from "../services/excelData.js";
 import { ensureKnowledgeTreePasswordTable } from "../db/knowledgeTreePasswordMigration.js";
+import { canonicalGroupNodeScopeSql } from "../services/knowledgeCapabilitiesResolver.js";
+import { restrictKnowledgeNodeAccess } from "../services/knowledgeAccessPolicy.js";
+import { notifyWorkspaceGroupAclChanged, isWorkspaceGroupReplica } from "../services/workspaceGroupAclNotices.js";
 import { respondWithTree } from "../lib/treeDelta.js";
 import {
   hasAnyPasswordProtectedFolders,
@@ -775,6 +778,13 @@ app.put("/nodes/:nodeId/permissions", async (c) => {
       rolePreset: preset,
       actorUserId,
     });
+    const db = getDb();
+    const scope = db.prepare("SELECT workspaceId FROM knowledge_tree_nodes WHERE id=?").get(nodeId) as { workspaceId: string | null } | undefined;
+    if (scope?.workspaceId) {
+      notifyWorkspaceGroupAclChanged(db, scope.workspaceId);
+      // Explicit share targets can intentionally be outside the workspace.
+      broadcastToUser(subject.id, { type: "workspace:permissions-changed", workspaceId: scope.workspaceId });
+    }
     return c.json({ ...row, user: subject, effective: resolveKnowledgeNodeAccess(nodeId, subject.id) });
   } catch (error) {
     return mapError(c, error);
@@ -790,9 +800,13 @@ app.delete("/nodes/:nodeId/permissions/:userId", (c) => {
       return c.json({ error: "没有成员管理权限", code: "KNOWLEDGE_CAPABILITY_FORBIDDEN", required: "canManageMembers" }, 403);
     }
     const targetUserId = c.req.param("userId");
+    const removed = clearKnowledgeNodeRole({ nodeId, targetUserId, actorUserId });
+    const db = getDb();
+    const scope = db.prepare("SELECT workspaceId FROM knowledge_tree_nodes WHERE id=?").get(nodeId) as { workspaceId: string | null } | undefined;
+    if (scope?.workspaceId && removed) notifyWorkspaceGroupAclChanged(db, scope.workspaceId);
     return c.json({
       success: true,
-      removed: clearKnowledgeNodeRole({ nodeId, targetUserId, actorUserId }),
+      removed,
       effective: resolveKnowledgeNodeAccess(nodeId, targetUserId),
     });
   } catch (error) {
@@ -824,12 +838,21 @@ app.post("/nodes/:nodeId/permissions/grant-group", async (c) => {
       return c.json({ error: "仅工作区内的目录支持按用户组授权", code: "WORKSPACE_NODE_REQUIRED" }, 400);
     }
 
+    if (isWorkspaceGroupReplica(db, nodeRow.workspaceId)) {
+      return c.json({ error: "团队用户组由同步服务器管理，请在线登录服务端操作。", code: "WORKSPACE_GROUP_REQUIRES_SERVER" }, 409);
+    }
+
     const groupRow = db
       .prepare("SELECT id, name, workspaceId FROM workspace_groups WHERE id = ? AND workspaceId = ?")
       .get(groupId, nodeRow.workspaceId) as { id: string; name: string; workspaceId: string } | undefined;
     if (!groupRow) {
       return c.json({ error: "用户组不存在或不属于当前工作区", code: "GROUP_NOT_FOUND" }, 404);
     }
+    if (!db.prepare(`SELECT 1 FROM knowledge_tree_nodes n JOIN workspace_groups g ON g.workspaceId=n.workspaceId
+      WHERE n.id=? AND g.id=? AND ${canonicalGroupNodeScopeSql("n", "g")}`).get(nodeId, groupId)) {
+      return c.json({ error: "目录所属工作区已变更，请刷新后重试。", code: "WORKSPACE_GROUP_SCOPE_CHANGED" }, 409);
+    }
+
 
     const members = db
       .prepare(
@@ -841,22 +864,21 @@ app.post("/nodes/:nodeId/permissions/grant-group", async (c) => {
       )
       .all(nodeRow.workspaceId, groupId) as Array<{ userId: string }>;
 
-    if (members.length === 0) {
-      return c.json({ error: "该用户组暂无有效成员", code: "GROUP_EMPTY" }, 400);
-    }
-
     const tx = db.transaction(() => {
-      for (const m of members) {
-        setKnowledgeNodeRole({
-          nodeId,
-          targetUserId: m.userId,
-          rolePreset: preset,
-          actorUserId,
-          db,
-        });
-      }
+      db.prepare(`
+        INSERT INTO knowledge_tree_group_acl(nodeId,groupId,rolePreset,grantedBy)
+        VALUES (?,?,?,?)
+        ON CONFLICT(nodeId,groupId) DO UPDATE SET
+          rolePreset=excluded.rolePreset,grantedBy=excluded.grantedBy,updatedAt=datetime('now')
+      `).run(nodeId, groupId, preset, actorUserId);
+      restrictKnowledgeNodeAccess({ nodeId, actorUserId, db });
+      db.prepare(`
+        INSERT INTO knowledge_tree_history(id,nodeId,action,actorUserId,metadata)
+        VALUES (?,?,'permission_set',?,?)
+      `).run(randomUUID(), nodeId, actorUserId, JSON.stringify({ groupId, groupName: groupRow.name, rolePreset: preset, dynamicGroup: true }));
     });
     tx();
+    notifyWorkspaceGroupAclChanged(db, nodeRow.workspaceId);
 
     return c.json({
       success: true,
@@ -865,6 +887,43 @@ app.post("/nodes/:nodeId/permissions/grant-group", async (c) => {
       rolePreset: preset,
       appliedCount: members.length,
     });
+  } catch (error) {
+    return mapError(c, error);
+  }
+});
+
+/** Remove only the group contribution; individual ACL rows are independent. */
+app.delete("/nodes/:nodeId/permissions/group/:groupId", (c) => {
+  try {
+    const nodeId = c.req.param("nodeId");
+    const groupId = c.req.param("groupId");
+    const actorUserId = userIdOf(c);
+    if (!resolveKnowledgeNodeAccess(nodeId, actorUserId).capabilities.canManageMembers) {
+      return c.json({ error: "没有成员管理权限", code: "KNOWLEDGE_CAPABILITY_FORBIDDEN", required: "canManageMembers" }, 403);
+    }
+    const db = getDb();
+    const grant = db.prepare(`
+      SELECT g.workspaceId,g.name FROM knowledge_tree_group_acl a
+      JOIN workspace_groups g ON g.id=a.groupId
+      JOIN knowledge_tree_nodes n ON n.id=a.nodeId AND n.workspaceId=g.workspaceId AND n.isDeleted=0
+      WHERE a.nodeId=? AND a.groupId=?
+    `).get(nodeId, groupId) as { workspaceId: string; name: string } | undefined;
+    if (!grant) return c.json({ success: true, removed: false });
+    if (isWorkspaceGroupReplica(db, grant.workspaceId)) {
+      return c.json({ error: "团队用户组由同步服务器管理，请在线登录服务端操作。", code: "WORKSPACE_GROUP_REQUIRES_SERVER" }, 409);
+    }
+    db.transaction(() => {
+      db.prepare("DELETE FROM knowledge_tree_group_acl WHERE nodeId=? AND groupId=?").run(nodeId, groupId);
+      // A restricted boundary must not reopen implicitly when the last group grant disappears.
+      // Owners can explicitly restore inheritance from the existing access-mode controls.
+      db.prepare("UPDATE knowledge_tree_access_policies SET isExplicit=1, updatedAt=datetime('now') WHERE nodeId=? AND accessMode='restricted'").run(nodeId);
+      db.prepare(`
+        INSERT INTO knowledge_tree_history(id,nodeId,action,actorUserId,metadata)
+        VALUES (?,?,'permission_clear',?,?)
+      `).run(randomUUID(), nodeId, actorUserId, JSON.stringify({ groupId, groupName: grant.name, dynamicGroup: true }));
+    })();
+    notifyWorkspaceGroupAclChanged(db, grant.workspaceId);
+    return c.json({ success: true, removed: true });
   } catch (error) {
     return mapError(c, error);
   }
@@ -926,6 +985,9 @@ app.get("/nodes/:nodeId/permissions/effective", (c) => {
       explanation = "作为资源所有者或空间管理员，拥有全部管理权限";
     } else if (!effective.capabilities.canView && (effective.source === "direct" || effective.source === "inherited")) {
       explanation = `已被显式禁止访问（来源：${sourceNode?.title || "当前节点"}）`;
+    } else if (effective.sourceGroupId) {
+      const group = db.prepare("SELECT name FROM workspace_groups WHERE id=?").get(effective.sourceGroupId) as { name: string } | undefined;
+      explanation = `来自动态用户组「${group?.name || ""}」的${effective.source === "direct" ? "当前节点" : "上级目录"}授权（预设：${effective.rolePreset}）`;
     } else if (effective.source === "direct") {
       explanation = `来自当前节点的独立授权（预设：${effective.rolePreset}），覆盖工作区默认角色`;
     } else if (effective.source === "inherited") {

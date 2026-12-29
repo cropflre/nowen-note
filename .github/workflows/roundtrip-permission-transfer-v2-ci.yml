@@ -10,10 +10,7 @@ on:
       - "backend/src/services/roundTripPermissionMapping.ts"
       - "backend/src/services/roundTripPermissionTransfer.ts"
       - "backend/src/services/roundTripImportPermissionUndo.ts"
-      - "backend/src/db/postgres/schema.base.sql"
-      - "backend/src/db/postgres/migrations/0054-roundtrip-import-batches.sql"
       - "backend/tests/roundtrip-permission-transfer-v2.test.ts"
-      - "backend/tests/roundtrip-permission-postgres-schema.test.ts"
       - "backend/tests/roundtrip-permission-undo-authorization.test.ts"
       - "frontend/src/components/RoundTripPermissionMappingPanel.tsx"
       - "frontend/src/components/RoundTripPermissionMappingCenter.tsx"
@@ -33,10 +30,7 @@ on:
       - "backend/src/services/roundTripPermissionMapping.ts"
       - "backend/src/services/roundTripPermissionTransfer.ts"
       - "backend/src/services/roundTripImportPermissionUndo.ts"
-      - "backend/src/db/postgres/schema.base.sql"
-      - "backend/src/db/postgres/migrations/0054-roundtrip-import-batches.sql"
       - "backend/tests/roundtrip-permission-transfer-v2.test.ts"
-      - "backend/tests/roundtrip-permission-postgres-schema.test.ts"
       - "backend/tests/roundtrip-permission-undo-authorization.test.ts"
       - "frontend/src/components/RoundTripPermissionMappingPanel.tsx"
       - "frontend/src/components/RoundTripPermissionMappingCenter.tsx"
@@ -68,11 +62,10 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: mkdir -p ../ci-logs
-      - name: Permission manifest, mapping, undo and PostgreSQL schema tests
+      - name: Permission manifest, mapping and undo tests
         run: >-
           set -o pipefail; node --import tsx --import ./tests/setup-db-isolation.ts --test
           tests/roundtrip-permission-transfer-v2.test.ts
-          tests/roundtrip-permission-postgres-schema.test.ts
           tests/roundtrip-permission-undo-authorization.test.ts
           2>&1 | tee ../ci-logs/backend-tests.log
       - name: Backend typecheck

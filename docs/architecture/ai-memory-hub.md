@@ -1,5 +1,8 @@
 # AI Memory Hub v1.6.0 — Phase 0 架构审计
 
+> 1.7.0 数据库策略更新：正式运行时仅支持 SQLite；本文如提及 PostgreSQL 试点、历史测试或迁移脚本，均为当时记录，相关实现和 CI 已移出正式主线，历史分支保留。参见 [数据库策略](../architecture/sqlite-only-runtime.md)。
+
+
 日期：2026-11-05。开发基线：`release/v1.6.0` 的 `861c4d2a5`；隔离分支：`codex/ai-memory-hub-v160`。当前主工作区的 Word 粘贴、日记 Token 等未提交修改不属于本任务。
 
 ## 本轮交付与顺序

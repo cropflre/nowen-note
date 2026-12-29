@@ -1,5 +1,8 @@
 # Encrypted Notes：内部 envelope v1
 
+> 1.7.0 数据库策略更新：正式运行时仅支持 SQLite；本文如提及 PostgreSQL 试点、历史测试或迁移脚本，均为当时记录，相关实现和 CI 已移出正式主线，历史分支保留。参见 [数据库策略](../architecture/sqlite-only-runtime.md)。
+
+
 状态：M1 内部核心实现，M2 已接入实验性整篇文本编辑与密文持久化，见 [接入及验收记录](./encrypted-notes-m2.md)。跟踪 [Epic #796](https://github.com/cropflre/nowen-note/issues/796)，范围见 [Epic 设计](./encrypted-notes-epic.md)。本阶段不能宣称 #749 第 9 项完成。协议和参数为实验性内部格式，移动端实测前不冻结为对外格式。
 
 ## 密文格式

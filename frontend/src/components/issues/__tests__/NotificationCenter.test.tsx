@@ -2,8 +2,8 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), read: vi.fn(), readAll: vi.fn(), local: false }));
-vi.mock("@/lib/api", () => ({ api: { notifications: { list: mocks.list, read: mocks.read, readAll: mocks.readAll } }, SERVER_URL_CHANGED_EVENT: "nowen:server-url-changed" }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), read: vi.fn(), readAll: vi.fn(), updatePreference: vi.fn(), local: false }));
+vi.mock("@/lib/api", () => ({ api: { notifications: { list: mocks.list, read: mocks.read, readAll: mocks.readAll, updatePreference: mocks.updatePreference } }, SERVER_URL_CHANGED_EVENT: "nowen:server-url-changed" }));
 vi.mock("@/lib/mobileLocalMode", () => ({ isMobileLocalMode: () => mocks.local }));
 vi.mock("@/lib/workspaceIssueNavigation", () => ({ OPEN_NOTIFICATIONS_EVENT: "nowen:open-notifications", NOTIFICATIONS_CHANGED_EVENT: "nowen:notifications-changed" }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -46,6 +46,64 @@ describe("站内通知中心", () => {
     mocks.list.mockResolvedValue({ items: [], total: 0, unreadCount: 0 });
     await act(async () => button("notificationCenter.readAll").click());
     expect(mocks.readAll).toHaveBeenCalledTimes(1); expect(count).toHaveBeenLastCalledWith(0);
+  });
+
+  it("工作区及提及过滤在服务端分页，当前筛选已读不改全局角标语义", async () => {
+    const workspaceOptions = [{ id: "team", name: "团队" }, { id: "other", name: "其他团队" }];
+    mocks.list.mockImplementation((_unread, offset = 0, _limit = 30, filters) => Promise.resolve({
+      items: filters ? [{ ...item, id: offset ? "second" : "first", type: "issue_mentioned" }] : [item],
+      total: filters ? 2 : 3, unreadCount: 3, filteredUnreadCount: filters ? 2 : 3, workspaceOptions,
+    }));
+    await mount(); await open();
+    await act(async () => {
+      const select = document.querySelector<HTMLSelectElement>("select")!;
+      select.value = "team";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(mocks.list).toHaveBeenLastCalledWith(false, 0, 30, { workspace: "team", direct: undefined });
+    await act(async () => button("editorTaskAudit.notificationCenter1").click());
+    expect(mocks.list).toHaveBeenLastCalledWith(false, 0, 30, { workspace: "team", direct: true });
+    await act(async () => button("issues.more").click());
+    expect(mocks.list).toHaveBeenLastCalledWith(false, 1, 30, { workspace: "team", direct: true });
+    await act(async () => button("notificationCenter.readFiltered").click());
+    expect(mocks.readAll).toHaveBeenCalledWith({ workspace: "team", direct: true });
+    expect(count).toHaveBeenLastCalledWith(3);
+  });
+
+  it("过滤接口未升级则阻止误将所有通知标为已读", async () => {
+    await mount(); await open();
+    await act(async () => button("editorTaskAudit.notificationCenter1").click());
+    expect(document.body.textContent).toContain("notificationCenter.filterUpgradeRequired");
+    expect(button("notificationCenter.readFiltered").disabled).toBe(true);
+    expect(mocks.readAll).not.toHaveBeenCalled();
+  });
+
+  it("按工作区设置订阅与免打扰仅影响提醒数，保留未读和历史", async () => {
+    let preference = { workspaceId: "team", name: "团队", subscription: "all", mutedUntil: null as string | null };
+    mocks.list.mockImplementation(() => Promise.resolve({ items: [item], total: 1, unreadCount: 5, attentionUnreadCount: preference.subscription === "all" && !preference.mutedUntil ? 5 : 2, workspacePreferences: [preference] }));
+    mocks.updatePreference.mockImplementation((_id, changes) => {
+      preference = { ...preference, ...(changes.subscription ? { subscription: changes.subscription } : {}), ...(changes.muteForMinutes ? { mutedUntil: "2099-12-30T00:00:00Z" } : {}) };
+      return Promise.resolve(preference);
+    });
+    await mount(); await open();
+    expect(count).toHaveBeenLastCalledWith(5);
+    const select = [...document.querySelectorAll<HTMLSelectElement>("details select")].find((element) => [...element.options].some((option) => option.value === "direct"))!;
+    await act(async () => { select.value = "direct"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(mocks.updatePreference).toHaveBeenLastCalledWith("team", { subscription: "direct" });
+    expect(count).toHaveBeenLastCalledWith(2);
+    expect(document.body.textContent).toContain("notificationCenter.attentionSummary");
+    expect(document.body.textContent).toContain(item.title);
+    expect(mocks.readAll).not.toHaveBeenCalled(); expect(mocks.read).not.toHaveBeenCalled();
+    await act(async () => button("notificationCenter.muteHour").click());
+    expect(mocks.updatePreference).toHaveBeenLastCalledWith("team", { muteForMinutes: 60 });
+    expect(document.body.textContent).toContain("notificationCenter.mutedUntil");
+  });
+
+  it("旧服务端不显示不可用的提醒设置，保留全量未读数", async () => {
+    await mount(); await open();
+    expect(document.body.textContent).not.toContain("notificationCenter.preferencesHelp");
+    expect(count).toHaveBeenLastCalledWith(1);
+    expect(mocks.updatePreference).not.toHaveBeenCalled();
   });
 
   it("点击通知先标记本人通知已读，再打开对应工作区议题", async () => {

@@ -1,5 +1,8 @@
 # Nowen AI Agent P0 architecture
 
+> 1.7.0 数据库策略更新：正式运行时仅支持 SQLite；本文如提及 PostgreSQL 试点、历史测试或迁移脚本，均为当时记录，相关实现和 CI 已移出正式主线，历史分支保留。参见 [数据库策略](../architecture/sqlite-only-runtime.md)。
+
+
 Baseline verified on 2026-10-21: `release/v1.5.3` and remote at `9f134f4f1c56656157225d05a272e336ac857a77`. The maintainer selected this baseline; development is isolated on `feat/ai-agent-v1`. The original workspace was clean. `release/v1.6.0` was local only and retained Apps/Workbench/Studio. Latest baseline migration: 135; Agent adds 136. No release or main integration is implied.
 
 ## Existing capability audit

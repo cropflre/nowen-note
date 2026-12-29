@@ -778,7 +778,14 @@ test("settings follow the notes when a user is transferred and when a workspace 
   const { project } = await seedProject(OWNER, { tagId: "tag-book", notebookId: "nb-book" });
   const team = await seedProject(EDITOR, { title: "团队作品", workspaceId: WORKSPACE, notebookId: "nb-team" });
 
-  const removed = await app(OWNER).request(`/api/workspaces/${WORKSPACE}`, { method: "DELETE" });
+  const previewResponse = await app(OWNER).request(`/api/workspaces/${WORKSPACE}/deletion-preview`);
+  assert.equal(previewResponse.status, 200);
+  const preview = await previewResponse.json() as import("../src/services/workspace-lifecycle").WorkspaceDeletionPreview;
+  assert.equal(preview.canDelete, true, JSON.stringify(preview.resources.filter(row => row.disposition === "blocked" && row.count)));
+  const removed = await app(OWNER).request(`/api/workspaces/${WORKSPACE}`, {
+    method: "DELETE", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: preview.token, confirmName: preview.workspaceName }),
+  });
   assert.equal(removed.status, 200, await removed.clone().text());
   const kept = await call(OWNER, "GET", team.base);
   assert.equal(kept.status, 200, "团队解散后设定随笔记回到所有者的个人空间");

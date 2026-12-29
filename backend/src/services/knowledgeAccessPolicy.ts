@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 
 import { getDb } from "../db/schema.js";
 import { ensureKnowledgeTreeTables } from "../db/knowledgeTreeMigration.js";
+import { hasWorkspaceGroupAcl } from "../db/workspaceGroupAclMigration.js";
 import { prepareCached } from "../lib/preparedStatements.js";
 
 export type KnowledgeAccessMode = "inherit" | "restricted";
@@ -211,7 +212,7 @@ export function restoreKnowledgeNodeInheritanceIfEmpty(input: {
     FROM knowledge_tree_acl
     WHERE nodeId = ?
   `).get(input.nodeId) as { count: number }).count;
-  if (count > 0) return false;
+  if (count > 0 || (hasWorkspaceGroupAcl(db) && db.prepare("SELECT 1 FROM knowledge_tree_group_acl WHERE nodeId=? LIMIT 1").get(input.nodeId))) return false;
   const policy = db.prepare(`
     SELECT accessMode, isExplicit
     FROM knowledge_tree_access_policies

@@ -1,5 +1,8 @@
 # M3：局部加密文本实验入口
 
+> 1.7.0 数据库策略更新：正式运行时仅支持 SQLite；本文如提及 PostgreSQL 试点、历史测试或迁移脚本，均为当时记录，相关实现和 CI 已移出正式主线，历史分支保留。参见 [数据库策略](../architecture/sqlite-only-runtime.md)。
+
+
 2026-10-01：已接入新增加密区域、已有区域临时解锁编辑、只读查看、复制密文及 MD/RT 转换。复用 M1 的 `kind: block` envelope、独立随机内容密钥、Argon2id/AES-GCM Worker 和普通笔记的保存/同步通道。M3 保持未勾选；已补充 notes API/Sync V2、SQLite/PostgreSQL 存储触发器、块级 Patch 和 Yjs 写入保护、完整版本冲突选择，以及实际 MarkdownEditorImpl/TiptapEditor 浏览器集成；完整产品双设备和安装包验收尚未完成。
 
 ## 文档与编辑边界

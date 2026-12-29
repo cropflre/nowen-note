@@ -10,6 +10,7 @@ const socket = vi.hoisted(() => ({
   answering: true,
   refuse: null as string | null,
   log: [] as string[],
+  updates: [] as string[],
   listeners: new Map<string, Set<(message: Record<string, unknown>) => void>>(),
   rooms: new Map<string, Y.Doc>(),
 }));
@@ -44,6 +45,7 @@ vi.mock("@/lib/realtime", async () => {
       ySyncStep1: () => true,
       yUpdate: (noteId: string, update: Uint8Array, operationId: string) => {
         if (!socket.open) return false;
+        socket.updates.push(noteId);
         queueMicrotask(() => {
           if (socket.refuse) return say("error", { noteId, operationId, code: socket.refuse });
           yjs.applyUpdate(socket.rooms.get(noteId)!, update);
@@ -106,7 +108,7 @@ describe("协同修改的收发", () => {
   }
 
   beforeEach(() => {
-    Object.assign(socket, { open: true, answering: true, refuse: null, log: [] });
+    Object.assign(socket, { open: true, answering: true, refuse: null, log: [], updates: [] });
     socket.listeners.clear();
     socket.rooms.clear();
     vi.stubGlobal("indexedDB", new IDBFactory());
@@ -125,6 +127,27 @@ describe("协同修改的收发", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("DCC-006: online permission revocation stops sends, retains local draft, permits safe regrant recovery", async () => {
+    room("team-revoked", "server body");
+    const { provider, text } = openNote("team-revoked");
+    await until(() => expect(provider.getStatus()).toBe("synced"));
+    // A lost connection does not itself mean revocation or delete any offline data.
+    goOffline();
+    text.insert(text.length, " local pending");
+    expect(unsentNotes()).toContain("team-revoked");
+    // Simulate authoritative revocation arriving before reconnect can send edits.
+    say("note:permission-changed", { noteId: "team-revoked", permission: null });
+    socket.open = true;
+    say("note:permission-changed", { noteId: "team-revoked", permission: "read" });
+    await until(() => expect(provider.getStatus()).toBe("synced"));
+    expect(text.toString()).toContain("local pending");
+    expect(roomText("team-revoked")).toBe("server body");
+    expect(socket.updates).not.toContain("team-revoked");
+    expect(unsentNotes()).toContain("team-revoked");
+    say("note:permission-changed", { noteId: "team-revoked", permission: "write" });
+    await until(() => expect(roomText("team-revoked")).toBe("server body local pending"));
   });
 
   it("DCC-003: 没送到的协同修改登记在本机，服务器把它写回笔记才撤掉", async () => {

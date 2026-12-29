@@ -1,29 +1,28 @@
 /**
  * Database Adapter 类型定义
  *
- * 统一数据库适配器接口，支持 SQLite 和 PostgreSQL。
+ * 统一数据库适配器接口，当前运行时使用 SQLite。
  * 所有 Adapter 必须实现此接口。
  *
  * 设计原则：
  * - queryOne / queryMany / execute / executeBatch / executeStatements 为统一 API
  * - SQLite adapter 包装 better-sqlite3 同步 API 为 async facade
- * - PostgreSQL adapter 接 pg 异步 API
  * - 禁止 db.transaction(async () => {})——会导致事务边界失真
  * - withTransaction 未来通过 executeStatements 或专用方法实现
  */
 
 /** 写操作返回值 */
 export interface DbRunResult {
-  /** 影响行数（SQLite: changes, PostgreSQL: rowCount） */
+  /** 影响行数（SQLite: changes） */
   changes: number;
-  /** 最后插入的行 ID（仅 SQLite；PostgreSQL 需用 RETURNING） */
+  /** 最后插入的行 ID（数据库驱动提供时） */
   lastInsertRowid?: number | bigint;
 }
 
 /**
  * 统一数据库适配器接口。
  *
- * SqliteAdapter 和未来的 PostgresAdapter 都必须实现此接口。
+ * SqliteAdapter 必须实现此接口。
  * Repository 层通过此接口访问数据库，不直接依赖具体驱动。
  */
 export interface DatabaseAdapter {

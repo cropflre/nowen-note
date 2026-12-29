@@ -153,6 +153,20 @@ async function enqueueLocalNote(
   });
 }
 
+/** The weak-network tests target a real edit of an already synchronized note.
+ * A brand-new note is deliberately sent before baseline negotiation, since
+ * otherwise its missing remote tree node would look like a structure conflict.
+ * Use the actual local write trigger, not a synthetic create with NULL version.
+ */
+function editLocalSyncedNote(local: Database.Database, profileId: string, user: User): string {
+  const id = `${user}-srv-000`;
+  assert.equal(local.prepare("UPDATE notes SET title=?, version=version+1 WHERE id=? AND userId=? AND version=1")
+    .run(`本机修改 ${id}`, id, user).changes, 1);
+  assert.deepEqual(local.prepare("SELECT baseVersion FROM sync_outbox WHERE profileId=? AND entityType='note' AND entityId=?")
+    .all(profileId, id), [{ baseVersion: 1 }], "已有笔记修改必须以真实版本入队，不能被当成新建");
+  return id;
+}
+
 function entityTypesOf(url: string): string {
   return new URL(url).searchParams.get("entityTypes") || "";
 }
@@ -169,11 +183,12 @@ test("DCC-003: 知识树基线的全量快照拉不完时，本机修改仍先�
   const { SyncEngine } = await import("../src/sync/engine");
   const { countPendingMutations } = await import("../src/sync/outbox");
   const { local, profile, device, user } = await openDesktop("tree-blocked");
-  await enqueueLocalNote(local, profile.id, device.id, user, "tree-blocked-note");
+  const noteId = editLocalSyncedNote(local, profile.id, user);
 
   let snapshotRequests = 0;
   const client = await remoteClient(user, async (url, _init, forward) => {
-    if (url.includes("/snapshot?")) {
+    if (url.includes("/snapshot?") && entityTypesOf(url).includes("knowledge_tree_node")) {
+      assert.equal(entityTypesOf(url).includes("attachment_organization"), false);
       snapshotRequests += 1;
       throw droppedConnection();
     }
@@ -188,8 +203,8 @@ test("DCC-003: 知识树基线的全量快照拉不完时，本机修改仍先�
 
   assert.ok(snapshotRequests > 0, "这台电脑应当在做知识树基线的全量快照");
   assert.equal(status.lastError, "NETWORK_UNAVAILABLE", "快照仍没拉完，状态要如实报告网络中断");
-  const pushed = server.prepare("SELECT title FROM notes WHERE id = ?").get("tree-blocked-note") as { title: string } | undefined;
-  assert.equal(pushed?.title, "本机修改 tree-blocked-note", "本机修改不能因为下载拉不完而一直积压在电脑上");
+  const pushed = server.prepare("SELECT title FROM notes WHERE id = ?").get(noteId) as { title: string } | undefined;
+  assert.equal(pushed?.title, `本机修改 ${noteId}`, "本机修改不能因为下载拉不完而一直积压在电脑上");
   assert.equal(countPendingMutations(local, profile.id), 0, "服务端确认后才出队");
 });
 
@@ -200,7 +215,7 @@ test("DCC-003: 附件目录绑定的全量快照拉不完时，先推送笔记�
   const { isKnowledgeTreeSyncReady } = await import("../src/sync/knowledgeTreeReadiness");
   const { SYNC_V2_NEGOTIATED_ENTITY_TYPES } = await import("../src/sync/types");
   const { local, profile, device, user } = await openDesktop("asset-blocked");
-  await enqueueLocalNote(local, profile.id, device.id, user, "asset-blocked-note");
+  const noteId = editLocalSyncedNote(local, profile.id, user);
   enqueueMutation(local, {
     entityType: "attachment_organization" as any,
     entityId: "asset-blocked-folder",
@@ -211,10 +226,15 @@ test("DCC-003: 附件目录绑定的全量快照拉不完时，先推送笔记�
   });
 
   let assetSnapshotRequests = 0;
+  let treeSnapshotRequests = 0;
   const client = await remoteClient(user, async (url, _init, forward) => {
-    if (url.includes("/snapshot?") && entityTypesOf(url).includes("attachment_organization")) {
-      assetSnapshotRequests += 1;
-      throw droppedConnection();
+    if (url.includes("/snapshot?")) {
+      if (entityTypesOf(url).includes("attachment_organization")) {
+        assert.ok(isKnowledgeTreeSyncReady(local, profile.id), "必须先完成知识树基线才能请求附件绑定");
+        assetSnapshotRequests += 1;
+        throw droppedConnection();
+      }
+      if (entityTypesOf(url).includes("knowledge_tree_node")) treeSnapshotRequests += 1;
     }
     return forward();
   });
@@ -225,11 +245,12 @@ test("DCC-003: 附件目录绑定的全量快照拉不完时，先推送笔记�
   const status = await engine.syncOnce();
   engine.stop();
 
+  assert.ok(treeSnapshotRequests > 0, "应先真实协商知识树协议");
   assert.equal(isKnowledgeTreeSyncReady(local, profile.id), true, "知识树基线这一步应当已完成");
   assert.ok(assetSnapshotRequests > 0, "应当卡在附件目录绑定的全量快照");
   assert.equal(status.lastError, "NETWORK_UNAVAILABLE");
-  const pushed = server.prepare("SELECT title FROM notes WHERE id = ?").get("asset-blocked-note") as { title: string } | undefined;
-  assert.equal(pushed?.title, "本机修改 asset-blocked-note");
+  const pushed = server.prepare("SELECT title FROM notes WHERE id = ?").get(noteId) as { title: string } | undefined;
+  assert.equal(pushed?.title, `本机修改 ${noteId}`);
   const remaining = local.prepare("SELECT entityType, status, retryCount FROM sync_outbox WHERE profileId = ?")
     .all(profile.id) as Array<{ entityType: string; status: string; retryCount: number }>;
   assert.deepEqual(remaining, [{ entityType: "attachment_organization", status: "pending", retryCount: 0 }],

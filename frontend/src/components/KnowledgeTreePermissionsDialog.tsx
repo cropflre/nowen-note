@@ -13,6 +13,7 @@ import {
   type EffectiveKnowledgeAccess,
   type KnowledgeAccessMode,
   type KnowledgeEffectivePermissionDiagnosis,
+  type KnowledgeGroupPermission,
   type KnowledgePermissionRow,
   type KnowledgeRolePreset,
   type KnowledgeTreeNode,
@@ -48,6 +49,8 @@ export default function KnowledgeTreePermissionsDialog({ node, onClose, onChange
   const roleDescription = (role: KnowledgeRolePreset) => t(`knowledgeTreePermissions.roleDescriptions.${role}`);
   const memberName = (row: KnowledgePermissionRow) => row.displayName || row.username || row.email || t("knowledgeTreePermissions.unknownMember");
   const [rows, setRows] = useState<KnowledgePermissionRow[]>([]);
+  const [groupRules, setGroupRules] = useState<KnowledgeGroupPermission[]>([]);
+  const [supportsGroupRules, setSupportsGroupRules] = useState(false);
   const [inheritsFromParent, setInheritsFromParent] = useState<string | null>(null);
   const [accessMode, setAccessMode] = useState<KnowledgeAccessMode>("inherit");
   const [isExplicit, setIsExplicit] = useState(false);
@@ -88,6 +91,8 @@ export default function KnowledgeTreePermissionsDialog({ node, onClose, onChange
         node.workspaceId ? api.getWorkspaceMembers(node.workspaceId).catch(() => [] as WorkspaceMember[]) : Promise.resolve([] as WorkspaceMember[]),
       ]);
       setRows(response.direct);
+      setGroupRules(response.groups ?? []);
+      setSupportsGroupRules(Array.isArray(response.groups));
       setInheritsFromParent(response.inheritsFromParent);
       setAccessMode(response.accessMode);
       setIsExplicit(response.isExplicit === true);
@@ -135,7 +140,7 @@ export default function KnowledgeTreePermissionsDialog({ node, onClose, onChange
     return () => {
       cancelled = true;
     };
-  }, [diagUserId, node.id, showDiagnosis, rows, accessMode, t]);
+  }, [diagUserId, node.id, showDiagnosis, rows, groupRules, accessMode, t]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -245,6 +250,28 @@ export default function KnowledgeTreePermissionsDialog({ node, onClose, onChange
     }
   };
 
+  const revokeGroup = async (rule: KnowledgeGroupPermission) => {
+    if (!ensureCanManageMembers() || savingKey) return;
+    const accepted = await confirm({
+      title: t("knowledgeTreePermissions.groupRevokeTitle", { name: rule.groupName }),
+      description: t("knowledgeTreePermissions.groupRevokeDescription", { name: rule.groupName }),
+      confirmText: t("knowledgeTreePermissions.removeRuleConfirm"),
+      danger: true,
+    });
+    if (!accepted) return;
+    setSavingKey(`group:${rule.groupId}`);
+    try {
+      await knowledgeTreeApi.revokeGroupPermission(node.id, rule.groupId);
+      await reload();
+      onChanged("permission-group-revoked");
+      toast.success(t("knowledgeTreePermissions.ruleRemoved"));
+    } catch (error: any) {
+      toast.error(error?.message || t("knowledgeTreePermissions.groupFailed"));
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
   const addMember = async () => {
     if (!currentUser || !ensureCanManageMembers()) return;
     if (!selectedUser || savingKey) return;
@@ -291,7 +318,7 @@ export default function KnowledgeTreePermissionsDialog({ node, onClose, onChange
       row.rolePreset !== "deny"
       && accessMode === "restricted"
       && !isExplicit
-      && allowRows.length === 1;
+      && allowRows.length === 1 && groupRules.length === 0;
     const accepted = await confirm({
       title: row.rolePreset === "deny"
         ? t("knowledgeTreePermissions.cancelDenyTitle")
@@ -323,7 +350,7 @@ export default function KnowledgeTreePermissionsDialog({ node, onClose, onChange
     ? t("knowledgeTreePermissions.restrictedTitle")
     : (inheritsFromParent ? t("knowledgeTreePermissions.inheritParentTitle") : t("knowledgeTreePermissions.inheritWorkspaceTitle"));
   const policyDescription = accessMode === "restricted"
-    ? (allowRows.length === 0
+    ? (allowRows.length === 0 && groupRules.length === 0
       ? t("knowledgeTreePermissions.emptyRestrictedDesc")
       : t("knowledgeTreePermissions.restrictedDesc"))
     : (inheritsFromParent
@@ -337,6 +364,7 @@ export default function KnowledgeTreePermissionsDialog({ node, onClose, onChange
     if (!effective.capabilities.canView && (effective.source === "direct" || effective.source === "inherited")) {
       return t("knowledgeTreePermissions.diagnosisDenied", { node: sourceNodeTitle || t("knowledgeTreePermissions.currentNode") });
     }
+    if (effective.sourceGroupId) return t("knowledgeTreePermissions.dynamicGroupDiagnosis", { name: workspaceGroups.find((group) => group.id === effective.sourceGroupId)?.name || effective.sourceGroupId, role: roleLabel(effective.rolePreset) });
     if (effective.source === "direct") return t("knowledgeTreePermissions.diagnosisDirect", { role: roleLabel(effective.rolePreset) });
     if (effective.source === "inherited") return t("knowledgeTreePermissions.diagnosisInherited", { node: sourceNodeTitle || t("knowledgeTreePermissions.parentNode"), role: roleLabel(effective.rolePreset) });
     if (effective.source === "legacy") return workspaceRole
@@ -488,7 +516,7 @@ export default function KnowledgeTreePermissionsDialog({ node, onClose, onChange
                       >
                         <option value="">{t("knowledgeTreePermissions.chooseGroup")}</option>
                         {workspaceGroups.map((group) => (
-                          <option key={group.id} value={group.id} disabled={group.memberCount === 0}>
+                          <option key={group.id} value={group.id} disabled={!supportsGroupRules && group.memberCount === 0}>
                             {t("knowledgeTreePermissions.groupCount", { name: group.name, count: group.memberCount })}
                           </option>
                         ))}
@@ -500,7 +528,7 @@ export default function KnowledgeTreePermissionsDialog({ node, onClose, onChange
                         onChange={(event) => setGroupRole(event.target.value as KnowledgeRolePreset)}
                         className="h-10 rounded-xl border border-app-border bg-app-bg px-3 text-sm text-tx-primary disabled:cursor-not-allowed disabled:opacity-40 sm:w-36"
                       >
-                        {ROLE_OPTIONS.map((preset) => (
+                        {ROLE_OPTIONS.filter((preset) => preset !== "deny").map((preset) => (
                           <option key={preset} value={preset}>{roleLabel(preset)}</option>
                         ))}
                       </select>
@@ -514,10 +542,28 @@ export default function KnowledgeTreePermissionsDialog({ node, onClose, onChange
                       </button>
                     </div>
                     <p className="mt-2 text-xs text-tx-tertiary">
-                      {t("knowledgeTreePermissions.groupPreview", { role: roleLabel(groupRole), description: roleDescription(groupRole) })}
+                      {t(supportsGroupRules ? "knowledgeTreePermissions.dynamicGroupPreview" : "knowledgeTreePermissions.groupPreview", { role: roleLabel(groupRole), description: roleDescription(groupRole) })}
                     </p>
                   </>
                 )}
+              </div>
+            )}
+
+            {supportsGroupRules && groupRules.length > 0 && (
+              <div className="mt-3 rounded-2xl border border-border bg-app-surface/50 p-3">
+                <p className="mb-2 text-xs font-semibold text-tx-secondary">{t("knowledgeTreePermissions.dynamicGroupRules")}</p>
+                {groupRules.map((rule) => (
+                  <div key={rule.groupId} className="flex items-center gap-2 py-2">
+                    <Users size={16} className="shrink-0 text-accent-primary" />
+                    <span className="min-w-0 flex-1 truncate text-sm text-tx-primary">{rule.groupName}</span>
+                    <span className="rounded-lg bg-app-hover px-2 py-1 text-xs text-tx-secondary">{roleLabel(rule.rolePreset)}</span>
+                    <button type="button" disabled={managementDisabled} onClick={() => void revokeGroup(rule)}
+                      aria-label={t("knowledgeTreePermissions.groupRevokeTitle", { name: rule.groupName })}
+                      className="rounded-lg p-2 text-tx-tertiary hover:bg-red-500/10 hover:text-red-500 disabled:opacity-40">
+                      {savingKey === `group:${rule.groupId}` ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
 
@@ -613,7 +659,7 @@ export default function KnowledgeTreePermissionsDialog({ node, onClose, onChange
 
               {loading ? (
                 <div className="flex justify-center py-12"><Loader2 size={20} className="animate-spin text-tx-tertiary" /></div>
-              ) : rows.length === 0 ? (
+              ) : rows.length === 0 && groupRules.length > 0 ? null : rows.length === 0 ? (
                 restricted ? (
                   <PermissionEmptyScene
                     title={t("knowledgeTreePermissions.emptyRestrictedTitle")}

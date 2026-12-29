@@ -1,0 +1,9 @@
+# Team notification attention preferences (SQLite, v181)
+
+The notification inbox retains its complete permission-filtered history and existing global/filtered unread counts. Subscription and temporary do-not-disturb affect the separate `attentionUnreadCount` (used only for the sidebar badge). They never mark existing notifications read, suppress event creation, or delete history. Mentions and assignments always count as reminders; personal notifications are unaffected. DND expiry is evaluated against server time on each read, and the UI refreshes at the existing poll/realtime cadence.
+
+Preferences are stored by `(workspaceId,userId)`, with a membership foreign key cascading on revocation and workspace removal (DCC-006). The authenticated online member can change only their own preferences; replica writes and non-membership writes are rejected (DCC-001/006). The settings are not replicated through note Sync V2 and are not placed in the offline outbox; a failed online operation cannot present as saved. The same online server/account returns the same preferences on different devices (DCC-002). Old servers simply omit capability fields; the UI then preserves the old unread count and does not expose the unsupported controls.
+
+`PATCH /notifications/preferences/:workspaceId` accepts a partial body: `subscription: all | direct`, `muteForMinutes: 0 | 60 | 1440`, or both. It intentionally has no `userId` field. `GET /notifications` adds `attentionUnreadCount` and `workspacePreferences`, while preserving `unreadCount`, `filteredUnreadCount`, `workspaceOptions`, and the page of rows. Direct filters also include issue assignments. There is no claim of OS push/email muting: these preferences control in-app reminder badges only.
+
+Regression verification uses isolated temporary SQLite data and real notification endpoints plus frontend component tests. No production data, native push notification, physical-device, PostgreSQL or Cloudflare test is claimed.

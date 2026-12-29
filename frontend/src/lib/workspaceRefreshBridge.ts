@@ -1,5 +1,6 @@
 import { isAndroidNativeRuntime } from "@/lib/mobileLocalMode";
 import { realtime } from "@/lib/realtime";
+import { getCurrentWorkspace } from "@/lib/api/connection";
 import {
   SYNC_SNAPSHOT_APPLIED_EVENT,
   syncNow,
@@ -26,7 +27,8 @@ type RefreshReason =
   | "visibility"
   | "pageshow"
   | "poll"
-  | "sync-snapshot";
+  | "sync-snapshot"
+  | "permissions-changed";
 
 let refreshPromise: Promise<RefreshResult> | null = null;
 let activeRefreshReason: RefreshReason | null = null;
@@ -266,6 +268,14 @@ export function installWorkspaceRefreshBridge(): void {
   const observer = new MutationObserver(scheduleMount);
   observer.observe(document.body, { childList: true, subtree: true });
   const unsubscribeNotesImported = realtime.on("notes:imported", onNotesImported);
+  const unsubscribePermissionChange = realtime.on("workspace:permissions-changed", (payload: { workspaceId?: string }) => {
+    if (!payload?.workspaceId) return;
+    // Native and Desktop refresh from the permission-fingerprint replan, not stale local rows.
+    if (isAndroidNativeRuntime() || isDesktopClient()) return;
+    if (payload.workspaceId === getCurrentWorkspace()) emitCollectionRefresh("permissions-changed");
+    else emitKnowledgeTreeRefresh("permissions-changed"); // shared-with-me may contain another workspace
+
+  });
 
   // Electron/desktop keeps polling only while visible. This covers MCP/CLI writes
   // from older servers that do not yet broadcast note creation events, while the
@@ -285,6 +295,7 @@ export function installWorkspaceRefreshBridge(): void {
   bridgeWindow[INSTALL_KEY] = () => {
     observer.disconnect();
     unsubscribeNotesImported();
+    unsubscribePermissionChange();
     if (mutationFrame) window.cancelAnimationFrame(mutationFrame);
     if (refreshTimer !== null) window.clearTimeout(refreshTimer);
     if (pollTimer !== null) window.clearInterval(pollTimer);

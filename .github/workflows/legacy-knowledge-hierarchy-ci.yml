@@ -37,7 +37,7 @@ jobs:
 
       - name: Knowledge tree regression tests
         working-directory: backend
-        run: node --import tsx --test tests/knowledge-tree.test.ts tests/shared-knowledge-tree.test.ts tests/knowledge-tree-postgres-schema.test.ts
+        run: node --import tsx --test tests/knowledge-tree.test.ts tests/shared-knowledge-tree.test.ts
 
       - name: Legacy note content compatibility
         working-directory: backend

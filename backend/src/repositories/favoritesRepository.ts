@@ -35,12 +35,12 @@ export interface FavoriteRecord {
 /**
  * 创建 favoritesRepository 实例。
  *
- * 默认使用 SQLite adapter。测试中可注入 PostgresAdapter 进行双库验证。
+ * 默认使用 SQLite adapter，测试可注入 DatabaseAdapter。
  *
  * @param adapter 数据库适配器（默认 SQLite）
- * @param nowExpr 当前时间表达式（SQLite: datetime('now'), PostgreSQL: NOW()）
- * @param insertPrefix INSERT 前缀（SQLite: "INSERT OR IGNORE", PostgreSQL: "INSERT"）
- * @param conflictClause 冲突子句（SQLite: "", PostgreSQL: 'ON CONFLICT ("userId", "noteId") DO NOTHING'）
+ * @param nowExpr 当前时间表达式（默认 datetime('now')）
+ * @param insertPrefix INSERT 前缀（默认 "INSERT OR IGNORE"）
+ * @param conflictClause 冲突子句（默认空字符串）
  */
 export function createFavoritesRepository(
   adapter: DatabaseAdapter = getAdapter(),

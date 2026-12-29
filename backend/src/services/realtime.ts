@@ -69,6 +69,9 @@ interface ServerMessage {
     | "clipper:pair"
     | "connected"
     | "presence"
+    | "note:permission-changed"
+    | "workspace:permissions-changed"
+    | "workspace:membership-changed"
     | "note:updated"
     | "note:list-updated"
     | "note:list-stale"
@@ -189,6 +192,45 @@ function canJoinWorkspaceRoom(workspaceId: string, userId: string): boolean {
   return accessible.includes(workspaceId);
 }
 
+/** Recheck committed workspace ACLs even without a subsequent content broadcast.
+ * Only report note IDs which the same connection previously subscribed to. */
+export function reauthorizeWorkspaceRealtime(workspaceId: string): void {
+  const changedPresence = new Set<string>();
+  for (const [cid, client] of Array.from(clients.entries())) {
+    if (client.info.rooms.has(`workspace:${workspaceId}`) && !canJoinWorkspaceRoom(workspaceId, client.info.userId)) {
+      leaveRoom(cid, `workspace:${workspaceId}`);
+    }
+    for (const room of Array.from(client.info.rooms)) {
+      if (!room.startsWith("note:")) continue;
+      const noteId = room.slice(5);
+      const { permission, workspaceId: noteWorkspaceId } = resolveNotePermission(noteId, client.info.userId);
+      if (noteWorkspaceId !== workspaceId) continue;
+      send(client.ws, { type: "note:permission-changed", noteId, permission }, cid);
+      if (!permission) {
+        revokeNoteRoom(cid, noteId);
+        changedPresence.add(noteId);
+      } else if (permission !== "write" && permission !== "manage" && client.info.activeNoteId === noteId) {
+        client.info.editing = false;
+        changedPresence.add(noteId);
+      }
+    }
+  }
+  for (const noteId of changedPresence) broadcastPresence(noteId);
+}
+
+function revokeNoteRoom(connectionId: string, noteId: string) {
+  const client = clients.get(connectionId);
+  if (!client) return;
+  leaveRoom(connectionId, `note:${noteId}`);
+  if (client.info.yRooms.delete(noteId)) {
+    try { yLeave(noteId); } catch {}
+  }
+  if (client.info.activeNoteId === noteId) {
+    client.info.activeNoteId = null;
+    client.info.editing = false;
+  }
+}
+
 /**
  * Re-check note access at send time, not only when the socket joined the room.
  * Revoking a member must immediately stop presence, cursor and Yjs delivery even
@@ -198,20 +240,19 @@ function broadcastRoom(room: string, msg: ServerMessage, excludeConnectionId?: s
   const set = rooms.get(room);
   if (!set) return;
   const noteId = room.startsWith("note:") ? room.slice(5) : null;
+  const workspaceId = room.startsWith("workspace:") ? room.slice(10) : null;
   let serialized: string | null = null;
   for (const cid of Array.from(set)) {
     if (cid === excludeConnectionId) continue;
     const client = clients.get(cid);
     if (!client) continue;
-    if (noteId && !canJoinNoteRoom(noteId, client.info.userId)) {
+    if (workspaceId && !canJoinWorkspaceRoom(workspaceId, client.info.userId)) {
       leaveRoom(cid, room);
-      if (client.info.yRooms.delete(noteId)) {
-        try { yLeave(noteId); } catch {}
-      }
-      if (client.info.activeNoteId === noteId) {
-        client.info.activeNoteId = null;
-        client.info.editing = false;
-      }
+      continue;
+    }
+    if (noteId && !canJoinNoteRoom(noteId, client.info.userId)) {
+      send(client.ws, { type: "note:permission-changed", noteId, permission: null }, cid);
+      revokeNoteRoom(cid, noteId);
       continue;
     }
     serialized ??= JSON.stringify(msg);
@@ -233,10 +274,8 @@ function buildNotePresence(noteId: string) {
     const c = clients.get(cid);
     if (!c) continue;
     if (!canJoinNoteRoom(noteId, c.info.userId)) {
-      leaveRoom(cid, room);
-      if (c.info.yRooms.delete(noteId)) {
-        try { yLeave(noteId); } catch {}
-      }
+      send(c.ws, { type: "note:permission-changed", noteId, permission: null }, cid);
+      revokeNoteRoom(cid, noteId);
       continue;
     }
     users.push({
@@ -390,8 +429,11 @@ function handleClientMessage(connectionId: string, msg: ClientMessage) {
       }
       if (room.startsWith("note:")) {
         const noteId = room.slice(5);
-        if (!canJoinNoteRoom(noteId, info.userId)) {
-          send(ws, { type: "error", error: "Forbidden", room });
+        const { permission } = resolveNotePermission(noteId, info.userId);
+        send(ws, { type: "note:permission-changed", noteId, permission }, connectionId);
+        if (!permission) {
+          revokeNoteRoom(connectionId, noteId);
+          send(ws, { type: "error", error: "Forbidden", room, noteId, code: "forbidden" });
           return;
         }
       } else if (room.startsWith("workspace:")) {
@@ -436,7 +478,8 @@ function handleClientMessage(connectionId: string, msg: ClientMessage) {
         return;
       }
       info.activeNoteId = nextNoteId;
-      info.editing = !!msg.editing;
+      const permission = nextNoteId ? resolveNotePermission(nextNoteId, info.userId).permission : null;
+      info.editing = !!msg.editing && (permission === "write" || permission === "manage");
 
       if (prevNoteId && prevNoteId !== nextNoteId) broadcastPresence(prevNoteId);
       if (nextNoteId) {
@@ -450,7 +493,8 @@ function handleClientMessage(connectionId: string, msg: ClientMessage) {
     case "editing": {
       const noteId = msg.noteId ?? info.activeNoteId;
       if (!noteId || !canJoinNoteRoom(noteId, info.userId)) return;
-      info.editing = !!msg.editing;
+      const permission = resolveNotePermission(noteId, info.userId).permission;
+      info.editing = !!msg.editing && (permission === "write" || permission === "manage");
       broadcastPresence(noteId);
       return;
     }
@@ -481,25 +525,33 @@ function handleClientMessage(connectionId: string, msg: ClientMessage) {
         send(ws, { type: "error", error: "Missing noteId" });
         return;
       }
-      if (!canJoinNoteRoom(noteId, info.userId)) {
-        send(ws, { type: "error", error: "Forbidden", noteId });
+      const { permission } = resolveNotePermission(noteId, info.userId);
+      if (!permission) {
+        revokeNoteRoom(connectionId, noteId);
+        send(ws, { type: "note:permission-changed", noteId, permission: null }, connectionId);
+        send(ws, { type: "error", error: "Forbidden", noteId, code: "forbidden" });
         return;
       }
       const room = `note:${noteId}`;
       if (!info.rooms.has(room)) joinRoom(connectionId, room);
+      const alreadyJoined = info.yRooms.has(noteId);
       info.yRooms.add(noteId);
 
       try {
         const { stateBase64 } = yJoin(noteId, info.userId);
+        // yJoin retains a room on each call; retries should not leak a ref.
+        if (alreadyJoined) yLeave(noteId);
         send(ws, {
           type: "y:sync",
           noteId,
+          permission,
           state: stateBase64,
           persistedAt: new Date().toISOString(),
           // 正文在别处被改时由服务端并进共享文档，页面不用再自己重写一遍。
           followsNotes: true,
         });
       } catch (e) {
+        if (!alreadyJoined) info.yRooms.delete(noteId);
         console.warn("[realtime] y:join failed:", e);
         send(ws, { type: "error", error: "y:join failed", noteId });
       }
@@ -525,6 +577,8 @@ function handleClientMessage(connectionId: string, msg: ClientMessage) {
 
       const { permission } = resolveNotePermission(noteId, info.userId);
       if (permission !== "write" && permission !== "manage") {
+        if (!permission) revokeNoteRoom(connectionId, noteId);
+        send(ws, { type: "note:permission-changed", noteId, permission }, connectionId);
         send(ws, {
           type: "error",
           error: "Forbidden (write)",
@@ -788,6 +842,10 @@ export function broadcastWorkspaceUpdated(
   for (const cid of Array.from(set)) {
     const client = clients.get(cid);
     if (!client) continue;
+    if (!canJoinWorkspaceRoom(workspaceId, client.info.userId)) {
+      leaveRoom(cid, room);
+      continue;
+    }
     let detailedPayload: Record<string, any> | null = payload;
     if (noteId && !canJoinNoteRoom(noteId, client.info.userId)) detailedPayload = null;
     if (notebookId && !canJoinNotebookResource(notebookId, client.info.userId)) detailedPayload = null;

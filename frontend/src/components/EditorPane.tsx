@@ -345,7 +345,19 @@ function OrdinaryEditorPane({
   const isTrashed = !!activeNote?.isTrashed;
   const noteSwitchPending = !!noteLoadingState.pendingNoteId;
   const effectiveLocked = !!activeNote?.isLocked || isViewLocked || isTrashed || noteSwitchPending;
-  const canEditActiveNote = canWriteNote(activeNote);
+  // Keep the last authoritative online ACL distinct from the note/IndexedDB
+  // payload. Revocation must not erase an offline or pending local draft.
+  const [liveAcl, setLiveAcl] = useState<{ noteId: string; permission: string | null } | null>(null);
+  useEffect(() => {
+    if (!activeNote?.id) return;
+    return realtime.on("note:permission-changed", (message) => {
+      if (message.noteId !== activeNote.id) return;
+      if (message.permission !== null && !["read", "comment", "write", "manage"].includes(message.permission)) return;
+      setLiveAcl({ noteId: activeNote.id, permission: message.permission });
+    });
+  }, [activeNote?.id]);
+  const livePermission = liveAcl?.noteId === activeNote?.id ? liveAcl?.permission : undefined;
+  const canEditActiveNote = canWriteNote(activeNote) && (livePermission === undefined || livePermission === "write" || livePermission === "manage");
   const showDesktopOutline = showOutline && !state.editorFullscreen;
   const compactMobileEditing = keyboardVisible && canEditActiveNote && !effectiveLocked;
 

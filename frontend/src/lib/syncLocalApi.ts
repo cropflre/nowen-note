@@ -200,8 +200,19 @@ export interface SyncScopeStatus {
   accessFingerprint: string;
   accessStatus: "active" | "replan_required" | "access_revoked";
   pendingMutations: number;
+  /** Older clients may omit this; undefined must not be read as zero. */
+  inflightMutations?: number;
   conflictCount: number;
+  lastSyncAt?: string | null;
+  lastError?: string | null;
   updatedAt: string;
+}
+
+export interface SyncScopesResponse {
+  /** Omitted only by older builds. */
+  profileId?: string | null;
+  items: SyncScopeStatus[];
+  recovery?: RecoverySummary;
 }
 
 export interface ConflictSummary {
@@ -481,19 +492,19 @@ export function retryAttachmentUploads(ids?: string[]): Promise<{ retried: numbe
   return request<{ retried: number }>("/attachments/uploads/retry", { method: "POST", body: JSON.stringify({ ids }) });
 }
 
-export function fetchSyncScopes(): Promise<{ items: SyncScopeStatus[] }> {
+export function fetchSyncScopes(): Promise<SyncScopesResponse> {
   return request("/scopes");
 }
 
-export function exportSyncScope(scopeKey: string): Promise<Record<string, unknown>> {
-  return request(`/scopes/${encodeURIComponent(scopeKey)}/export`);
+export function exportSyncScope(scopeKey: string, profileId?: string): Promise<Record<string, unknown>> {
+  return request(`/scopes/${encodeURIComponent(scopeKey)}/export${profileId ? "?profileId=" + encodeURIComponent(profileId) : ""}`);
 }
 
-export function copySyncScopeToPersonal(scopeKey: string): Promise<{
+export function copySyncScopeToPersonal(scopeKey: string, profileId?: string): Promise<{
   copied: { notebooks: number; notes: number; attachments: number; tasks: number; alreadyCopied?: boolean; repairedLinks?: number; recoveredNotes?: number };
   message: string;
 }> {
-  return request(`/scopes/${encodeURIComponent(scopeKey)}/copy-to-personal`, {
+  return request(`/scopes/${encodeURIComponent(scopeKey)}/copy-to-personal${profileId ? "?profileId=" + encodeURIComponent(profileId) : ""}`, {
     method: "POST",
   });
 }

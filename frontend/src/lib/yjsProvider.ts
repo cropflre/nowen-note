@@ -45,6 +45,7 @@ export interface PersistedNoteText {
 }
 interface YSyncMessage {
   state: string;
+  permission?: unknown;
   followsNotes?: unknown;
   persistedAt?: unknown;
 }
@@ -80,6 +81,7 @@ export class NowenYjsProvider {
   private user: ProviderUser;
   private status: ProviderStatus = "connecting";
   private joined = false;
+  private serverPermission: "read" | "comment" | "write" | "manage" | null | undefined;
   private destroyed = false;
   private hasEverSynced = false;
 
@@ -262,12 +264,44 @@ export class NowenYjsProvider {
   }
 
   private isUploadReady(): boolean {
+    if (!this.canUpload()) return false;
     return isYjsUploadReady({
       socketOpen: realtime.isOpen(),
       joined: this.joined,
       serverSynced: this.serverSynced,
       localPersistenceReady: this.isLocalPersistenceReady(),
     });
+  }
+
+  private canUpload(): boolean {
+    // Older servers do not advertise a permission; they still authorize each update.
+    return this.serverPermission === undefined || this.serverPermission === "write" || this.serverPermission === "manage";
+  }
+
+  private acceptPermission(permission: unknown): void {
+    if (permission !== null && permission !== "read" && permission !== "comment"
+      && permission !== "write" && permission !== "manage") return;
+    const before = this.serverPermission;
+    this.serverPermission = permission;
+    if (!this.canUpload()) {
+      window.clearTimeout(this.retryTimer);
+      this.retryTimer = undefined;
+      this.clearAllAckTimers();
+      // Keep all local pending text and IndexedDB. A denied change is not an ACK.
+      if (this.getDurabilityState().dirty || this.unsent) {
+        this.emitDurability(this.durability.fail(null, "forbidden"));
+      }
+    }
+    if (permission === null) {
+      this.joined = false;
+      this.heldSync = null;
+      this.serverSynced = false;
+      this.serverStateVector = null;
+      this.setStatus("disconnected");
+    } else if (before === null || ((before === "read" || before === "comment") && this.canUpload())) {
+      // Re-establish the authoritative baseline before replaying retained edits.
+      this.sendJoinAndSync();
+    }
   }
 
   private maybeFinalizeSyncedStatus() {
@@ -322,6 +356,11 @@ export class NowenYjsProvider {
         return;
       }
       if (this.destroyed) return;
+      if (msg.permission === null) return;
+      if (msg.permission === "read" || msg.permission === "comment"
+          || msg.permission === "write" || msg.permission === "manage") {
+        this.serverPermission = msg.permission;
+      }
       // 本机副本还没读出来：等两边都在手里再合，才看得出是不是同一份文字。
       if (this.isLocalPersistenceReady()) this.applyServerSync(msg);
       else this.heldSync = msg;
@@ -329,7 +368,7 @@ export class NowenYjsProvider {
     this.unsubscribers.push(offSync);
 
     const offStep2 = realtime.on("y:sync-step2", (msg: any) => {
-      if (msg.noteId !== this.noteId || !msg.update) return;
+      if (msg.noteId !== this.noteId || !msg.update || this.serverPermission === null) return;
       try {
         const update = base64ToUint8(msg.update);
         Y.applyUpdate(this.doc, update, this);
@@ -340,7 +379,7 @@ export class NowenYjsProvider {
     this.unsubscribers.push(offStep2);
 
     const offUpdate = realtime.on("y:update", (msg: any) => {
-      if (msg.noteId !== this.noteId || !msg.update) return;
+      if (msg.noteId !== this.noteId || !msg.update || this.serverPermission === null) return;
       try {
         const update = base64ToUint8(msg.update);
         Y.applyUpdate(this.doc, update, this);
@@ -369,7 +408,7 @@ export class NowenYjsProvider {
     this.unsubscribers.push(offPersisted);
 
     const offAwareness = realtime.on("y:awareness", (msg: any) => {
-      if (msg.noteId !== this.noteId || !msg.update) return;
+      if (msg.noteId !== this.noteId || !msg.update || this.serverPermission === null) return;
       try {
         const update = base64ToUint8(msg.update);
         applyAwarenessUpdate(this.awareness, update, "remote");
@@ -396,17 +435,35 @@ export class NowenYjsProvider {
     });
     this.unsubscribers.push(offClose);
 
+    const offPermission = realtime.on("note:permission-changed", (msg: any) => {
+      if (msg.noteId === this.noteId) this.acceptPermission(msg.permission);
+    });
+    this.unsubscribers.push(offPermission);
+
+    const offPermissionsChanged = realtime.on("workspace:permissions-changed", () => {
+      // The revoked room no longer receives content events. A committed ACL change
+      // may grant back access, but only a new server join can authorize recovery.
+      if (this.serverPermission === null && realtime.isOpen()) this.sendJoinAndSync();
+    });
+    this.unsubscribers.push(offPermissionsChanged);
+
     const offError = realtime.on("error", (msg: any) => {
       if (msg.noteId !== this.noteId) return;
       const operationId = typeof msg.operationId === "string" ? msg.operationId : null;
       if (operationId) this.clearAckTimer(operationId);
       const code = typeof msg.code === "string" ? msg.code : "server_error";
       this.emitDurability(this.durability.fail(operationId, code));
+      if (code === "forbidden" && this.serverPermission !== undefined) {
+        // A current server explicitly reports revoked/downgraded access. Older
+        // servers do not send permission frames; keep their paced compatibility retry.
+        if (this.canUpload()) this.acceptPermission("read");
+        return;
+      }
 
       // Transient failures remain recoverable from IndexedDB. Rejoin to compare
       // state vectors and resend only the missing diff. Oversize updates require
       // explicit user action and must not loop forever.
-      if (code !== "too_large" && this.retryTimer === undefined) {
+      if (code !== "too_large" && this.canUpload() && this.retryTimer === undefined) {
         this.retryTimer = window.setTimeout(() => {
           this.retryTimer = undefined;
           this.requestResync();
@@ -495,7 +552,7 @@ export class NowenYjsProvider {
    * refresh, while offline, or before the previous process received an ACK.
    */
   private maybePushLocalDiff() {
-    if (this.destroyed || !this.serverSynced || !this.serverStateVector) return;
+    if (this.destroyed || !this.canUpload() || !this.serverSynced || !this.serverStateVector) return;
     if (!this.isLocalPersistenceReady()) return;
 
     this.pendingUpdates = [];

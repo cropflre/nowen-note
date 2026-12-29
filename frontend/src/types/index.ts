@@ -51,9 +51,21 @@ export interface Workspace {
   ownerId: string;
   createdAt: string;
   updatedAt: string;
+  archivedAt?: string | null; // 归档只改变整理标记，不撤销权限或同步
   role?: WorkspaceRole;     // 当前用户在该工作区的角色
   memberCount?: number;
   notebookCount?: number;
+}
+
+export interface WorkspaceDeletionPreview {
+  workspaceId: string;
+  workspaceName: string;
+  ownerId: string;
+  archivedAt: string | null;
+  requiresServer: boolean;
+  canDelete: boolean;
+  token: string;
+  resources: Array<{ resource: string; count: number; disposition: "transfer" | "remove" | "retain" | "blocked" }>;
 }
 
 /**
@@ -146,19 +158,41 @@ export interface WorkspaceGroup {
 
 export type WorkspaceActivityCategory = "all" | "docs" | "issues" | "members" | "permissions";
 
+export type WorkspaceActivityAction =
+  | "create" | "move" | "reorder" | "delete_subtree" | "delete_promote" | "restore"
+  | "permission_set" | "permission_clear"
+  | "issue_created" | "issue_commented" | "issue_closed" | "issue_reopened" | "issue_started" | "issue_returned" | "member_joined"
+  | "member_added" | "member_removed" | "member_left" | "member_role_changed" | "owner_transferred"
+  | "group_created" | "group_updated" | "group_deleted" | "group_member_added" | "group_member_removed";
+
 export interface WorkspaceActivityItem {
   id: string;
   category: Exclude<WorkspaceActivityCategory, "all">;
   action: string;
+  actionCode?: WorkspaceActivityAction;
   actorName: string;
+  actorId?: string | null;
   targetTitle: string;
   detail?: string;
   createdAt: string;
 }
 
+export interface WorkspaceActivityFilters {
+  offset?: number;
+  actorId?: string;
+  /** Inclusive ISO UTC datetime or yyyy-MM-dd. */
+  since?: string;
+  /** Exclusive ISO UTC datetime or yyyy-MM-dd. */
+  until?: string;
+}
+
 export interface WorkspaceActivityResponse {
   items: WorkspaceActivityItem[];
   canViewPermissions: boolean;
+  canExport?: boolean;
+  /** Optional on older servers; never infer completion of full history from one page. */
+  hasMore?: boolean;
+  nextOffset?: number | null;
 }
 
 /**

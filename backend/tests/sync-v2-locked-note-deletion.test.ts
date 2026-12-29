@@ -56,8 +56,13 @@ const server = {
     serverSequence: sequence(),
   }),
   changes: async () => ({ scopeKey: "personal", accessFingerprint: "personal:owner", serverSequence: sequence(), nextSequence: sequence(), hasMore: false, resetRequired: false, items: [] }),
-  snapshot: async () => ({ scopeKey: "personal", accessFingerprint: "personal:owner", snapshotSequence: sequence(), hasMore: false, nextCursor: null,
-    items: (serverDb.prepare("SELECT * FROM notes WHERE userId=?").all(USER) as Array<{ id: string }>).map((payload) => ({ entityType: "note", entityId: payload.id, payload })) }),
+  snapshot: async (_cursor?: unknown, _sequence?: number, _limit?: number, _scopeKey?: string, subscription?: unknown) => {
+    // 与上面的 plan 一致：此夹具模拟不支持知识树订阅的旧服务器。
+    // 实际旧协议的 /snapshot 也会拒绝不支持的 entityTypes，而非成功返回缺失树节点的假快照。
+    if (subscription) throw new sync.SyncError("INVALID_PAYLOAD", "当前同步协议不支持请求的实体集合");
+    return { scopeKey: "personal", accessFingerprint: "personal:owner", snapshotSequence: sequence(), hasMore: false, nextCursor: null,
+      items: (serverDb.prepare("SELECT * FROM notes WHERE userId=?").all(USER) as Array<{ id: string }>).map((payload) => ({ entityType: "note", entityId: payload.id, payload })) };
+  },
   ack: async (_deviceId: string, lastSequence: number) => ({ lastSequence }),
 };
 
@@ -163,6 +168,7 @@ test("DCC-007: a confirmed deletion of a locked note reaches the server and a se
     assert.throws(() => applyMutation(serverDb, { userId: USER, deviceId: "other", mutationId: randomUUID(), entityType: "note", entityId: id, operation: "delete", baseVersion: before.version }), { code: "NOTE_LOCKED" });
 
     const conflictsBefore = conflicts();
+    assert.deepEqual(conflictsBefore, [], "旧协议回退不应产生目录或笔记幽灵冲突");
     pushed.length = 0;
     assert.deepEqual(deleteConfirmed(id), { succeededIds: [`note:${id}`], noteIds: [id], failures: [] });
     await syncUntilDrained();
@@ -177,6 +183,7 @@ test("DCC-007: a confirmed deletion of a locked note reaches the server and a se
 test("DCC-007: trashing and deleting a locked note while offline still removes it from the server after reconnecting", async () => {
   const id = await createLocked("离线删除", { content: "离线正文", contentFormat: "markdown" });
   const conflictsBefore = conflicts();
+  assert.deepEqual(conflictsBefore, [], "离线删除前不应存在目录或笔记幽灵冲突");
   pushed.length = 0;
   await rest("PUT", `/${id}`, { isTrashed: 1 });
   assert.deepEqual(deleteConfirmed(id).noteIds, [id]);

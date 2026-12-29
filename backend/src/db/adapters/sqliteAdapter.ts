@@ -7,7 +7,7 @@
  * 设计原则：
  * - better-sqlite3 是同步的，直接包装为 Promise 保持接口统一
  * - 不转换占位符，SQLite 继续使用 ? 占位符
- * - 不包含 PostgreSQL 逻辑
+ * - 仅封装 SQLite 驱动
  * - 不调用 db.transaction（Phase 2 才实现事务）
  * - 禁止 db.transaction(async () => {})——会导致事务边界失真
  */

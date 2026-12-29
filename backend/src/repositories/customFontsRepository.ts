@@ -21,10 +21,10 @@ function getAdapter() {
 /**
  * 创建 customFontsRepository 实例。
  *
- * 默认使用 SQLite adapter。测试中可注入 PostgresAdapter 进行双库验证。
+ * 默认使用 SQLite adapter，测试可注入 DatabaseAdapter。
  *
  * @param adapter 数据库适配器（默认 SQLite）
- * @param nowExpr 当前时间表达式（SQLite: datetime('now'), PostgreSQL: NOW()）
+ * @param nowExpr 当前时间表达式（默认 datetime('now')）
  */
 export function createCustomFontsRepository(
   adapter: DatabaseAdapter = getAdapter(),

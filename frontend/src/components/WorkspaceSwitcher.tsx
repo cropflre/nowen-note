@@ -7,18 +7,19 @@
  *   - 快捷入口：创建工作区、加入工作区（输入邀请码）
  *   - 管理成员入口
  */
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import React, { useCallback, useEffect, useRef, useState, useId } from "react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   Plus,
   ChevronDown,
   Users,
+  LayoutDashboard,
   LogIn,
   X,
   Pencil,
   Trash2,
-  AlertTriangle,
   Loader2,
+  Upload,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import appI18n from "@/i18n";
@@ -31,6 +32,8 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { realtime } from "@/lib/realtime";
 import { MembersPanel } from "@/components/lazyDialogs";
+import WorkspaceLifecycleReview from "@/components/WorkspaceLifecycleReview";
+import { WorkspaceBackupRecovery } from "@/components/WorkspaceBackupActions";
 import WorkspaceIconField, { DEFAULT_WORKSPACE_ICON } from "@/components/WorkspaceIconField";
 import ContextMenu, { ContextMenuItem } from "@/components/ContextMenu";
 import { useContextMenu } from "@/hooks/useContextMenu";
@@ -44,6 +47,7 @@ interface WorkspaceSwitcherProps {
 
 function workspaceSubtitle(t: TFunction, workspace: Workspace): string {
   const role = workspace.role ? t(`workspaceMembers.roles.${workspace.role}`) : t("workspaceSwitcher.member");
+  if (workspace.archivedAt) return `${role} · ${t("workspaceManagement.lifecycle.archivedLabel")}`;
   if (workspace.ownerId?.startsWith("sync-remote-")) return t("desktopSyncPanel.replicaRole", { role });
   return workspace.memberCount == null
     ? role
@@ -73,11 +77,17 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
   const [open, setOpen] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [showJoin, setShowJoin] = useState(false);
+  const [showRecovery, setShowRecovery] = useState(false);
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [showMembers, setShowMembers] = useState<string | null>(null);
+  const [memberPanelTab, setMemberPanelTab] = useState<"members" | "overview">("members");
   const [isAdmin, setIsAdmin] = useState(false);
   const [editing, setEditing] = useState<Workspace | null>(null);
   const [deleting, setDeleting] = useState<Workspace | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dropdownId = useId();
+  const reduceMotion = useReducedMotion();
   const { menu, menuRef, openMenu, closeMenu } = useContextMenu();
 
   const loadWorkspaces = useCallback(async () => {
@@ -119,6 +129,10 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
     const affectedId = payload?.workspaceId;
     const action = payload?.action;
     if (!affectedId) return;
+    // A dialog opened from another workspace must also disappear when access changes.
+    if (action === "removed" || action === "deleted" || action === "role_updated" || action === "owner_transferred") {
+      setShowMembers((openId) => openId === affectedId ? null : openId);
+    }
     if ((action === "removed" || action === "deleted") && getCurrentWorkspace() === affectedId) {
       setCurrent("personal");
       setCurrentWorkspace("personal");
@@ -187,8 +201,12 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
     const onClick = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setOpen(false); triggerRef.current?.focus(); }
+    };
     document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onClick); document.removeEventListener("keydown", onKey); };
   }, [open]);
 
   const switchTo = (id: string) => {
@@ -221,31 +239,16 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
     openMenu(e, target.id, "workspace");
   };
 
-  if (collapsed) {
-    return (
-      <>
-        <button
-          className="w-full flex items-center justify-center p-2 rounded-lg hover:bg-accent transition-colors"
-          title={displayName}
-          onClick={() => setOpen(true)}
-          onContextMenu={handleEntryContextMenu}
-        >
-          <span className="text-xl">{displayIcon}</span>
-        </button>
-        {/* 收起态下右键菜单及其衍生弹窗复用展开态分支同一份渲染逻辑，避免代码冗余 */}
-        {renderContextMenuAndDialogs()}
-      </>
-    );
-  }
-
   function renderContextMenuAndDialogs() {
     return (
       <>
         {showMembers && (
           <MembersPanel
             workspaceId={showMembers}
+            initialTab={memberPanelTab}
             onClose={() => {
               setShowMembers(null);
+              setMemberPanelTab("members");
               void loadWorkspaces();
             }}
           />
@@ -276,7 +279,7 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
           if (canDelete) {
             items.push({
               id: "delete",
-              label: t("workspaceSwitcher.contextMenu.delete", "删除团队空间"),
+              label: t("workspaceManagement.lifecycle.manageAction"),
               icon: <Trash2 className="w-3.5 h-3.5" />,
               danger: true,
             });
@@ -293,6 +296,7 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
               onAction={(actionId) => {
                 closeMenu();
                 if (actionId === "members") {
+                  setMemberPanelTab("members");
                   setShowMembers(target.id);
                 } else if (actionId === "edit") {
                   setEditing(target);
@@ -322,6 +326,7 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
           <DeleteWorkspaceDialog
             workspace={deleting}
             onClose={() => setDeleting(null)}
+            onArchived={() => { setDeleting(null); void loadWorkspaces(); }}
             onDeleted={() => {
               const removedId = deleting.id;
               setDeleting(null);
@@ -347,35 +352,44 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
     <>
       <div ref={ref} className="relative min-w-0">
         <button
+          ref={triggerRef}
+          data-workspace-switcher-trigger=""
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? dropdownId : undefined}
+          aria-label={displayName}
+          title={displayName}
           onClick={() => setOpen((v) => !v)}
           onContextMenu={handleEntryContextMenu}
           className={cn(
-            "w-full min-w-0 flex items-center gap-2 px-3 py-2 rounded-lg border border-border",
-            "bg-background hover:bg-accent transition-colors text-sm",
+            "w-full min-w-0 flex items-center min-h-10 rounded-xl border border-border",
+            "bg-background hover:bg-accent transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none",
+            collapsed ? "justify-center p-2" : "gap-2 px-3 py-2",
           )}
         >
           <span className="shrink-0 text-lg">{displayIcon}</span>
-          <div className="flex-1 text-left truncate">
+          {!collapsed && <div className="flex-1 text-left truncate">
             <div className="font-medium truncate">{displayName}</div>
             {currentWs && (
               <div className="truncate text-xs text-muted-foreground">
                 {workspaceSubtitle(t, currentWs)}
               </div>
             )}
-          </div>
-          <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", open && "rotate-180")} />
+          </div>}
+          {!collapsed && <ChevronDown aria-hidden className={cn("h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none", open && "rotate-180")} />}
         </button>
 
         <AnimatePresence>
           {open && (
             <motion.div
-              initial={{ opacity: 0, y: -6 }}
+              id={dropdownId}
+              initial={reduceMotion ? false : { opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.15 }}
-              className="absolute top-full left-0 right-0 mt-1 bg-popover border border-border rounded-lg shadow-lg z-50 overflow-hidden"
+              exit={{ opacity: 0, y: reduceMotion ? 0 : -6 }}
+              transition={{ duration: reduceMotion ? 0 : 0.18 }}
+              className={cn("absolute mt-1 bg-popover border border-border rounded-xl shadow-lg z-50 overflow-hidden", collapsed ? "left-full top-0 w-[min(18rem,calc(100vw-4rem))] ml-2" : "top-full left-0 right-0")}
             >
-              <div className="max-h-[320px] overflow-auto py-1">
+              <div className="max-h-[min(320px,55dvh)] overflow-auto overscroll-contain py-1">
                 {/* 个人空间 */}
                 <WorkspaceItem
                   icon="🏠"
@@ -395,10 +409,16 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
                     subtitle={workspaceSubtitle(t, w)}
                     active={current === w.id}
                     onClick={() => switchTo(w.id)}
+                    onOverview={() => {
+                      setOpen(false);
+                      setMemberPanelTab("overview");
+                      setShowMembers(w.id);
+                    }}
                     onManage={
                       w.role === "owner" || w.role === "admin" || isAdmin
                         ? () => {
                             setOpen(false);
+                            setMemberPanelTab("members");
                             setShowMembers(w.id);
                           }
                         : undefined
@@ -414,7 +434,7 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
               </div>
               <div className="border-t border-border p-1">
                 <button
-                  className="w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded hover:bg-accent"
+                  className="w-full flex items-center gap-2 min-h-10 px-2 py-1.5 text-sm rounded-lg hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none"
                   onClick={() => {
                     setOpen(false);
                     setShowCreate(true);
@@ -424,7 +444,7 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
                   {t("workspaceSwitcher.createTitle")}
                 </button>
                 <button
-                  className="w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded hover:bg-accent"
+                  className="w-full flex items-center gap-2 min-h-10 px-2 py-1.5 text-sm rounded-lg hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none"
                   onClick={() => {
                     setOpen(false);
                     setShowJoin(true);
@@ -432,6 +452,10 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
                 >
                   <LogIn className="w-4 h-4" />
                   {t("workspaceSwitcher.joinAction")}
+                </button>
+                <button type="button" className="w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded hover:bg-accent"
+                  onClick={()=>{setOpen(false);setShowRecovery(true);}}>
+                  <Upload className="w-4 h-4"/>{t("workspaceManagement.backup.openRestore")}
                 </button>
               </div>
             </motion.div>
@@ -466,6 +490,9 @@ export default function WorkspaceSwitcher({ onWorkspaceChange, collapsed }: Work
         />
       )}
 
+      {showRecovery && <Modal title={t("workspaceManagement.backup.openRestore")} onClose={()=>{if(!recoveryBusy)setShowRecovery(false);}} heightClass="max-h-[80vh]">
+        <WorkspaceBackupRecovery onBusy={setRecoveryBusy} onRecovered={id=>{setShowRecovery(false);void loadWorkspaces();switchTo(id);}}/>
+      </Modal>}
       {renderContextMenuAndDialogs()}
     </>
   );
@@ -479,6 +506,7 @@ function WorkspaceItem({
   active,
   onClick,
   onManage,
+  onOverview,
   onContextMenu,
 }: {
   icon: string;
@@ -487,31 +515,47 @@ function WorkspaceItem({
   active: boolean;
   onClick: () => void;
   onManage?: () => void;
+  onOverview?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
 }) {
   const { t } = useTranslation();
   return (
     <div
       className={cn(
-        "flex min-w-0 items-center gap-2 px-2 py-1.5 mx-1 rounded cursor-pointer group",
+        "flex min-w-0 items-center gap-1 px-1 mx-1 rounded-lg group",
         active ? "bg-accent" : "hover:bg-accent/60",
       )}
-      onClick={onClick}
       onContextMenu={onContextMenu}
     >
-      <span className="shrink-0 text-lg">{icon}</span>
-      <div className="flex-1 min-w-0">
-        <div className="text-sm font-medium truncate">{name}</div>
-        <div className="text-xs text-muted-foreground truncate">{subtitle}</div>
-      </div>
+      <button type="button" onClick={onClick} aria-current={active ? "true" : undefined}
+        title={name} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-2 min-h-11 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span className="shrink-0 text-lg" aria-hidden>{icon}</span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-medium truncate">{name}</span>
+          <span className="block text-xs text-muted-foreground truncate">{subtitle}</span>
+        </span>
+      </button>
+      {onOverview && (
+        <button
+          type="button"
+          className="shrink-0 flex items-center justify-center min-h-10 min-w-10 rounded-lg hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          onClick={(e) => { e.stopPropagation(); onOverview(); }}
+          title={t("workspaceMembers.panel.teamOverview.title")}
+          aria-label={t("workspaceMembers.panel.teamOverview.openNamed", { name })}
+        >
+          <LayoutDashboard className="w-4 h-4" />
+        </button>
+      )}
       {onManage && (
         <button
-          className="shrink-0 opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-background"
+          type="button"
+          className="shrink-0 flex items-center justify-center min-h-10 min-w-10 rounded-lg hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           onClick={(e) => {
             e.stopPropagation();
             onManage();
           }}
           title={t("workspaceSwitcher.contextMenu.manageMembers")}
+          aria-label={t("workspaceSwitcher.contextMenu.manageMembers")}
         >
           <Users className="w-3.5 h-3.5" />
         </button>
@@ -739,63 +783,20 @@ function EditWorkspaceDialog({
 
 /* ========== 删除工作区对话框 ========== */
 function DeleteWorkspaceDialog({
-  workspace,
-  onClose,
-  onDeleted,
+  workspace, onClose, onDeleted, onArchived,
 }: {
   workspace: Workspace;
   onClose: () => void;
   onDeleted: () => void;
+  onArchived: () => void;
 }) {
   const { t } = useTranslation();
-  const [loading, setLoading] = useState(false);
-
-  const handleDelete = async () => {
-    setLoading(true);
-    try {
-      await api.deleteWorkspace(workspace.id);
-      toast.success(t("workspaceManagement.deleteSuccess", "已删除"));
-      onDeleted();
-    } catch (e: any) {
-      toast.error(localizedWorkspaceError(t, e, "workspaceManagement.deleteFailed"));
-      setLoading(false);
-    }
-  };
-
+  const [busy, setBusy] = useState(false);
   return (
-    <Modal
-      title={t("workspaceManagement.deleteTitle", {
-        name: workspace.name,
-        defaultValue: `删除：${workspace.name}`,
-      })}
-      onClose={() => !loading && onClose()}
-    >
-      <div className="space-y-4 text-sm">
-        <div className="p-3 rounded-lg bg-red-50/60 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
-          <p className="text-xs text-red-700 dark:text-red-300 leading-relaxed">
-            {t(
-              "workspaceManagement.deleteConfirmHintNoOwner",
-              "删除后该团队空间下的笔记本将归还到所有者的我的笔记，邀请码、成员关系会被清除，此操作不可撤销。",
-            )}
-          </p>
-        </div>
-
-        <div className="flex justify-end gap-2 pt-1">
-          <Button variant="outline" onClick={onClose} disabled={loading}>
-            {t("common.cancel", "取消")}
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={handleDelete}
-            disabled={loading}
-            className="bg-red-600 hover:bg-red-700 text-white"
-          >
-            {loading && <Loader2 className="w-3 h-3 animate-spin mr-1" />}
-            {t("workspaceManagement.confirmDelete", "确认删除")}
-          </Button>
-        </div>
-      </div>
+    <Modal title={t("workspaceManagement.lifecycle.title", { name: workspace.name })}
+      onClose={() => !busy && onClose()} widthClass="max-w-lg">
+      <WorkspaceLifecycleReview workspace={workspace} onClose={onClose} onDeleted={onDeleted}
+        onChanged={onArchived} onBusy={setBusy} />
     </Modal>
   );
 }
@@ -819,6 +820,8 @@ export function Modal({
   heightClass?: string;
 }) {
   const { t } = useTranslation();
+  const titleId = useId();
+  const reduceMotion = useReducedMotion();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -832,7 +835,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-2 sm:p-4"
       onClick={(event) => {
         // React Portal 内的 Emoji 点击会沿组件树冒泡；仅点击真实遮罩层时关闭。
         if (event.target === event.currentTarget) onClose();
@@ -840,22 +843,23 @@ export function Modal({
     >
       <MobileBackClose onBack={onClose} />
       <motion.div
-        initial={{ opacity: 0, scale: 0.96 }}
+        role="dialog" aria-modal="true" aria-labelledby={titleId}
+        initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.96 }}
-        transition={{ duration: 0.15 }}
+        exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.96 }}
+        transition={{ duration: reduceMotion ? 0 : 0.18 }}
         className={cn(
-          "bg-card border border-border rounded-lg shadow-xl w-full flex flex-col",
+          "bg-card border border-border rounded-2xl shadow-xl w-full flex flex-col min-w-0 max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden",
           widthClass,
           heightClass,
         )}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
-          <h3 className="font-semibold">{title}</h3>
+          <h3 id={titleId} className="min-w-0 break-words font-semibold">{title}</h3>
           <button
-            onClick={onClose}
-            className="p-1 rounded hover:bg-accent"
+            type="button" onClick={onClose}
+            className="shrink-0 flex items-center justify-center min-h-10 min-w-10 rounded-lg hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             aria-label={t("common.close")}
           >
             <X className="w-4 h-4" />
@@ -865,7 +869,7 @@ export function Modal({
           body 区域：flex-1 + min-h-0 让其在设置了 heightClass 时能正确收缩并
           启用内部滚动；未设高度时（默认）仅按内容自然撑开，表现与旧版一致。
         */}
-        <div className="p-4 flex-1 min-h-0 overflow-auto">{children}</div>
+        <div className="p-3 sm:p-4 flex-1 min-h-0 overflow-auto overscroll-contain">{children}</div>
       </motion.div>
     </div>
   );

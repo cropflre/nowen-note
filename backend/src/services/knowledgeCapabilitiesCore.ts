@@ -3,6 +3,7 @@ import { v4 as uuid } from "uuid";
 
 import { getDb } from "../db/schema.js";
 import { ensureKnowledgeTreeTables } from "../db/knowledgeTreeMigration.js";
+import { hasWorkspaceGroupAcl } from "../db/workspaceGroupAclMigration.js";
 import { memberQueryService } from "../queries/memberQueryService.js";
 import { findNearestKnowledgeDenial } from "./knowledgeDenyPolicy.js";
 import {
@@ -42,6 +43,7 @@ export interface EffectiveKnowledgeAccess {
   capabilities: KnowledgeCapabilities;
   source: "owner" | "direct" | "inherited" | "legacy" | "none";
   sourceNodeId: string | null;
+  sourceGroupId?: string;
 }
 
 type TreeNodeRow = {
@@ -459,6 +461,12 @@ export function listKnowledgeNodeRoles(
     .get(nodeId) as { parentId: string | null } | undefined;
   return {
     direct: direct.map((row) => ({ ...row, capabilities: rowToCapabilities(row) })),
+    groups: hasWorkspaceGroupAcl(db) ? db.prepare(`
+      SELECT a.nodeId, a.groupId, a.rolePreset, g.name AS groupName, a.createdAt, a.updatedAt
+      FROM knowledge_tree_group_acl a JOIN workspace_groups g ON g.id=a.groupId
+      JOIN knowledge_tree_nodes n ON n.id=a.nodeId AND n.workspaceId=g.workspaceId
+      WHERE a.nodeId=? ORDER BY g.name,g.id
+    `).all(nodeId) : [],
     inheritsFromParent: parent?.parentId || null,
     accessMode: getKnowledgeNodeAccessMode(nodeId, db),
   };

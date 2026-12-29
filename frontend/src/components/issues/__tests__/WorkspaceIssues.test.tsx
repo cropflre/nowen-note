@@ -5,11 +5,11 @@ import type { WorkspaceIssueDetail } from "@/types/workspaceIssues";
 
 const mocks = vi.hoisted(() => ({
   workspace: "team", local: false, open: vi.fn(), actions: { setActiveNote: vi.fn(), setViewMode: vi.fn(), setMobileView: vi.fn() },
-  list: vi.fn(), get: vi.fn(), activity: vi.fn(), create: vi.fn(), update: vi.fn(), comment: vi.fn(), editComment: vi.fn(), deleteComment: vi.fn(), getNotes: vi.fn(), getNote: vi.fn(),
+  workflowOptions: vi.fn(), list: vi.fn(), get: vi.fn(), activity: vi.fn(), create: vi.fn(), update: vi.fn(), comment: vi.fn(), editComment: vi.fn(), deleteComment: vi.fn(), getNotes: vi.fn(), getNote: vi.fn(),
 }));
 vi.mock("@/lib/api", () => ({
-  getCurrentWorkspace: () => mocks.workspace, setCurrentWorkspace: (id: string) => { mocks.workspace = id; },
-  api: { issues: { list: mocks.list, get: mocks.get, activity: mocks.activity, create: mocks.create, update: mocks.update, comment: mocks.comment, editComment: mocks.editComment, deleteComment: mocks.deleteComment }, getNotes: mocks.getNotes, getNote: mocks.getNote },
+  SERVER_URL_CHANGED_EVENT: "nowen:server-url-changed", getCurrentWorkspace: () => mocks.workspace, setCurrentWorkspace: (id: string) => { mocks.workspace = id; },
+  api: { issues: { workflowOptions: mocks.workflowOptions, list: mocks.list, get: mocks.get, activity: mocks.activity, create: mocks.create, update: mocks.update, comment: mocks.comment, editComment: mocks.editComment, deleteComment: mocks.deleteComment }, getNotes: mocks.getNotes, getNote: mocks.getNote },
 }));
 vi.mock("@/lib/workspaceIssueNavigation", () => ({ openWorkspaceIssue: mocks.open, NOTIFICATIONS_CHANGED_EVENT: "nowen:notifications-changed" }));
 vi.mock("@/store/AppContext", () => ({ useAppActions: () => mocks.actions }));
@@ -68,6 +68,32 @@ describe("工作区议题界面", () => {
     expect(mocks.open).toHaveBeenCalledWith("issue-one");
   });
 
+  it("在服务端搜索和筛选与我相关，切换空间清除旧条件", async () => {
+    await render();
+    mocks.list.mockResolvedValue({ items: [issue], total: 2, canCreate: true, role: "editor", filters: { query: "布局", related: "all" } });
+    const field = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await input(field, "布局");
+    await click("issues.searchButton");
+    expect(mocks.list).toHaveBeenLastCalledWith("team", "open", 0, { query: "布局", related: undefined });
+    mocks.list.mockResolvedValue({ items: [issue], total: 2, canCreate: true, role: "editor", filters: { query: "布局", related: "me" } });
+    await click("issues.relatedToMe");
+    expect(mocks.list).toHaveBeenLastCalledWith("team", "open", 0, { query: "布局", related: "me" });
+    mocks.list.mockResolvedValue({ items: [{ ...issue, id: "issue-page-two" }], total: 2, canCreate: true, role: "editor", filters: { query: "布局", related: "me" } });
+    await click("issues.more");
+    expect(mocks.list).toHaveBeenLastCalledWith("team", "open", 1, { query: "布局", related: "me" });
+    mocks.list.mockResolvedValue({ items: [], total: 0, canCreate: true, role: "editor" });
+    await act(async () => { mocks.workspace = "other"; window.dispatchEvent(new Event("nowen:workspace-changed")); });
+    expect(mocks.list).toHaveBeenLastCalledWith("other", "open");
+    expect(field.value).toBe("");
+  });
+
+  it("旧服务器不识别筛选时提示升级，不把未筛选列表当作结果", async () => {
+    await render();
+    await click("issues.relatedToMe");
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain("issues.filterUpgradeRequired");
+    expect(host.textContent).not.toContain(issue.title);
+  });
+
   it("加载更多保留前一页，避免刷新回第一页", async () => {
     mocks.list.mockImplementation((_workspace: string, _status: string, offset = 0) => Promise.resolve({ items: [{ ...issue, id: offset ? "issue-two" : "issue-one", title: offset ? "第二页议题" : "第一页议题" }], total: 2, canCreate: true, role: "editor" }));
     await render(); await click("issues.more");
@@ -114,6 +140,14 @@ describe("工作区议题界面", () => {
     expect(button("issues.close")).toBeUndefined();
     expect(button("issues.edit")).toBeUndefined();
     expect(host.textContent).toContain("issues.readOnly");
+  });
+
+  it("只编辑议题正文不会意外清除服务端脱敏隐藏的关联笔记", async () => {
+    await render(issue.id);
+    await click("issues.edit");
+    await input(host.querySelector("input")!, "修改标题");
+    await act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(mocks.update).toHaveBeenLastCalledWith(issue.id, { title: "修改标题", content: issue.content });
   });
 
   it("关联笔记请求返回前切换工作区，不能打开旧空间的笔记", async () => {
@@ -173,4 +207,33 @@ describe("工作区议题界面", () => {
     expect(host.querySelector<HTMLElement>('[data-testid="workspace-issues"]')!.style.maxHeight).toBe("500px");
     expect(host.querySelector("textarea")).not.toBeNull();
   });
+  it("更新议题计划和开始处理，关联任务不重复创建", async () => {
+    const planned = { ...issue, workflowState: "open", priority: "normal", assigneeId:null, dueDate:null, relatedTaskId:null, canEditWorkflow:true, canAssign:true };
+    mocks.get.mockResolvedValue(planned);
+    mocks.workflowOptions.mockResolvedValue({canAssign:true,members:[{id:"owner",name:"Owner"}],tasks:[{id:"existing-task",title:"Existing task",isCompleted:0}]});
+    await render(issue.id);
+    await click("issues.editWorkflow");
+    const selects = [...host.querySelectorAll<HTMLSelectElement>("form select")];
+    expect(selects).toHaveLength(3);
+    await act(async () => { selects[0].value="owner"; selects[0].dispatchEvent(new Event("change",{bubbles:true})); });
+    await act(async () => { selects[1].value="high"; selects[1].dispatchEvent(new Event("change",{bubbles:true})); });
+    await act(async () => { selects[2].value="existing-task"; selects[2].dispatchEvent(new Event("change",{bubbles:true})); });
+    await act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
+    expect(mocks.update).toHaveBeenCalledWith(issue.id, {priority:"high", dueDate:null, assigneeId:"owner", relatedTaskId:"existing-task"});
+    await click("issues.startProgress");
+    expect(mocks.update).toHaveBeenLastCalledWith(issue.id,{workflowState:"in_progress"});
+  });
+  it("按优先级及指派组合过滤，旧服务器不冒充支持", async () => {
+    mocks.list.mockResolvedValue({items:[issue],total:1,canCreate:true,role:"editor",workflow:true,filters:{query:"",related:"all",priority:"all",assignment:"all"}});
+    await render();
+    mocks.list.mockResolvedValue({items:[issue],total:1,canCreate:true,role:"editor",workflow:true,filters:{query:"",related:"all",priority:"urgent",assignment:"all"}});
+    const priority = host.querySelector<HTMLSelectElement>('select[aria-label="issues.priority"]')!;
+    await act(async () => { priority.value="urgent";priority.dispatchEvent(new Event("change",{bubbles:true}));});
+    expect(mocks.list).toHaveBeenLastCalledWith("team","open",0,{query:"",related:undefined,priority:"urgent"});
+    mocks.list.mockResolvedValue({items:[issue],total:1,canCreate:true,role:"editor",workflow:true,filters:{query:"",related:"all",priority:"urgent",assignment:"me"}});
+    const assignment = host.querySelector<HTMLSelectElement>('select[aria-label="issues.assignee"]')!;
+    await act(async () => { assignment.value="me";assignment.dispatchEvent(new Event("change",{bubbles:true}));});
+    expect(mocks.list).toHaveBeenLastCalledWith("team","open",0,{query:"",related:undefined,priority:"urgent",assignment:"me"});
+  });
+
 });

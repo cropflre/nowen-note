@@ -276,12 +276,12 @@ The persistent directory inside the container is **`/app/data`**, not `/data`. T
 └── .jwt_secret
 ```
 
-- SQLite is the default production database at `/app/data/nowen-note.db`.
+- SQLite is the only supported production database at `/app/data/nowen-note.db`.
 - Attachments are stored under `/app/data/attachments` and organized by `YYYY/MM`.
 - Automatic backups are stored under `/app/data/backups` by default.
 - Map `BACKUP_DIR` to an independent physical disk and follow a 3-2-1 backup strategy for production.
 - Third-party image-host uploads are retired. New images use the attachment system; historical remote images can be migrated.
-- PostgreSQL adaptation and migration are still under validation. Production deployment and recovery remain based on SQLite.
+- The 1.7.0 development branch removes the PostgreSQL pilot from the product; historical work remains in separate development branches. Production deployment and recovery use SQLite only.
 
 ### Common environment variables
 
@@ -385,7 +385,7 @@ npm run cap:open:ios
 | **Backend** | Node.js 24 LTS, Hono 4, WebSocket, better-sqlite3, FTS5, sqlite-vec, sharp |
 | **Desktop** | Electron 43, electron-builder, electron-updater |
 | **Mobile** | Capacitor 8 for Android/iOS, ArkTS + ArkWeb for HarmonyOS |
-| **Storage and backup** | SQLite, local attachments, S3/Cloudflare R2/MinIO, email and WebDAV backups; PostgreSQL is under validation |
+| **Storage and backup** | SQLite, local attachments, S3/Cloudflare R2/MinIO, email and WebDAV backups |
 | **Developer APIs** | OpenAPI 3.0, TypeScript SDK, CLI, MCP Server, Webhook |
 
 ## Repository layout
@@ -439,7 +439,7 @@ To **actually access a personal knowledge base**, follow the [MCP setup guide](.
 
 ## Current boundaries
 
-- **Database:** SQLite is the fully supported production default. PostgreSQL adapters, schemas, and partial dual-database tests exist, but production switching is not yet enabled.
+- **Database:** SQLite is the only supported production database. The PostgreSQL pilot is removed from the 1.7.0 product branch; historical development remains separate.
 - **Format conversion:** Rich-text/Markdown conversion preserves major structures where possible. Highly customized HTML, complex extension nodes, or third-party syntax may still require manual review.
 - **WebDAV:** Used for completed backup files, not real-time sync, live database storage, or attachment hosting. Remote retention must be managed separately.
 - **Managed Docker updates:** Only support the official managed Compose deployment.
