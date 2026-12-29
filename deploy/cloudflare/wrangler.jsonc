@@ -18,6 +18,14 @@
       { "name": "ATTACHMENTS", "class_name": "AttachmentDO" }
     ]
   },
+  "previews": {
+    "durable_objects": {
+      "bindings": [
+        { "name": "NOWEN", "class_name": "NowenDO" },
+        { "name": "ATTACHMENTS", "class_name": "AttachmentDO" }
+      ]
+    }
+  },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["NowenDO"] },
     { "tag": "v2", "new_sqlite_classes": ["AttachmentDO"] }

@@ -16,6 +16,10 @@
 
 从旧版 R2 部署升级前，检查原桶对象和数据库中的附件引用。有附件时，先暂停附件上传，将原文件迁入 SQLite 附件库，并验证附件可下载，再切换存储绑定。迁移期间保留原桶及数据。
 
+## 分支预览
+
+Workers Builds 使用 `wrangler preview` 时，预览中的笔记和附件分别绑定本预览的两个 Durable Object 命名空间。类和迁移仍在顶层声明。使用预览 API 前，在 Cloudflare 的 Previews Base 或对应预览中单独配置至少 8 位的 `ADMIN_PASSWORD` 密钥。不要复用生产密码，也不要把密码写进配置文件。未配置时后端会拒绝初始化，预览构建成功仅说明代码上传成功。参见 [Cloudflare 预览资源隔离说明](https://developers.cloudflare.com/workers/previews/resources/)。
+
 ## 命令行部署
 
 ```bash

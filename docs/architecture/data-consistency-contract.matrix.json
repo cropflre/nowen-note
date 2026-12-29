@@ -1232,6 +1232,7 @@
         { "file": "backend/tests/knowledge-tree-batch-access.test.ts", "case": "DCC-006 batch permission checks answer exactly like checking every item on its own" },
         { "file": "backend/tests/folder-password-exits.test.ts", "case": "没解锁时，块接口和反向链接不给出密码目录里的正文和标题，解锁后照常" },
         { "file": "backend/tests/folder-password-exits.test.ts", "case": "旧版客户端存块时不带解锁令牌，已打开的笔记仍然存得上" },
+        { "file": "backend/tests/cloudflare-worker-runtime.test.ts", "case": "DCC-006: Worker previews bind both local Durable Object classes without production references" },
         { "file": "backend/tests/cloudflare-worker-runtime.test.ts", "case": "the Worker keeps a password-protected folder closed until it is unlocked" }
       ]
     },

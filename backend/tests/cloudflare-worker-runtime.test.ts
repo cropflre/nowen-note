@@ -157,3 +157,15 @@ test("the Worker keeps a password-protected folder closed until it is unlocked",
   }
   assert.equal((await call("POST", `/api/notes/${note.id}/duplicate`, {})).status, 403);
 });
+
+test("DCC-006: Worker previews bind both local Durable Object classes without production references", () => {
+  const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../deploy/cloudflare/wrangler.jsonc");
+  const config = JSON.parse(fs.readFileSync(file, "utf8"));
+  const localObjects = [
+    { name: "NOWEN", class_name: "NowenDO" },
+    { name: "ATTACHMENTS", class_name: "AttachmentDO" },
+  ];
+  assert.deepEqual(config.previews?.durable_objects?.bindings, localObjects);
+  assert.equal(config.previews?.vars?.ADMIN_PASSWORD, undefined);
+  assert.deepEqual(config.secrets.required, ["ADMIN_PASSWORD"]);
+});
