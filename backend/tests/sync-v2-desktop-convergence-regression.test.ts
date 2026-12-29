@@ -712,3 +712,35 @@ test("DCC-003: 2076 pending and 29 conflicts drain only independent writes after
     assert.equal(db.prepare("SELECT accessStatus FROM sync_workspace_scopes WHERE scopeKey=?").pluck().get(scopeKey),"access_revoked");
   }finally{engine.stop()}
 });
+
+test("DCC-004: Markdown merge requires a confirmed base, retains history and pushes via CAS",async()=>{
+  const {mergeBody}=await import("../src/sync/markdownMerge");
+  assert.equal(mergeBody("a\n\nb","A\n\nb","a\n\nB"),"A\n\nB");
+  assert.equal(mergeBody("a","x","y"),null);
+  assert.equal(mergeBody("a","x","x"),"x");
+  for(const block of ["~~~code","|a|b|","$$x$$","- list","[x](./a)","![a](file)"]){
+    assert.equal(mergeBody(block+"\n\nb",block+"1\n\nb",block+"\n\nB"),null);
+  }
+  const db=openWinDb("merge"),client=createClient();
+  const book=seedNasNotebook("merge",null,"merge");
+  const {profileId}=await runLiteMigration({db,userId:WIN_USER,remoteUserId:NAS_USER,remoteUrl:SERVER_URL,client});
+  assert.ok(profileId);
+  const deviceId=ensureDevice(db,{profileId}).id;
+  const engine=new SyncEngine({db,userId:WIN_USER,profileId,deviceId,client,intervalMs:0,markdownMerge:true,scheduler:{setTimeout:()=>0,clearTimeout:()=>{}}});
+  try{
+    await engine.syncOnce();
+    const id=seedNasNote(book,"title");
+    nas.prepare("UPDATE notes SET contentFormat='markdown',content=? WHERE id=?").run("a\n\nb",id);
+    await engine.syncOnce();
+    db.prepare("UPDATE notes SET content=?,version=2 WHERE id=?").run("A\n\nb",id);
+    nas.prepare("UPDATE notes SET content=?,version=2 WHERE id=?").run("a\n\nB",id);
+    await engine.syncOnce();
+    assert.equal(db.prepare("SELECT content FROM notes WHERE id=?").pluck().get(id),"A\n\nB");
+    assert.equal(db.prepare("SELECT baseVersion FROM sync_outbox WHERE entityId=?").pluck().get(id),2);
+    assert.equal(db.prepare("SELECT count(*) FROM sync_conflicts WHERE entityId=? AND status='resolved' AND basePayload IS NOT NULL").pluck().get(id),1);
+    await engine.syncOnce();
+    assert.equal(nas.prepare("SELECT content FROM notes WHERE id=?").pluck().get(id),"A\n\nB");
+    assert.equal(countPendingMutations(db),0);
+    assert.equal(listUnresolvedConflicts(db,profileId).length,0);
+  }finally{engine.stop()}
+});

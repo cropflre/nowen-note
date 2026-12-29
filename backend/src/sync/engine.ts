@@ -1,3 +1,5 @@
+import {MarkdownBases,mergeNote} from "./markdownMerge";
+import {applyConflictResolution} from "./resolve";
 import { cleanupNoteDeletionFiles } from "./noteDeletion";
 import { closeAgreedAssetConflicts, normalizeIncomingAssetMetadata, prepareAssetBaseline, receiveAssetMetadata } from "./assetOrganization";
 import { reconcileTransferTags, includeTransferTagPredecessors } from "./transferTags";
@@ -116,6 +118,7 @@ export interface SyncEngineStatus {
 }
 
 export interface SyncEngineOptions {
+  markdownMerge?: boolean;
   db: Database.Database;
   profileId: string;
   deviceId: string;
@@ -220,7 +223,9 @@ export class SyncEngine {
   private readonly localChangeDelayMs: number;
   private readonly scheduler: NonNullable<SyncEngineOptions["scheduler"]>;
 
+  private readonly bases?: MarkdownBases;
   constructor(options: SyncEngineOptions) {
+    if(options.markdownMerge ?? (process.env.NOWEN_SYNC_MARKDOWN_MERGE==="1"))this.bases=new MarkdownBases();
     this.db = options.db;
     this.profileId = options.profileId;
     this.deviceId = options.deviceId;
@@ -1125,11 +1130,27 @@ export class SyncEngine {
       }
 
       if (result.code === "VERSION_CONFLICT") {
-        this.db.transaction(() => {
-          this.recordPushConflict(result.mutationId,result.serverVersion,result.serverPayload,rows,scope.scopeKey);
+        const base = scope.workspaceId===null && source.entityType==="note" && source.operation==="upsert"
+          ? this.bases?.get(source.entityId,source.baseVersion) : null;
+        if(base) flushLocalNote(source.entityId,true);
+        const merged=this.db.transaction(() => {
+          const conflictId=this.recordPushConflict(result.mutationId,result.serverVersion,result.serverPayload,rows,scope.scopeKey,base);
           markMutationSynced(this.db, result.mutationId);
           for (const id of superseded) markMutationSynced(this.db, id);
+          const remote=result.serverPayload;
+          if(!conflictId || !base || !source.payload || !remote || remote.userId!==remoteUserId
+            || remote.version!==result.serverVersion || this.db.prepare("SELECT 1 FROM sync_outbox WHERE entityType='note' AND entityId=?").get(source.entityId)) return false;
+          const current=this.db.prepare("SELECT * FROM notes WHERE userId=? AND workspaceId IS NULL AND id=?").get(this.userId,source.entityId) as Record<string,unknown>|undefined;
+          if(!current || current.content!==source.payload.content || current.title!==source.payload.title || current.version!==source.payload.version) return false;
+          const mergedPayload=mergeNote(base,source.payload,remote);
+          if(!mergedPayload)return false;
+          applyConflictResolution(this.db,{conflictId,deviceId:this.deviceId,userId:this.userId,resolution:"manual",mergedPayload});
+          return true;
         })();
+        if(merged){
+          announceAppliedLocalNotes(this.userId,[{noteId:source.entityId,operation:"upsert"}]);
+          this.rerunRequested=true;
+        }
         continue;
       }
 
@@ -1164,7 +1185,8 @@ export class SyncEngine {
     serverPayload: Record<string,unknown> | undefined,
     rows: ReturnType<typeof listPendingMutations>,
     scopeKey: string,
-  ): void {
+    basePayload?: Record<string,unknown>|null,
+  ): string | undefined {
     const source = rows.find((row) => row.mutationId === mutationId);
     if (!source) return;
 
@@ -1176,9 +1198,9 @@ export class SyncEngine {
       localPayload = null;
     }
 
-    recordConflict(this.db, {
+    const id=recordConflict(this.db, {
       profileId: this.profileId,
-      scopeKey,
+      scopeKey,basePayload,
       entityType: source.entityType,
       entityId: source.entityId,
       localVersion: source.baseVersion,
@@ -1193,6 +1215,7 @@ export class SyncEngine {
       entityId: source.entityId,
       errorCode: "VERSION_CONFLICT",
     });
+    return id;
   }
 
   // -------------------------------------------------------------------------
@@ -1266,6 +1289,10 @@ export class SyncEngine {
     const result = applyRemoteChanges(this.db,effectiveBusinessPayloads,{
       userId:this.userId,scopeKey:scope.scopeKey,workspaceId:scope.workspaceId,profileId:this.profileId,
     });
+    if(this.bases && scope.workspaceId===null && !result.skipped){
+      for(const item of effectiveBusinessPayloads)if(item.entityType==="note" && item.operation==="upsert" && item.payload)
+        this.bases.remember(item.payload);
+    }
     const notesAfter = this.readNoteFingerprints(noteIds, scope);
     this.restoreParentLinks(effectiveBusinessPayloads,scope);
     if (result.tasksApplied) notifyLocalTasksChanged(this.userId, scope.workspaceId);
