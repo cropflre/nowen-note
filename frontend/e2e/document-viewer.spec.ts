@@ -341,7 +341,7 @@ test("扩展本地预览格式真实 Electron E2E：CSV/JSON/LOG/HTML(防XSS)/RT
 
     const htmlWin = await findWin("离线页.html");
     await expect(htmlWin.locator("main")).toContainText("安全离线页");
-    expect(await htmlWin.evaluate(() => (window as any).__htmlXss)).toBeUndefined();
+    expect(await htmlWin.evaluate(() => (window as Window & { __htmlXss?: unknown }).__htmlXss)).toBeUndefined();
     await expect(htmlWin.locator(".remote-image-banner")).toBeVisible();
 
     const rtfWin = await findWin("纪要.rtf");
@@ -350,7 +350,7 @@ test("扩展本地预览格式真实 Electron E2E：CSV/JSON/LOG/HTML(防XSS)/RT
 
     const epubWin = await findWin("样书.epub");
     await expect(epubWin.locator("main")).toContainText("本地 EPUB 第一章内容");
-    expect(await epubWin.evaluate(() => (window as any).__epubXss)).toBeUndefined();
+    expect(await epubWin.evaluate(() => (window as Window & { __epubXss?: unknown }).__epubXss)).toBeUndefined();
     await epubWin.locator("#sidebar-list button", { hasText: "第二章 纵览" }).click();
     await expect(epubWin.locator("main")).toContainText("本地 EPUB 第二章内容");
     if (screenshotDir) {

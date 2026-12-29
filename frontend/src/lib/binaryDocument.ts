@@ -150,8 +150,8 @@ export async function mountBinaryDocument(bridge: BinaryBridge, initialFile: Bin
   let currentMatches: SearchMatch[] = [];
   let activeMatchIdx = -1;
   let searchQuery = "";
-  let pdfTextCache = new Map<number, string>();
-  let pdfRenderedPages = new Map<number, HTMLCanvasElement>();
+  const pdfTextCache = new Map<number, string>();
+  const pdfRenderedPages = new Map<number, HTMLCanvasElement>();
   let recoveryTimer: ReturnType<typeof setTimeout> | null = null;
   let posTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
@@ -966,14 +966,21 @@ export async function mountBinaryDocument(bridge: BinaryBridge, initialFile: Bin
         try {
           const rawOutline = await reader.getOutline();
           pdfOutline = [];
-          const walk = async (items: any[], level: number) => {
+          type PdfOutlineNode = { title?: string; dest?: string | unknown[] | null; items?: PdfOutlineNode[] };
+          const walk = async (items: PdfOutlineNode[], level: number) => {
             for (const item of items || []) {
               let pageIndex: number | undefined;
               try {
                 let dest = item.dest;
                 if (typeof dest === "string") dest = await reader!.getDestination(dest);
                 if (Array.isArray(dest) && dest[0]) {
-                  pageIndex = await reader!.getPageIndex(dest[0]);
+                  const ref: unknown = dest[0];
+                  if (typeof ref === "object" && ref !== null && "num" in ref && "gen" in ref
+                    && typeof ref.num === "number" && typeof ref.gen === "number") {
+                    pageIndex = await reader!.getPageIndex({ num: ref.num, gen: ref.gen });
+                  } else if (typeof ref === "number" && Number.isInteger(ref) && ref >= 0) {
+                    pageIndex = ref;
+                  }
                 }
               } catch { /* ignore */ }
               pdfOutline.push({ id: `pdf-o-${pdfOutline.length}`, title: String(item.title || ""), level, pageIndex });
@@ -989,12 +996,12 @@ export async function mountBinaryDocument(bridge: BinaryBridge, initialFile: Bin
       }
       status = null;
       await render();
-    } catch (err: any) {
-      if (err?.name === "PasswordException") {
+    } catch (err) {
+      if (typeof err === "object" && err !== null && "name" in err && err.name === "PasswordException") {
         status = null;
         failed = false;
         labels();
-        const wrong = err.code === 2;
+        const wrong = "code" in err && err.code === 2;
         main.innerHTML = `
           <form class="doc-center-card" id="pdf-pw-form">
             <p>${wrong ? language.local.passwordWrong : language.local.passwordPrompt}</p>
@@ -1060,7 +1067,7 @@ export async function mountBinaryDocument(bridge: BinaryBridge, initialFile: Bin
           try {
             const page = await reader.getPage(p);
             const tc = await page.getTextContent();
-            txt = tc.items.map((it: any) => ("str" in it ? it.str : "")).join(" ").trim();
+            txt = tc.items.map(it => ("str" in it ? it.str : "")).join(" ").trim();
             pdfTextCache.set(p, txt);
           } catch {
             txt = "";

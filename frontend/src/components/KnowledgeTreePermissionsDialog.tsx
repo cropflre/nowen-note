@@ -287,8 +287,9 @@ export default function KnowledgeTreePermissionsDialog({ node, onClose, onChange
       await reload();
       onChanged(role === "deny" ? "permission-denied" : "permission-updated");
       toast.success(role === "deny" ? t("knowledgeTreePermissions.memberDenied") : t("knowledgeTreePermissions.permissionUpdated"));
-    } catch (error: any) {
-      toast.error(error?.message || t("knowledgeTreePermissions.permissionFailed"));
+    } catch (error) {
+      const message = typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : "";
+      toast.error(message || t("knowledgeTreePermissions.permissionFailed"));
     } finally {
       setSavingKey(null);
     }
@@ -303,8 +304,9 @@ export default function KnowledgeTreePermissionsDialog({ node, onClose, onChange
       await reload();
       onChanged(nextRole === "deny" ? "permission-denied" : "permission-role-updated");
       toast.success(nextRole === "deny" ? t("knowledgeTreePermissions.memberDenied") : t("knowledgeTreePermissions.roleUpdated"));
-    } catch (error: any) {
-      toast.error(error?.message || t("knowledgeTreePermissions.permissionFailed"));
+    } catch (error) {
+      const message = typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : "";
+      toast.error(message || t("knowledgeTreePermissions.permissionFailed"));
     } finally {
       setSavingKey(null);
     }

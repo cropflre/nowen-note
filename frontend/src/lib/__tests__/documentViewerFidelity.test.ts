@@ -11,7 +11,7 @@ import {
 } from "../documentAdapter";
 import { mountDocument, type DocumentBridge } from "../documentEditor";
 import { openOffice } from "../localOffice";
-import { mountBinaryDocument, type BinaryBridge } from "../binaryDocument";
+import type { BinaryBridge } from "../binaryDocument";
 import { workbookFixture } from "./xlsxFixture";
 
 beforeAll(() => {

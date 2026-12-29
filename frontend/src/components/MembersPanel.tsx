@@ -192,7 +192,7 @@ function MembersPanelContent({ workspaceId, onClose, initialTab = "members" }: P
           // 不阻断成员管理
         }
       }
-    } catch (e: any) {
+    } catch {
       if (isCurrent()) {
         setWorkspace(null);
         setMembers([]);

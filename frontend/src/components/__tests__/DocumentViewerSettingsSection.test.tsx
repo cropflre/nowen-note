@@ -7,7 +7,7 @@ beforeAll(() => {
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
-const bridgeHolder = vi.hoisted(() => ({ current: null as any }));
+const bridgeHolder = vi.hoisted(() => ({ current: null as import("@/lib/desktopBridge").DesktopDocumentViewerAPI | null }));
 vi.mock("@/lib/desktopBridge", () => ({
   getDesktopDocumentViewerBridge: () => bridgeHolder.current,
 }));

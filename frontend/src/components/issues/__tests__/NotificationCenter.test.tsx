@@ -50,8 +50,8 @@ describe("站内通知中心", () => {
 
   it("工作区及提及过滤在服务端分页，当前筛选已读不改全局角标语义", async () => {
     const workspaceOptions = [{ id: "team", name: "团队" }, { id: "other", name: "其他团队" }];
-    mocks.list.mockImplementation((_unread, offset = 0, _limit = 30, filters) => Promise.resolve({
-      items: filters ? [{ ...item, id: offset ? "second" : "first", type: "issue_mentioned" }] : [item],
+    mocks.list.mockImplementation((_unread, offset = 0, limit = 30, filters) => Promise.resolve({
+      items: (filters ? [{ ...item, id: offset ? "second" : "first", type: "issue_mentioned" }] : [item]).slice(0, limit),
       total: filters ? 2 : 3, unreadCount: 3, filteredUnreadCount: filters ? 2 : 3, workspaceOptions,
     }));
     await mount(); await open();

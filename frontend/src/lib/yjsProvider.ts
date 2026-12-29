@@ -435,8 +435,9 @@ export class NowenYjsProvider {
     });
     this.unsubscribers.push(offClose);
 
-    const offPermission = realtime.on("note:permission-changed", (msg: any) => {
-      if (msg.noteId === this.noteId) this.acceptPermission(msg.permission);
+    const offPermission = realtime.on("note:permission-changed", (msg: unknown) => {
+      if (typeof msg === "object" && msg !== null && "noteId" in msg && msg.noteId === this.noteId
+        && "permission" in msg) this.acceptPermission(msg.permission);
     });
     this.unsubscribers.push(offPermission);
 

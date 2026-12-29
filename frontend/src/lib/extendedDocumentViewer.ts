@@ -152,7 +152,7 @@ export async function mountExtendedDocument(bridge: ExtendedBridge, initialFile:
   let sourceView = false;
   let remoteImagesAllowed = false;
   let externalState: ExternalChangePayload = file.externalState ?? { changed: false, status: "unchanged" };
-  let activeLogLevels = new Set<LogLevel>(["error", "warn", "info", "debug", "other"]);
+  const activeLogLevels = new Set<LogLevel>(["error", "warn", "info", "debug", "other"]);
   let logPage = 0;
   let csvFilter = "";
   let csvPage = 0;

@@ -357,7 +357,6 @@ export async function mountDocument(bridge: DocumentBridge, snapshot?: DocumentS
   formatBadge();
 
   let revision = 0;
-  let savedRevision = 0;
   let saveState: SaveState = readOnly ? "read-only" : pendingRecovery ? "recoverable" : "clean";
   let dirty = false;
   let saving = false;
@@ -738,7 +737,6 @@ export async function mountDocument(bridge: DocumentBridge, snapshot?: DocumentS
 
       if (resultStatus === "saved" && ackMatchesSession) {
         baseline = snapDoc;
-        savedRevision = targetRev;
         externalState = { changed: false, status: "unchanged" };
         pendingRecovery = null;
         renderRecoveryBanner();
@@ -827,7 +825,6 @@ export async function mountDocument(bridge: DocumentBridge, snapshot?: DocumentS
     pendingRecovery = null;
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next.content } });
     baseline = view.state.doc;
-    savedRevision = revision;
     formatBadge();
     renderRecoveryBanner();
     showStatus(null);

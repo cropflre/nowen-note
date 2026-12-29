@@ -9,6 +9,9 @@ on:
       - "backend/src/runtime/desktop-runtime.ts"
       - "backend/tests/desktop-local-account-bootstrap.test.ts"
       - "electron/main.js"
+      - "electron/externalDocument.js"
+      - "package.json"
+      - "package-lock.json"
       - "electron/dataDir.js"
       - "electron/__tests__/dataDir.test.js"
       - "electron/localAccountBootstrap.js"
@@ -40,6 +43,9 @@ on:
       - "backend/src/runtime/desktop-runtime.ts"
       - "backend/tests/desktop-local-account-bootstrap.test.ts"
       - "electron/main.js"
+      - "electron/externalDocument.js"
+      - "package.json"
+      - "package-lock.json"
       - "electron/dataDir.js"
       - "electron/__tests__/dataDir.test.js"
       - "electron/localAccountBootstrap.js"
@@ -82,12 +88,17 @@ jobs:
         with:
           node-version: "24.22.1"
           cache: npm
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: |
+            backend/package-lock.json
+            package-lock.json
       - run: npm ci --silent
       - name: Isolated local-account regression
         run: node --import tsx --import ./tests/setup-db-isolation.ts --test tests/desktop-local-account-bootstrap.test.ts tests/clipper-local.test.ts
       - name: Backend typecheck
         run: npm run build:tsc
+      - name: Install desktop runtime dependencies
+        working-directory: .
+        run: npm ci --omit=dev --ignore-scripts
       - name: Electron startup contract
         run: node --test ../electron/__tests__/localAccountBootstrap.test.js ../electron/__tests__/offlineRuntime.test.js ../electron/__tests__/dataDir.test.js ../electron/__tests__/clipperLaunch.test.js ../electron/__tests__/backendShutdown.test.js ../electron/__tests__/htmlFullscreen.test.js
 
