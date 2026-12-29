@@ -432,6 +432,8 @@ function resolveHotUpdateAnchors() {
   return { runtimeVersion: runtime.desktop, publicKey: active?.pem || "", keyId: active?.id || "" };
 }
 
+const documentAssociations = require("./documentAssociations");
+
 module.exports = {
   appId: "com.nowen.note",
   productName: "Nowen Note",
@@ -489,7 +491,7 @@ module.exports = {
     // node_modules/**/* 已删除：electron-builder 会自动从 package.json 的 dependencies
     // 收集运行时依赖，无需手动指定整个 node_modules 目录
   ],
-  // ==== 文件关联：双击 .md / .markdown / .txt 用 Nowen Note 打开 ====
+  // ==== 文件关联：文本原地编辑，Office 与 PDF 仅另存副本 ====
   // 注意：AppImage 构建器不支持 ext 为数组，必须拆成多个独立条目
   fileAssociations: [
     {
@@ -573,6 +575,8 @@ module.exports = {
     // No trusted publisher identity for unsigned GitHub Direct Windows installers.
   },
   nsis: {
+    // 默认 APP_ASSOCIATE 会写扩展名默认值，Office 和 PDF 仅注册为打开方式候选。
+    include: "build/document-open-with.nsh",
     oneClick: false,
     perMachine: false,
     allowToChangeInstallationDirectory: true,
@@ -585,6 +589,7 @@ module.exports = {
     artifactName: "${productName}-${version}-portable.${ext}",
   },
   mac: {
+    fileAssociations: documentAssociations,
     minimumSystemVersion: "12.0.0",
     // ==== mac 架构选择 ====
     // 历史教训（2026-05 Intel Mac ERR_DLOPEN_FAILED）：
@@ -629,8 +634,7 @@ module.exports = {
     // FreeDesktop 规范分类：https://specifications.freedesktop.org/menu-spec/latest/apa.html
     // Office 是顶级分类；笔记类一般还加 TextTools / Utility
     category: "Office",
-    // Linux mimeType 绑定：系统双击 .md 时会优先提示用 Nowen Note 打开
-    mimeTypes: ["text/markdown", "text/plain"],
+    mimeTypes: ["text/markdown", "text/plain", ...documentAssociations.map(item => item.mimeType)],
     // deb 需要 maintainer；AppImage 也会读 vendor 写进 metadata
     // 可通过环境变量 NOWEN_LINUX_MAINTAINER / NOWEN_LINUX_VENDOR / NOWEN_LINUX_HOMEPAGE 覆盖
     maintainer: LINUX_MAINTAINER,

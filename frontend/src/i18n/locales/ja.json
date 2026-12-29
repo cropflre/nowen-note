@@ -14803,6 +14803,22 @@
     "currentMatch": "現在の一致箇所",
     "onLine": "行番号",
     "replacedLine": "$ 行目の一致箇所を置換しました",
-    "replacedAll": "$ 件を置換しました"
+    "replacedAll": "$ 件を置換しました",
+    "saveAs": "コピーを保存",
+    "openWith": "別のアプリで開く",
+    "original": "ディスク上の元のファイルを開く",
+    "importFile": "現在のワークスペースのファイル管理にこの版を取り込む",
+    "fileImported": "ファイル管理に取り込みました",
+    "loading": "開いています…",
+    "limited": "簡易表示です。編集後はコピーを保存してください。",
+    "sheetHint": "元の値を表示。数式は読み取り専用で再計算されません。",
+    "viewOnly": "読み取り専用",
+    "editText": "テキスト編集",
+    "editCells": "セルを編集",
+    "present": "スライドショー",
+    "exitShow": "スライドショーを終了",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
+    "cannotPreview": "暗号化、破損、サイズ制限などにより表示できません。別のアプリで開いてください。"
   }
 }

@@ -78,8 +78,8 @@ function searchPhrases({ editor, local }: Awaited<ReturnType<typeof loadDocument
   });
 }
 
-export async function mountDocument(bridge: DocumentBridge) {
-  const file = await bridge.read();
+export async function mountDocument(bridge: DocumentBridge, snapshot?: Awaited<ReturnType<DocumentBridge["read"]>>) {
+  const file = snapshot ?? await bridge.read();
   document.documentElement.lang = file.locale;
   let language = await loadDocumentCopy(file.locale);
   const phrases = new Compartment();

@@ -15,10 +15,11 @@ contextBridge.exposeInMainWorld("nowenDocument", {
     languageListener = handler;
     if (latestLanguage) handler(latestLanguage);
   },
+  openWith: () => ipcRenderer.invoke("document:open-with"),
   read: () => ipcRenderer.invoke("document:read"),
   dirty: value => ipcRenderer.send("document:dirty", value === true),
   save: text => ipcRenderer.invoke("document:save", text),
-  copy: text => ipcRenderer.invoke("document:copy", text),
-  importNote: text => ipcRenderer.invoke("document:import", text),
+  copy: data => ipcRenderer.invoke("document:copy", data),
+  importNote: data => ipcRenderer.invoke("document:import", data),
   onChanged: handler => ipcRenderer.on("document:changed", (_event, changed) => handler(changed)),
 });

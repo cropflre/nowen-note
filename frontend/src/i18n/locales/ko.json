@@ -14803,6 +14803,22 @@
     "currentMatch": "현재 일치 항목",
     "onLine": "줄 번호",
     "replacedLine": "$번째 줄의 일치 항목을 바꿨습니다",
-    "replacedAll": "$개 항목을 바꿨습니다"
+    "replacedAll": "$개 항목을 바꿨습니다",
+    "saveAs": "사본 저장",
+    "openWith": "다른 앱으로 열기",
+    "original": "디스크의 원본 파일 열기",
+    "importFile": "현재 버전을 현재 작업 공간의 파일 관리로 가져오기",
+    "fileImported": "파일 관리로 가져왔습니다",
+    "loading": "여는 중…",
+    "limited": "간소화된 미리 보기입니다. 편집 후 사본을 저장하세요.",
+    "sheetHint": "원시 값 표시. 수식은 읽기 전용이며 다시 계산되지 않습니다.",
+    "viewOnly": "읽기 전용",
+    "editText": "텍스트 편집",
+    "editCells": "셀 편집",
+    "present": "전체 화면 재생",
+    "exitShow": "재생 종료",
+    "zoomIn": "확대",
+    "zoomOut": "축소",
+    "cannotPreview": "암호화, 손상 또는 크기 제한으로 미리 볼 수 없습니다. 다른 앱으로 열어 보세요."
   }
 }

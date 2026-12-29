@@ -12,6 +12,7 @@ function createStoreConfig(identity) {
     publish: null,
     win: {
       ...base.win,
+      fileAssociations: require("./documentAssociations"),
       target: [{ target: "appx", arch: ["x64"] }],
       artifactName: "Nowen-Note-Store-\x24{version}-\x24{arch}.\x24{ext}",
     },

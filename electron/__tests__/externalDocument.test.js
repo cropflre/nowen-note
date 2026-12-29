@@ -81,3 +81,19 @@ test("DCC-004: 临时文件写完到替换前发生的外部改动也阻止保�
   assert.equal(fs.readFileSync(file, "utf8"), "external");
   assert.deepEqual(fs.readdirSync(path.dirname(file)), ["测试.md"]);
 });
+
+test("外部 Office 拒绝旧格式、错误文件头和超限输入，PDF 副本只取最初快照", t => {
+  for (const ext of ["doc", "xls", "ppt", "docx", "xlsx", "pptx"]) {
+    assert.throws(() => openDocument(fixture(t, "not an archive", "file." + ext)));
+  }
+  const large = fixture(t, "PK\x03\x04", "table.xlsx");
+  fs.truncateSync(large, 20 * 1024 * 1024 + 1);
+  assert.throws(() => openDocument(large));
+  const file = fixture(t, "%PDF-1.7", "read.pdf");
+  const doc = openDocument(file);
+  assert.equal(doc.changed(), false);
+  fs.writeFileSync(file, "%PDF-1.7 updated");
+  assert.equal(doc.changed(), true);
+  assert.equal(doc.exportBytes(null).toString(), "%PDF-1.7");
+  assert.equal(doc.exportBytes(new ArrayBuffer(4)), null);
+});

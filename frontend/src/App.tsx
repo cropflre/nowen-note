@@ -168,6 +168,7 @@ import { getDesktopStartupSession } from "@/lib/desktopLocalSession";
 import DesktopOfflineSyncGate from '@/components/DesktopOfflineSyncGate';
 import { shouldRetainNativeOfflineSession, MOBILE_SYNC_AUTH_REQUIRED_EVENT } from '@/lib/nativeOfflineSession';
 import { hasMobileBoundLocalAccount } from '@/lib/nativeRuntimeState';
+import { importLocalFile, localFileScope } from "@/lib/importLocalFile";
 import { getOfflineQueueStorageKey } from '@/lib/offlineScope';
 import { reloadApp } from "@/lib/nativeRuntimeReload";
 import { tokenRenewalDelay } from "@/lib/tokenRenewalSchedule";
@@ -1025,10 +1026,18 @@ function AppLayout() {
     onToggleSidebar: () => actions.toggleSidebar(),
     // 焦点在笔记外或使用 Dock 搜索时，与 Cmd-K 共用命令面板。
     onOpenSearch: () => setCommandPaletteOpen(true),
-    // 独立文件窗口主动导入当前文本副本，不改变本地文件的保存状态。
+    // 独立文件窗口主动导入当前版本，不改变本地文件的保存状态。
     onFileImport: async (file) => {
+      const scope = localFileScope();
       const { toast } = await import("@/lib/toast");
       try {
+        if ("bytes" in file) {
+          await importLocalFile(file, scope);
+          actions.setViewMode("files");
+          window.dispatchEvent(new Event("nowen:local-file-imported"));
+          toast.success(t("urlImport.importSuccess", { title: file.name }));
+          return true;
+        }
         // 从文件名提取标题（去掉扩展名）
         const title = file.name.replace(/\.(md|markdown|txt)$/i, "") || file.name;
 

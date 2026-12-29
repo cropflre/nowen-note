@@ -1625,6 +1625,22 @@
     "currentMatch": "目前符合項目",
     "onLine": "所在行",
     "replacedLine": "已取代第 $ 行的符合項目",
-    "replacedAll": "已取代 $ 處"
+    "replacedAll": "已取代 $ 處",
+    "saveAs": "另存副本",
+    "openWith": "用其他應用程式開啟",
+    "original": "用其他應用程式開啟磁碟上的原始檔案",
+    "importFile": "將目前版本匯入目前工作區的檔案管理",
+    "fileImported": "已匯入檔案管理",
+    "loading": "正在開啟…",
+    "limited": "簡化預覽，複雜排版可能有差異。編輯後請另存副本。",
+    "sheetHint": "顯示原始值，公式唯讀且不重新計算。",
+    "viewOnly": "唯讀",
+    "editText": "編輯文字",
+    "editCells": "編輯儲存格",
+    "present": "全螢幕播放",
+    "exitShow": "結束播放",
+    "zoomIn": "放大",
+    "zoomOut": "縮小",
+    "cannotPreview": "無法預覽。檔案可能已加密、損毀或超過預覽限制，請嘗試用其他應用程式開啟。"
   }
 }

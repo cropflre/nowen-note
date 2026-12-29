@@ -131,3 +131,68 @@ test("已打开的窗口和关闭确认框同步切换语言，不发送文件�
   };
   assert.equal(windows.closeAll(), false);
 });
+
+test("DCC-004: Office 和 PDF 独立打开，只能同格式另存新文件，原件始终不变", async t => {
+  const { windows, created, ipcMain, file, dialog, sent, main } = setup(t);
+  for (const kind of ["docx", "xlsx", "pptx", "pdf"]) {
+    const source = file + "." + kind.toUpperCase();
+    const original = Buffer.from(kind === "pdf" ? "%PDF-1.7" : "PK\x03\x04original");
+    fs.writeFileSync(source, original);
+    const count = created.length;
+    assert.equal(windows.handleArgv([source]), true);
+    windows.handleArgv([source]);
+    assert.equal(created.length, count + 1);
+    const sender = created.at(-1).webContents;
+    const event = { sender, senderFrame: sender.mainFrame };
+    const snapshot = ipcMain["document:read"](event);
+    assert.equal(snapshot.kind, kind);
+    assert.deepEqual(Buffer.from(snapshot.bytes), original);
+    assert.equal(ipcMain["document:save"](event, "覆盖"), "denied");
+    const copy = content => ipcMain["document:copy"](event, content);
+    dialog.showSaveDialog = async () => ({ filePath: source });
+    assert.equal(await copy(null), false);
+    dialog.showSaveDialog = async () => ({ filePath: source + ".txt" });
+    assert.ok(!await copy(null));
+    const target = source + "." + kind;
+    dialog.showSaveDialog = async () => ({ filePath: target });
+    assert.equal(await copy("text"), false);
+    const edited = new TextEncoder().encode("PK\x03\x04edited").buffer;
+    if (kind === "pdf") assert.equal(await copy(edited), false);
+    const value = kind === "pdf" ? null : edited;
+    assert.equal(await copy(value), true);
+    assert.deepEqual(fs.readFileSync(target), value ? Buffer.from(value) : original);
+    assert.deepEqual(fs.readFileSync(source), original);
+    assert.equal(sent.length, 0);
+    ipcMain.emit("file:import-ready", main, 1);
+    const result = ipcMain["document:import"](event, value);
+    const { payload } = sent.pop();
+    assert.deepEqual(Buffer.from(payload.bytes), fs.readFileSync(target));
+    ipcMain.emit("file:import-result", main, payload.id, true);
+    assert.equal(await result, "imported");
+  }
+});
+
+test("Linux 的本地 file URI 解码后复用文件窗口", t => {
+  const { windows, file, created } = setup(t);
+  assert.equal(windows.handleArgv([pathToFileURL(file).href]), true);
+  assert.equal(created.length, 1);
+  assert.equal(created[0].focused, true);
+});
+
+test("安装包为 Office 和 PDF 注册候选打开方式，NSIS 不写这四种扩展名的默认值", () => {
+  const config = require("../builder.config");
+  const store = require("../builder.store.config");
+  const include = fs.readFileSync(path.join(__dirname, "../..", config.nsis.include), "utf8");
+  for (const ext of ["docx", "xlsx", "pptx", "pdf"]) {
+    const item = config.mac.fileAssociations.find(entry => entry.ext === ext);
+    assert.equal(item.rank, "Alternate");
+    assert.equal(item.role, "Viewer");
+    assert.ok(config.linux.mimeTypes.includes(item.mimeType));
+    assert.ok(store.win.fileAssociations.some(entry => entry.ext === ext));
+    assert.ok(!config.fileAssociations.some(entry => entry.ext === ext));
+    assert.ok(include.includes("!insertmacro nowenOfferDocument " + ext));
+    assert.ok(include.includes("!insertmacro nowenRemoveDocument " + ext));
+  }
+  assert.match(include, /OpenWithProgids/);
+  assert.doesNotMatch(include, /UserChoice.*"|WriteRegStr .*Classes\\\.\$\{EXT\}" ""/);
+});

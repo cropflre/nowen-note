@@ -76,6 +76,7 @@
       "title": "本地业务写入与 Outbox 变更应在持久化后可恢复",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/localOffice.test.ts", "case": "DCC-002: 未编辑使用打开时的快照，另存和导入同一版本时字节一致" },
         { "file": "frontend/src/lib/__tests__/documentEditor.test.ts", "case": "DCC-002: 确认保存时不覆盖保存途中继续输入的修改" },
         { "file": "frontend/src/lib/__tests__/documentEditor.test.ts", "case": "DCC-002: 文件打开和保存不创建笔记，主动导入取当前内容且不清除未保存状态" },
         { "file": "frontend/src/components/__tests__/MindMapEditor.attachments.test.tsx", "case": "DCC-002: reopens the selected map theme and preserves manual node colors" },
@@ -477,6 +478,7 @@
       "title": "冲突必须保留本机意图和服务端版本，不能静默覆盖",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/localOffice.test.ts", "case": "DCC-004: 另存期间继续修改、原件冲突或切换语言均保留未保存版本" },
         { "file": "frontend/src/lib/__tests__/documentEditor.test.ts", "case": "DCC-004: 外部冲突和另存副本不丢本地输入，也不冒充写回成功" },
         { "file": "frontend/src/components/__tests__/SyncSettingsPanel.test.tsx", "case": "DCC-004: 目录队列阻塞时展示本机对象和原因，先预览再明确确认，诊断不含标题" },
         { "file": "backend/tests/sync-v2-tree-queue-repair.test.ts", "case": "DCC-004/008: 无冲突记录时先备份再修复指定目录队列，拒绝越权、过期预览和备份失败" },
@@ -840,6 +842,7 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/lib/__tests__/importLocalFile.test.ts", "case": "DCC-006: 切换账号、工作区或服务器后不投递、不重放独立窗口的导入" },
         { "file": "frontend/src/components/__tests__/MindMapEditor.attachments.test.tsx", "case": "DCC-006: pasted images cannot attach to a different map with matching node ids" },
         { "file": "backend/tests/sync-v2-tree-queue-repair.test.ts", "case": "DCC-004/008: 无冲突记录时先备份再修复指定目录队列，拒绝越权、过期预览和备份失败" },
         { "file": "backend/tests/sync-v2-login-route.test.ts", "case": "DCC-006: 换址登录只复用同实例同账号的配置，保留游标并隔离旧凭据" },

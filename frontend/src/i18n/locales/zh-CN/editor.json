@@ -1625,6 +1625,22 @@
     "currentMatch": "当前匹配项",
     "onLine": "所在行",
     "replacedLine": "已替换第 $ 行的匹配项",
-    "replacedAll": "已替换 $ 处"
+    "replacedAll": "已替换 $ 处",
+    "saveAs": "另存副本",
+    "openWith": "用其他应用打开",
+    "original": "用其他应用打开磁盘上的原文件",
+    "importFile": "将当前版本导入当前工作区的文件管理",
+    "fileImported": "已导入文件管理",
+    "loading": "正在打开…",
+    "limited": "简化预览，复杂排版可能有差异。编辑后请另存副本。",
+    "sheetHint": "显示原始值，公式只读且不重算。",
+    "viewOnly": "只读",
+    "editText": "编辑文字",
+    "editCells": "编辑单元格",
+    "present": "全屏放映",
+    "exitShow": "退出放映",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "cannotPreview": "无法预览。文件可能已加密、损坏或超出预览限制，请尝试用其他应用打开。"
   }
 }

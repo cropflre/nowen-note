@@ -2,9 +2,10 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { pathToFileURL } = require("node:url");
+const { fileURLToPath, pathToFileURL } = require("node:url");
 const { randomUUID } = require("node:crypto");
 const { app, BrowserWindow, dialog, ipcMain, Menu } = require("electron");
+const { chooseApplication } = require("./attachment-open");
 const { nativeLabels } = require("./native-labels");
 const { registerTextContextMenu } = require("./text-context-menu");
 const { bringWindowToFront } = require("./clipper-launch");
@@ -37,14 +38,15 @@ function createFileWindows({ getFrontendDist, getMainWindow, openLibrary, getLoc
     }) === 1;
   }
 
-  function open(input) {
+  function open(input, cwd = process.cwd()) {
     if (!isDocument(input)) return false;
     if (!ready) {
       pending.push(input);
       return true;
     }
     try {
-      const file = path.resolve(input);
+      // Linux .desktop 的 %U 也可能传入经过百分号编码的本地 URI。
+      const file = /^file:\/\//i.test(input) ? fileURLToPath(input) : path.resolve(cwd, input);
       const existing = [...windows.values()].find(s => s.input === file || s.doc.file === file);
       if (existing) {
         bringWindowToFront(existing.win, app);
@@ -117,18 +119,40 @@ function createFileWindows({ getFrontendDist, getMainWindow, openLibrary, getLoc
     const session = sessionFor(event);
     return session ? session.doc.save(content) : "denied";
   });
+  ipcMain.handle("document:open-with", async event => {
+    const session = sessionFor(event);
+    if (!session?.doc.kind || session.doc.changed()) return false;
+    try {
+      const opened = await chooseApplication(session.doc.file, async options => {
+        const choice = await dialog.showOpenDialog(session.win, { ...options, title: labels().openOriginal });
+        return session.doc.changed() || !windows.has(event.sender) ? { canceled: true } : choice;
+      }, getLocale());
+      return opened || null;
+    } catch { return false; }
+  });
+
+  function exportData(doc, value) {
+    if (doc.kind) return doc.exportBytes(value);
+    return typeof value === "string" && Buffer.byteLength(value) <= MAX_BYTES ? value : null;
+  }
+
   ipcMain.handle("document:copy", async (event, content) => {
     const session = sessionFor(event);
-    if (!session || typeof content !== "string" || Buffer.byteLength(content) > MAX_BYTES) return false;
+    if (!session) return false;
+    const data = exportData(session.doc, content);
+    if (data === null) return false;
     const { dir, name, ext } = path.parse(session.doc.file);
     const result = await dialog.showSaveDialog(session.win, {
-      title: labels().saveCopy,
+      title: session.doc.kind ? labels().saveAs : labels().saveCopy,
       defaultPath: path.join(dir, name + " " + labels().copySuffix + ext),
-      filters: [{ name: "UTF-8", extensions: [ext.slice(1)] }],
+      filters: [{ name: session.doc.kind?.toUpperCase() || "UTF-8", extensions: [ext.slice(1)] }],
     });
-    if (result.canceled || !result.filePath || !isDocument(result.filePath)) return null;
+    if (result.canceled || !result.filePath) return null;
+    const target = path.extname(result.filePath).toLowerCase();
+    if (session.doc.kind ? target !== ext.toLowerCase() : ![".md", ".markdown", ".txt"].includes(target)) return false;
+    if (path.resolve(result.filePath) === session.doc.file) return false;
     try {
-      fs.writeFileSync(result.filePath, content, { flag: "wx", mode: 0o600, flush: true });
+      await fs.promises.writeFile(result.filePath, data, { flag: "wx", mode: 0o600, flush: true });
       return true;
     } catch { return false; }
   });
@@ -150,7 +174,9 @@ function createFileWindows({ getFrontendDist, getMainWindow, openLibrary, getLoc
   });
   ipcMain.handle("document:import", async (event, content) => {
     const session = sessionFor(event);
-    if (!session || typeof content !== "string" || content.length > MAX_BYTES) return "failed";
+    if (!session) return "failed";
+    const data = exportData(session.doc, content);
+    if (data === null) return "failed";
     const cold = !getMainWindow() || getMainWindow().webContents.isLoading();
     if (cold) {
       const mounted = new Promise(resolve => {
@@ -178,7 +204,8 @@ function createFileWindows({ getFrontendDist, getMainWindow, openLibrary, getLoc
         resolve(result);
       }
       imports.set(id, finish);
-      wc.send("file:import", { id, session: librarySession, name: path.basename(session.doc.file), content });
+      const payload = session.doc.kind ? { bytes: Uint8Array.from(data).buffer } : { content: data };
+      wc.send("file:import", { id, session: librarySession, name: path.basename(session.doc.file), ...payload });
     });
   });
 
@@ -198,7 +225,7 @@ function createFileWindows({ getFrontendDist, getMainWindow, openLibrary, getLoc
     handleArgv(argv, cwd = process.cwd()) {
       let opened = false;
       for (const arg of argv.filter(isDocument)) {
-        if (open(path.resolve(cwd, arg))) opened = true;
+        if (open(arg, cwd)) opened = true;
       }
       return opened;
     },

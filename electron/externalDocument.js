@@ -8,17 +8,19 @@ const { decodeTextBuffer } = require("./textEncoding");
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
+const binaryLimits = new Map([["docx", 50], ["xlsx", 20], ["pptx", 50], ["pdf", 100]]);
+
 function isDocument(arg) {
-  return typeof arg === "string" && !arg.startsWith("-") && /\.(md|markdown|txt)$/i.test(arg);
+  return typeof arg === "string" && !arg.startsWith("-") && /\.(md|markdown|txt|docx|xlsx|pptx|pdf)$/i.test(arg);
 }
 
-function readSource(file) {
+function readSource(file, limit = MAX_BYTES) {
   const stat = fs.lstatSync(file);
-  if (!stat.isFile() || stat.size > MAX_BYTES || fs.realpathSync.native(file) !== file) {
+  if (!stat.isFile() || stat.size > limit || fs.realpathSync.native(file) !== file) {
     throw new Error("INVALID_SOURCE");
   }
   const bytes = fs.readFileSync(file);
-  if (bytes.length > MAX_BYTES) throw new Error("TOO_LARGE");
+  if (bytes.length > limit) throw new Error("TOO_LARGE");
   return { stat, bytes };
 }
 
@@ -29,10 +31,38 @@ function encode(content, { encoding, hadBom }) {
   return bytes;
 }
 
-// 只允许从主进程收到的文件路径建立会话。前端只提交文本，不指定写入目标。
+// 二进制文件固定使用打开时的快照。另存和导入共用校验，PDF 不接受替换数据。
+function openBinary(file, kind, limit) {
+  const { bytes, stat } = readSource(file, limit);
+  const magic = Buffer.from(kind === "pdf" ? "%PDF-" : "PK\x03\x04");
+  const valid = data => data.subarray(0, magic.length).equals(magic);
+  if (!valid(bytes)) throw new Error("INVALID_SOURCE");
+  return {
+    file, kind,
+    snapshot: () => ({ name: path.basename(file), kind, bytes: Uint8Array.from(bytes).buffer }),
+    save: () => "denied",
+    exportBytes(value) {
+      if (value === null) return bytes;
+      if (kind === "pdf" || !(value instanceof ArrayBuffer) || value.byteLength > limit) return null;
+      const data = Buffer.from(value);
+      return valid(data) ? data : null;
+    },
+    changed() {
+      try {
+        const next = fs.lstatSync(file);
+        return !next.isFile() || next.dev !== stat.dev || next.ino !== stat.ino ||
+          next.size !== stat.size || next.mtimeMs !== stat.mtimeMs || next.ctimeMs !== stat.ctimeMs;
+      } catch { return true; }
+    },
+  };
+}
+
+// 只允许从主进程收到的文件路径建立会话。前端不能指定写入目标。
 function openDocument(input) {
   if (!isDocument(input) || fs.lstatSync(input).isSymbolicLink()) throw new Error("INVALID_SOURCE");
   const file = fs.realpathSync.native(input);
+  const kind = path.extname(file).slice(1).toLowerCase();
+  if (binaryLimits.has(kind)) return openBinary(file, kind, binaryLimits.get(kind) * 1024 * 1024);
   const { bytes, stat } = readSource(file);
   const format = decodeTextBuffer(bytes);
   if (format.content.includes("\0")) throw new Error("BINARY");

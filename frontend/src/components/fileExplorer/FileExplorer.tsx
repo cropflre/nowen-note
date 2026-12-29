@@ -277,7 +277,11 @@ function FileExplorerContent({ scope }: { scope: string }) {
   useEffect(() => {
     const applied = () => { if (isCurrent()) refresh(); };
     window.addEventListener(MOBILE_SYNC_APPLIED_EVENT, applied);
-    return () => window.removeEventListener(MOBILE_SYNC_APPLIED_EVENT, applied);
+    window.addEventListener("nowen:local-file-imported", applied);
+    return () => {
+      window.removeEventListener(MOBILE_SYNC_APPLIED_EVENT, applied);
+      window.removeEventListener("nowen:local-file-imported", applied);
+    };
   }, [isCurrent, refresh]);
   const uploaded = useCallback(() => {
     clearTimeout(refreshTimer.current);

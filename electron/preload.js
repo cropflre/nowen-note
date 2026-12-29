@@ -38,14 +38,14 @@ function readSystemLocale() {
 
 let importHandler;
 let importSession = 0;
-ipcRenderer.on("file:import", async (_event, { id, session, name, content }) => {
+ipcRenderer.on("file:import", async (_event, { id, session, name, content, bytes }) => {
   // 切换账号、重新挂载工作区后不接收上一会话的文件。
   if (!importHandler || session !== importSession) {
     ipcRenderer.send("file:import-result", id, false);
     return;
   }
   let ok = false;
-  try { ok = await importHandler({ name, content }) === true; }
+  try { ok = await importHandler(bytes ? { name, bytes } : { name, content }) === true; }
   catch { /* 只反馈结果，不向日志或独立窗口传递笔记错误详情。 */ }
   ipcRenderer.send("file:import-result", id, ok);
 });

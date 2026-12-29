@@ -1625,6 +1625,22 @@
     "currentMatch": "Current match",
     "onLine": "on line",
     "replacedLine": "Replaced match on line $",
-    "replacedAll": "Replaced $ matches"
+    "replacedAll": "Replaced $ matches",
+    "saveAs": "Save a copy",
+    "openWith": "Open with…",
+    "original": "Open the original file on disk",
+    "importFile": "Import this version into Files in the current workspace",
+    "fileImported": "Imported into Files",
+    "loading": "Opening…",
+    "limited": "Simplified layout. Save edits as a copy.",
+    "sheetHint": "Raw values. Formulas are read-only and do not recalculate.",
+    "viewOnly": "Read-only",
+    "editText": "Edit text",
+    "editCells": "Edit cells",
+    "present": "Present",
+    "exitShow": "Exit presentation",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "cannotPreview": "Preview unavailable. The file may be encrypted, damaged or too large. Try another app."
   }
 }

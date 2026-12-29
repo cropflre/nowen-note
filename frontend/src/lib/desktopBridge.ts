@@ -185,10 +185,7 @@ export interface DataDirMigrationResult {
   restartError?: string;
 }
 
-export interface OpenFilePayload {
-  name: string;
-  content: string;
-}
+export type OpenFilePayload = { name: string; content: string } | { name: string; bytes: ArrayBuffer };
 
 /** 文件夹同步配置 */
 export interface FolderSyncConfig {

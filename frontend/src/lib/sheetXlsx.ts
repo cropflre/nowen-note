@@ -33,12 +33,12 @@ interface XmlStream {
   resume(): void;
 }
 
-export function boundedXmlReader(zip: JSZip): ReadXml {
+export function boundedPartReader(zip: JSZip) {
   let expandedBytes = 0;
-  return async (path) => {
+  return async (path: string) => {
     const file = zip.file(path);
-    if (!file) return "";
-    const bytes = await new Promise<Uint8Array>((resolve, reject) => {
+    if (!file) return null;
+    return new Promise<Uint8Array>((resolve, reject) => {
       const stream = (file as JSZip.JSZipObject & { internalStream(type: "uint8array"): XmlStream }).internalStream("uint8array");
       const chunks: Uint8Array[] = [];
       let length = 0;
@@ -65,6 +65,14 @@ export function boundedXmlReader(zip: JSZip): ReadXml {
       });
       stream.resume();
     });
+  };
+}
+
+export function boundedXmlReader(zip: JSZip): ReadXml {
+  const read = boundedPartReader(zip);
+  return async path => {
+    const bytes = await read(path);
+    if (!bytes) return "";
     const source = new TextDecoder().decode(bytes);
     if (/<!DOCTYPE/i.test(source)) throw new XlsxError("invalid", "Workbook XML cannot contain a document type");
     const document = new DOMParser().parseFromString(source, "application/xml");
@@ -138,7 +146,7 @@ export function columnRef(index: number): string {
   return result;
 }
 
-function normalizeZipPath(basePart: string, target: string): string {
+export function normalizeZipPath(basePart: string, target: string): string {
   if (target.startsWith("/")) return target.replace(/^\/+/, "");
   const base = basePart.split("/").slice(0, -1);
   for (const segment of target.split("/")) {

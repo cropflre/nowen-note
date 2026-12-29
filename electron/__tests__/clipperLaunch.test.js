@@ -138,7 +138,7 @@ function secondInstance(mainWindow, keepMainWindowHidden = false) {
     app: { on: (_name, handler) => { context.launchAgain = handler; }, focus() {} },
     mainWindow, bringWindowToFront, clipperLaunchMode,
     process: { argv: ["nowen", ...(keepMainWindowHidden ? ["--clipper-background"] : [])] },
-    handleArgv: (argv) => { files.push(argv); return argv.some((arg) => /\.(md|markdown|txt)$/i.test(arg)); },
+    handleArgv: (argv) => { files.push(argv); return argv.some(require("../externalDocument").isDocument); },
     startLibrary() {},
   };
   vm.createContext(context);
@@ -172,7 +172,7 @@ test("a pairing launch and an ordinary second launch bring the window to the fro
 });
 
 test("DCC-002: 打开外部文件不唤起导入笔记的主窗口", () => {
-  for (const file of ["note.md", "笔记.MARKDOWN", "清单.txt"]) {
+  for (const file of ["note.md", "笔记.MARKDOWN", "清单.txt", "表.xlsx", "报告.DOCX", "分享.pptx", "原件.pdf"]) {
     const win = fakeWindow({ minimized: true });
     const app = secondInstance(win);
     app.launch(file);
