@@ -59,6 +59,11 @@ on:
       - "backend/src/services/backup*"
       - "backend/src/runtime/backup*"
       - "backend/tests/sync-v2-*.ts"
+      - "backend/tests/sync-lab.ts"
+      - "backend/tests/sync-upgrade-lab.cjs"
+      - "frontend/src/components/settings/PersonalIntegrity.tsx"
+      - "frontend/src/components/settings/SyncSettingsPanel.tsx"
+      - "frontend/src/components/__tests__/PersonalIntegrity.test.tsx"
       - "backend/tests/backup-restore-*.test.ts"
       - "backend/tests/offline-workspace-sync.test.ts"
       - "frontend/src/lib/mobileSync*"
@@ -238,6 +243,11 @@ jobs:
         run: npm run build --prefix backend
       - name: Run real Outbox, conflict, ACK, tombstone and backup rollback tests
         run: node scripts/data-consistency-contract.mjs --backend
+      - name: Check three independent SQLite clients and historical upgrades
+        working-directory: backend
+        run: |
+          node --import tsx tests/sync-lab.ts 1000 --three
+          node tests/sync-upgrade-lab.cjs
 
   frontend:
     name: Client offline and Native safety
