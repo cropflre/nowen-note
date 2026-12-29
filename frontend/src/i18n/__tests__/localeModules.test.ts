@@ -128,3 +128,14 @@ describe("production locale bootstrap contract", () => {
     }
   });
 });
+
+describe("offline editor insertion feedback", () => {
+  it.each(languages)("does not claim a server upload when the editor has only added a local file in %s", async language => {
+    const pack = await loadLocalePart(language) as { tiptap: Record<string, string> };
+    for (const key of ["attachmentUploading", "attachmentUploaded", "imageUploading", "imageUploadSuccess", "videoUploading", "videoUploaded"]) {
+      const label = pack.tiptap[key];
+      expect(label?.trim()).toBeTruthy();
+      expect(label).not.toMatch(/upload|上传|上傳|アップロード|업로드/i);
+    }
+  });
+});
