@@ -167,6 +167,16 @@ export default function TaskCenter() {
     setSelectedProjectId(null);
   };
 
+  const toggleAssignedToMe = () => {
+    const isActive = centerMode === "tasks" && assignedToMeOnly && !selectedProjectId;
+    setCenterMode("tasks");
+    setSelectedProjectId(null);
+    setSelectedTaskId(null);
+    setSearchQuery("");
+    setFilter("all");
+    setAssignedToMeOnly(!isActive);
+  };
+
   const [tasks, setTasks] = useState<Task[]>([]);
   const [showTaskComposer, setShowTaskComposer] = useState(false);
   useEffect(() => {
@@ -766,7 +776,7 @@ export default function TaskCenter() {
 
   useEffect(() => {
     closeTaskMenu(); setContextChildTask(null); setContextNoteTask(null);
-  }, [centerMode, filter, selectedProjectId, viewMode, workspaceVersion, closeTaskMenu]);
+  }, [centerMode, filter, selectedProjectId, assignedToMeOnly, viewMode, workspaceVersion, closeTaskMenu]);
 
   // === CRUD Handlers ===
   const handleToggle = async (id: string) => {
@@ -930,6 +940,7 @@ export default function TaskCenter() {
 
   const handleUpdate = async (id: string, data: Partial<Task>) => {
     const isDescriptionUpdate = Object.prototype.hasOwnProperty.call(data, "description");
+    const isAssigneeUpdate = Object.prototype.hasOwnProperty.call(data, "assigneeId");
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...data } : t)));
     try {
       const res = await api.updateTask(id, data);
@@ -938,6 +949,9 @@ export default function TaskCenter() {
         if (prev.some((t) => t.id === res.generatedTask!.id)) return prev;
         return [...prev, res.generatedTask!];
       });
+      if (assignedToMeOnly && isAssigneeUpdate) {
+        await loadTasks();
+      }
       const s = await api.getTaskStats();
       setStats(s);
       refreshCounts();
@@ -1329,7 +1343,7 @@ export default function TaskCenter() {
           </div>
           <button
             style={{ display: isTaskCenterModuleVisible("inbox", userPrefs.hiddenTaskCenterModules) ? undefined : "none" }}
-            onClick={() => { setCenterMode("inbox"); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
+            onClick={() => { setCenterMode("inbox"); setAssignedToMeOnly(false); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
             className={cn(
               "relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors",
               centerMode === "inbox" ? "font-semibold text-amber-600 dark:text-amber-300" : "text-tx-secondary hover:bg-app-hover/75 hover:text-tx-primary",
@@ -1346,7 +1360,7 @@ export default function TaskCenter() {
             <span className="relative z-10 flex-1 text-left">{t("tasks.inbox", { defaultValue: "收集箱" })}</span>
           </button>
           {FILTERS.map((f) => {
-            const active = centerMode === "tasks" && filter === f.key && !selectedProjectId;
+            const active = centerMode === "tasks" && filter === f.key && !selectedProjectId && !assignedToMeOnly;
             const count = filterCount(f.key);
             const isOverdueAlert = f.key === "overdue" && count > 0;
             return (
@@ -1383,28 +1397,32 @@ export default function TaskCenter() {
             );
           })}
 
-          {getCurrentWorkspace() !== "personal" && (
-            <button
-              type="button"
-              aria-pressed={centerMode === "tasks" && assignedToMeOnly}
-              onClick={() => {
-                setCenterMode("tasks");
-                setSelectedProjectId(null);
-                setSelectedTaskId(null);
-                setFilter("all");
-                setAssignedToMeOnly((prev) => !prev);
-              }}
-              className={cn(
-                "flex items-center gap-2.5 w-full px-3 py-2 rounded-xl text-sm transition-colors",
-                centerMode === "tasks" && assignedToMeOnly
-                  ? "bg-sky-500/15 text-sky-600 dark:text-sky-300 font-semibold ring-1 ring-sky-500/20"
-                  : "text-tx-secondary hover:bg-app-hover/75 hover:text-tx-primary",
-              )}
-            >
-              <CheckCircle2 size={15} className="text-sky-500 dark:text-sky-400" />
-              <span className="flex-1 text-left">{t("editorTaskAudit.taskCenterImpl1")}</span>
-            </button>
-          )}
+          {getCurrentWorkspace() !== "personal" && (() => {
+            const assignedActive = centerMode === "tasks" && assignedToMeOnly && !selectedProjectId;
+            return (
+              <button
+                type="button"
+                aria-pressed={assignedActive}
+                onClick={toggleAssignedToMe}
+                className={cn(
+                  "relative flex items-center gap-2.5 w-full px-3 py-2 rounded-xl text-sm transition-colors",
+                  assignedActive
+                    ? "text-sky-600 dark:text-sky-300 font-semibold"
+                    : "text-tx-secondary hover:bg-app-hover/75 hover:text-tx-primary",
+                )}
+              >
+                {assignedActive && (
+                  <motion.span
+                    layoutId="task-nav-pill"
+                    transition={MOTION_SPRING.snappy}
+                    className="absolute inset-0 rounded-xl bg-sky-500/15 ring-1 ring-sky-500/20"
+                  />
+                )}
+                <CheckCircle2 size={15} className="relative z-10 text-sky-500 dark:text-sky-400" />
+                <span className="relative z-10 flex-1 text-left">{t("editorTaskAudit.taskCenterImpl1")}</span>
+              </button>
+            );
+          })()}
 
           {/* Projects section */}
           <div className="!mt-4 border-t border-app-border/70 px-2 pb-2 pt-3.5">
@@ -1471,7 +1489,7 @@ export default function TaskCenter() {
           {projects.map((p) => (
             <div key={p.id} className="relative">
               <button
-                onClick={() => { setCenterMode("tasks"); setSelectedProjectId(p.id); setFilter("all"); setSelectedTaskId(null); setSearchQuery(""); }}
+                onClick={() => { setCenterMode("tasks"); setSelectedProjectId(p.id); setFilter("all"); setAssignedToMeOnly(false); setSelectedTaskId(null); setSearchQuery(""); }}
                 className={cn(
                   "flex items-center gap-2.5 w-full px-3 py-1.5 rounded-xl text-sm transition-colors group",
                   centerMode === "tasks" && selectedProjectId === p.id ? "bg-accent-primary/10 text-accent-primary font-semibold ring-1 ring-accent-primary/20" : "text-tx-secondary hover:bg-app-hover/75 hover:text-tx-primary"
@@ -1513,7 +1531,7 @@ export default function TaskCenter() {
           )}
           <button
             style={{ display: isTaskCenterModuleVisible("my-day", userPrefs.hiddenTaskCenterModules) ? undefined : "none" }}
-            onClick={() => { setCenterMode("my-day"); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
+            onClick={() => { setCenterMode("my-day"); setAssignedToMeOnly(false); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
             className={cn(
               "relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors",
               centerMode === "my-day" ? "font-semibold text-orange-600 dark:text-orange-300" : "text-tx-secondary hover:bg-app-hover/75 hover:text-tx-primary",
@@ -1531,7 +1549,7 @@ export default function TaskCenter() {
           </button>
           <button
             style={{ display: isTaskCenterModuleVisible("planner", userPrefs.hiddenTaskCenterModules) ? undefined : "none" }}
-            onClick={() => { setCenterMode("planner"); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
+            onClick={() => { setCenterMode("planner"); setAssignedToMeOnly(false); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
             className={cn(
               "relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors",
               centerMode === "planner" ? "font-semibold text-cyan-600 dark:text-cyan-300" : "text-tx-secondary hover:bg-app-hover/75 hover:text-tx-primary",
@@ -1550,7 +1568,7 @@ export default function TaskCenter() {
 
           <button
             style={{ display: isTaskCenterModuleVisible("habits", userPrefs.hiddenTaskCenterModules) ? undefined : "none" }}
-            onClick={() => { setCenterMode("habits"); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
+            onClick={() => { setCenterMode("habits"); setAssignedToMeOnly(false); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
             className={cn(
               "relative flex items-center gap-2.5 w-full px-3 py-2 rounded-xl text-sm transition-colors",
               centerMode === "habits" ? "text-fuchsia-600 dark:text-fuchsia-300 font-semibold" : "text-tx-secondary hover:bg-app-hover/75 hover:text-tx-primary"
@@ -1575,7 +1593,7 @@ export default function TaskCenter() {
 
           <button
             style={{ display: isTaskCenterModuleVisible("stats", userPrefs.hiddenTaskCenterModules) ? undefined : "none" }}
-            onClick={() => { setCenterMode("stats"); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
+            onClick={() => { setCenterMode("stats"); setAssignedToMeOnly(false); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
             className={cn(
               "relative flex items-center gap-2.5 w-full px-3 py-2 rounded-xl text-sm transition-colors",
               centerMode === "stats" ? "text-teal-600 dark:text-teal-300 font-semibold" : "text-tx-secondary hover:bg-app-hover/75 hover:text-tx-primary"
@@ -1607,7 +1625,7 @@ export default function TaskCenter() {
         <div className={cn(TASK_MOBILE_FILTER_BAR_CLASS, "relative z-10 bg-app-bg/75 backdrop-blur-md")}>
           <button
             style={{ display: isTaskCenterModuleVisible("inbox", userPrefs.hiddenTaskCenterModules) ? undefined : "none" }}
-            onClick={() => { setCenterMode("inbox"); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
+            onClick={() => { setCenterMode("inbox"); setAssignedToMeOnly(false); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
             className={cn(
               "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
               centerMode === "inbox" ? "bg-amber-500/15 text-amber-600" : "bg-app-hover/60 text-tx-secondary active:bg-app-active",
@@ -1621,7 +1639,7 @@ export default function TaskCenter() {
                 onClick={() => selectTaskFilter(f.key)}
                 className={cn(
                   "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors shrink-0",
-                  centerMode === "tasks" && !selectedProjectId && filter === f.key
+                  centerMode === "tasks" && !selectedProjectId && !assignedToMeOnly && filter === f.key
                     ? "bg-accent-primary/15 text-accent-primary"
                     : "text-tx-secondary bg-app-hover/60 active:bg-app-active"
                 )}
@@ -1630,7 +1648,7 @@ export default function TaskCenter() {
                 {f.label}
                 <span className={cn(
                   "text-[10px] min-w-[16px] text-center tabular-nums",
-                  centerMode === "tasks" && !selectedProjectId && filter === f.key ? "text-accent-primary" : "text-tx-tertiary"
+                  centerMode === "tasks" && !selectedProjectId && !assignedToMeOnly && filter === f.key ? "text-accent-primary" : "text-tx-tertiary"
                 )}>
                   {filterCount(f.key)}
                 </span>
@@ -1645,9 +1663,25 @@ export default function TaskCenter() {
               )}
             </React.Fragment>
           ))}
+          {getCurrentWorkspace() !== "personal" && (
+            <button
+              type="button"
+              aria-pressed={centerMode === "tasks" && assignedToMeOnly && !selectedProjectId}
+              onClick={toggleAssignedToMe}
+              className={cn(
+                "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors shrink-0",
+                centerMode === "tasks" && assignedToMeOnly && !selectedProjectId
+                  ? "bg-sky-500/15 text-sky-600 dark:text-sky-300"
+                  : "text-tx-secondary bg-app-hover/60 active:bg-app-active",
+              )}
+            >
+              <CheckCircle2 size={14} />
+              {t("editorTaskAudit.taskCenterImpl1")}
+            </button>
+          )}
           <button
             style={{ display: isTaskCenterModuleVisible("my-day", userPrefs.hiddenTaskCenterModules) ? undefined : "none" }}
-            onClick={() => { setCenterMode("my-day"); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
+            onClick={() => { setCenterMode("my-day"); setAssignedToMeOnly(false); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
             className={cn(
               "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
               centerMode === "my-day" ? "bg-orange-500/15 text-orange-600" : "bg-app-hover/60 text-tx-secondary active:bg-app-active",
@@ -1657,7 +1691,7 @@ export default function TaskCenter() {
           </button>
           <button
             style={{ display: isTaskCenterModuleVisible("planner", userPrefs.hiddenTaskCenterModules) ? undefined : "none" }}
-            onClick={() => { setCenterMode("planner"); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
+            onClick={() => { setCenterMode("planner"); setAssignedToMeOnly(false); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
             className={cn(
               "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
               centerMode === "planner" ? "bg-cyan-500/15 text-cyan-600" : "bg-app-hover/60 text-tx-secondary active:bg-app-active",
@@ -1667,7 +1701,7 @@ export default function TaskCenter() {
           </button>
           <button
             style={{ display: isTaskCenterModuleVisible("habits", userPrefs.hiddenTaskCenterModules) ? undefined : "none" }}
-            onClick={() => { setCenterMode("habits"); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
+            onClick={() => { setCenterMode("habits"); setAssignedToMeOnly(false); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
             className={cn(
               "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors shrink-0",
               centerMode === "habits" ? "bg-fuchsia-500/15 text-fuchsia-600" : "text-tx-secondary bg-app-hover/60 active:bg-app-active"
@@ -1684,7 +1718,7 @@ export default function TaskCenter() {
           </button>
           <button
             style={{ display: isTaskCenterModuleVisible("stats", userPrefs.hiddenTaskCenterModules) ? undefined : "none" }}
-            onClick={() => { setCenterMode("stats"); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
+            onClick={() => { setCenterMode("stats"); setAssignedToMeOnly(false); setSelectedTaskId(null); setSearchQuery(""); setSelectedProjectId(null); }}
             className={cn(
               "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors shrink-0",
               centerMode === "stats" ? "bg-teal-500/15 text-teal-600" : "text-tx-secondary bg-app-hover/60 active:bg-app-active"
@@ -1732,13 +1766,19 @@ export default function TaskCenter() {
             <div className="flex min-w-0 shrink items-center gap-2.5">
               {(!selectMode || toolbarWidth >= 520) && (
                 <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500/20 via-indigo-400/18 to-violet-500/20 text-sky-600 ring-1 ring-sky-500/20 dark:text-sky-300 [&_svg]:h-3.5 [&_svg]:w-3.5">
-                  {selectedProjectId ? <FolderOpen size={14} /> : (FILTERS.find((f) => f.key === filter)?.icon || <Inbox size={14} />)}
+                  {selectedProjectId
+                    ? <FolderOpen size={14} />
+                    : assignedToMeOnly
+                      ? <CheckCircle2 size={14} />
+                      : (FILTERS.find((f) => f.key === filter)?.icon || <Inbox size={14} />)}
                 </span>
               )}
               <h1 className="truncate text-base font-bold tracking-tight text-tx-primary">
                 {selectedProjectId
                   ? projects.find((p) => p.id === selectedProjectId)?.name || t("tasks.allTasks")
-                  : FILTERS.find((f) => f.key === filter)?.label || t("tasks.allTasks")}
+                  : assignedToMeOnly
+                    ? t("editorTaskAudit.taskCenterImpl1")
+                    : FILTERS.find((f) => f.key === filter)?.label || t("tasks.allTasks")}
               </h1>
               {toolbarWidth >= 520 && (
                 <span className="inline-flex shrink-0 items-center rounded-full border border-sky-500/20 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium tabular-nums text-sky-700 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300">

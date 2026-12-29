@@ -395,14 +395,37 @@ public class MediaStoreSavePlugin extends Plugin {
         output.flush();
     }
 
+    static boolean isNoSpaceError(Throwable error) {
+        String message = error == null ? "" : String.valueOf(error.getMessage());
+        return message.contains("ENOSPC") || message.contains("No space left");
+    }
+
     private void rejectFileError(PluginCall call, Exception error) {
-        String message = String.valueOf(error.getMessage());
         if (error instanceof ActivityNotFoundException) call.reject(getContext().getString(R.string.media_no_app), "NO_APP");
-        else if (message.contains("ENOSPC") || message.contains("No space left")) call.reject(getContext().getString(R.string.media_no_space), "NO_SPACE");
+        else if (isNoSpaceError(error)) call.reject(getContext().getString(R.string.media_no_space), "NO_SPACE");
         else call.reject(getContext().getString(R.string.media_file_failed, error.getClass().getSimpleName()), "FILE_FAILED");
     }
 
-    /** 从路径流式复制到「下载/Nowen Note」；安卓 9 及以下改用系统的保存窗口。 */
+    private void launchCreateDocumentForDownload(PluginCall call, String fileName, String mimeType, Exception fallbackReason) {
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            rejectFileError(call, fallbackReason != null ? fallbackReason : new IOException("Activity is not available"));
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            try {
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType(mimeType);
+                intent.putExtra(Intent.EXTRA_TITLE, fileName);
+                startActivityForResult(call, intent, "saveToDownloadsResult");
+            } catch (Exception pickerError) {
+                rejectFileError(call, fallbackReason != null ? fallbackReason : pickerError);
+            }
+        });
+    }
+
+    /** 从路径流式复制到「下载/Nowen Note」；安卓 9 及以下或下载目录被系统拒绝时改用系统的保存窗口。 */
     @PluginMethod
     public void saveToDownloads(PluginCall call) {
         String fileName = AttachmentFileName.sanitize(call.getString("displayName"));
@@ -410,11 +433,7 @@ public class MediaStoreSavePlugin extends Plugin {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             try {
                 resolveOwnFile(call);
-                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType(mimeType);
-                intent.putExtra(Intent.EXTRA_TITLE, fileName);
-                startActivityForResult(call, intent, "saveToDownloadsResult");
+                launchCreateDocumentForDownload(call, fileName, mimeType, null);
             } catch (Exception error) {
                 rejectFileError(call, error);
             }
@@ -422,9 +441,15 @@ public class MediaStoreSavePlugin extends Plugin {
         }
         FILE_EXECUTOR.execute(() -> {
             ContentResolver resolver = getContext().getContentResolver();
+            File source;
+            try {
+                source = resolveOwnFile(call);
+            } catch (Exception error) {
+                rejectFileError(call, error);
+                return;
+            }
             Uri uri = null;
             try {
-                File source = resolveOwnFile(call);
                 String folder = Environment.DIRECTORY_DOWNLOADS + "/Nowen Note";
                 forgetMissingFiles(MediaStore.Downloads.EXTERNAL_CONTENT_URI, folder, fileName);
                 ContentValues values = new ContentValues();
@@ -446,7 +471,11 @@ public class MediaStoreSavePlugin extends Plugin {
                 if (uri != null) {
                     try { resolver.delete(uri, null, null); } catch (Exception ignored) {}
                 }
-                rejectFileError(call, error);
+                if (isNoSpaceError(error)) {
+                    rejectFileError(call, error);
+                    return;
+                }
+                launchCreateDocumentForDownload(call, fileName, mimeType, error);
             }
         });
     }

@@ -14,7 +14,31 @@ import {
   redactClientLogText,
 } from "@/lib/clientErrorLog";
 import { logsApi } from "@/lib/logsApi";
+import { toast } from "@/lib/toast";
+import { AndroidSaveError } from "@/lib/androidFileActions";
 import LogsSettingsPanel from "../LogsSettingsPanel";
+
+const exportMocks = vi.hoisted(() => ({
+  androidRuntime: false,
+  canUseAndroidFiles: false,
+  saveGeneratedFile: vi.fn(),
+  fsWriteFile: vi.fn(),
+}));
+
+vi.mock("@/lib/generatedFileDownload", () => ({
+  saveGeneratedFile: exportMocks.saveGeneratedFile,
+}));
+
+vi.mock("@/lib/androidFileActions", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/androidFileActions")>(),
+  canUseAndroidFiles: () => exportMocks.canUseAndroidFiles,
+}));
+
+vi.mock("@capacitor/filesystem", () => ({
+  Directory: { Documents: "DOCUMENTS", Cache: "CACHE" },
+  Encoding: { UTF8: "utf8" },
+  Filesystem: { writeFile: exportMocks.fsWriteFile },
+}));
 
 function lookupLogKey(key: string, opts?: Record<string, unknown>): string {
   const value = key
@@ -38,7 +62,7 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("@/lib/mobileLocalMode", () => ({
   isMobileLocalMode: () => false,
-  isAndroidNativeRuntime: () => false,
+  isAndroidNativeRuntime: () => exportMocks.androidRuntime,
 }));
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -157,6 +181,10 @@ describe("LogsSettingsPanel playful UI, grouping, friendly copy, and role contro
     vi.stubGlobal("__APP_VERSION__", "1.7.0");
     localStorage.clear();
     _resetClientErrorLogsForTests();
+    exportMocks.androidRuntime = false;
+    exportMocks.canUseAndroidFiles = false;
+    exportMocks.saveGeneratedFile.mockReset().mockResolvedValue(true);
+    exportMocks.fsWriteFile.mockReset().mockResolvedValue({ uri: "" });
 
     vi.spyOn(logsApi, "getStats").mockResolvedValue({
       scope: "mine",
@@ -438,6 +466,82 @@ describe("LogsSettingsPanel playful UI, grouping, friendly copy, and role contro
           dateTo: "2026-12-28T10:00:30.000Z",
         }),
       );
+    });
+  });
+
+  it("exports diagnostic bundle via saveGeneratedFile instead of Directory.Documents, and never reports success on Android failure or cancel", async () => {
+    exportMocks.androidRuntime = true;
+    exportMocks.canUseAndroidFiles = true;
+    vi.spyOn(logsApi, "exportBundle").mockResolvedValue({
+      exportedAt: "2026-12-29T00:00:00.000Z",
+      scope: "mine",
+      stats: {
+        scope: "mine",
+        canViewAll: false,
+        operations: { total: 1, todayCount: 1, byCategory: [], byLevel: [] },
+        errors: { total: 1, todayCount: 1, todaySevereCount: 1, byLevel: [], bySource: [] },
+      },
+      errors: [],
+      operations: [],
+    });
+    const successToast = vi.spyOn(toast, "success");
+    const errorToast = vi.spyOn(toast, "error");
+
+    await act(async () => {
+      root.render(<LogsSettingsPanel isAdmin={false} />);
+    });
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain("Database busy");
+    });
+
+    const clickExport = async () => {
+      const btn = Array.from(host.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("导出诊断包"),
+      )!;
+      await act(async () => {
+        btn.click();
+      });
+    };
+
+    // 1. 安卓正常导出：走统一的 saveGeneratedFile（MediaStore/SAF），不直写受限的 Directory.Documents，也不重复弹成功提示
+    await clickExport();
+    await vi.waitFor(() => {
+      expect(exportMocks.saveGeneratedFile).toHaveBeenCalledTimes(1);
+    });
+    expect(exportMocks.fsWriteFile).not.toHaveBeenCalled();
+    const [blob, filename] = exportMocks.saveGeneratedFile.mock.calls[0] as [Blob, string];
+    expect(blob).toBeInstanceOf(Blob);
+    expect(filename).toMatch(/^nowen-logs-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.json$/);
+    expect(successToast).not.toHaveBeenCalled();
+    expect(errorToast).not.toHaveBeenCalled();
+
+    // 2. 用户取消保存面板：不提示导出成功，也不报失败
+    exportMocks.saveGeneratedFile.mockResolvedValueOnce("canceled");
+    await clickExport();
+    await vi.waitFor(() => {
+      expect(exportMocks.saveGeneratedFile).toHaveBeenCalledTimes(2);
+    });
+    expect(successToast).not.toHaveBeenCalled();
+    expect(errorToast).not.toHaveBeenCalled();
+
+    // 3. 安卓保存失败：只提示失败原因，绝不误报“脱敏诊断日志包已导出”
+    exportMocks.saveGeneratedFile.mockRejectedValueOnce(
+      new AndroidSaveError("文件处理失败，请重试", "FAILED"),
+    );
+    await clickExport();
+    await vi.waitFor(() => {
+      expect(errorToast).toHaveBeenCalledTimes(1);
+    });
+    expect(errorToast.mock.calls[0][0]).toContain("文件处理失败，请重试");
+    expect(successToast).not.toHaveBeenCalled();
+
+    // 4. Web/桌面导出：保留成功提示
+    exportMocks.androidRuntime = false;
+    exportMocks.canUseAndroidFiles = false;
+    exportMocks.saveGeneratedFile.mockResolvedValueOnce(true);
+    await clickExport();
+    await vi.waitFor(() => {
+      expect(successToast).toHaveBeenCalledWith("脱敏诊断日志包已导出");
     });
   });
 });

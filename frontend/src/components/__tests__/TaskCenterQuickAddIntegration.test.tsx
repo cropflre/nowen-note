@@ -1259,4 +1259,61 @@ describe("TaskCenter quick-add integration", () => {
         });
     });
 
+    describe("assigned to me view", () => {
+        it("updates sidebar active state, toolbar header, and task requests cleanly for assigned-to-me and project switching", async () => {
+            apiMocks.currentWorkspace = "ws-team";
+            const project = { id: "proj-1", name: "cardputerZero", color: "#3b82f6", taskCount: 2, completedCount: 0, progress: 0 };
+            apiMocks.getTaskProjects.mockResolvedValue([project]);
+            const myTask = makeTask({ id: "t-mine", workspaceId: "ws-team", title: "指派给我的任务", assigneeId: "user-1", assigneeName: "alice" });
+            const otherTask = makeTask({ id: "t-other", workspaceId: "ws-team", title: "别人的任务", assigneeId: "user-2", assigneeName: "bob" });
+            apiMocks.getTasks.mockImplementation(async (_filter?: string, _noteId?: string, projectId?: string, assigneeId?: string) => {
+                if (assigneeId === "me") return [myTask];
+                if (projectId === project.id) return [otherTask];
+                return [myTask, otherTask];
+            });
+
+            await renderTaskCenter(root);
+            expect(host.querySelectorAll("[data-task-context-id]")).toHaveLength(2);
+            expect(host.querySelector("[data-task-toolbar] h1")?.textContent).toBe("tasks.allTasks");
+
+            const desktopNav = host.querySelector<HTMLElement>("nav")!;
+            const allTasksBtn = Array.from(desktopNav.querySelectorAll<HTMLButtonElement>("button"))
+                .find((b) => b.textContent?.includes("tasks.allTasks"))!;
+            const assignedButtons = Array.from(host.querySelectorAll<HTMLButtonElement>("button"))
+                .filter((b) => b.textContent?.includes("editorTaskAudit.taskCenterImpl1"));
+            // Both desktop sidebar and mobile filter bar should expose the assigned-to-me entry
+            expect(assignedButtons.length).toBeGreaterThanOrEqual(2);
+            const desktopAssignedBtn = Array.from(desktopNav.querySelectorAll<HTMLButtonElement>("button"))
+                .find((b) => b.textContent?.includes("editorTaskAudit.taskCenterImpl1"))!;
+
+            await act(async () => { desktopAssignedBtn.click(); await flush(); });
+
+            expect(apiMocks.getTasks).toHaveBeenLastCalledWith("all", undefined, undefined, "me");
+            expect(host.querySelectorAll("[data-task-context-id]")).toHaveLength(1);
+            expect(host.querySelector('[data-task-context-id="t-mine"]')).not.toBeNull();
+            expect(desktopAssignedBtn.getAttribute("aria-pressed")).toBe("true");
+            expect(allTasksBtn.className).not.toContain("text-accent-primary");
+            expect(host.querySelector("[data-task-toolbar] h1")?.textContent).toBe("editorTaskAudit.taskCenterImpl1");
+
+            // Switching from assigned-to-me to a desktop project clears assignedToMeOnly
+            const projectBtn = Array.from(desktopNav.querySelectorAll<HTMLButtonElement>("button"))
+                .find((b) => b.textContent?.includes("cardputerZero"))!;
+            await act(async () => { projectBtn.click(); await flush(); });
+
+            expect(apiMocks.getTasks).toHaveBeenLastCalledWith("all", undefined, project.id, undefined);
+            expect(desktopAssignedBtn.getAttribute("aria-pressed")).toBe("false");
+            expect(host.querySelector("[data-task-toolbar] h1")?.textContent).toBe("cardputerZero");
+
+            // Switching to another centerMode (e.g. habits) and then clicking assigned-to-me activates it cleanly
+            await act(async () => { desktopAssignedBtn.click(); await flush(); });
+            expect(desktopAssignedBtn.getAttribute("aria-pressed")).toBe("true");
+            const habitsBtn = Array.from(desktopNav.querySelectorAll<HTMLButtonElement>("button"))
+                .find((b) => b.textContent?.includes("habits.title"))!;
+            await act(async () => { habitsBtn.click(); await flush(); });
+            await act(async () => { desktopAssignedBtn.click(); await flush(); });
+            expect(desktopAssignedBtn.getAttribute("aria-pressed")).toBe("true");
+            expect(host.querySelector("[data-task-toolbar] h1")?.textContent).toBe("editorTaskAudit.taskCenterImpl1");
+        });
+    });
+
 });

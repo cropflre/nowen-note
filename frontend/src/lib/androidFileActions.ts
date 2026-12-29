@@ -24,7 +24,15 @@ export interface AndroidFileRequest {
   onProgress?: (loaded: number, total: number) => void;
 }
 
-interface PreparedFile { path: string; size: number; filename: string; mimeType: string; dispose: () => Promise<void> }
+interface PreparedFile {
+  path: string;
+  size: number;
+  filename: string;
+  mimeType: string;
+  dispose: () => Promise<void>;
+  /** 页面内生成的 Blob 直接保留，退回旧安装包或系统保存面板时无需经 WebView fetch 重读。 */
+  blob?: Blob;
+}
 
 const CHUNK_BYTES = 1024 * 1024;
 /** 旧安装包只能把整个文件转成 base64 交给系统，再大就可能内存不足。 */
@@ -160,7 +168,7 @@ async function fetchFromServer(url: string, request: AndroidFileRequest): Promis
 }
 
 async function prepareBlob(blob: Blob, filename: string, mimeType: string): Promise<PreparedFile> {
-  return { ...await writeTemporary(blob), size: blob.size, filename, mimeType: plainMimeType(mimeType || blob.type) };
+  return { ...await writeTemporary(blob), size: blob.size, filename, mimeType: plainMimeType(mimeType || blob.type), blob };
 }
 
 async function prepare(request: AndroidFileRequest, content?: Promise<Blob>): Promise<PreparedFile> {
@@ -190,29 +198,82 @@ function report(error: unknown, retrySave?: () => void): void {
 }
 
 async function saveWithOldInstaller(file: PreparedFile): Promise<{ canceled?: boolean; uri: string; displayName?: string }> {
-  const blob = await fetch(Capacitor.convertFileSrc(`file://${file.path}`)).then((response) => response.blob());
+  const blob = file.blob ?? await fetch(Capacitor.convertFileSrc(`file://${file.path}`)).then((response) => response.blob());
   if (blob.size > LEGACY_SAVE_LIMIT) throw new FileActionError("UPDATE_REQUIRED");
   return saveBlobToSystemFile({ blob, fileName: file.filename, mimeType: file.mimeType || "application/octet-stream" });
+}
+
+function notifySaved(saved: { uri: string; mimeType?: string }, fallbackMimeType: string): void {
+  toast.success(i18n.t("androidFiles.saved"), 5000, {
+    label: i18n.t("androidFiles.open"),
+    onClick: () => {
+      void plugin.openUri({ uri: saved.uri, mimeType: saved.mimeType || fallbackMimeType || "*/*" }).catch(() => report(new FileActionError("NO_APP")));
+    },
+  });
+}
+
+async function fallbackToSystemPicker(
+  blob: Blob,
+  fileName: string,
+  mimeType: string,
+  originalError: unknown,
+): Promise<{ canceled?: boolean; uri: string; displayName?: string }> {
+  if (isDeviceStorageFull(originalError) || blob.size > LEGACY_SAVE_LIMIT) throw originalError;
+  try {
+    const fallback = await saveBlobToSystemFile({
+      blob,
+      fileName,
+      mimeType: mimeType || "application/octet-stream",
+    });
+    if (fallback && (fallback.canceled || fallback.uri)) return fallback;
+  } catch (fallbackError) {
+    if (isDeviceStorageFull(fallbackError)) throw fallbackError;
+  }
+  throw originalError;
 }
 
 /** 用户取消时返回 false，失败时抛错。 */
 async function store(request: AndroidFileRequest, content?: Promise<Blob>): Promise<boolean> {
   let file: PreparedFile | null = null;
   try {
-    file = await prepare(request, content);
+    if (content) {
+      const resolvedBlob = await content;
+      const filename = request.filename || "download";
+      const mimeType = plainMimeType(request.mimeType || resolvedBlob.type);
+      try {
+        file = await prepareBlob(resolvedBlob, filename, mimeType);
+      } catch (error) {
+        const fallback = await fallbackToSystemPicker(resolvedBlob, filename, mimeType, error);
+        if (fallback.canceled) return false;
+        notifySaved(fallback, mimeType);
+        return true;
+      }
+    } else {
+      file = await prepare(request);
+    }
     const { path, filename: displayName, mimeType } = file;
-    const result = await plugin.saveToDownloads({ path, displayName, mimeType }).catch((error) => {
-      if (!notImplemented(error)) throw error;
-      // 热更新的新页面可能跑在没有这个方法的旧安装包上。
-      if (file!.size > LEGACY_SAVE_LIMIT) throw new FileActionError("UPDATE_REQUIRED");
-      return saveWithOldInstaller(file!);
+    const result = await plugin.saveToDownloads({ path, displayName, mimeType }).catch(async (error) => {
+      if (isDeviceStorageFull(error)) throw error;
+      if (notImplemented(error)) {
+        // 热更新的新页面可能跑在没有这个方法的旧安装包上。
+        if (file!.size > LEGACY_SAVE_LIMIT) throw new FileActionError("UPDATE_REQUIRED");
+        return saveWithOldInstaller(file!);
+      }
+      // 定制 ROM 的 MediaStore.Downloads 拒绝写入（或旧安装包尚无原生 SAF 回退）时，
+      // 10 MB 以内直接退回系统保存面板（ACTION_CREATE_DOCUMENT），避免直接报错。
+      const canFallback = file!.blob ? file!.blob.size <= LEGACY_SAVE_LIMIT : file!.size > 0 && file!.size <= LEGACY_SAVE_LIMIT;
+      if (canFallback) {
+        try {
+          const fallback = await saveWithOldInstaller(file!);
+          if (fallback && (fallback.canceled || fallback.uri)) return fallback;
+        } catch (fallbackError) {
+          if (isDeviceStorageFull(fallbackError)) throw fallbackError;
+        }
+      }
+      throw error;
     });
     if (result.canceled) return false;
-    const saved = result as { uri: string; mimeType?: string };
-    toast.success(i18n.t("androidFiles.saved"), 5000, {
-      label: i18n.t("androidFiles.open"),
-      onClick: () => { void plugin.openUri({ uri: saved.uri, mimeType: saved.mimeType || mimeType || "*/*" }).catch(() => report(new FileActionError("NO_APP"))); },
-    });
+    notifySaved(result as { uri: string; mimeType?: string }, mimeType);
     return true;
   } finally { await file?.dispose(); }
 }

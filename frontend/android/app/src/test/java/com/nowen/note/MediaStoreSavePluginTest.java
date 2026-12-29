@@ -26,4 +26,12 @@ public class MediaStoreSavePluginTest {
     assertFalse(MediaStoreSavePlugin.isSameOrNumbered("笔记 (终稿)2.pdf", "笔记 (终稿).pdf"));
     assertFalse(MediaStoreSavePlugin.isSameOrNumbered(null, "笔记.pdf"));
   }
+
+  @Test
+  public void detectsStorageFullErrorsForDirectReporting() {
+    assertTrue(MediaStoreSavePlugin.isNoSpaceError(new java.io.IOException("write failed: ENOSPC (No space left on device)")));
+    assertTrue(MediaStoreSavePlugin.isNoSpaceError(new java.io.IOException("No space left")));
+    assertFalse(MediaStoreSavePlugin.isNoSpaceError(new SecurityException("Permission denial")));
+    assertFalse(MediaStoreSavePlugin.isNoSpaceError(null));
+  }
 }

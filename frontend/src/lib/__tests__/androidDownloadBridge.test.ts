@@ -5,14 +5,18 @@ import { resolve } from "node:path";
 const ID = "11111111-2222-4333-8444-555555555555";
 const LOCAL = `https://localhost/_capacitor_file_/data/user/0/com.nowen.note/files/attachments/0123456789abcdef/${ID}`;
 const mocks = vi.hoisted(() => ({
-  android: true, writes: [] as Array<{ path: string; data: string }>, deleted: [] as string[],
+  android: true, writes: [] as Array<{ path: string; data: string }>, deleted: [] as string[], writeError: null as Error | null,
   save: vi.fn(), open: vi.fn(), share: vi.fn(), openUri: vi.fn(), legacySave: vi.fn(), prepare: vi.fn(), staged: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }, getFile: vi.fn(),
 }));
 vi.mock("@capacitor/filesystem", () => ({
   Directory: { Cache: "CACHE" },
   Filesystem: {
-    writeFile: async (options: { path: string; data: string }) => { mocks.writes.push(options); return { uri: "" }; },
+    writeFile: async (options: { path: string; data: string }) => {
+      if (mocks.writeError) throw mocks.writeError;
+      mocks.writes.push(options);
+      return { uri: "" };
+    },
     appendFile: async (options: { path: string; data: string }) => { mocks.writes.push(options); },
     getUri: async ({ path }: { path: string }) => ({ uri: `file:///data/user/0/com.nowen.note/cache/${path}` }),
     deleteFile: async ({ path }: { path: string }) => { mocks.deleted.push(path); },
@@ -51,7 +55,7 @@ beforeEach(async () => {
   HTMLAnchorElement.prototype.click = originalClick;
   delete (HTMLAnchorElement.prototype as Partial<HTMLAnchorElement>).dispatchEvent;
   document.body.innerHTML = "";
-  mocks.android = true; mocks.writes.length = 0; mocks.deleted.length = 0;
+  mocks.android = true; mocks.writes.length = 0; mocks.deleted.length = 0; mocks.writeError = null;
   for (const mock of [mocks.save, mocks.open, mocks.share, mocks.openUri, mocks.legacySave, mocks.prepare, mocks.staged, mocks.getFile, localReads, ...Object.values(mocks.toast)]) mock.mockReset();
   mocks.save.mockResolvedValue({ success: true, canceled: false, uri: "content://downloads/1", mimeType: "application/zip" });
   mocks.openUri.mockResolvedValue({ success: true });
@@ -218,19 +222,51 @@ describe("安卓下载接管", () => {
     action.onClick();
     await vi.waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
   });
+
+  it("下载目录写入被系统拒绝或缓存写入异常时，小文件直接用内存内容退回系统保存面板", async () => {
+    const { saveGeneratedAndroidFile } = await import("../androidFileActions");
+    const logBlob = new Blob(['{"format":"nowen-diagnostic-bundle"}'], { type: "application/json;charset=utf-8" });
+
+    // 1. MediaStore.Downloads 抛出非空间不足异常（如定制 ROM 拒绝写入），直接复用内存 Blob 走 SAF，不回读 WebView fetch
+    mocks.save.mockRejectedValueOnce(Object.assign(new Error("File operation failed: SecurityException"), { code: "FILE_FAILED" }));
+    mocks.legacySave.mockResolvedValueOnce({ success: true, canceled: false, uri: "content://documents/logs-1" });
+    await expect(saveGeneratedAndroidFile(logBlob, "nowen-logs.json", "application/json")).resolves.toBe(true);
+    expect(mocks.legacySave).toHaveBeenCalledWith({ blob: logBlob, fileName: "nowen-logs.json", mimeType: "application/json" });
+    expect(localReads).not.toHaveBeenCalled();
+
+    // 2. 回退到系统保存面板后用户取消：返回 false，不误报成功
+    mocks.save.mockRejectedValueOnce(Object.assign(new Error("File operation failed: IOException"), { code: "FILE_FAILED" }));
+    mocks.legacySave.mockResolvedValueOnce({ success: false, canceled: true, uri: "" });
+    mocks.toast.success.mockClear();
+    await expect(saveGeneratedAndroidFile(logBlob, "nowen-logs.json", "application/json")).resolves.toBe(false);
+    expect(mocks.toast.success).not.toHaveBeenCalled();
+
+    // 3. 临时缓存文件写入异常时，同样直接用内存 Blob 退回系统保存面板
+    mocks.writeError = new Error("Cache write failed");
+    mocks.legacySave.mockResolvedValueOnce({ success: true, canceled: false, uri: "content://documents/logs-2" });
+    await expect(saveGeneratedAndroidFile(logBlob, "nowen-logs.json", "application/json")).resolves.toBe(true);
+    expect(mocks.legacySave).toHaveBeenCalledTimes(3);
+
+    // 4. 若系统保存面板也失败，抛出本地化失败原因
+    mocks.writeError = null;
+    mocks.save.mockRejectedValueOnce(Object.assign(new Error("File operation failed: IOException"), { code: "FILE_FAILED" }));
+    mocks.legacySave.mockRejectedValueOnce(new Error("picker unavailable"));
+    await expect(saveGeneratedAndroidFile(logBlob, "nowen-logs.json", "application/json")).rejects.toThrow("androidFiles.FAILED");
+  });
 });
 
 describe("安卓原生代码约定", () => {
   const read = (path: string) => readFileSync(resolve(process.cwd(), "android/app/src/main", path), "utf8");
   const plugin = read("java/com/nowen/note/MediaStoreSavePlugin.java");
 
-  it("只接受应用自己目录里的文件，并走不需要权限的下载目录", () => {
+  it("只接受应用自己目录里的文件，并走不需要权限的下载目录；下载目录被拒时可回退系统保存面板", () => {
     expect(plugin).toContain("getCanonicalFile()");
     expect(plugin).toMatch(/startsWith\(files\)[^;]*startsWith\(cache\)/);
     for (const method of ["saveToDownloads", "openPath", "sharePath"]) expect(plugin).toMatch(new RegExp(`@PluginMethod\\s+public void ${method}\\(`));
     expect(plugin).toContain("MediaStore.Downloads.EXTERNAL_CONTENT_URI");
     expect(plugin).toContain("IS_PENDING, 1");
     expect(plugin).toContain("AttachmentFileName.sanitize");
+    expect(plugin).toContain("launchCreateDocumentForDownload");
   });
 
   it("声明了要调用相机应用，但没有声明相机权限", () => {
