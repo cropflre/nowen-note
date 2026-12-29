@@ -1,4 +1,5 @@
-import { recordClientError } from "./clientErrorLog";
+import { recordBreadcrumb } from "./clientBreadcrumbs";
+import { isSuppressedProbeError, recordClientError } from "./clientErrorLog";
 
 /**
  * Backwards-compatible interpretation of error responses from the backend.
@@ -37,20 +38,31 @@ export function createHttpRequestError(response: Response, payload: unknown, fal
     error.manifest = record.manifest as Record<string, unknown>;
   }
   const route = response.url ? safeDiagnosticRequestTarget(response.url) : "";
-  recordClientError({
-    level: response.status >= 500 ? "error" : "warn",
-    source: "api_error",
-    module: "api",
-    message: error.message,
-    requestId: error.requestId,
-    httpStatus: response.status,
-    route,
-    errorCode: error.code,
-    details: {
-      retryable: error.retryable,
-      ...(record?.details && typeof record.details === "object" ? { details: record.details } : {}),
-    },
-  });
+  if (!isSuppressedProbeError(error.code, response.status)) {
+    recordBreadcrumb({
+      type: "api",
+      message: `HTTP ${response.status} ${route || "(unknown)"}`,
+      data: {
+        status: response.status,
+        ...(error.code ? { code: error.code } : {}),
+        ...(error.requestId ? { requestId: error.requestId } : {}),
+      },
+    });
+    recordClientError({
+      level: response.status >= 500 ? "error" : "warn",
+      source: "api_error",
+      module: "api",
+      message: error.message,
+      requestId: error.requestId,
+      httpStatus: response.status,
+      route,
+      errorCode: error.code,
+      details: {
+        retryable: error.retryable,
+        ...(record?.details && typeof record.details === "object" ? { details: record.details } : {}),
+      },
+    });
+  }
   return error;
 }
 

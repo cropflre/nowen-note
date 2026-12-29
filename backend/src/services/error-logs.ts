@@ -32,6 +32,9 @@ export interface ErrorLogEntry {
   errorCode: string;
   message: string;
   details: string;
+  fingerprint: string;
+  occurrenceCount: number;
+  lastSeenAt: string;
   createdAt: string;
 }
 
@@ -68,6 +71,7 @@ const MAX_RETAINED_ROWS = 10_000;
 const PRUNE_EVERY_N_WRITES = 200;
 const CONSOLE_DEDUP_WINDOW_MS = 60_000;
 const CONSOLE_DEDUP_MAX_PER_WINDOW = 5;
+const FINGERPRINT_MERGE_WINDOW_MS = 5 * 60_000;
 
 let tablesReady = false;
 let writesSincePrune = 0;
@@ -75,6 +79,38 @@ let consoleCaptureInstalled = false;
 let isCapturingConsole = false;
 
 const consoleRateMap = new Map<string, { count: number; resetAt: number }>();
+
+const UUID_NORMALIZE_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const LONG_HEX_OR_NUM_PATTERN = /\b(?:0x[0-9a-f]{6,}|[0-9]{5,})\b/gi;
+
+export function computeErrorLogFingerprint(input: {
+  userId: string;
+  level: ErrorLogLevel;
+  source: ErrorLogSource;
+  errorCode: string;
+  method: string;
+  route: string;
+  httpStatus: number;
+  message: string;
+}): string {
+  const normalizedMsg = input.message
+    .replace(UUID_NORMALIZE_PATTERN, "<id>")
+    .replace(LONG_HEX_OR_NUM_PATTERN, "<num>")
+    .trim()
+    .slice(0, 180)
+    .toLowerCase();
+  const rawKey = [
+    input.userId,
+    input.level,
+    input.source,
+    input.errorCode,
+    input.method,
+    input.route,
+    String(input.httpStatus || 0),
+    normalizedMsg,
+  ].join("|");
+  return crypto.createHash("sha256").update(rawKey).digest("hex").slice(0, 16);
+}
 
 export function initErrorLogTables(): void {
   const db = getDb();
@@ -92,6 +128,9 @@ export function initErrorLogTables(): void {
       errorCode TEXT NOT NULL DEFAULT '',
       message TEXT NOT NULL DEFAULT '',
       details TEXT NOT NULL DEFAULT '',
+      fingerprint TEXT NOT NULL DEFAULT '',
+      occurrenceCount INTEGER NOT NULL DEFAULT 1,
+      lastSeenAt TEXT NOT NULL DEFAULT '',
       createdAt TEXT NOT NULL
     );
 
@@ -101,6 +140,22 @@ export function initErrorLogTables(): void {
     CREATE INDEX IF NOT EXISTS idx_error_logs_time ON error_logs(createdAt DESC);
     CREATE INDEX IF NOT EXISTS idx_error_logs_request ON error_logs(requestId);
   `);
+
+  // Idempotent migration for pre-existing databases created before fingerprint aggregation
+  const columns = new Set(
+    (db.prepare("PRAGMA table_info(error_logs)").all() as Array<{ name: string }>).map((col) => col.name),
+  );
+  if (!columns.has("fingerprint")) {
+    db.exec("ALTER TABLE error_logs ADD COLUMN fingerprint TEXT NOT NULL DEFAULT ''");
+  }
+  if (!columns.has("occurrenceCount")) {
+    db.exec("ALTER TABLE error_logs ADD COLUMN occurrenceCount INTEGER NOT NULL DEFAULT 1");
+  }
+  if (!columns.has("lastSeenAt")) {
+    db.exec("ALTER TABLE error_logs ADD COLUMN lastSeenAt TEXT NOT NULL DEFAULT ''");
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS idx_error_logs_fingerprint ON error_logs(fingerprint, lastSeenAt DESC)");
+
   tablesReady = true;
 }
 
@@ -137,8 +192,8 @@ export function recordErrorLog(input: RecordErrorLogInput): string | null {
   try {
     if (!ensureErrorLogTablesSafe()) return null;
     const db = getDb();
-    const id = crypto.randomUUID();
-    const createdAt = new Date().toISOString();
+    const nowMs = Date.now();
+    const createdAt = new Date(nowMs).toISOString();
     const level: ErrorLogLevel =
       input.level === "warn" || input.level === "fatal" ? input.level : "error";
     const source: ErrorLogSource =
@@ -148,23 +203,70 @@ export function recordErrorLog(input: RecordErrorLogInput): string | null {
     const message = redactLogText(input.message, 1000);
     if (!message) return null;
 
-    db.prepare(`
-      INSERT INTO error_logs (
-        id, userId, level, source, module, requestId, method, route, httpStatus, errorCode, message, details, createdAt
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id,
-      (input.userId || "").slice(0, 128),
+    const userId = (input.userId || "").slice(0, 128);
+    const moduleName = redactLogText(input.module || "", 64);
+    const requestId = redactLogText(input.requestId || "", 64);
+    const method = redactLogText(input.method || "", 16).toUpperCase();
+    const route = redactLogText(input.route || "", 200);
+    const httpStatus = Number.isFinite(input.httpStatus) ? Math.trunc(input.httpStatus!) : 0;
+    const errorCode = redactLogText(input.errorCode || "", 80);
+    const details = redactLogDetails(input.details, 4000);
+
+    const fingerprint = computeErrorLogFingerprint({
+      userId,
       level,
       source,
-      redactLogText(input.module || "", 64),
-      redactLogText(input.requestId || "", 64),
-      redactLogText(input.method || "", 16).toUpperCase(),
-      redactLogText(input.route || "", 200),
-      Number.isFinite(input.httpStatus) ? Math.trunc(input.httpStatus!) : 0,
-      redactLogText(input.errorCode || "", 80),
+      errorCode,
+      method,
+      route,
+      httpStatus,
       message,
-      redactLogDetails(input.details, 4000),
+    });
+
+    // Aggregate bursts of identical errors within a 5-minute window so spam cannot evict root causes
+    const mergeSince = new Date(nowMs - FINGERPRINT_MERGE_WINDOW_MS).toISOString();
+    const existing = db
+      .prepare(`
+        SELECT id FROM error_logs
+        WHERE fingerprint = ?
+          AND COALESCE(NULLIF(lastSeenAt, ''), createdAt) >= ?
+        ORDER BY COALESCE(NULLIF(lastSeenAt, ''), createdAt) DESC
+        LIMIT 1
+      `)
+      .get(fingerprint, mergeSince) as { id: string } | undefined;
+
+    if (existing) {
+      db.prepare(`
+        UPDATE error_logs
+        SET occurrenceCount = COALESCE(occurrenceCount, 1) + 1,
+            lastSeenAt = ?,
+            requestId = CASE WHEN ? != '' THEN ? ELSE requestId END,
+            details = CASE WHEN ? != '' THEN ? ELSE details END
+        WHERE id = ?
+      `).run(createdAt, requestId, requestId, details, details, existing.id);
+      return existing.id;
+    }
+
+    const id = crypto.randomUUID();
+    db.prepare(`
+      INSERT INTO error_logs (
+        id, userId, level, source, module, requestId, method, route, httpStatus, errorCode, message, details, fingerprint, occurrenceCount, lastSeenAt, createdAt
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+    `).run(
+      id,
+      userId,
+      level,
+      source,
+      moduleName,
+      requestId,
+      method,
+      route,
+      httpStatus,
+      errorCode,
+      message,
+      details,
+      fingerprint,
+      createdAt,
       createdAt,
     );
 
@@ -204,7 +306,7 @@ export function queryErrorLogs(params: QueryErrorLogsParams): { logs: ErrorLogEn
     values.push(params.source);
   }
   if (params.dateFrom) {
-    conditions.push("e.createdAt >= ?");
+    conditions.push("COALESCE(NULLIF(e.lastSeenAt, ''), e.createdAt) >= ?");
     values.push(params.dateFrom);
   }
   if (params.dateTo) {
@@ -214,9 +316,9 @@ export function queryErrorLogs(params: QueryErrorLogsParams): { logs: ErrorLogEn
   if (params.search && params.search.trim()) {
     const like = `%${params.search.trim()}%`;
     conditions.push(
-      "(e.message LIKE ? OR e.route LIKE ? OR e.errorCode LIKE ? OR e.requestId LIKE ? OR e.module LIKE ? OR e.details LIKE ?)",
+      "(e.message LIKE ? OR e.route LIKE ? OR e.errorCode LIKE ? OR e.requestId LIKE ? OR e.module LIKE ? OR e.details LIKE ? OR e.fingerprint LIKE ?)",
     );
-    values.push(like, like, like, like, like, like);
+    values.push(like, like, like, like, like, like, like);
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -236,7 +338,7 @@ export function queryErrorLogs(params: QueryErrorLogsParams): { logs: ErrorLogEn
       FROM error_logs e
       LEFT JOIN users u ON e.userId != '' AND u.id = e.userId
       ${where}
-      ORDER BY e.createdAt DESC
+      ORDER BY COALESCE(NULLIF(e.lastSeenAt, ''), e.createdAt) DESC
       LIMIT ? OFFSET ?
     `)
     .all(...values, limit, offset) as ErrorLogEntry[];
@@ -244,9 +346,15 @@ export function queryErrorLogs(params: QueryErrorLogsParams): { logs: ErrorLogEn
   return { logs, total: totalRow?.count ?? 0 };
 }
 
-export function getErrorLogStats(options?: { userId?: string; excludeServerConsole?: boolean }): {
+export function getErrorLogStats(options?: {
+  userId?: string;
+  excludeServerConsole?: boolean;
+  /** Optional UTC ISO cutoff for the caller's local start-of-day. */
+  todaySince?: string;
+}): {
   total: number;
   todayCount: number;
+  todaySevereCount: number;
   byLevel: Array<{ level: string; count: number }>;
   bySource: Array<{ source: string; count: number }>;
 } {
@@ -268,10 +376,16 @@ export function getErrorLogStats(options?: { userId?: string; excludeServerConso
     db.prepare(`SELECT COUNT(*) as count FROM error_logs ${where}`).get(...values) as { count: number }
   ).count;
 
-  const today = new Date().toISOString().slice(0, 10);
-  const todayWhere = where ? `${where} AND createdAt >= ?` : "WHERE createdAt >= ?";
+  const todayCutoff = options?.todaySince || new Date().toISOString().slice(0, 10);
+  const todayExpr = "COALESCE(NULLIF(lastSeenAt, ''), createdAt) >= ?";
+  const todayWhere = where ? `${where} AND ${todayExpr}` : `WHERE ${todayExpr}`;
   const todayCount = (
-    db.prepare(`SELECT COUNT(*) as count FROM error_logs ${todayWhere}`).get(...values, today) as { count: number }
+    db.prepare(`SELECT COUNT(*) as count FROM error_logs ${todayWhere}`).get(...values, todayCutoff) as { count: number }
+  ).count;
+
+  const todaySevereWhere = `${todayWhere} AND level IN ('error', 'fatal')`;
+  const todaySevereCount = (
+    db.prepare(`SELECT COUNT(*) as count FROM error_logs ${todaySevereWhere}`).get(...values, todayCutoff) as { count: number }
   ).count;
 
   const byLevel = db
@@ -282,7 +396,7 @@ export function getErrorLogStats(options?: { userId?: string; excludeServerConso
     .prepare(`SELECT source, COUNT(*) as count FROM error_logs ${where} GROUP BY source ORDER BY count DESC`)
     .all(...values) as Array<{ source: string; count: number }>;
 
-  return { total, todayCount, byLevel, bySource };
+  return { total, todayCount, todaySevereCount, byLevel, bySource };
 }
 
 export function cleanupErrorLogs(retentionDays: number): number {

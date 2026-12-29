@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MotionGlobalConfig } from "framer-motion";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import zhCNMessages from "@/i18n/locales/zh-CN.json";
+import { clearClientBreadcrumbs, getClientBreadcrumbs, recordBreadcrumb } from "@/lib/clientBreadcrumbs";
 import {
   _resetClientErrorLogsForTests,
   clearClientErrorLogs,
@@ -37,14 +38,16 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("@/lib/mobileLocalMode", () => ({
   isMobileLocalMode: () => false,
+  isAndroidNativeRuntime: () => false,
 }));
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 MotionGlobalConfig.skipAnimations = true;
 
-describe("clientErrorLog redaction and ring buffer", () => {
+describe("clientErrorLog redaction, probe filtering, and ring buffer", () => {
   beforeEach(() => {
     localStorage.clear();
+    clearClientBreadcrumbs();
     _resetClientErrorLogsForTests();
   });
 
@@ -69,14 +72,89 @@ describe("clientErrorLog redaction and ring buffer", () => {
     clearClientErrorLogs();
     expect(getClientErrorLogs()).toEqual([]);
   });
+
+  it("ignores expected capability probes and cleans legacy probe noise on load", () => {
+    const skipped = recordClientError({
+      source: "api_error",
+      httpStatus: 404,
+      errorCode: "SYNC_LOCAL_DESKTOP_ONLY",
+      message: "本机同步设置只在桌面客户端提供",
+    });
+    expect(skipped).toBeNull();
+    expect(getClientErrorLogs()).toEqual([]);
+
+    // Simulate legacy stored noise from an older build
+    localStorage.setItem(
+      "nowen-client-error-logs",
+      JSON.stringify([
+        {
+          id: "legacy-probe",
+          level: "warn",
+          source: "api_error",
+          module: "api",
+          message: "本机同步设置只在桌面客户端提供",
+          details: "",
+          requestId: "",
+          httpStatus: 404,
+          route: "/api/sync/local/settings",
+          errorCode: "SYNC_LOCAL_DESKTOP_ONLY",
+          createdAt: "2026-12-28T07:37:26.000Z",
+        },
+        {
+          id: "real-crash",
+          level: "error",
+          source: "window_error",
+          module: "window",
+          message: "Real client crash",
+          details: "",
+          requestId: "",
+          httpStatus: 0,
+          route: "",
+          errorCode: "",
+          createdAt: "2026-12-28T08:00:00.000Z",
+        },
+      ]),
+    );
+    _resetClientErrorLogsForTests();
+
+    const loaded = getClientErrorLogs();
+    expect(loaded.map((e) => e.id)).toEqual(["real-crash"]);
+  });
+
+  it("sanitizes breadcrumbs and attaches them automatically to severe client errors", () => {
+    recordBreadcrumb({
+      type: "nav",
+      message: "route /share/super-secret-cap?token=abc123",
+    });
+    recordBreadcrumb({
+      type: "api",
+      message: "HTTP 500 /api/notes/12345678-1234-1234-1234-123456789abc",
+    });
+
+    const crumbs = getClientBreadcrumbs();
+    expect(crumbs).toHaveLength(2);
+    expect(crumbs[0].message).not.toContain("super-secret-cap");
+    expect(crumbs[0].message).not.toContain("abc123");
+    expect(crumbs[1].message).toContain("/api/notes/:id");
+
+    const recorded = recordClientError({
+      level: "error",
+      source: "react_boundary",
+      message: "Editor crashed",
+    });
+    expect(recorded).not.toBeNull();
+    expect(recorded!.details).toContain("breadcrumbs");
+    expect(recorded!.details).toContain("clientMeta");
+    expect(recorded!.details).not.toContain("super-secret-cap");
+  });
 });
 
-describe("LogsSettingsPanel UI and role-based controls", () => {
+describe("LogsSettingsPanel playful UI, grouping, friendly copy, and role controls", () => {
   let host: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
-    vi.stubGlobal("__APP_VERSION__", "1.6.3");
+    vi.stubGlobal("__APP_VERSION__", "1.7.0");
     localStorage.clear();
     _resetClientErrorLogsForTests();
 
@@ -84,7 +162,7 @@ describe("LogsSettingsPanel UI and role-based controls", () => {
       scope: "mine",
       canViewAll: false,
       operations: { total: 4, todayCount: 2, byCategory: [], byLevel: [] },
-      errors: { total: 2, todayCount: 1, byLevel: [], bySource: [] },
+      errors: { total: 3, todayCount: 2, todaySevereCount: 1, byLevel: [], bySource: [] },
     });
     vi.spyOn(logsApi, "getErrors").mockResolvedValue({
       logs: [
@@ -103,10 +181,44 @@ describe("LogsSettingsPanel UI and role-based controls", () => {
           errorCode: "SYSTEM_INTERNAL_ERROR",
           message: "Database busy",
           details: '{"durationMs":42}',
-          createdAt: "2026-12-02T10:00:00.000Z",
+          createdAt: "2026-12-28T10:00:00.000Z",
+        },
+        {
+          id: "err-conflict-1",
+          userId: "u1",
+          username: "alice",
+          displayName: "Alice",
+          level: "warn",
+          source: "http",
+          module: "http",
+          requestId: "req-conflict-1",
+          method: "PUT",
+          route: "/api/notes/:id",
+          httpStatus: 409,
+          errorCode: "VERSION_CONFLICT",
+          message: "Version conflict",
+          details: '{"durationMs":15}',
+          createdAt: "2026-12-28T09:50:00.000Z",
+        },
+        {
+          id: "err-conflict-2",
+          userId: "u1",
+          username: "alice",
+          displayName: "Alice",
+          level: "warn",
+          source: "http",
+          module: "http",
+          requestId: "req-conflict-2",
+          method: "PUT",
+          route: "/api/notes/:id",
+          httpStatus: 409,
+          errorCode: "VERSION_CONFLICT",
+          message: "Version conflict",
+          details: '{"durationMs":12}',
+          createdAt: "2026-12-28T09:40:00.000Z",
         },
       ],
-      total: 1,
+      total: 3,
       scope: "mine",
       canViewAll: false,
     });
@@ -125,7 +237,7 @@ describe("LogsSettingsPanel UI and role-based controls", () => {
           details: '{"method":"password"}',
           ip: "127.0.0.1",
           userAgent: "TestAgent",
-          createdAt: "2026-12-02 10:05:00",
+          createdAt: "2026-12-28 10:05:00",
         },
       ],
       total: 1,
@@ -152,7 +264,14 @@ describe("LogsSettingsPanel UI and role-based controls", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders error, operation, and client logs for regular users without admin controls", async () => {
+  it("renders friendly grouped anomalies, blends local client errors, and keeps admin controls hidden for regular users", async () => {
+    // One duplicate api_error matching server requestId (deduped) + one unique window crash (shown)
+    recordClientError({
+      source: "api_error",
+      message: "Database busy",
+      httpStatus: 500,
+      requestId: "req-abc-123",
+    });
     recordClientError({
       source: "window_error",
       message: "Uncaught ReferenceError: foo",
@@ -166,43 +285,90 @@ describe("LogsSettingsPanel UI and role-based controls", () => {
     await vi.waitFor(() => {
       expect(host.textContent).toContain("Database busy");
     });
-    expect(host.textContent).toContain("当前仅展示你的个人日志记录");
+
+    // Friendly health summary (1 server severe + 1 unique local crash = 2) + personal scope badge + deduplicated merged badge ×2
+    expect(host.textContent).toContain("今天抓到 2 条需要留意的异常");
+    expect(host.textContent).toContain("仅看个人");
+    expect(host.textContent).toContain("多端保存发生冲突，已保护最新内容");
+    expect(host.textContent).toContain("×2");
+    expect(host.textContent).toContain("Uncaught ReferenceError: foo");
     expect(host.textContent).not.toContain("全站日志");
     expect(host.textContent).not.toContain("清理日志");
 
-    // Expand error details to see Request ID
+    // Local start-of-day cutoff was passed to getStats
+    expect(logsApi.getStats).toHaveBeenCalledWith(
+      "mine",
+      expect.objectContaining({ todaySince: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) }),
+    );
+
+    // Expand error details to reveal Request ID
     const entryBtn = Array.from(host.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("Database busy"),
     )!;
     await act(async () => entryBtn.click());
     expect(host.textContent).toContain("req-abc-123");
 
-    // Switch to Operation Logs tab
+    // Switch to Operations ("操作足迹") and verify friendly copy + raw action on expand
     const opsTab = Array.from(host.querySelectorAll("button")).find((b) =>
-      b.textContent?.trim() === "操作日志",
+      b.textContent?.trim() === "操作足迹",
     )!;
     await act(async () => opsTab.click());
     await vi.waitFor(() => {
-      expect(host.textContent).toContain("login_success");
+      expect(host.textContent).toContain("登录了账号");
     });
 
-    // Switch to Client Errors tab
-    const clientTab = Array.from(host.querySelectorAll("button")).find((b) =>
-      b.textContent?.includes("客户端报错"),
+    const opBtn = Array.from(host.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("登录了账号"),
     )!;
-    await act(async () => clientTab.click());
+    await act(async () => opBtn.click());
+    expect(host.textContent).toContain("login_success");
+
+    // Jump directly to device-only channel via compact header pill
+    const devicePill = Array.from(host.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("本机") && b.textContent?.includes("2"),
+    )!;
+    await act(async () => devicePill.click());
     expect(host.textContent).toContain("Uncaught ReferenceError: foo");
   });
 
-  it("allows admins to switch to site-wide scope and clean up historical logs", async () => {
+  it("shows calm playful empty scene when there are zero errors", async () => {
+    vi.spyOn(logsApi, "getStats").mockResolvedValue({
+      scope: "mine",
+      canViewAll: false,
+      operations: { total: 0, todayCount: 0, byCategory: [], byLevel: [] },
+      errors: { total: 0, todayCount: 0, todaySevereCount: 0, byLevel: [], bySource: [] },
+    });
+    vi.spyOn(logsApi, "getErrors").mockResolvedValue({
+      logs: [],
+      total: 0,
+      scope: "mine",
+      canViewAll: false,
+    });
+
+    await act(async () => {
+      root.render(<LogsSettingsPanel isAdmin={false} />);
+    });
+
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain("今天风平浪静，一切顺滑");
+      expect(host.textContent).toContain("安静得像深夜书房，一条报错都没有");
+    });
+  });
+
+  it("allows admins to switch to site-wide scope via filter drawer and clean up via more menu", async () => {
     await act(async () => {
       root.render(<LogsSettingsPanel isAdmin={true} />);
     });
 
     await vi.waitFor(() => {
-      expect(host.textContent).toContain("全站日志");
-      expect(host.textContent).toContain("清理日志");
+      expect(host.textContent).toContain("Database busy");
     });
+
+    // Open collapsible filter drawer to switch admin scope
+    const filterToggle = Array.from(host.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("筛选"),
+    )!;
+    await act(async () => filterToggle.click());
 
     const allScopeBtn = Array.from(host.querySelectorAll("button")).find((b) =>
       b.textContent?.trim() === "全站日志",
@@ -212,7 +378,10 @@ describe("LogsSettingsPanel UI and role-based controls", () => {
       expect(logsApi.getErrors).toHaveBeenCalledWith(expect.objectContaining({ scope: "all" }));
     });
 
-    // Open cleanup panel and confirm
+    // Open more actions menu -> Clean Up -> Confirm
+    const moreBtn = host.querySelector<HTMLButtonElement>('button[aria-label="更多操作"]')!;
+    await act(async () => moreBtn.click());
+
     const cleanupBtn = Array.from(host.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("清理日志"),
     )!;
@@ -224,6 +393,51 @@ describe("LogsSettingsPanel UI and role-based controls", () => {
     await act(async () => confirmBtn.click());
     await vi.waitFor(() => {
       expect(logsApi.cleanup).toHaveBeenCalledWith({ target: "all", retentionDays: 30 });
+    });
+  });
+
+  it("supports developer trace by Request ID and ±30s timeline window from expanded details", async () => {
+    await act(async () => {
+      root.render(<LogsSettingsPanel isAdmin={false} />);
+    });
+
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain("Database busy");
+    });
+
+    // Expand entry -> click "追踪此请求"
+    const entryBtn = Array.from(host.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Database busy"),
+    )!;
+    await act(async () => entryBtn.click());
+
+    const traceReqBtn = Array.from(host.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("追踪此请求"),
+    )!;
+    await act(async () => traceReqBtn.click());
+
+    await vi.waitFor(() => {
+      expect(logsApi.getErrors).toHaveBeenCalledWith(expect.objectContaining({ search: "req-abc-123" }));
+    });
+
+    // Expand again -> click "前后 30 秒"
+    const entryBtnAgain = Array.from(host.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Database busy"),
+    )!;
+    await act(async () => entryBtnAgain.click());
+
+    const aroundBtn = Array.from(host.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("前后 30 秒"),
+    )!;
+    await act(async () => aroundBtn.click());
+
+    await vi.waitFor(() => {
+      expect(logsApi.getErrors).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dateFrom: "2026-12-28T09:59:30.000Z",
+          dateTo: "2026-12-28T10:00:30.000Z",
+        }),
+      );
     });
   });
 });

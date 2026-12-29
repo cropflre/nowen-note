@@ -237,7 +237,7 @@
       "workspaces": "공유 작업 공간과 팀 권한 관리",
       "extensions": "확장 프로그램 출처, 실행 정책 및 복구 관리",
       "diagnostics": "연결, 로그인, 동기화, 첨부 파일, 기기 데이터를 확인하고 문제의 원인과 다음 단계를 알려 줍니다",
-      "logs": "민감한 정보를 가린 오류 로그와 작업 기록, 진단 정보를 확인하세요",
+      "logs": "시스템 상태를 한눈에 확인하고, 문제 시 원클릭으로 마스킹된 진단 로그를 공유하세요",
       "download": "데스크톱 및 모바일 앱 다운로드",
       "ecosystem": "Nowen Video, NowenReader, NOWEN Bookmarks 및 WeChat 미니 프로그램",
       "about": "버전 정보, 변경 기록, 커뮤니티 및 Nowen 이야기"

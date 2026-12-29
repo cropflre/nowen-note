@@ -68,6 +68,17 @@ export function initAuditTables(): void {
 
 // ===== 审计日志记录器 =====
 
+function normalizeAuditTimestampBound(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toISOString().replace("T", " ").slice(0, 19);
+    }
+  }
+  return trimmed;
+}
+
 class AuditLogger {
   private static instance: AuditLogger;
 
@@ -137,8 +148,14 @@ class AuditLogger {
     if (params.level) { conditions.push("a.level = ?"); values.push(params.level); }
     if (params.targetType) { conditions.push("a.targetType = ?"); values.push(params.targetType); }
     if (params.targetId) { conditions.push("a.targetId = ?"); values.push(params.targetId); }
-    if (params.dateFrom) { conditions.push("a.createdAt >= ?"); values.push(params.dateFrom); }
-    if (params.dateTo) { conditions.push("a.createdAt <= ?"); values.push(params.dateTo); }
+    if (params.dateFrom) {
+      conditions.push("a.createdAt >= ?");
+      values.push(normalizeAuditTimestampBound(params.dateFrom));
+    }
+    if (params.dateTo) {
+      conditions.push("a.createdAt <= ?");
+      values.push(normalizeAuditTimestampBound(params.dateTo));
+    }
     if (params.search && params.search.trim()) {
       const like = `%${params.search.trim()}%`;
       conditions.push(
@@ -167,8 +184,8 @@ class AuditLogger {
     return { logs, total };
   }
 
-  /** 审计统计（支持按 userId 隔离） */
-  stats(userId?: string): {
+  /** 审计统计（支持按 userId 隔离与自定义今日起点） */
+  stats(userId?: string, todaySince?: string): {
     total: number;
     todayCount: number;
     byCategory: Array<{ category: string; count: number }>;
@@ -195,11 +212,13 @@ class AuditLogger {
       SELECT * FROM audit_logs ${where} ORDER BY createdAt DESC LIMIT 10
     `).all(...values) as AuditEntry[];
 
-    const today = new Date().toISOString().slice(0, 10);
+    const todayCutoff = todaySince
+      ? todaySince.replace("T", " ").slice(0, 19)
+      : new Date().toISOString().slice(0, 10);
     const todayWhere = where ? `${where} AND createdAt >= ?` : "WHERE createdAt >= ?";
     const todayCount = (db.prepare(
       `SELECT COUNT(*) as c FROM audit_logs ${todayWhere}`
-    ).get(...values, today) as any).c;
+    ).get(...values, todayCutoff) as any).c;
 
     return { total, todayCount, byCategory, byLevel, recent };
   }

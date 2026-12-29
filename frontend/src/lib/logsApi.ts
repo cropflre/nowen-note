@@ -1,5 +1,6 @@
 import { getBaseUrl } from "./api.impl";
 import { fetchWithAuthRefresh, getAccessToken } from "./authSession";
+import { formatDateKeyInTimeZone, localDateTimeInputToUtcIso } from "./dateTime";
 import { createHttpRequestError } from "./httpError";
 
 export type LogScope = "mine" | "all" | "system";
@@ -38,6 +39,9 @@ export interface ServerErrorLogEntry {
   errorCode: string;
   message: string;
   details: string;
+  fingerprint?: string;
+  occurrenceCount?: number;
+  lastSeenAt?: string;
   createdAt: string;
 }
 
@@ -67,6 +71,7 @@ export interface LogsStatsResponse {
   errors: {
     total: number;
     todayCount: number;
+    todaySevereCount?: number;
     byLevel: Array<{ level: string; count: number }>;
     bySource: Array<{ source: string; count: number }>;
   };
@@ -83,11 +88,25 @@ export interface LogsCleanupResponse {
 export interface LogsExportBundle {
   exportedAt: string;
   appVersion: string;
+  serverVersion?: string;
+  nodeVersion?: string;
+  platform?: string;
   scope: "mine" | "all";
   errorsTotal: number;
   operationsTotal: number;
   errors: ServerErrorLogEntry[];
   operations: OperationLogEntry[];
+  runtimeObservability?: {
+    uptimeSeconds?: number;
+    memory?: { rssMB: number; heapUsedMB: number; heapTotalMB: number };
+    eventLoopDelayMs?: { p50: number; p95: number; max: number };
+    slowRequests?: {
+      thresholdMs: number;
+      totalCount: number;
+      recent: Array<{ method: string; route: string; status: number; durationMs: number; requestId: string; at: string }>;
+    };
+    [key: string]: unknown;
+  };
 }
 
 async function logsRequest<T>(path: string, init?: RequestInit): Promise<T> {
@@ -123,12 +142,24 @@ function toQueryString(params: Record<string, string | number | undefined>): str
   return str ? `?${str}` : "";
 }
 
+/** Compute the caller's configured local start-of-day as a UTC ISO timestamp. */
+export function getLocalTodayStartIso(now = new Date()): string {
+  const dateKey = formatDateKeyInTimeZone(now);
+  const utcIso = localDateTimeInputToUtcIso(`${dateKey}T00:00:00`);
+  if (utcIso) return utcIso;
+  const fallback = new Date(now);
+  fallback.setHours(0, 0, 0, 0);
+  return fallback.toISOString();
+}
+
 export const logsApi = {
   getOperations(params: {
     scope?: "mine" | "all";
     category?: string;
     level?: string;
     search?: string;
+    dateFrom?: string;
+    dateTo?: string;
     limit?: number;
     offset?: number;
   } = {}): Promise<OperationLogsResponse> {
@@ -140,14 +171,21 @@ export const logsApi = {
     level?: string;
     source?: string;
     search?: string;
+    dateFrom?: string;
+    dateTo?: string;
     limit?: number;
     offset?: number;
   } = {}): Promise<ServerErrorLogsResponse> {
     return logsRequest<ServerErrorLogsResponse>(`/errors${toQueryString(params)}`);
   },
 
-  getStats(scope: "mine" | "all" = "mine"): Promise<LogsStatsResponse> {
-    return logsRequest<LogsStatsResponse>(`/stats${toQueryString({ scope })}`);
+  getStats(
+    scope: "mine" | "all" = "mine",
+    options?: { todaySince?: string },
+  ): Promise<LogsStatsResponse> {
+    return logsRequest<LogsStatsResponse>(
+      `/stats${toQueryString({ scope, todaySince: options?.todaySince })}`,
+    );
   },
 
   cleanup(params: { target: "errors" | "operations" | "all"; retentionDays: number }): Promise<LogsCleanupResponse> {
@@ -170,6 +208,8 @@ export const logsApi = {
     route?: string;
     httpStatus?: number;
     errorCode?: string;
+    clientMeta?: Record<string, unknown>;
+    breadcrumbs?: unknown[];
   }): Promise<{ success: boolean; id: string | null }> {
     return logsRequest<{ success: boolean; id: string | null }>("/client-error", {
       method: "POST",

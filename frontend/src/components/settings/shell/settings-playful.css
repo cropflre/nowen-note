@@ -240,6 +240,81 @@
   );
 }
 
+/* Alive status pulse ring & playful micro-scene primitives (nowen-ui Level B/C) */
+@keyframes nowen-pulse-ring {
+  0% { transform: scale(0.88); opacity: 0.52; }
+  70% { transform: scale(1.75); opacity: 0; }
+  100% { transform: scale(1.75); opacity: 0; }
+}
+
+@keyframes nowen-scene-bob {
+  0%, 100% { transform: translateY(0px) rotate(-1deg); }
+  50% { transform: translateY(-4px) rotate(1.5deg); }
+}
+
+@keyframes nowen-scene-twinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.82) rotate(0deg); }
+  50% { opacity: 0.95; transform: scale(1.16) rotate(16deg); }
+}
+
+@keyframes nowen-badge-pop {
+  0% { transform: scale(0.76); opacity: 0.5; }
+  65% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes nowen-skeleton-sheen {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(220%); }
+}
+
+.nowen-pulse-ring {
+  animation: nowen-pulse-ring 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.nowen-scene-bob {
+  animation: nowen-scene-bob 3.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.nowen-scene-twinkle {
+  animation: nowen-scene-twinkle 2.5s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.nowen-badge-pop {
+  animation: nowen-badge-pop 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.nowen-skeleton-bar {
+  position: relative;
+  overflow: hidden;
+}
+
+.nowen-skeleton-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 100%
+  );
+  animation: nowen-skeleton-sheen 1.6s ease-in-out infinite;
+}
+
+.dark .nowen-skeleton-bar::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 50%,
+    transparent 100%
+  );
+}
+
 /* Mobile fallback: drop heavy blur and hover animations */
 @media (max-width: 767px) {
   .nowen-settings-card::before {
@@ -261,6 +336,11 @@
   }
 
   .nowen-sparkle-burst,
+  .nowen-pulse-ring,
+  .nowen-scene-bob,
+  .nowen-scene-twinkle,
+  .nowen-badge-pop,
+  .nowen-skeleton-bar::after,
   .group\/nav:hover .nowen-nav-icon--wiggle,
   .group\/nav:hover .nowen-nav-icon--bounce,
   .group\/nav:hover .nowen-nav-icon--tilt,

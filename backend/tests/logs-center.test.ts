@@ -50,6 +50,9 @@ function createTestApp() {
   app.get("/api/test/known", () => {
     throw new AppError("STORAGE_FULL", "磁盘空间不足", { status: 507 });
   });
+  app.get("/api/sync/local/probe", (c) =>
+    c.json({ error: "本机同步设置只在桌面客户端提供", code: "SYNC_LOCAL_DESKTOP_ONLY" }, 404),
+  );
   return app;
 }
 
@@ -95,6 +98,21 @@ test("log redaction strips tokens, passwords, signed URLs, and protected content
   const parsedHuge = JSON.parse(hugeDetails) as { _truncated?: boolean; preview?: string };
   assert.equal(parsedHuge._truncated, true);
   assert.equal(typeof parsedHuge.preview, "string");
+
+  // Preserves JSON syntax error text while still redacting actual token secrets
+  assert.equal(
+    redactLogText("SyntaxError: Unexpected token: < in JSON at position 0"),
+    "SyntaxError: Unexpected token: < in JSON at position 0",
+  );
+
+  // Preserves nested Error.code, cause chain, and redacted stack frames
+  const rootCause = Object.assign(new Error("connect ECONNREFUSED password=leakme"), { code: "ECONNREFUSED" });
+  const wrappedErr = Object.assign(new Error("upstream failed", { cause: rootCause }), { code: "SQLITE_BUSY" });
+  const errDetails = redactLogDetails({ err: wrappedErr });
+  assert.match(errDetails, /"code":"SQLITE_BUSY"/);
+  assert.match(errDetails, /"code":"ECONNREFUSED"/);
+  assert.match(errDetails, /"stack":/);
+  assert.doesNotMatch(errDetails, /leakme/);
 });
 
 test("logs API enforces strict permission isolation and rejection cases", async () => {
@@ -250,4 +268,118 @@ test("HTTP errors, unhandled exceptions, and client error reports are persisted 
   assert.ok(clientEntry);
   assert.doesNotMatch(clientEntry.message, /secret_client_tok/);
   assert.doesNotMatch(clientEntry.details, /sk-secret/);
+
+  // Expected desktop-only local sync probe should not pollute error_logs
+  const probeRes = await app.request("/api/sync/local/probe", {
+    headers: { "X-User-Id": "user-a", "X-Request-Id": "req_probe_123456" },
+  });
+  assert.equal(probeRes.status, 404);
+
+  const afterProbeRes = await app.request("/api/logs/errors", { headers: { "X-User-Id": "user-a" } });
+  const afterProbeBody = await afterProbeRes.json() as { total: number };
+  assert.equal(afterProbeBody.total, 4);
+});
+
+test("logs stats honors caller local todaySince boundary and reports todaySevereCount", async () => {
+  _resetErrorLogsTableCacheForTests();
+  seedUsers();
+  const db = getDb();
+  db.prepare("DELETE FROM error_logs").run();
+  db.prepare("DELETE FROM audit_logs").run();
+
+  const now = Date.now();
+  const threeHoursAgo = new Date(now - 3 * 3_600_000).toISOString();
+  const tenHoursAgo = new Date(now - 10 * 3_600_000).toISOString();
+  const sixHoursAgo = new Date(now - 6 * 3_600_000).toISOString();
+
+  // Insert one warn 3h ago, one error 3h ago, and one error 10h ago
+  db.prepare(`
+    INSERT INTO error_logs (id, userId, level, source, module, requestId, method, route, httpStatus, errorCode, message, details, createdAt)
+    VALUES (?, 'user-a', ?, 'http', 'http', '', 'GET', '/api/test', ?, '', ?, '', ?)
+  `).run("e-warn-recent", "warn", 404, "Recent warn", threeHoursAgo);
+  db.prepare(`
+    INSERT INTO error_logs (id, userId, level, source, module, requestId, method, route, httpStatus, errorCode, message, details, createdAt)
+    VALUES (?, 'user-a', ?, 'http', 'http', '', 'POST', '/api/test', ?, '', ?, '', ?)
+  `).run("e-err-recent", "error", 500, "Recent error", threeHoursAgo);
+  db.prepare(`
+    INSERT INTO error_logs (id, userId, level, source, module, requestId, method, route, httpStatus, errorCode, message, details, createdAt)
+    VALUES (?, 'user-a', ?, 'http', 'http', '', 'POST', '/api/test', ?, '', ?, '', ?)
+  `).run("e-err-older", "error", 500, "Older error", tenHoursAgo);
+
+  db.prepare(`
+    INSERT INTO audit_logs (id, userId, category, action, level, targetType, targetId, details, ip, userAgent, createdAt)
+    VALUES (?, 'user-a', 'note', 'update', 'info', 'note', 'n1', '', '', '', ?)
+  `).run("a-recent", threeHoursAgo.replace("T", " ").slice(0, 19));
+  db.prepare(`
+    INSERT INTO audit_logs (id, userId, category, action, level, targetType, targetId, details, ip, userAgent, createdAt)
+    VALUES (?, 'user-a', 'note', 'update', 'info', 'note', 'n1', '', '', '', ?)
+  `).run("a-older", tenHoursAgo.replace("T", " ").slice(0, 19));
+
+  const app = createTestApp();
+  const res = await app.request(`/api/logs/stats?todaySince=${encodeURIComponent(sixHoursAgo)}`, {
+    headers: { "X-User-Id": "user-a" },
+  });
+  assert.equal(res.status, 200);
+  const stats = await res.json() as {
+    errors: { total: number; todayCount: number; todaySevereCount: number };
+    operations: { total: number; todayCount: number };
+  };
+
+  assert.equal(stats.errors.total, 3);
+  assert.equal(stats.errors.todayCount, 2);
+  assert.equal(stats.errors.todaySevereCount, 1);
+  assert.equal(stats.operations.total, 2);
+  assert.equal(stats.operations.todayCount, 1);
+});
+
+test("repeated identical errors merge by fingerprint, capture client tag, and export observability only to admins", async () => {
+  _resetErrorLogsTableCacheForTests();
+  seedUsers();
+  const db = getDb();
+  db.prepare("DELETE FROM error_logs").run();
+  db.prepare("DELETE FROM audit_logs").run();
+
+  const app = createTestApp();
+
+  // Hit the same failing endpoint 3 times with X-Nowen-Client
+  for (let i = 1; i <= 3; i += 1) {
+    const res = await app.request("/api/test/bad", {
+      headers: {
+        "X-User-Id": "user-a",
+        "X-Request-Id": `req_burst_0000${i}`,
+        "X-Nowen-Client": "desktop/1.7.0",
+      },
+    });
+    assert.equal(res.status, 400);
+  }
+
+  const listRes = await app.request("/api/logs/errors", { headers: { "X-User-Id": "user-a" } });
+  assert.equal(listRes.status, 200);
+  const body = await listRes.json() as {
+    total: number;
+    logs: Array<{ occurrenceCount: number; requestId: string; fingerprint: string; details: string }>;
+  };
+  assert.equal(body.total, 1);
+  assert.equal(body.logs[0].occurrenceCount, 3);
+  assert.equal(body.logs[0].requestId, "req_burst_00003");
+  assert.ok(body.logs[0].fingerprint.length === 16);
+  assert.match(body.logs[0].details, /"client":"desktop\/1\.7\.0"/);
+
+  // Regular user export omits process runtime observability
+  const userExportRes = await app.request("/api/logs/export", { headers: { "X-User-Id": "user-a" } });
+  assert.equal(userExportRes.status, 200);
+  const userExport = await userExportRes.json() as Record<string, unknown>;
+  assert.equal(userExport.runtimeObservability, undefined);
+  assert.equal(userExport.nodeVersion, undefined);
+
+  // Admin export includes bounded process runtime observability
+  const adminExportRes = await app.request("/api/logs/export?scope=all", { headers: { "X-User-Id": "admin-1" } });
+  assert.equal(adminExportRes.status, 200);
+  const adminExport = await adminExportRes.json() as {
+    serverVersion: string;
+    runtimeObservability?: { memory?: { rssMB?: number }; slowRequests?: { recent?: unknown[] } };
+  };
+  assert.equal(typeof adminExport.serverVersion, "string");
+  assert.ok(typeof adminExport.runtimeObservability?.memory?.rssMB === "number");
+  assert.ok(Array.isArray(adminExport.runtimeObservability?.slowRequests?.recent));
 });

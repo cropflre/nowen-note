@@ -12102,11 +12102,17 @@
     "tab": "Logs",
     "title": "Logs & Diagnostics",
     "privacyNotice": "Logs are automatically redacted. Note content, passwords, and tokens are never stored.",
+    "privacyShort": "Auto-redacted",
     "userScopeHint": "Showing only your own logs",
+    "userScopeShort": "Personal only",
     "tabs": {
+      "anomalies": "Issues",
       "errors": "Error Logs",
-      "operations": "Operation Logs",
-      "client": "Client Errors"
+      "operations": "Activity",
+      "client": "This Device"
+    },
+    "channels": {
+      "all": "All Issues"
     },
     "scope": {
       "mine": "My Logs",
@@ -12114,13 +12120,35 @@
       "system": "System Runtime Only"
     },
     "stats": {
-      "todayErrors": "Errors Today",
+      "todayErrors": "Today",
       "totalErrors": "Total Errors",
-      "todayOperations": "Operations Today",
-      "clientErrors": "Local Client Errors"
+      "totalShort": "Total",
+      "todayOperations": "Activity Today",
+      "clientErrors": "Local Client Errors",
+      "clientShort": "Device"
+    },
+    "health": {
+      "calmTitle": "Smooth sailing today — zero issues",
+      "calmSubtitle": "Everything is humming along nicely. Keep writing without worry.",
+      "gentleTitle": "{{count}} small hiccup(s) today",
+      "gentleSubtitle": "Mostly mild warnings that rarely interrupt your writing.",
+      "alertTitle": "{{count}} issue(s) need attention today",
+      "alertSubtitle": "Copy a summary or export the bundle on the right for quick troubleshooting.",
+      "offlineTitle": "Offline local mode — tracking this device only"
     },
     "filters": {
-      "searchPlaceholder": "Search error message, Request ID, route, action, or module…",
+      "searchPlaceholder": "Search message, route, or Request ID…",
+      "toggle": "Filters",
+      "reset": "Reset",
+      "moreActions": "More actions",
+      "timeRangeLabel": "Time range",
+      "timeRange": {
+        "all": "All time",
+        "1h": "Last 1h",
+        "today": "Today",
+        "7d": "Last 7d"
+      },
+      "aroundTimeChip": "±30s around {{time}}",
       "allLevels": "All Levels",
       "allSources": "All Sources",
       "allCategories": "All Categories",
@@ -12130,6 +12158,12 @@
       "copied": "Copied",
       "cleanup": "Clean Up",
       "clearClient": "Clear Local Cache"
+    },
+    "time": {
+      "justNow": "Just now",
+      "minutesAgo": "{{count}}m ago",
+      "hoursAgo": "{{count}}h ago",
+      "daysAgo": "{{count}}d ago"
     },
     "levels": {
       "fatal": "Fatal",
@@ -12161,6 +12195,18 @@
       "system": "System"
     },
     "item": {
+      "time": "Timestamp",
+      "aroundTime": "±30s timeline",
+      "traceRequest": "Trace request",
+      "fingerprint": "Fingerprint",
+      "traceFingerprint": "Filter similar issues by fingerprint",
+      "source": "Source",
+      "errorCode": "Error Code",
+      "rawMessage": "Raw Message",
+      "actionCode": "Action",
+      "localOrigin": "Device",
+      "mergedHint": "{{count}} identical entries merged",
+      "mergedSummary": "{{count}} identical entries merged · Latest {{latest}} · First {{earliest}}",
       "requestId": "Request ID",
       "route": "Route",
       "status": "Status",
@@ -12178,10 +12224,71 @@
       "reported": "Synced"
     },
     "empty": {
+      "calmTitle": "Quiet as a late-night study — zero errors",
+      "clientTitle": "This device is behaving nicely — no local errors",
+      "operationsTitle": "No activity recorded yet",
+      "filteredTitle": "Nothing matched your search or filters",
+      "filteredSubtitle": "Try another keyword or clear your filters to see everything again.",
       "errors": "No error logs found. Everything looks healthy.",
       "operations": "No operation logs match the current filters.",
       "client": "No client errors captured on this device.",
       "localOnlyHint": "Offline local mode active — showing local client errors only."
+    },
+    "friendlyErrors": {
+      "versionConflict": "Sync version conflict detected — latest copy kept safe",
+      "notFound": "Item could not be found (it may have been moved or deleted)",
+      "authExpired": "Session expired — sign in again to continue",
+      "forbidden": "Your account does not have permission for this action",
+      "rateLimited": "Too many requests — pause a moment and try again",
+      "tooLarge": "Content or attachment exceeds the size limit",
+      "storageFull": "Storage is full — free up some space and retry",
+      "aiIssue": "AI service did not respond — check your model settings or network",
+      "decryptionFailed": "Could not decrypt content — verify your encryption passphrase",
+      "uiRender": "A UI panel hit a small rendering hiccup",
+      "serverErrorHint": "The server hit a snag — copy or export this log to troubleshoot",
+      "unknown": "An unnamed issue occurred"
+    },
+    "friendlyActions": {
+      "loginSuccess": "Signed in to account",
+      "loginFailed": "Sign-in attempt failed",
+      "logout": "Signed out",
+      "twoFaEnabled": "Enabled two-factor authentication",
+      "twoFaDisabled": "Disabled two-factor authentication",
+      "twoFaRecoveryRegenerated": "Regenerated 2FA recovery codes",
+      "twoFaVerifyFailed": "Two-factor verification failed",
+      "twoFaVerifyOk": "Completed two-factor verification",
+      "sessionRevoked": "Signed out a device session",
+      "sessionBulkRevoked": "Signed out other device sessions",
+      "sudoGranted": "Confirmed sensitive action identity",
+      "sudoFailed": "Sensitive action verification failed",
+      "noteCreate": "Created a note",
+      "noteUpdate": "Saved note edits",
+      "noteDelete": "Deleted a note",
+      "noteDuplicate": "Duplicated a note",
+      "noteSplit": "Split a note",
+      "noteSplitUndo": "Undid note split",
+      "trashEmpty": "Emptied trash",
+      "notebookDelete": "Permanently deleted a notebook",
+      "shareCreate": "Created a share link",
+      "shareUpdate": "Updated share settings",
+      "shareRevoke": "Revoked a share link",
+      "publicationRevoke": "Unpublished a knowledge site",
+      "logsCleanup": "Cleaned up historical logs",
+      "settingsUpdated": "Updated system settings",
+      "backupCreate": "Created a backup",
+      "backupRestore": "Restored a backup",
+      "backupDelete": "Deleted a backup",
+      "tokenCreated": "Created an API token",
+      "tokenRevoked": "Revoked an API token",
+      "tokenDeleted": "Deleted an API token",
+      "userCreate": "Created a user account",
+      "userUpdate": "Updated a user account",
+      "userResetPassword": "Reset a user password",
+      "workflowCreate": "Created an automation workflow",
+      "workflowUpdate": "Updated an automation workflow",
+      "workflowDelete": "Deleted an automation workflow",
+      "workflowRun": "Ran an automation workflow",
+      "factoryReset": "Performed a factory reset"
     },
     "pagination": {
       "showing": "Showing {{from}}-{{to}} of {{total}}",
@@ -12971,7 +13078,7 @@
       "workspaces": "Organize shared workspaces and team collaboration",
       "extensions": "Control extension sources, runtime policies, and recovery",
       "diagnostics": "Check connection, sign-in, sync, attachments and local data, with the cause and next step when something is wrong",
-      "logs": "Inspect redacted error logs, operation history, and client diagnostics in one place",
+      "logs": "See system health at a glance and share redacted logs in one click—no server console digging",
       "download": "Grab desktop & mobile installers with fast mirrors",
       "ecosystem": "Nowen Video, NowenReader, NOWEN Bookmarks & WeChat Mini Program",
       "about": "Version pulse, changelog, community, and the story behind Nowen"

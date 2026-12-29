@@ -199,7 +199,7 @@ const corsMiddleware = cors({
     return resolveCorsOrigin({ origin, isProd, corsOrigins });
   },
   allowMethods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-  allowHeaders: ["Content-Type", "X-User-Id", "Authorization", "X-Login-Token", "X-Sudo-Token", "X-Folder-Unlock-Tokens", "X-Connection-Id", "X-Share-Session", "X-Requested-With", "X-Request-Id", "X-Export-Filename"],
+  allowHeaders: ["Content-Type", "X-User-Id", "Authorization", "X-Login-Token", "X-Sudo-Token", "X-Folder-Unlock-Tokens", "X-Connection-Id", "X-Share-Session", "X-Requested-With", "X-Request-Id", "X-Export-Filename", "X-Nowen-Client"],
   exposeHeaders: [
     "X-Nowen-Proxy-Compatibility-Path",
     "X-Request-Id",

@@ -17,7 +17,7 @@ const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]
 const API_TOKEN_PATTERN = /\b(nkn|nko|nkr|nkc)_[A-Za-z0-9_-]{12,}/g;
 const BEARER_PATTERN = /\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}\b/gi;
 const KV_SECRET_PATTERN =
-  /\b(authorization|cookie|set-cookie|jwt|api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|token|secret|password|passwd|passphrase|private[-_ ]?key|client[-_ ]?secret)\s*([:=])\s*(?:"[^"]*"|'[^']*'|[^\s,;}\]]+)/gi;
+  /(?<!unexpected\s)\b(authorization|cookie|set-cookie|jwt|api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|token|secret|password|passwd|passphrase|private[-_ ]?key|client[-_ ]?secret)\s*([:=])\s*(?:"[^"]*"|'[^']*'|[^\s,;}\]]+)/gi;
 const QUERY_SECRET_PATTERN =
   /([?&](?:sig|signature|token|access_token|refresh_token|key|api_key|apikey|secret|password|ticket|code|auth)=)[^&#\s]+/gi;
 const URL_CREDENTIALS_PATTERN = /(https?:\/\/)([^:/\s@]+):([^@/\s]+)@/gi;
@@ -66,9 +66,22 @@ function sanitizeValue(value: unknown, depth: number, seen: WeakSet<object>): un
   if (typeof value === "string") return redactLogText(value, 600);
   if (typeof value === "number" || typeof value === "boolean") return value;
   if (value instanceof Error) {
+    const errWithMeta = value as Error & { code?: unknown; errno?: unknown; cause?: unknown };
+    const code =
+      typeof errWithMeta.code === "string" || typeof errWithMeta.code === "number"
+        ? redactLogText(String(errWithMeta.code), 80)
+        : undefined;
+    const stack = value.stack ? redactLogStack(value.stack, 6, 900) : undefined;
+    const cause =
+      errWithMeta.cause !== undefined && depth < 3
+        ? sanitizeValue(errWithMeta.cause, depth + 1, seen)
+        : undefined;
     return {
       name: value.name,
       message: redactLogText(value.message, 400),
+      ...(code ? { code } : {}),
+      ...(stack ? { stack } : {}),
+      ...(cause !== undefined ? { cause } : {}),
     };
   }
   if (depth >= 4) return "[TRUNCATED]";

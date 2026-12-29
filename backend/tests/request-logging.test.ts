@@ -15,6 +15,7 @@ function app() {
   app.get("/cached", (c) => c.body(null, 304));
   app.get("/bad", (c) => c.json({ error: "invalid" }, 400));
   app.get("/hidden/:id", (c) => c.json({ error: "not found" }, 404));
+  app.get("/sync-probe", (c) => c.json({ error: "desktop only", code: "SYNC_LOCAL_DESKTOP_ONLY" }, 404));
   app.get("/fail", () => { throw new Error("password=secret /srv/private/notes.db"); });
   app.get("/known", () => { throw new AppError("STORAGE_NO_SPACE", "空间不足", { status: 507 }); });
   return app;
@@ -53,6 +54,10 @@ test("the default access logger prints only failed responses, without signed URL
     assert.equal(warnings.length, 2);
     assert.equal((JSON.parse(warnings[1]) as Record<string, unknown>).route, "/hidden/:id");
     assert.doesNotMatch(warnings[1], /sig|secret|12345678-1234-1234-1234-123456789abc/);
+
+    const probe = await instance.request("/sync-probe");
+    assert.equal(probe.status, 404);
+    assert.equal(warnings.length, 2, "expected capability probes do not spam warning logs");
 
     const thrown = await instance.request("/fail?token=secret");
     assert.equal(thrown.status, 500);

@@ -27,6 +27,7 @@ import {
   type ErrorLogLevel,
   type ErrorLogSource,
 } from "../services/error-logs.js";
+import { getRuntimeObservabilitySnapshot } from "../services/runtime-observability.js";
 import { resolveAppVersion } from "./version.js";
 
 const logsRouter = new Hono();
@@ -62,6 +63,19 @@ function parseIntBounded(raw: string | undefined, fallback: number, min: number,
   const parsed = Number.parseInt(raw, 10);
   if (!Number.isFinite(parsed)) return fallback;
   return Math.min(Math.max(parsed, min), max);
+}
+
+/**
+ * Accept a caller-supplied local start-of-day timestamp (UTC ISO) if it falls
+ * within a reasonable ±48h window around now; otherwise fall back to UTC day.
+ */
+function parseTodaySinceIso(raw: string | undefined): string | undefined {
+  if (!raw || raw.length > 40) return undefined;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return undefined;
+  const deltaMs = Math.abs(Date.now() - parsed.getTime());
+  if (deltaMs > 48 * 3_600_000) return undefined;
+  return parsed.toISOString();
 }
 
 function checkClientErrorRate(userId: string): boolean {
@@ -179,11 +193,13 @@ logsRouter.get("/stats", (c) => {
     return c.json({ error: "仅管理员可查看全站日志统计", code: "FORBIDDEN" }, 403);
   }
 
+  const todaySince = parseTodaySinceIso(c.req.query("todaySince"));
   const userIdFilter = admin && scope === "all" ? undefined : currentUserId;
-  const operations = auditLogger.stats(userIdFilter);
+  const operations = auditLogger.stats(userIdFilter, todaySince);
   const errors = getErrorLogStats({
     userId: userIdFilter,
     excludeServerConsole: !admin,
+    todaySince,
   });
 
   return c.json({
@@ -218,10 +234,41 @@ logsRouter.post("/client-error", async (c) => {
     route?: string;
     httpStatus?: number;
     errorCode?: string;
+    clientMeta?: Record<string, unknown>;
+    breadcrumbs?: unknown[];
   } | null;
 
   if (!body || typeof body.message !== "string" || !body.message.trim()) {
     return c.json({ error: "错误摘要不能为空", code: "INVALID_LOG_PAYLOAD" }, 400);
+  }
+
+  let mergedDetails: unknown = body.details;
+  const hasExtraContext =
+    (body.clientMeta && typeof body.clientMeta === "object" && !Array.isArray(body.clientMeta))
+    || (Array.isArray(body.breadcrumbs) && body.breadcrumbs.length > 0);
+  if (hasExtraContext) {
+    const baseDetails: Record<string, unknown> =
+      body.details && typeof body.details === "object" && !Array.isArray(body.details)
+        ? { ...(body.details as Record<string, unknown>) }
+        : typeof body.details === "string" && body.details.trim()
+          ? (() => {
+              try {
+                const parsed = JSON.parse(body.details);
+                return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+                  ? (parsed as Record<string, unknown>)
+                  : { raw: body.details };
+              } catch {
+                return { raw: body.details };
+              }
+            })()
+          : {};
+    if (body.clientMeta && typeof body.clientMeta === "object" && !Array.isArray(body.clientMeta)) {
+      baseDetails.clientMeta = body.clientMeta;
+    }
+    if (Array.isArray(body.breadcrumbs) && body.breadcrumbs.length > 0) {
+      baseDetails.breadcrumbs = body.breadcrumbs.slice(-12);
+    }
+    mergedDetails = baseDetails;
   }
 
   const level: ErrorLogLevel = body.level === "warn" ? "warn" : "error";
@@ -235,7 +282,7 @@ logsRouter.post("/client-error", async (c) => {
     httpStatus: typeof body.httpStatus === "number" ? body.httpStatus : 0,
     errorCode: typeof body.errorCode === "string" ? body.errorCode : "",
     message: body.message,
-    details: body.details,
+    details: mergedDetails,
   });
 
   return c.json({ success: true, id }, 201);
@@ -283,7 +330,7 @@ logsRouter.post("/cleanup", requireAdmin, async (c) => {
 });
 
 // ===== GET /api/logs/export =====
-logsRouter.get("/export", (c) => {
+logsRouter.get("/export", async (c) => {
   ensureTables();
   const currentUserId = c.req.header("X-User-Id") || "";
   if (!currentUserId) return c.json({ error: "未授权", code: "UNAUTHENTICATED" }, 401);
@@ -310,14 +357,35 @@ logsRouter.get("/export", (c) => {
     offset: 0,
   });
 
+  // Admins receive bounded process runtime metrics (slow requests, memory, Yjs/queue health)
+  let runtimeObservability: Awaited<ReturnType<typeof getRuntimeObservabilitySnapshot>> | null = null;
+  if (admin) {
+    try {
+      runtimeObservability = await Promise.race([
+        getRuntimeObservabilitySnapshot(),
+        new Promise<null>((resolve) => {
+          const timer = setTimeout(() => resolve(null), 2500);
+          timer.unref?.();
+        }),
+      ]);
+    } catch {
+      runtimeObservability = null;
+    }
+  }
+
+  const version = resolveAppVersion();
   return c.json({
     exportedAt: new Date().toISOString(),
-    appVersion: resolveAppVersion(),
+    appVersion: version,
+    serverVersion: version,
+    nodeVersion: admin ? process.version : undefined,
+    platform: admin ? process.platform : undefined,
     scope: admin ? scope : "mine",
     errorsTotal: errors.total,
     operationsTotal: operations.total,
     errors: errors.logs,
     operations: operations.logs,
+    ...(admin && runtimeObservability ? { runtimeObservability } : {}),
   });
 });
 

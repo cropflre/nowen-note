@@ -12102,11 +12102,17 @@
     "tab": "執行日誌",
     "title": "執行日誌與排查中心",
     "privacyNotice": "日誌已自動脫敏，不記錄筆記正文、密碼與存取令牌。",
+    "privacyShort": "自動脫敏",
     "userScopeHint": "當前僅展示你的個人日誌記錄",
+    "userScopeShort": "僅看個人",
     "tabs": {
+      "anomalies": "異常記錄",
       "errors": "報錯日誌",
-      "operations": "操作日誌",
-      "client": "客戶端報錯"
+      "operations": "操作足跡",
+      "client": "本機快取"
+    },
+    "channels": {
+      "all": "全部異常"
     },
     "scope": {
       "mine": "僅看我的",
@@ -12114,28 +12120,56 @@
       "system": "僅系統執行日誌"
     },
     "stats": {
-      "todayErrors": "今日報錯",
+      "todayErrors": "今日異常",
       "totalErrors": "累計報錯",
+      "totalShort": "累計",
       "todayOperations": "今日操作",
-      "clientErrors": "本機客戶端報錯"
+      "clientErrors": "本機客戶端報錯",
+      "clientShort": "本機"
+    },
+    "health": {
+      "calmTitle": "今天風平浪靜，一切順滑",
+      "calmSubtitle": "系統執行很穩，安心繼續寫筆記吧",
+      "gentleTitle": "今天有 {{count}} 條小插曲",
+      "gentleSubtitle": "多為輕提醒，通常不影響正常寫筆記",
+      "alertTitle": "今天抓到 {{count}} 條需要留意的異常",
+      "alertSubtitle": "點右側一鍵複製摘要或匯出診斷包，排查更快",
+      "offlineTitle": "離線本機模式 · 默默記著本機異常"
     },
     "filters": {
-      "searchPlaceholder": "搜尋錯誤資訊、Request ID、介面路徑、動作或模組…",
+      "searchPlaceholder": "搜尋錯誤資訊、介面或請求 ID…",
+      "toggle": "篩選",
+      "reset": "重設篩選",
+      "moreActions": "更多操作",
+      "timeRangeLabel": "時間範圍",
+      "timeRange": {
+        "all": "全部時間",
+        "1h": "近 1 小時",
+        "today": "今天",
+        "7d": "近 7 天"
+      },
+      "aroundTimeChip": "{{time}} 前後 30 秒",
       "allLevels": "全部級別",
       "allSources": "全部來源",
       "allCategories": "全部分類",
       "refresh": "重新整理",
       "exportJson": "匯出診斷包",
-      "copySummary": "複製摘要",
+      "copySummary": "一鍵複製摘要",
       "copied": "已複製",
       "cleanup": "清理日誌",
       "clearClient": "清空本機快取"
     },
+    "time": {
+      "justNow": "剛剛",
+      "minutesAgo": "{{count}} 分鐘前",
+      "hoursAgo": "{{count}} 小時前",
+      "daysAgo": "{{count}} 天前"
+    },
     "levels": {
       "fatal": "致命",
-      "error": "錯誤",
-      "warn": "警告",
-      "info": "資訊"
+      "error": "嚴重",
+      "warn": "留意",
+      "info": "記錄"
     },
     "sources": {
       "http": "服務端介面",
@@ -12161,6 +12195,18 @@
       "system": "系統設定"
     },
     "item": {
+      "time": "發生時間",
+      "aroundTime": "前後 30 秒",
+      "traceRequest": "追蹤此請求",
+      "fingerprint": "錯誤指紋",
+      "traceFingerprint": "依指紋篩選同類錯誤",
+      "source": "來源",
+      "errorCode": "錯誤碼",
+      "rawMessage": "原始資訊",
+      "actionCode": "原始動作",
+      "localOrigin": "本機",
+      "mergedHint": "已合併 {{count}} 條相同記錄",
+      "mergedSummary": "已合併 {{count}} 條相同記錄 · 最近 {{latest}} · 首次 {{earliest}}",
       "requestId": "請求 ID",
       "route": "介面路徑",
       "status": "狀態碼",
@@ -12178,10 +12224,71 @@
       "reported": "已上報"
     },
     "empty": {
+      "calmTitle": "安靜得像深夜書房，一條報錯都沒有",
+      "clientTitle": "這台裝置今天也很乖，沒有前端報錯",
+      "operationsTitle": "暫時還沒有留下操作足跡",
+      "filteredTitle": "翻遍日誌本，沒找到符合的記錄",
+      "filteredSubtitle": "換個關鍵詞，或者一鍵重設篩選試試",
       "errors": "暫無報錯日誌，系統執行狀態良好",
       "operations": "暫無符合條件的操作日誌",
       "client": "當前裝置暫無前端異常記錄",
       "localOnlyHint": "當前處於純本機離線模式，僅展示本機客戶端報錯日誌。"
+    },
+    "friendlyErrors": {
+      "versionConflict": "多端儲存發生衝突，已保護最新內容",
+      "notFound": "要找的內容不存在，可能已被移走或刪除",
+      "authExpired": "登入狀態已過期，重新登入即可恢復",
+      "forbidden": "當前帳號沒有該操作的權限",
+      "rateLimited": "操作有點頻繁，稍等片刻再試",
+      "tooLarge": "提交的內容或附件超出大小限制",
+      "storageFull": "儲存空間不足，請先清理空間再試",
+      "aiIssue": "AI 服務暫時沒回應，請檢查模型設定或網路",
+      "decryptionFailed": "內容解密失敗，請核對加密口令",
+      "uiRender": "介面某個小模組渲染出了點意外",
+      "serverErrorHint": "伺服器暫時開小差，可一鍵複製給開發者排查",
+      "unknown": "發生了一條未命名異常"
+    },
+    "friendlyActions": {
+      "loginSuccess": "登入了帳號",
+      "loginFailed": "登入驗證未通過",
+      "logout": "退出了登入",
+      "twoFaEnabled": "開啟了兩步驗證",
+      "twoFaDisabled": "關閉了兩步驗證",
+      "twoFaRecoveryRegenerated": "重新產生了兩步驗證恢復碼",
+      "twoFaVerifyFailed": "兩步驗證未通過",
+      "twoFaVerifyOk": "通過了兩步驗證",
+      "sessionRevoked": "下線了一台已登入裝置",
+      "sessionBulkRevoked": "批次下線了其他裝置",
+      "sudoGranted": "通過了敏感操作驗證",
+      "sudoFailed": "敏感操作身份驗證失敗",
+      "noteCreate": "新建了一篇筆記",
+      "noteUpdate": "儲存了筆記修改",
+      "noteDelete": "刪除了一篇筆記",
+      "noteDuplicate": "複製了一篇筆記",
+      "noteSplit": "拆分了筆記內容",
+      "noteSplitUndo": "撤銷了筆記拆分",
+      "trashEmpty": "清空了資源回收桶",
+      "notebookDelete": "永久刪除了筆記本",
+      "shareCreate": "建立了筆記分享連結",
+      "shareUpdate": "更新了分享設定",
+      "shareRevoke": "撤銷了筆記分享",
+      "publicationRevoke": "下線了已發布的知識站",
+      "logsCleanup": "清理了歷史執行日誌",
+      "settingsUpdated": "調整了系統設定",
+      "backupCreate": "建立了資料備份",
+      "backupRestore": "還原了歷史備份",
+      "backupDelete": "刪除了備份檔案",
+      "tokenCreated": "建立了存取令牌",
+      "tokenRevoked": "吊銷了存取令牌",
+      "tokenDeleted": "刪除了存取令牌",
+      "userCreate": "建立了新使用者",
+      "userUpdate": "更新了使用者資訊",
+      "userResetPassword": "重設了使用者密碼",
+      "workflowCreate": "建立了自動化規則",
+      "workflowUpdate": "更新了自動化規則",
+      "workflowDelete": "刪除了自動化規則",
+      "workflowRun": "執行了自動化規則",
+      "factoryReset": "執行了系統重設"
     },
     "pagination": {
       "showing": "第 {{from}}-{{to}} 條，共 {{total}} 條",
@@ -12971,7 +13078,7 @@
       "workspaces": "規劃團隊共享空間與成員協作邊界",
       "extensions": "管理擴充套件來源、執行時策略與隔離恢復工具",
       "diagnostics": "逐項檢查連線、登入、同步、附件和本機資料，出問題時告訴你原因和下一步",
-      "logs": "一站檢視脫敏報錯日誌、操作審計與客戶端異常，排查問題無需再翻 Docker 日誌",
+      "logs": "一眼看清系統安不安全，出問題一鍵打包排查，不用再翻後台日誌",
       "download": "獲取桌面端與移動端安裝包，支援多線路極速換源",
       "ecosystem": "弄文影視、弄文閱讀、弄文書籤與微信小程式，一起搭起私有數字生活",
       "about": "版本脈搏、更新日誌、社群夥伴與一點關於開源的初心"

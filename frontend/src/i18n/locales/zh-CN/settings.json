@@ -1609,11 +1609,17 @@
     "tab": "运行日志",
     "title": "运行日志与排查中心",
     "privacyNotice": "日志已自动脱敏，不记录笔记正文、密码与访问令牌。",
+    "privacyShort": "自动脱敏",
     "userScopeHint": "当前仅展示你的个人日志记录",
+    "userScopeShort": "仅看个人",
     "tabs": {
+      "anomalies": "异常记录",
       "errors": "报错日志",
-      "operations": "操作日志",
-      "client": "客户端报错"
+      "operations": "操作足迹",
+      "client": "本机缓存"
+    },
+    "channels": {
+      "all": "全部异常"
     },
     "scope": {
       "mine": "仅看我的",
@@ -1621,28 +1627,56 @@
       "system": "仅系统运行日志"
     },
     "stats": {
-      "todayErrors": "今日报错",
+      "todayErrors": "今日异常",
       "totalErrors": "累计报错",
+      "totalShort": "累计",
       "todayOperations": "今日操作",
-      "clientErrors": "本机客户端报错"
+      "clientErrors": "本机客户端报错",
+      "clientShort": "本机"
+    },
+    "health": {
+      "calmTitle": "今天风平浪静，一切顺滑",
+      "calmSubtitle": "系统运行很稳，安心继续写笔记吧",
+      "gentleTitle": "今天有 {{count}} 条小插曲",
+      "gentleSubtitle": "多为轻提醒，通常不影响正常写笔记",
+      "alertTitle": "今天抓到 {{count}} 条需要留意的异常",
+      "alertSubtitle": "点右侧一键复制摘要或导出诊断包，排查更快",
+      "offlineTitle": "离线本地模式 · 默默记着本机异常"
     },
     "filters": {
-      "searchPlaceholder": "搜索错误信息、Request ID、接口路径、动作或模块…",
+      "searchPlaceholder": "搜错误信息、接口或请求 ID…",
+      "toggle": "筛选",
+      "reset": "重置筛选",
+      "moreActions": "更多操作",
+      "timeRangeLabel": "时间范围",
+      "timeRange": {
+        "all": "全部时间",
+        "1h": "近 1 小时",
+        "today": "今天",
+        "7d": "近 7 天"
+      },
+      "aroundTimeChip": "{{time}} 前后 30 秒",
       "allLevels": "全部级别",
       "allSources": "全部来源",
       "allCategories": "全部分类",
       "refresh": "刷新",
       "exportJson": "导出诊断包",
-      "copySummary": "复制摘要",
+      "copySummary": "一键复制摘要",
       "copied": "已复制",
       "cleanup": "清理日志",
       "clearClient": "清空本机缓存"
     },
+    "time": {
+      "justNow": "刚刚",
+      "minutesAgo": "{{count}} 分钟前",
+      "hoursAgo": "{{count}} 小时前",
+      "daysAgo": "{{count}} 天前"
+    },
     "levels": {
       "fatal": "致命",
-      "error": "错误",
-      "warn": "警告",
-      "info": "信息"
+      "error": "严重",
+      "warn": "留意",
+      "info": "记录"
     },
     "sources": {
       "http": "服务端接口",
@@ -1668,6 +1702,18 @@
       "system": "系统设置"
     },
     "item": {
+      "time": "发生时间",
+      "aroundTime": "前后 30 秒",
+      "traceRequest": "追踪此请求",
+      "fingerprint": "错误指纹",
+      "traceFingerprint": "按指纹筛选同类错误",
+      "source": "来源",
+      "errorCode": "错误码",
+      "rawMessage": "原始信息",
+      "actionCode": "原始动作",
+      "localOrigin": "本机",
+      "mergedHint": "已合并 {{count}} 条相同记录",
+      "mergedSummary": "已合并 {{count}} 条相同记录 · 最近 {{latest}} · 首次 {{earliest}}",
       "requestId": "请求 ID",
       "route": "接口路径",
       "status": "状态码",
@@ -1685,10 +1731,71 @@
       "reported": "已上报"
     },
     "empty": {
+      "calmTitle": "安静得像深夜书房，一条报错都没有",
+      "clientTitle": "这台设备今天也很乖，没有前端报错",
+      "operationsTitle": "暂时还没有留下操作足迹",
+      "filteredTitle": "翻遍日志本，没找到匹配的记录",
+      "filteredSubtitle": "换个关键词，或者一键重置筛选试试",
       "errors": "暂无报错日志，系统运行状态良好",
       "operations": "暂无符合条件的操作日志",
       "client": "当前设备暂无前端异常记录",
       "localOnlyHint": "当前处于纯本地离线模式，仅展示本机客户端报错日志。"
+    },
+    "friendlyErrors": {
+      "versionConflict": "多端保存发生冲突，已保护最新内容",
+      "notFound": "要找的内容不存在，可能已被移走或删除",
+      "authExpired": "登录状态已过期，重新登录即可恢复",
+      "forbidden": "当前账号没有该操作的权限",
+      "rateLimited": "操作有点频繁，稍等片刻再试",
+      "tooLarge": "提交的内容或附件超出大小限制",
+      "storageFull": "存储空间不足，请先清理空间再试",
+      "aiIssue": "AI 服务暂时没回应，请检查模型配置或网络",
+      "decryptionFailed": "内容解密失败，请核对加密口令",
+      "uiRender": "界面某个小模块渲染出了点意外",
+      "serverErrorHint": "服务器暂时开小差，可一键复制给开发者排查",
+      "unknown": "发生了一条未命名异常"
+    },
+    "friendlyActions": {
+      "loginSuccess": "登录了账号",
+      "loginFailed": "登录验证未通过",
+      "logout": "退出了登录",
+      "twoFaEnabled": "开启了两步验证",
+      "twoFaDisabled": "关闭了两步验证",
+      "twoFaRecoveryRegenerated": "重新生成了两步验证恢复码",
+      "twoFaVerifyFailed": "两步验证未通过",
+      "twoFaVerifyOk": "通过了两步验证",
+      "sessionRevoked": "下线了一台已登录设备",
+      "sessionBulkRevoked": "批量下线了其他设备",
+      "sudoGranted": "通过了敏感操作验证",
+      "sudoFailed": "敏感操作身份验证失败",
+      "noteCreate": "新建了一篇笔记",
+      "noteUpdate": "保存了笔记修改",
+      "noteDelete": "删除了一篇笔记",
+      "noteDuplicate": "复制了一篇笔记",
+      "noteSplit": "拆分了笔记内容",
+      "noteSplitUndo": "撤销了笔记拆分",
+      "trashEmpty": "清空了回收站",
+      "notebookDelete": "永久删除了笔记本",
+      "shareCreate": "创建了笔记分享链接",
+      "shareUpdate": "更新了分享设置",
+      "shareRevoke": "撤销了笔记分享",
+      "publicationRevoke": "下线了已发布的知识站",
+      "logsCleanup": "清理了历史运行日志",
+      "settingsUpdated": "调整了系统设置",
+      "backupCreate": "创建了数据备份",
+      "backupRestore": "恢复了历史备份",
+      "backupDelete": "删除了备份文件",
+      "tokenCreated": "创建了访问令牌",
+      "tokenRevoked": "吊销了访问令牌",
+      "tokenDeleted": "删除了访问令牌",
+      "userCreate": "创建了新用户",
+      "userUpdate": "更新了用户信息",
+      "userResetPassword": "重置了用户密码",
+      "workflowCreate": "创建了自动化规则",
+      "workflowUpdate": "更新了自动化规则",
+      "workflowDelete": "删除了自动化规则",
+      "workflowRun": "执行了自动化规则",
+      "factoryReset": "执行了系统重置"
     },
     "pagination": {
       "showing": "第 {{from}}-{{to}} 条，共 {{total}} 条",

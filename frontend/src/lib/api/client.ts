@@ -2,6 +2,7 @@ import { notifyOtherDesktopTaskWindows } from "../desktopTaskEvents";
 import { withConversionRequestLease } from "../encryptedNotes/conversionBarrier";
 import { ConversionCleanupError } from "../encryptedNotes/conversionCoordination";
 import { safeDiagnosticRequestTarget, createHttpRequestError } from "../httpError";
+import { getClientRuntimeHeader } from "../clientErrorLog";
 import { clearMobileTaskWidgetOnLogout } from "../mobileTaskWidgetEvents";
 import { shouldRetainNativeOfflineSession, MOBILE_SYNC_AUTH_REQUIRED_EVENT } from "../nativeOfflineSession";
 import { newOfflineNote } from "../offlineCreatedNote";
@@ -333,9 +334,11 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
     } catch {
       /* SSR / window 不可用时静默 */
     }
+    const includeClientTag = !isCrossOriginRequestUrl(fullUrl);
     const buildHeaders = (includeConnId: boolean): HeadersInit => ({
       "Content-Type": "application/json",
       "Accept": "application/vnd.nowen.internal-note+json",
+      ...(includeClientTag ? { "X-Nowen-Client": getClientRuntimeHeader() } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(sudoToken ? { "X-Sudo-Token": sudoToken } : {}),
       ...(includeConnId && connId ? { "X-Connection-Id": connId } : {}),

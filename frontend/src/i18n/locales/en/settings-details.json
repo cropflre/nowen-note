@@ -237,7 +237,7 @@
       "workspaces": "Organize shared workspaces and team collaboration",
       "extensions": "Control extension sources, runtime policies, and recovery",
       "diagnostics": "Check connection, sign-in, sync, attachments and local data, with the cause and next step when something is wrong",
-      "logs": "Inspect redacted error logs, operation history, and client diagnostics in one place",
+      "logs": "See system health at a glance and share redacted logs in one click—no server console digging",
       "download": "Grab desktop & mobile installers with fast mirrors",
       "ecosystem": "Nowen Video, NowenReader, NOWEN Bookmarks & WeChat Mini Program",
       "about": "Version pulse, changelog, community, and the story behind Nowen"

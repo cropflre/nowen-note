@@ -5,8 +5,18 @@
  * 无需打开开发者工具或翻找 Docker 日志，即可在「设置 → 运行日志」中查看和导出脱敏诊断信息。
  */
 
+import { getClientBreadcrumbs, installGlobalBreadcrumbCapture } from "./clientBreadcrumbs";
+
 export type ClientErrorLevel = "warn" | "error";
 export type ClientErrorSource = "api_error" | "window_error" | "unhandled_rejection" | "react_boundary";
+export type ClientRuntimePlatform = "desktop" | "android" | "ios" | "web";
+
+export interface ClientRuntimeMeta {
+  runtime: ClientRuntimePlatform;
+  version: string;
+  commit: string;
+  online: boolean;
+}
 
 export interface ClientErrorLogEntry {
   id: string;
@@ -36,6 +46,55 @@ export interface RecordClientErrorInput {
 
 const STORAGE_KEY = "nowen-client-error-logs";
 const MAX_ENTRIES = 150;
+
+/**
+ * Expected capability probes (e.g. Web checking desktop-only local sync)
+ * are normal feature detection and must not inflate user-facing error counts.
+ */
+export const SILENT_PROBE_ERROR_CODES = new Set([
+  "SYNC_LOCAL_DESKTOP_ONLY",
+  "SYNC_V2_DISABLED",
+]);
+
+export function isSuppressedProbeError(errorCode?: string, httpStatus?: number): boolean {
+  if (!errorCode) return false;
+  if (typeof httpStatus === "number" && httpStatus >= 500) return false;
+  return SILENT_PROBE_ERROR_CODES.has(errorCode);
+}
+
+export function detectClientRuntimePlatform(): ClientRuntimePlatform {
+  if (typeof window === "undefined") return "web";
+  const win = window as Window & {
+    electronAPI?: unknown;
+    Capacitor?: { getPlatform?: () => string; isNativePlatform?: () => boolean };
+  };
+  if (win.electronAPI) return "desktop";
+  try {
+    const capPlatform = win.Capacitor?.getPlatform?.();
+    if (capPlatform === "android") return "android";
+    if (capPlatform === "ios") return "ios";
+  } catch {
+    /* ignore */
+  }
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  if (/Electron\//i.test(ua)) return "desktop";
+  return "web";
+}
+
+export function getClientRuntimeMeta(): ClientRuntimeMeta {
+  return {
+    runtime: detectClientRuntimePlatform(),
+    version: typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0",
+    commit: typeof __APP_COMMIT__ === "string" ? __APP_COMMIT__ : "",
+    online: typeof navigator !== "undefined" ? navigator.onLine !== false : true,
+  };
+}
+
+export function getClientRuntimeHeader(): string {
+  const meta = getClientRuntimeMeta();
+  const safeVersion = meta.version.replace(/[^a-z0-9._+-]/gi, "").slice(0, 24) || "0.0.0";
+  return `${meta.runtime}/${safeVersion}`;
+}
 
 const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
 const API_TOKEN_PATTERN = /\bnkn_[A-Za-z0-9_-]{12,}\b/g;
@@ -92,9 +151,20 @@ function loadFromStorage(): ClientErrorLogEntry[] {
       memoryEntries = [];
       return memoryEntries;
     }
-    memoryEntries = parsed
-      .filter((item): item is ClientErrorLogEntry => item && typeof item === "object" && typeof item.id === "string")
+    const validEntries = parsed.filter(
+      (item): item is ClientErrorLogEntry => item && typeof item === "object" && typeof item.id === "string",
+    );
+    const cleanedEntries = validEntries
+      .filter((item) => !isSuppressedProbeError(item.errorCode, item.httpStatus))
       .slice(0, MAX_ENTRIES);
+    memoryEntries = cleanedEntries;
+    if (cleanedEntries.length !== validEntries.length) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanedEntries));
+      } catch {
+        /* ignore storage quota or privacy mode errors */
+      }
+    }
     return memoryEntries;
   } catch {
     memoryEntries = [];
@@ -159,16 +229,35 @@ export function buildReactBoundaryErrorDetails(
 
 export function recordClientError(input: RecordClientErrorInput): ClientErrorLogEntry | null {
   try {
+    if (isSuppressedProbeError(input.errorCode, input.httpStatus)) return null;
     const message = redactClientLogText(input.message, 600).trim();
     if (!message) return null;
 
+    const resolvedLevel: ClientErrorLevel = input.level === "warn" ? "warn" : "error";
+    let enrichedDetails: unknown = input.details;
+    if (resolvedLevel === "error" || input.source !== "api_error") {
+      const recentBreadcrumbs = getClientBreadcrumbs(12);
+      const clientMeta = getClientRuntimeMeta();
+      const base: Record<string, unknown> =
+        input.details && typeof input.details === "object" && !Array.isArray(input.details)
+          ? { ...(input.details as Record<string, unknown>) }
+          : input.details
+            ? { info: input.details }
+            : {};
+      base.clientMeta = clientMeta;
+      if (recentBreadcrumbs.length > 0) {
+        base.breadcrumbs = recentBreadcrumbs;
+      }
+      enrichedDetails = base;
+    }
+
     const entry: ClientErrorLogEntry = {
       id: createId(),
-      level: input.level === "warn" ? "warn" : "error",
+      level: resolvedLevel,
       source: input.source,
       module: redactClientLogText(input.module || "frontend", 64),
       message,
-      details: input.details ? redactClientLogText(input.details, 2000) : "",
+      details: enrichedDetails ? redactClientLogText(enrichedDetails, 3200) : "",
       requestId: redactClientLogText(input.requestId || "", 64),
       httpStatus: Number.isFinite(input.httpStatus) ? Math.trunc(input.httpStatus!) : 0,
       route: redactClientLogText(input.route || "", 200),
@@ -204,6 +293,7 @@ export function subscribeClientErrorLogs(listener: Listener): () => void {
 export function installGlobalClientErrorCapture(): void {
   if (globalCaptureInstalled || typeof window === "undefined") return;
   globalCaptureInstalled = true;
+  installGlobalBreadcrumbCapture();
 
   window.addEventListener("error", (event) => {
     const err = event.error instanceof Error ? event.error : null;

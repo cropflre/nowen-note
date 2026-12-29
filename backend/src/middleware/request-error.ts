@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import type { Context, MiddlewareHandler } from "hono";
 import { safeErrorLog, toPublicApiError } from "../lib/app-error";
-import { safeRequestRoute } from "./request-logging";
+import { extractSafeClientTag, safeRequestRoute } from "./request-logging";
 import { recordErrorLog } from "../services/error-logs";
 import { recordSlowRequest } from "../services/runtime-observability";
 import { redactLogStack, redactLogText } from "../lib/log-redaction";
@@ -47,6 +47,9 @@ export function handleUnhandledRequestError(error: Error, c: Context): Response 
   c.set("requestExceptionLogged", true);
   console.error(safeErrorLog(error, requestId, status, payload.code));
   const userId = c.req.header("X-User-Id") || "";
+  const client = extractSafeClientTag(c);
+  const rawCode = (error as Error & { code?: unknown }).code;
+  const nativeCode = typeof rawCode === "string" || typeof rawCode === "number" ? String(rawCode).slice(0, 64) : undefined;
   recordErrorLog({
     userId,
     level: status >= 500 ? "error" : "warn",
@@ -60,6 +63,8 @@ export function handleUnhandledRequestError(error: Error, c: Context): Response 
     message: `${error.name || "Error"}: ${redactLogText(error.message || payload.error, 500)}`,
     details: {
       errorName: error.name || "Error",
+      ...(nativeCode ? { nativeCode } : {}),
+      ...(client ? { client } : {}),
       publicError: payload.error,
       retryable: payload.retryable,
       ...(error.stack ? { stack: redactLogStack(error.stack) } : {}),

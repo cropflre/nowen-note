@@ -1,8 +1,9 @@
 /// <reference types="vite/client" />
 
-// vite.config.ts 在构建时通过 `define` 把根 package.json 的 version
-// 注入为一个全局常量，用于 UI 展示（例如设置面板底部的版本号）。
+// vite.config.ts 在构建时通过 `define` 把根 package.json 的 version 与 git commit
+// 注入为全局常量，用于 UI 展示版本号与诊断排障定位构建源码。
 declare const __APP_VERSION__: string;
+declare const __APP_COMMIT__: string;
 
 // 体验环境开关（仅线上 demo 站点构建时设置，自部署用户不传 = 完全不启用）。
 //   构建命令：`VITE_DEMO_MODE=true npm run build`

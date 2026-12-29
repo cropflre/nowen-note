@@ -2,6 +2,7 @@ import { inlineBootLocales } from "./inlineBootLocales"
 import path from "path"
 import { sourceUrl } from "./sourceUrl"
 import fs from "node:fs"
+import { execSync } from "node:child_process"
 import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin } from "vite"
 
@@ -11,6 +12,21 @@ const rootPkg = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, "../package.json"), "utf-8"),
 ) as { version?: string }
 const APP_VERSION = rootPkg.version || "0.0.0"
+
+function resolveAppCommit(): string {
+  const envCommit = (process.env.NOWEN_BUILD_COMMIT || process.env.GITHUB_SHA || "").trim()
+  if (envCommit) return envCommit.slice(0, 12)
+  try {
+    return execSync("git rev-parse --short HEAD", {
+      cwd: path.resolve(__dirname, ".."),
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 2000,
+    }).toString("utf-8").trim().slice(0, 12) || "dev"
+  } catch {
+    return "dev"
+  }
+}
+const APP_COMMIT = resolveAppCommit()
 
 /**
  * React Flow 用 BigInt 做刷新计数器，Chrome 64–66 和 Safari 13 没有 BigInt，一渲染就报错。
@@ -91,6 +107,7 @@ export default defineConfig(({ mode }) => ({
     __APP_VERSION__: JSON.stringify(
       (mode === "harmony" && process.env.NOWEN_HARMONY_VERSION) || APP_VERSION,
     ),
+    __APP_COMMIT__: JSON.stringify(APP_COMMIT),
   },
   resolve: {
     alias: [
