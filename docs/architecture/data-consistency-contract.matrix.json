@@ -304,6 +304,7 @@
       "title": "断网、服务端失败或停止调度不得静默丢弃待同步修改",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-engine.test.ts", "case": "DCC-003: lost response followed by another edit retries the exact first batch before the new edit" },
         { "file": "backend/tests/sync-v2-engine.test.ts", "case": "DCC-003: blocked dependency keeps the child and its attachment behind a failed folder" },
         { "file": "backend/tests/sync-v2-engine.test.ts", "case": "DCC-003: malformed duplicate ACK cannot acknowledge any member of a batch" },
         { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-003: 2076 pending and 29 conflicts drain only independent writes after workspace removal" },

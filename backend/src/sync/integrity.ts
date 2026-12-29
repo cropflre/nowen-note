@@ -177,8 +177,28 @@ export async function inspectPersonal(
           p.end !== summary.end
         )
           changed();
-        const byId = new Map(local.map((e) => [e.id, e]));
-        let diff = 0;
+        // A remote key interval can contain arbitrarily many local-only rows.
+        // Keep at most a page of matches and hash each overflow page into the preview.
+        const wanted = new Set(p.items.map((e) => e.id));
+        const byId = new Map<string, Entry>();
+        let diff = 0,
+          chunk = local;
+        for (;;) {
+          for (const entry of chunk) {
+            if (wanted.has(entry.id)) byId.set(entry.id, entry);
+            else diff++;
+          }
+          if (chunk.length < limit || chunk.at(-1)!.id === p.end) break;
+          if (--budget < 0 || Date.now() > deadline) changed();
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          guard();
+          chunk = page(db, user, kind, chunk.at(-1)!.id).filter(
+            (i) =>
+              !p.end ||
+              Buffer.compare(Buffer.from(i.id), Buffer.from(p.end)) <= 0,
+          );
+          proofs.push(digest(kind, chunk));
+        }
         for (const remote of p.items) {
           const current = byId.get(remote.id);
           byId.delete(remote.id);
@@ -233,8 +253,8 @@ export async function inspectPersonal(
       });
       if (snapshots.length !== repairs.size) changed();
       await request("note", "");
-      for (const item of snapshots) flushLocalNote(item.entityId,true);
-      const count=db.transaction(() => {
+      for (const item of snapshots) flushLocalNote(item.entityId, true);
+      const count = db.transaction(() => {
         guard();
         for (const { entityId, payload } of snapshots) {
           const row = db
@@ -274,7 +294,10 @@ export async function inspectPersonal(
             changed();
         return result.applied;
       })();
-      announceAppliedLocalNotes(user,snapshots.map(s=>({noteId:s.entityId,operation:"upsert"})));
+      announceAppliedLocalNotes(
+        user,
+        snapshots.map((s) => ({ noteId: s.entityId, operation: "upsert" })),
+      );
       return count;
     },
   };

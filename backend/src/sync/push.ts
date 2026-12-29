@@ -66,10 +66,16 @@ function parsePayload(raw: string | null): Record<string, unknown> | undefined {
 export function coalesceMutations(rows: SyncOutboxRow[]): CoalescedMutation[] {
   const byEntity = new Map<string, CoalescedMutation>();
   const order: string[] = [];
+  const uncertain = new Set<string>();
 
   for (const row of rows) {
     const key = `${row.entityType}\u0000${row.entityId}`;
     const existing = byEntity.get(key);
+    // A transport failure or restart returns inflight rows to pending. Preserve
+    // the exact attempted group until its receipt rebases any later edits.
+    const attempted = row.status === "pending" && !!row.lastAttemptAt;
+    if (existing && uncertain.has(key) !== attempted) continue;
+    if (attempted) uncertain.add(key);
 
     if (!existing) {
       byEntity.set(key, {

@@ -659,6 +659,12 @@ test("DCC-005: personal integrity repairs a proven Markdown replica and rejects 
   const corrupt=()=>runChangeFeedSuppressed(db,()=>db.prepare("UPDATE notes SET content='damaged' WHERE id=?").run(id));
   const text=()=>db.prepare("SELECT content FROM notes WHERE id=?").pluck().get(id);
   assert.deepEqual((await check()).preview.differences,{});
+  const inject = db.prepare("INSERT INTO notes(id,userId,notebookId,title,content) SELECT ?,userId,notebookId,title,content FROM notes WHERE id=?");
+  runChangeFeedSuppressed(db,()=>db.transaction(()=>{
+    for (let i=0;i<257;i++) inject.run("zz-local-"+i,id);
+  })());
+  assert.equal((await check()).preview.differences.note,257);
+  runChangeFeedSuppressed(db,()=>db.prepare("DELETE FROM notes WHERE id LIKE 'zz-local-%'").run());
   corrupt();
   const repair=await check();
   assert.equal(repair.preview.repairable,1);
@@ -718,6 +724,8 @@ test("DCC-004: Markdown merge requires a confirmed base, retains history and pus
   assert.equal(mergeBody("a\n\nb","A\n\nb","a\n\nB"),"A\n\nB");
   assert.equal(mergeBody("a","x","y"),null);
   assert.equal(mergeBody("a","x","x"),"x");
+  assert.equal(mergeBody("a\n\nb\n\nc","b\n\na\n\nc","a\n\nb\n\nC"),null);
+  assert.equal(mergeBody("a\n\na","A\n\na","a\n\nB"),null);
   for(const block of ["~~~code","|a|b|","$$x$$","- list","[x](./a)","![a](file)"]){
     assert.equal(mergeBody(block+"\n\nb",block+"1\n\nb",block+"\n\nB"),null);
   }

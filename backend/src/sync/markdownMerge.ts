@@ -56,6 +56,16 @@ export function mergeBody(
     return null;
   const [original, a, b] = [base, left, right].map((s) => s.split("\n\n"));
   if (original.length !== a.length || original.length !== b.length) return null;
+  const positions = new Map(original.map((s, i) => [s, i]));
+  if (
+    positions.size !== original.length ||
+    [a, b].some(
+      (parts) =>
+        new Set(parts).size !== parts.length ||
+        parts.some((s, i) => positions.has(s) && positions.get(s) !== i),
+    )
+  )
+    return null;
   const result: string[] = [];
   for (let i = 0; i < original.length; i++) {
     const part = choose(original[i], a[i], b[i]);

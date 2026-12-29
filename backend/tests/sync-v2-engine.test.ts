@@ -1141,3 +1141,26 @@ test("DCC-003: blocked dependency keeps the child and its attachment behind a fa
   await engine.syncOnce();
   assert.equal(sync.countPendingMutations(db),0);
 });
+
+test("DCC-003: lost response followed by another edit retries the exact first batch before the new edit", async () => {
+  resetSyncTables();
+  const { engine, remote, profileId } = createEngine();
+  const db = getDb();
+  const entityId = randomUUID();
+  const write = (title: string) => sync.enqueueMutation(db, {
+    entityType: "note", entityId, operation: "upsert", deviceId: DEVICE_ID, profileId, payload: {title},
+  });
+  write("a");
+  write("ab");
+  remote.pushResponder = () => { throw new sync.SyncError("NETWORK_UNAVAILABLE"); };
+  await engine.syncOnce();
+  write("abc");
+  remote.pushResponder = ([m]) => ({serverSequence: 1, results: [{mutationId:m.mutationId,status:"duplicate",version:1}]});
+  await engine.syncOnce();
+  assert.deepEqual(remote.pushCalls[1], remote.pushCalls[0]);
+  assert.equal(sync.countPendingMutations(db), 1);
+  remote.pushResponder = null;
+  await engine.syncOnce();
+  assert.equal(remote.pushCalls[2][0].payload.title, "abc");
+  assert.equal(sync.countPendingMutations(db), 0);
+});

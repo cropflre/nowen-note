@@ -1,8 +1,10 @@
 // From backend: node tests/sync-upgrade-lab.cjs. Only synthetic data under mkdtemp.
-const fs=require("node:fs"), os=require("node:os"),path=require("node:path");
-const {execFileSync}=require("node:child_process");
-const root=fs.mkdtempSync(path.join(os.tmpdir(),"sync-upgrade-"));
-const fixture=`
+const fs = require("node:fs"),
+  os = require("node:os"),
+  path = require("node:path");
+const { execFileSync } = require("node:child_process");
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "sync-upgrade-"));
+const fixture = `
 const fs=require('node:fs'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const schema=require('./src/db/schema.ts'),db=schema.getDb(),dir=process.env.ELECTRON_USER_DATA;
 const store=require('./src/services/attachment-storage.ts');
@@ -27,14 +29,43 @@ if(process.env.SEED_LAB==='1')fs.writeFileSync(dir+'/before',JSON.stringify(snap
 else assert.deepEqual(snapshot,JSON.parse(fs.readFileSync(dir+'/before')));
 console.log('LAB',process.env.TAG_LAB,schema.getDbSchemaVersion(),snapshot[3].length,hash());schema.closeDb();
 `;
-try{
- for(const tag of ["v1.6.6","v1.6.7"]){
-  const dir=path.join(root,tag);fs.mkdirSync(dir);
-  const archive=path.join(dir,"src.tar");
-  execFileSync("git",["archive","--output="+archive,tag,"backend/src","backend/package.json","packages"],{cwd:path.resolve("..")});
-  execFileSync("tar",["xf",archive,"-C",dir]);
-  const old=path.join(dir,"backend");
-  fs.symlinkSync(path.resolve("node_modules"),path.join(old,"node_modules"));
-  for(const cwd of [old,process.cwd(),process.cwd()])execFileSync(process.execPath,["--import","tsx","-e",fixture],{cwd,stdio:"inherit",env:{...process.env,DB_PATH:path.join(dir,"db.sqlite"),ELECTRON_USER_DATA:dir,NOWEN_LOCAL_FIRST_SYNC_V2:"1",SEED_LAB:cwd===old?"1":"0",TAG_LAB:tag}});
- }
-}finally{fs.rmSync(root,{recursive:true,force:true})}
+try {
+  for (const tag of ["v1.6.6", "v1.6.7"]) {
+    const dir = path.join(root, tag);
+    fs.mkdirSync(dir);
+    const archive = path.join(dir, "src.tar");
+    execFileSync(
+      "git",
+      [
+        "archive",
+        "--output=" + archive,
+        tag,
+        "backend/src",
+        "backend/package.json",
+        "packages",
+      ],
+      { cwd: path.resolve("..") },
+    );
+    execFileSync("tar", ["xf", archive, "-C", dir]);
+    const old = path.join(dir, "backend");
+    fs.symlinkSync(
+      path.resolve("node_modules"),
+      path.join(old, "node_modules"),
+    );
+    for (const cwd of [old, process.cwd(), process.cwd()])
+      execFileSync(process.execPath, ["--import", "tsx", "-e", fixture], {
+        cwd,
+        stdio: "inherit",
+        env: {
+          ...process.env,
+          DB_PATH: path.join(dir, "db.sqlite"),
+          ELECTRON_USER_DATA: dir,
+          NOWEN_LOCAL_FIRST_SYNC_V2: "1",
+          SEED_LAB: cwd === old ? "1" : "0",
+          TAG_LAB: tag,
+        },
+      });
+  }
+} finally {
+  fs.rmSync(root, { recursive: true, force: true });
+}
