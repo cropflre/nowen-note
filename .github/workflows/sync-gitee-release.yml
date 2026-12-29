@@ -321,7 +321,7 @@ jobs:
           name=$(printf '%s' "$source" | jq -r --arg tag "$TAG" '.name // $tag')
           notes=$(printf '%s' "$source" | jq -r '.body // ""')
           prerelease=$(printf '%s' "$source" | jq -r '.prerelease // false')
-          # R2 manifest is published only after all ten binaries pass integrity checks.
+          # R2 manifest is published only after all selected binaries pass integrity checks.
           # Missing/stale/invalid manifests fall back to official GitHub links.
           printf '%s' "$source" > "$RUNNER_TEMP/nowen-gh-release.json"
           mirror_file="$RUNNER_TEMP/nowen-r2-manifest.json"

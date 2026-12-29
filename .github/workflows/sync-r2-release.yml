@@ -1,4 +1,4 @@
-# Mirror only the ten user-facing Nowen Note downloads to Cloudflare R2.
+# Mirror the seven core installers and, for legacy releases, the complete Clipper ZIP set to Cloudflare R2.
 # GitHub Releases remains the permanent archive and source of truth.
 # R2 REST Object API supports single uploads of up to 300 MB.
 # Required GitHub Actions Secrets:
@@ -104,21 +104,30 @@ jobs:
             exit 1
           fi
 
-          # Three small Nowen Clipper bundles; version is independent of app version.
+          # Clipper is now shipped independently through browser stores. Mirror its
+          # historical ZIPs only when all three are present exactly once.
+          clipper_count=0
           for regex in \
             '^nowen-clipper-[0-9]+\.[0-9]+\.[0-9]+-edge\.zip$' \
             '^nowen-clipper-[0-9]+\.[0-9]+\.[0-9]+-firefox\.zip$' \
             '^nowen-clipper-[0-9]+\.[0-9]+\.[0-9]+\.zip$'; do
-            mapfile -t matched < <(jq -r --arg regex "$regex" '.assets[].name | select(test($regex))' release.json)
-            if [ "${#matched[@]}" -ne 1 ]; then
-              echo "::error::Expected exactly one Nowen Clipper ZIP matching $regex"
+            matches=$(jq -c --arg regex "$regex" '[.assets[].name | select(test($regex))]' release.json)
+            count=$(jq 'length' <<< "$matches")
+            if [ "$count" -gt 1 ]; then
+              echo "::error::Duplicate Nowen Clipper ZIPs matching $regex"
               exit 1
+            elif [ "$count" -eq 1 ]; then
+              jq -r '.[0]' <<< "$matches" >> selected.txt
+              clipper_count=$((clipper_count + 1))
             fi
-            printf '%s\n' "${matched[0]}" >> selected.txt
           done
-
-          if [ "$(wc -l < selected.txt)" -ne 10 ] || [ "$(sort -u selected.txt | wc -l)" -ne 10 ]; then
-            echo "::error::R2 whitelist must contain exactly ten unique files"
+          if [ "$clipper_count" -ne 0 ] && [ "$clipper_count" -ne 3 ]; then
+            echo "::error::Incomplete legacy Clipper ZIP set"
+            exit 1
+          fi
+          expected=$((7 + clipper_count))
+          if [ "$(wc -l < selected.txt)" -ne "$expected" ] || [ "$(sort -u selected.txt | wc -l)" -ne "$expected" ]; then
+            echo "::error::R2 whitelist must contain seven or ten unique files"
             exit 1
           fi
           while IFS= read -r name; do
@@ -144,7 +153,7 @@ jobs:
             fi
           done < selected.txt
           (cd r2-files && while IFS= read -r name; do sha256sum "$name"; done < ../selected.txt > SHA256SUMS)
-          echo "[r2] selected exactly ten user-facing artifacts and SHA256SUMS"
+          echo "[r2] selected $expected user-facing artifacts and SHA256SUMS"
 
       - name: Upload and verify R2 objects
         env:
@@ -174,7 +183,7 @@ jobs:
           api_list > existing.json
           jq -e '.success == true and (.result|type == "array") and (.result_info.is_truncated != true)' existing.json >/dev/null
 
-          # Upload checksums as an extra small metadata file; total: ten binaries + checksum list.
+          # Upload checksums as an extra small metadata file; one per approved binary plus the checksum list.
           cp selected.txt upload-names.txt
           echo "SHA256SUMS" >> upload-names.txt
           while IFS= read -r name; do
@@ -225,7 +234,7 @@ jobs:
             echo "[r2] verified remote: $key"
           done < upload-names.txt
 
-          # Publish the manifest LAST, only after all ten binaries and SHA256SUMS
+          # Publish the manifest LAST, only after all selected binaries and SHA256SUMS
           # are verified. Consumers must never guess that a Release has an R2 mirror.
           jq -n --arg tag "$TAG" --slurpfile release release.json --rawfile names selected.txt '
             ($names | split("\n") | map(select(length > 0))) as $selected |
@@ -234,10 +243,12 @@ jobs:
                $release[0].assets[] | select(.name == $name) | {name, size}
              ] | sort_by(.name))}
           ' > r2-files/manifest.json
-          jq -e --arg tag "$TAG" '
+          expected=$(wc -l < selected.txt | tr -d '[:space:]')
+          jq -e --arg tag "$TAG" --argjson expected "$expected" '
             .schema == 1 and .version == $tag and
-            (.assets | length) == 10 and
-            ([.assets[].name] | unique | length) == 10
+            ($expected == 7 or $expected == 10) and
+            (.assets | length) == $expected and
+            ([.assets[].name] | unique | length) == $expected
           ' r2-files/manifest.json >/dev/null
           api_upload "$TAG/manifest.json" r2-files/manifest.json > manifest-response.json
           jq -e '.success == true' manifest-response.json >/dev/null
@@ -252,7 +263,7 @@ jobs:
             echo "## R2 Release Downloads — $TAG"
             echo "- Bucket: nowen-releases"
             echo "- Domain: https://download.nowen.cn"
-            echo "- Verified installers: 10 + SHA256SUMS + manifest.json"
+            echo "- Verified packages: $expected + SHA256SUMS + manifest.json"
             echo ""
             echo "| Release asset | Download |"
             echo "| --- | --- |"
@@ -260,4 +271,4 @@ jobs:
               echo "| $name | https://download.nowen.cn/$TAG/$name |"
             done < upload-names.txt
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "[r2] SUCCESS: 10 packages + SHA256SUMS + manifest.json uploaded and verified"
+          echo "[r2] SUCCESS: $expected packages + SHA256SUMS + manifest.json uploaded and verified"

@@ -51,7 +51,7 @@ jobs:
       - name: Check the required targets for the R2 installer mirror
         id: r2
         run: |
-          enabled=$(jq '.targets | contains(["windows", "macos", "linux", "android", "fpk", "clipper"])' verified-release.json)
+          enabled=$(jq '.targets | contains(["windows", "macos", "linux", "android", "fpk"])' verified-release.json)
           echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
   docker:
     needs: verify
