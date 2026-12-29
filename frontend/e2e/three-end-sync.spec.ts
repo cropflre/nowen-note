@@ -354,10 +354,33 @@ test("PC 断网期间 Web 继续输入，网络恢复后 PC 自动补齐", async
 test("Web 离线编辑确实写入 IndexedDB，关闭页面再联网重开后服务端收到正文", async ({browser,server}) => {
   const {headers,noteId} = await registerAndCreateNote(server);
   const context = await browser.newContext({viewport:{width:1440,height:900}});
+  // Chromium can finish a WebSocket send or an unload beacon after
+  // setOffline(true). Enforce the outage outside the browser as well.
+  let offline = false;
+  const sockets = new Set<net.Socket>();
+  const gate = net.createServer(client => {
+    if (offline) return client.destroy();
+    const upstream = net.connect(Number(new URL(server).port),"127.0.0.1");
+    for (const socket of [client,upstream]) {
+      sockets.add(socket);
+      socket.on("error",()=>socket.destroy());
+      socket.once("close",()=>{
+        sockets.delete(socket);
+        client.destroy();
+        upstream.destroy();
+      });
+    }
+    client.pipe(upstream).pipe(client);
+  });
+  await new Promise<void>((resolve,reject)=>{
+    gate.once("error",reject);
+    gate.listen(0,"127.0.0.1",resolve);
+  });
+  const origin = "http://127.0.0.1:"+(gate.address() as net.AddressInfo).port;
   try {
     const start = Date.now();
-    const page = await signIn(context,server);
-    const source = await openEditor(page,server,noteId);
+    const page = await signIn(context,origin);
+    const source = await openEditor(page,origin,noteId);
     await expect(source).toContainText("同步起点");
     const read = async () => {
       const response = await fetch(server+"/api/notes/"+noteId,{headers});
@@ -381,6 +404,8 @@ test("Web 离线编辑确实写入 IndexedDB，关闭页面再联网重开后服
     await expect.poll(updateCount).toBeGreaterThan(0);
     const opened = Date.now()-start;
     const before = await updateCount();
+    offline = true;
+    for (const socket of sockets) socket.destroy();
     await context.setOffline(true);
     await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
     const marker = "LOCAL-IDB-"+Date.now();
@@ -394,10 +419,11 @@ test("Web 离线编辑确实写入 IndexedDB，关闭页面再联网重开后服
     expect(await read()).not.toContain(marker);
     await page.close();
     expect(await read()).not.toContain(marker);
+    offline = false;
     await context.setOffline(false);
     const reopened = await context.newPage();
     const began = Date.now();
-    const restored = await openEditor(reopened,server,noteId);
+    const restored = await openEditor(reopened,origin,noteId);
     await expect(restored).toContainText(marker);
     await expect.poll(read,{timeout:30000}).toContain(marker);
     const content = await read();
@@ -405,6 +431,8 @@ test("Web 离线编辑确实写入 IndexedDB，关闭页面再联网重开后服
     expect(content).toContain("同步起点");
     console.log("[idb]",JSON.stringify({opened,visible,recovered:Date.now()-began}));
   } finally {
+    gate.close();
+    for (const socket of sockets) socket.destroy();
     await context.close();
   }
 });
