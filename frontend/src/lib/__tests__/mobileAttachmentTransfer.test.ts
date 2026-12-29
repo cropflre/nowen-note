@@ -162,6 +162,23 @@ describe.skipIf(!DatabaseSync)("手机附件传输队列", () => {
     expect(row("a")).toMatchObject({ status: "pending_upload", available: 1 });
   });
 
+  it("DCC-003: 旧文件的迟到拒绝不能把替换后的文件标记为永久失败", async () => {
+    add("a");
+    let finish!: (response: Response) => void;
+    server = () => new Promise((resolve) => { finish = resolve; });
+    const queue = await round();
+    expect(row("a").status).toBe("uploading");
+    files.set("a", "next");
+    sqlite.prepare("UPDATE attachments SET hash=?,transferStatus='pending_upload' WHERE id='a'").run(sha("next"));
+    finish(json(413, { code: "PAYLOAD_TOO_LARGE" }));
+    await queue.idle();
+    expect(row("a")).toEqual({ status: "pending_upload", error: null, available: 1 });
+    server = () => json(200, { stored: true, attachmentId: "a", size: 4, hash: sha("next") });
+    queue.wake("personal");
+    await queue.idle();
+    expect(row("a").status).toBe("uploaded");
+  });
+
   /** 传到一半应用被系统关掉：内存里的登记都没了，也来不及写错误。重新打开后服务器先回答有没有收到。 */
   async function reopenDuringUpload(probe: number) {
     add("big");

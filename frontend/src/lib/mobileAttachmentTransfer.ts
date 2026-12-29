@@ -104,12 +104,13 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
   const receiptKey = (row: TransferRow) =>
     JSON.stringify([options.serverUrl, options.userId, options.profileId, row.scopeKey, row.id, row.size, row.hash]);
 
-  // 引擎停止后，迟到的结果不能再写数据库。
+  // 引擎停止或附件被替换后，旧请求的成功和失败都不能覆盖新文件的状态。
   const write = async (row: TransferRow, assignment: string, values: unknown[] = []) => {
-    if (stopped()) return;
-    await db.run(`UPDATE attachments SET ${assignment},updatedAt=? WHERE scopeKey=? AND id=?`,
-      [...values, new Date().toISOString(), row.scopeKey, row.id] as never);
-    if (!stopped()) notifyMobileSyncStatusChanged();
+    if (stopped()) return false;
+    const result = await db.run(`UPDATE attachments SET ${assignment},updatedAt=? WHERE scopeKey=? AND id=? AND hash IS ? AND size IS ?`,
+      [...values, new Date().toISOString(), row.scopeKey, row.id, row.hash, row.size]);
+    if (!stopped() && result.changes) notifyMobileSyncStatusChanged();
+    return result.changes > 0;
   };
 
   // failed 且本机有文件的是上传失败，本机没有文件的是下载失败。
@@ -206,8 +207,9 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
   /** Android 读不到非 2xx 的 HEAD 响应并直接抛错，只表示“没确认”，照常往下走。 */
   const existsOnServer = (direction: Direction, row: TransferRow) =>
     send(direction, row, (input, init) => fetch(input, init), { method: "HEAD" }).then((response) => {
+      if (response.status !== 200) return false;
       const hash = response.headers.get("X-Blob-Hash");
-      return response.status === 200 && !!hash && !!row.hash && digest(hash) === digest(row.hash)
+      return !!hash && !!row.hash && digest(hash) === digest(row.hash)
         && response.headers.get("X-Blob-Size") === String(row.size);
     }, () => false);
 
@@ -218,10 +220,8 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
   const upload = async (row: TransferRow) => {
     const uploaded = async () => {
       if (stopped()) return;
-      await db.run("UPDATE attachments SET transferStatus='uploaded',transferError=NULL,updatedAt=? WHERE scopeKey=? AND id=? AND hash IS ? AND size=?",
-        [new Date().toISOString(), row.scopeKey, row.id, row.hash, row.size]);
+      await write(row, "transferStatus='uploaded',transferError=NULL");
       confirmedUploads.delete(receiptKey(row));
-      if (!stopped()) notifyMobileSyncStatusChanged();
     };
     if (confirmedUploads.has(receiptKey(row))) return uploaded();
     // 上次没得到确认的上传可能已经落地，先问服务器。状态停在 uploading 说明传到一半应用被关掉了。
@@ -322,14 +322,16 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
       if (count >= MAX_STRIKES) { permanent = true; if (legacyFailure) reported = "APP_UPDATE_REQUIRED"; }
     }
     if (permanent) {
-      settledFailures.add(key);
       waits.delete(key);
-      await write(row, `${reported === "LOCAL_FILE_MISSING" ? "available=0," : ""}transferStatus='failed',transferError=?`, [reported]);
+      const saved = await write(row, `${reported === "LOCAL_FILE_MISSING" ? "available=0," : ""}transferStatus='failed',transferError=?`, [reported]);
+      if (saved) settledFailures.add(key);
+      else strikes.delete(key);
       return;
     }
     const failures = (waits.get(key)?.failures || 0) + 1;
-    waits.set(key, { failures, at: Date.now() + Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS) });
-    await write(row, `transferStatus='pending_${direction}',transferError=?`, [reported]);
+    const saved = await write(row, `transferStatus='pending_${direction}',transferError=?`, [reported]);
+    if (saved) waits.set(key, { failures, at: Date.now() + Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS) });
+    else { waits.delete(key); strikes.delete(key); }
   };
 
   const drain = async (direction: Direction) => {

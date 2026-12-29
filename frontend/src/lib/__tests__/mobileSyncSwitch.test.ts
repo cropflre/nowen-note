@@ -124,7 +124,11 @@ beforeEach(async () => {
       })) };
     } else if (url.includes("/changes?")) payload = { resetRequired: false, nextSequence: 1, items: [] };
     else if (url.includes("/ack")) payload = {};
-    else if (url.includes("/blob/")) return { ok: init?.method !== "HEAD", status: init?.method === "HEAD" ? 404 : 200 };
+    else if (url.includes("/blob/")) {
+      if (init?.method === "HEAD") return new Response(null, { status: 404 });
+      const attachmentId = decodeURIComponent(new URL(url).pathname.split("/").pop()!);
+      return Response.json({ attachmentId, stored: true, size: 5, hash: "hash" });
+    }
     else throw new Error(`Unexpected request: ${url}`);
     return { ok: true, json: async () => payload };
   });
@@ -360,7 +364,8 @@ describe.skipIf(!DatabaseSync)("Android sync switch with real SQLite, repository
       // 服务器再次拒绝后，这次启动内不再自动重试。
       const accept = mocks.fetch.getMockImplementation()!;
       mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => url.includes("/blob/")
-        ? { ok: false, status: init?.method === "HEAD" ? 404 : 413, json: async () => ({ code: "PAYLOAD_TOO_LARGE" }) } : accept(url, init));
+        ? init?.method === "HEAD" ? new Response(null, { status: 404 }) : Response.json({ code: "PAYLOAD_TOO_LARGE" }, { status: 413 })
+        : accept(url, init));
       await triggerSyncNow(); await vi.advanceTimersByTimeAsync(2000);
       expect(blobs()).toHaveLength(2);
       mocks.fetch.mockClear(); mocks.fetch.mockImplementation(accept);
