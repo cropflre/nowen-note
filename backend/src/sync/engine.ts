@@ -423,6 +423,13 @@ export class SyncEngine {
    * 并发保护：同一时刻只允许一轮。重入请求记为 rerunRequested，
    * 结束后立刻补跑，避免"用户刚编辑完却要等一整个周期"。
    */
+  private retryOnly=false;
+  async retryFailures(){
+    if(this.running||this.stopped)throw new SyncError("VERSION_CONFLICT");
+    this.retryOnly=true;
+    try{return await this.syncOnce()}finally{this.retryOnly=false}
+  }
+
   async syncOnce(automatic = false): Promise<SyncEngineStatus> {
     if (this.stopped) return this.getStatus();
     if (this.running) {
@@ -518,7 +525,7 @@ export class SyncEngine {
           await this.syncTaskProjects(descriptor);
           if (this.stopped) return this.getStatus();
           // 附件二进制放在最后：它耗时最长且不影响正文一致性。
-          await this.runBlobs(descriptor);
+          if(!this.retryOnly)await this.runBlobs(descriptor);
         } catch (error: any) {
           if (this.stopped) return this.getStatus();
           if (error?.code === "ACCESS_REVOKED" || error?.code === "SCOPE_FORBIDDEN") {
@@ -992,6 +999,7 @@ export class SyncEngine {
       scope.scopeKey,
       Boolean(subscription),
       !options.withoutAssets && this.assetSubscribed && scope.workspaceId === null,
+      this.retryOnly,
     );
     if (rows.length === 0) return;
 
@@ -1083,9 +1091,9 @@ export class SyncEngine {
       || !Number.isSafeInteger(response.serverSequence) || response.serverSequence < 0
       || !Array.isArray(response.results) || response.results.length !== batch.length
       || response.results.some(r => !r || !expected.delete(r.mutationId)
-        || !["applied","duplicate","conflict"].includes(r.status)
-        || (r.status !== "conflict" && (r.code != null || (r.version != null && (!Number.isSafeInteger(r.version) || r.version < 0))))
-        || (r.status === "conflict" && !isSyncErrorCode(r.code)))) {
+        || !["applied","duplicate","conflict","rejected"].includes(r.status)
+        || ((r.status === "applied" || r.status === "duplicate") && (r.code != null || (r.version != null && (!Number.isSafeInteger(r.version) || r.version < 0))))
+        || ((r.status === "conflict"||r.status==="rejected") && !isSyncErrorCode(r.code)))) {
       throw new SyncError("SERVER_ERROR","Invalid push acknowledgement",{reason:"INVALID_PUSH_ACK"});
     }
     this.remoteSequence = response.serverSequence;
@@ -1131,7 +1139,7 @@ export class SyncEngine {
         continue;
       }
 
-      if (result.code === "VERSION_CONFLICT") {
+      if (result.status==="conflict" && result.code === "VERSION_CONFLICT") {
         const base = scope.workspaceId===null && source.entityType==="note" && source.operation==="upsert"
           ? this.bases?.get(source.entityId,source.baseVersion) : null;
         if(base) flushLocalNote(source.entityId,true);
@@ -1249,8 +1257,8 @@ export class SyncEngine {
         pullSequence: after,
       });
       this.idleAcks.delete(scope.scopeKey);
-      resetSyncState(this.db, this.profileId, scope.scopeKey);
-      await this.runSnapshotRebuild(scope);
+      if(changes.accessFingerprint && changes.accessFingerprint!==scope.accessFingerprint)throw new SyncError("SERVER_ERROR","SCOPE_CHANGED");
+      await this.runSnapshotRebuild(scope,true);
       return;
     }
 
@@ -1612,7 +1620,7 @@ export class SyncEngine {
    * 只在服务端明确要求 reset 时执行。逐页应用，
    * 期间同样抑制 Outbox，避免把远端内容当成本地修改推回去。
    */
-  private async runSnapshotRebuild(scope: SyncScopeDescriptor): Promise<void> {
+  private async runSnapshotRebuild(scope: SyncScopeDescriptor, reset = false): Promise<void> {
     this.phase = "applying";
     const subscription = this.treeSubscription(scope.scopeKey);
     let cursor: string | null = null;
@@ -1744,7 +1752,10 @@ export class SyncEngine {
     if (tasksApplied || tasksRemoved) notifyLocalTasksChanged(this.userId, scope.workspaceId);
 
     // 重建完成后游标落在 snapshot 时间点，之后继续增量。
-    advanceSyncState(this.db, this.profileId, snapshotSequence, scope.scopeKey);
+    this.db.transaction(()=>{
+      if(reset)resetSyncState(this.db, this.profileId, scope.scopeKey);
+      advanceSyncState(this.db, this.profileId, snapshotSequence, scope.scopeKey);
+    })();
     await this.client.ack(
       this.deviceId, snapshotSequence, scope.scopeKey, subscription,
     );

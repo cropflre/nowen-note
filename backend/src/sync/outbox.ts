@@ -1,3 +1,4 @@
+import {heldEntities} from "./dependencies";
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { foreignMutationSql } from "../db/syncOutboxAccountGuardMigration";
@@ -176,19 +177,20 @@ export function listPendingMutationBatch(
   scopeKey: string,
   includeKnowledgeTree: boolean,
   includeAssets = false,
+  failedOnly = false,
 ): SyncOutboxRow[] {
+  const held=heldEntities(db,profileId,scopeKey,failedOnly);
   const treeFilter = (includeKnowledgeTree ? "" : "AND entityType <> 'knowledge_tree_node'")
     + (includeAssets ? "" : " AND entityType <> 'attachment_organization'");
   return db.prepare(`
     WITH entities AS (
       SELECT entityType, entityId FROM sync_outbox
       WHERE profileId = ? AND scopeKey = ? AND status IN ('pending', 'failed')
-        AND NOT EXISTS (SELECT 1 FROM sync_conflicts c
-          WHERE c.profileId=sync_outbox.profileId AND c.scopeKey=sync_outbox.scopeKey AND c.entityType=sync_outbox.entityType
-            AND c.entityId=sync_outbox.entityId AND c.status='unresolved')
+        AND (entityType,entityId) NOT IN (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?))
         AND NOT EXISTS (SELECT 1 FROM transfer_tag_queue q WHERE q.mutationId=sync_outbox.mutationId AND q.supersededBy IS NOT NULL)
         ${treeFilter}
       GROUP BY entityType, entityId
+      ${failedOnly ? "HAVING MIN(status='failed')=1" : ""}
       ORDER BY
         CASE
           WHEN entityType = 'attachment_organization' THEN 2
@@ -205,7 +207,7 @@ export function listPendingMutationBatch(
       AND NOT EXISTS (SELECT 1 FROM transfer_tag_queue q WHERE q.mutationId=sync_outbox.mutationId AND q.supersededBy IS NOT NULL)
       AND (entityType, entityId) IN (SELECT entityType, entityId FROM entities)
     ORDER BY createdAt ASC, rowid ASC
-  `).all(profileId, scopeKey, limit, profileId, scopeKey) as SyncOutboxRow[];
+  `).all(profileId, scopeKey, JSON.stringify(held), limit, profileId, scopeKey) as SyncOutboxRow[];
 }
 
 /** 统计待同步条目，供设置页诊断信息展示。 */

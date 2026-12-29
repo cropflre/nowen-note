@@ -251,6 +251,13 @@
     "directServerHint": "此應用程式直接操作伺服器上的資料，無需另外開啟同步。"
   },
   "desktopSyncPanel": {
+    "integrityCheck": "檢查個人空間完整性",
+    "integrityResult": "已核對筆記、目錄、標籤及附件清單。發現 {{total}} 處差異，其中 {{eligible}} 篇可修復。未檢查附件原始檔。",
+    "integrityWarning": "將先完整備份，再用伺服器同版本內文取代本機 {{count}} 篇 Markdown 筆記的內文。其他差異保留待核對。",
+    "integrityApply": "確認備份並修復",
+    "integrityDone": "已備份並修復 {{count}} 篇筆記。",
+    "integrityUnavailable": "操作未完成。請等待同步結束，處理待傳修改和衝突，並確認伺服器支援此功能。",
+    "retryFailed": "僅重試失敗寫入（{{count}}）",
     "blockedLibrary": "無法確認原庫的唯一同步帳號，已暫停同步。請先備份原庫，再使用獨立庫連線。",
     "localLibrary": "目前本機資料庫",
     "defaultLibrary": "預設本機資料庫",

@@ -251,6 +251,13 @@
     "directServerHint": "このアプリはサーバー上のデータを直接操作するため、同期を別途有効にする必要はありません。"
   },
   "desktopSyncPanel": {
+    "integrityCheck": "個人スペースの整合性を確認",
+    "integrityResult": "ノート、フォルダー、タグ、添付一覧に差異が {{total}} 件あり、{{eligible}} 件を修復できます。添付の中身は未確認です。",
+    "integrityWarning": "完全バックアップ後、端末の Markdown ノート {{count}} 件の本文をサーバーの同じバージョンの本文で置き換えます。他の差異は残ります。",
+    "integrityApply": "バックアップと修復を実行",
+    "integrityDone": "バックアップ後に {{count}} 件を修復しました。",
+    "integrityUnavailable": "完了できませんでした。同期が終わったら未送信の変更と競合を解消し、サーバーの対応状況をご確認ください。",
+    "retryFailed": "失敗した書き込みのみ再試行（{{count}}）",
     "blockedLibrary": "同期先のアカウントを特定できないため、同期を停止しました。バックアップしてから別のライブラリで接続してください。",
     "localLibrary": "現在のローカルライブラリ",
     "defaultLibrary": "既定のライブラリ",

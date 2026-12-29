@@ -561,6 +561,13 @@ app.post("/settings/disable", (c) => {
  */
 const SYNC_NOW_WAIT_TIMEOUT_MS = 8_000;
 
+app.post("/retry-failures",async c=>{
+  const engine=ownEngine(c),body=await c.req.json().catch(()=>null);
+  if(!engine||!body?.profileId||engine.getStatus().profileId!==body.profileId||ownActiveProfile(c)?.id!==body.profileId)
+    return c.json({code:"SCOPE_FORBIDDEN"},403);
+  try{return c.json({status:await engine.retryFailures()})}catch(e){return errorResponse(c,e)}
+});
+
 app.post("/sync-now", async (c) => {
   try {
     const engine = ownEngine(c);
@@ -988,6 +995,9 @@ app.get("/diagnostics", async (c) => {
     conflictCount: active ? countUnresolvedConflicts(db,active.id) : 0,
     recovery: active ? readRecoveryScopes(db, active.id) : undefined,
     pendingSample: pending,
+    retryableWrites:active?db.prepare(`SELECT COUNT(*) FROM sync_outbox o WHERE profileId=? AND status='failed'
+      AND (scopeKey='personal' OR EXISTS(SELECT 1 FROM sync_workspace_scopes s WHERE s.scopeKey=o.scopeKey AND s.profileId=o.profileId AND s.accessStatus='active' AND s.canWrite=1))
+      AND NOT EXISTS(SELECT 1 FROM sync_conflicts c WHERE c.profileId=o.profileId AND c.scopeKey=o.scopeKey AND c.entityType=o.entityType AND c.entityId=o.entityId AND c.status='unresolved')`).pluck().get(active.id):undefined,
     treeQueueIssues: active?.localUserId === userId && active.remoteUserId
       ? treeQueueIssues(db, active.id, userId) : undefined,
     // 引擎运行时状态：用户报"改了半天没同步"时，

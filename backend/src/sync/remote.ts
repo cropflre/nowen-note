@@ -87,7 +87,7 @@ export interface PushMutationPayload {
 
 export interface PushResultItem {
   mutationId: string;
-  status: "applied" | "duplicate" | "conflict";
+  status: "applied" | "duplicate" | "conflict" | "rejected";
   version?: number;
   code?: string;
   serverVersion?: number;
@@ -378,7 +378,14 @@ export class SyncRemoteClient {
   listScopes(): Promise<SyncScopeDescriptor[]> {
     return this.request<{ items: SyncScopeDescriptor[] }>(SYNC_V2_ROUTES.scopes, {
       method: "GET",
-    }).then((response) => response.items);
+    }).then(({items}) => {
+      if(!Array.isArray(items)||!items.some(s=>s?.scopeKey==="personal"&&s.workspaceId===null)
+        || new Set(items.map(s=>s.scopeKey)).size!==items.length
+        || items.some(s=>!s.accessFingerprint||(s.workspaceId!==null&&typeof s.canWrite!=="boolean")||
+          (s.workspaceId===null?s.scopeKey!=="personal":!s.workspaceId||s.scopeKey!=="workspace:"+s.workspaceId)))
+        throw new SyncError("SERVER_ERROR","INVALID_SCOPE_LIST");
+      return items;
+    });
   }
 
   plan(
@@ -402,6 +409,20 @@ export class SyncRemoteClient {
     return this.request<RemoteChanges<T>>(SYNC_V2_ROUTES.changes, { method: "GET", query })
       .then((response) => {
         assertSupportedItems(response.items, "changes", subscription);
+        const {nextSequence:next,serverSequence:head}=response;
+        // A restored personal server can have a shorter feed. Never ACK that
+        // empty page directly. Require a complete rebuild before rebasing.
+        if(scopeKey==="personal"&&response.scopeKey===scopeKey&&response.accessFingerprint&&
+          Number.isSafeInteger(head)&&head>=0&&head<after&&next===head&&!response.hasMore&&!response.items.length)
+          return {...response,resetRequired:true};
+        let previous=after;
+        if((response.scopeKey!==undefined&&response.scopeKey!==scopeKey)||
+          !Number.isSafeInteger(next)||next<after||(response.hasMore&&next===after)||
+          (head!==undefined&&(!Number.isSafeInteger(head)||head<0||(!response.resetRequired&&head<next)))||
+          response.items.some(({sequence})=>{
+            if(!Number.isSafeInteger(sequence)||sequence<=previous||sequence>next)return true;
+            previous=sequence;return false;
+          }))throw new SyncError("SERVER_ERROR","INVALID_CHANGE_CURSOR");
         return response;
       });
   }
@@ -465,6 +486,12 @@ export class SyncRemoteClient {
         continue;
       }
       assertSupportedItems(response.items, "snapshot", subscription, payloadTypes);
+      if((response.scopeKey!==undefined&&response.scopeKey!==scopeKey)||
+        !Number.isSafeInteger(response.snapshotSequence)||response.snapshotSequence<0||
+        (snapshotSequence>0&&response.snapshotSequence!==snapshotSequence)||
+        typeof response.hasMore!=="boolean"||
+        (response.hasMore?typeof response.nextCursor!=="string"||!response.nextCursor||response.nextCursor===cursor:response.nextCursor!=null))
+        throw new SyncError("SERVER_ERROR","INVALID_SNAPSHOT_CURSOR");
       return response;
     }
   }
@@ -498,6 +525,9 @@ export class SyncRemoteClient {
       method: "POST",
       query: this.query(scopeKey, {}, subscription),
       body: { scopeKey, deviceId, sequence },
+    }).then(receipt=>{
+      if(!Number.isSafeInteger(receipt.lastSequence)||receipt.lastSequence<sequence)throw new SyncError("SERVER_ERROR","INVALID_CURSOR_ACK");
+      return receipt;
     });
   }
 

@@ -45,3 +45,14 @@ test("known entities still pass while unknown operations fail closed", async () 
   });
   await assert.rejects(unknown.changes(7), /远端同步操作无效/);
 });
+
+test("DCC-005: invalid cursor boundaries and misleading ACKs are rejected before use",async()=>{
+  const changes={nextSequence:7,serverSequence:8,hasMore:true,items:[{sequence:7,entityType:"note",entityId:"n",operation:"upsert"}]};
+  for(const bad of [{nextSequence:6},{nextSequence:9},{scopeKey:"workspace:other"},{nextSequence:7.1}]){
+    await assert.rejects(clientFor({...changes,...bad}).changes(6));
+  }
+  await assert.rejects(clientFor({items:[],snapshotSequence:8,nextCursor:null,hasMore:true}).snapshot(null,8));
+  await assert.rejects(clientFor({items:[],snapshotSequence:9,nextCursor:null,hasMore:false}).snapshot("note:1",8));
+  await assert.rejects(clientFor({lastSequence:6}).ack("device",7));
+  await assert.rejects(clientFor({items:[]}).listScopes());
+});

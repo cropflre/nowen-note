@@ -304,6 +304,7 @@
       "title": "断网、服务端失败或停止调度不得静默丢弃待同步修改",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-engine.test.ts", "case": "DCC-003: blocked dependency keeps the child and its attachment behind a failed folder" },
         { "file": "backend/tests/sync-v2-engine.test.ts", "case": "DCC-003: malformed duplicate ACK cannot acknowledge any member of a batch" },
         { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-003: 2076 pending and 29 conflicts drain only independent writes after workspace removal" },
         { "file": "backend/tests/sync-v2-workspace-multidevice.test.ts", "case": "DCC-003 / DCC-004 / DCC-006 / DCC-007: live workspace clients converge, freeze revoked writes and recover the owner's transferred notes" },
@@ -767,6 +768,7 @@
       "title": "同步游标与 ACK 必须晚于内容校验和本地应用",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-unknown-entity.test.ts", "case": "DCC-005: invalid cursor boundaries and misleading ACKs are rejected before use" },
         { "file": "backend/tests/sync-v2-engine.test.ts", "case": "DCC-005: a broken personal feed cannot stall or misattribute a healthy workspace" },
         { "file": "backend/tests/sync-v2-desktop-convergence-regression.test.ts", "case": "DCC-005: personal integrity repairs a proven Markdown replica and rejects pending or changing data" },
         { "file": "backend/tests/sync-v2-wan-reliability.test.ts", "case": "重启已绑定的 SyncEngine 不应重复拉取全量 Snapshot，大体积 Outbox 应按字节拆批并支持 413 自适应缩批" },
@@ -862,6 +864,7 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "frontend/src/components/__tests__/PersonalIntegrity.test.tsx", "case": "DCC-006: personal repair requires preview, explicit confirmation and the same profile" },
         { "file": "backend/tests/team-realtime-permission-revocation.test.ts", "case": "DCC-006: removing a group grant stops existing Yjs access and writes while independent read survives" },
         { "file": "backend/tests/workspace-notification-preferences.test.ts", "case": "team notification subscriptions preserve unread history, priority and membership isolation" },
         { "file": "frontend/src/lib/__tests__/yjsProvider.test.ts", "case": "DCC-006: online permission revocation stops sends, retains local draft, permits safe regrant recovery" },

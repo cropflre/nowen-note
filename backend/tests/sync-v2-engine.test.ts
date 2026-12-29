@@ -1123,3 +1123,21 @@ test("DCC-004: one conflict out of 100 isolates later edits while unrelated note
   assert.equal(remote.pushCalls[1].length,1);
   assert.equal(sync.listPendingMutations(db,10)[0].entityId,id);
 });
+
+test("DCC-003: blocked dependency keeps the child and its attachment behind a failed folder",async()=>{
+  resetSyncTables();
+  const db=getDb(),{profileId,engine,remote}=createEngine();
+  const add=(entityType:"notebook"|"note"|"attachment",entityId:string,payload:Record<string,string>)=>sync.enqueueMutation(db,{profileId,deviceId:DEVICE_ID,entityType,entityId,payload,operation:"upsert"});
+  const parent=add("notebook","bad",{name:"parent"});
+  db.prepare("UPDATE sync_outbox SET status='failed',lastError='INVALID_PAYLOAD' WHERE mutationId=?").run(parent);
+  add("note","child",{notebookId:"bad"});
+  add("attachment","file",{noteId:"child"});
+  add("note","independent",{title:"unrelated"});
+  await engine.syncOnce();
+  assert.deepEqual(remote.pushCalls[0].map(m=>m.entityId),["independent"]);
+  assert.equal(sync.countPendingMutations(db),3);
+  await engine.retryFailures();
+  assert.deepEqual(remote.pushCalls[1].map(m=>m.mutationId),[parent]);
+  await engine.syncOnce();
+  assert.equal(sync.countPendingMutations(db),0);
+});

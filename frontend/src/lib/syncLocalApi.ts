@@ -155,6 +155,7 @@ export interface SyncDiagnostics {
   }>;
   pendingMutations: number;
   pendingAttachments?: number;
+  retryableWrites?: number;
   attachmentUploads?: { pending: number; failed: number; unconfirmed: number; lastError?: string };
   attachmentDiagnostics?: PersonalAttachmentDiagnostics;
   engineRunning?: boolean;
@@ -639,4 +640,25 @@ export function forkConflict(
       ...(resolveOriginal !== undefined ? { resolveOriginal } : {}),
     }),
   });
+}
+
+export interface IntegrityPreview {
+  differences: Record<string, number>;
+  repairable: number;
+  token: string;
+}
+
+export async function runPersonalCheck(profileId: string, signal: AbortSignal, token?: string) {
+  const account = getAccessToken();
+  const base = getBaseUrl();
+  const result = await request<IntegrityPreview | { repaired: number; backupId: string }>(
+    token ? "/integrity/apply" : "/integrity/preview",
+    { method: "POST", body: JSON.stringify({ profileId, token, confirm: Boolean(token) }), signal },
+  );
+  if (account !== getAccessToken() || base !== getBaseUrl() || signal.aborted) throw new Error("PROFILE_CHANGED");
+  return result;
+}
+
+export function retryFailedWrites(profileId: string, signal: AbortSignal) {
+  return request("/retry-failures", { method: "POST", body: JSON.stringify({ profileId }), signal });
 }

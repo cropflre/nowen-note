@@ -251,6 +251,13 @@
     "directServerHint": "此应用直接操作服务器上的数据，无需另外开启同步。"
   },
   "desktopSyncPanel": {
+    "integrityCheck": "检查个人空间完整性",
+    "integrityResult": "已核对笔记、目录、标签及附件清单。发现 {{total}} 处差异，其中 {{eligible}} 篇可修复。未检查附件原件。",
+    "integrityWarning": "将先完整备份，再用服务器同版本正文替换本机 {{count}} 篇 Markdown 笔记的正文。其他差异保留待核对。",
+    "integrityApply": "确认备份并修复",
+    "integrityDone": "已备份并修复 {{count}} 篇笔记。",
+    "integrityUnavailable": "操作未完成。请等待同步结束，处理待发修改和冲突，并确认服务器支持此功能。",
+    "retryFailed": "仅重试失败写入（{{count}}）",
     "blockedLibrary": "无法确认原库的唯一同步账号，已暂停同步。请先备份原库，使用独立库连接服务器。",
     "localLibrary": "当前本地库",
     "defaultLibrary": "默认本地库",

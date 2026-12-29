@@ -251,6 +251,13 @@
     "directServerHint": "This app works directly with the data on the server, so there is no sync to turn on."
   },
   "desktopSyncPanel": {
+    "integrityCheck": "Check personal space integrity",
+    "integrityResult": "Found {{total}} differences across notes, folders, tags and attachment metadata. {{eligible}} notes can be repaired. File contents were not checked.",
+    "integrityWarning": "After a full backup, replace the bodies of {{count}} local Markdown notes with the same versions from the server. Other differences will remain for review.",
+    "integrityApply": "Confirm backup and repair",
+    "integrityDone": "Backed up and repaired {{count}} notes.",
+    "integrityUnavailable": "Could not finish. Wait for sync, resolve pending changes and conflicts, and check server support.",
+    "retryFailed": "Retry failed writes only ({{count}})",
     "blockedLibrary": "Sync paused because this library has no unique verified account. Back it up and connect using a separate library.",
     "localLibrary": "Local library",
     "defaultLibrary": "Default library",

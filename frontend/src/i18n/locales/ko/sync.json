@@ -251,6 +251,13 @@
     "directServerHint": "이 앱은 서버의 데이터를 직접 사용하므로 동기화를 따로 켤 필요가 없습니다."
   },
   "desktopSyncPanel": {
+    "integrityCheck": "개인 공간 무결성 확인",
+    "integrityResult": "노트, 폴더, 태그 및 첨부 목록에서 차이 {{total}}건을 발견했습니다. 노트 {{eligible}}개를 복구할 수 있습니다. 파일 내용은 확인하지 않았습니다.",
+    "integrityWarning": "전체 백업 후 로컬 Markdown 노트 {{count}}개의 본문을 서버의 동일 버전 본문으로 교체합니다. 다른 차이는 검토를 위해 유지됩니다.",
+    "integrityApply": "백업 및 복구 확인",
+    "integrityDone": "백업 후 노트 {{count}}개를 복구했습니다.",
+    "integrityUnavailable": "완료할 수 없습니다. 동기화가 끝나면 보류 중인 변경 및 충돌을 해결하고 서버 지원 여부를 확인하세요.",
+    "retryFailed": "실패한 쓰기만 재시도({{count}})",
     "blockedLibrary": "기존 라이브러리의 계정을 확인할 수 없어 동기화를 일시 중지했습니다. 백업한 후 별도 라이브러리로 연결하세요.",
     "localLibrary": "현재 로컬 라이브러리",
     "defaultLibrary": "기본 라이브러리",

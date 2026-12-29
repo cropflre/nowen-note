@@ -1,3 +1,4 @@
+import {entityKey,parents} from "../sync/dependencies";
 import {page,digest,type Kind} from "../sync/integrity";
 import { cleanupNoteDeletionFiles, finishSyncNoteDeletions } from "../sync/noteDeletion";
 import { EncryptedNotePayloadError, withEncryptedBlocksSupport } from "../lib/encryptedNotes.js";
@@ -954,6 +955,7 @@ app.post("/push", async (c) => {
   // Clients number a note's later mutations in this request from the version its earlier
   // one should produce. Once an earlier one is not applied, that number can equal another
   // device's newer version, so a later one must not be applied either (DCC-004).
+  const blockedParents=new Set<string>();
   const unappliedNotes = new Map<string, "conflict" | "retry">();
   // Yield to the event loop between independent per-mutation SQLite transactions whenever
   // a synchronous batch slice exceeds 20 ms so concurrent reads/heartbeats stay responsive.
@@ -1002,6 +1004,7 @@ app.post("/push", async (c) => {
     // 每条 mutation 独立成事务：一条冲突不应回滚同批次已成功的其他条目，
     // 否则客户端只能整批重试，反复卡在同一条坏数据上。
     try {
+      if(parents(parsed.entityType,parsed.payload).some(k=>blockedParents.has(k)))throw new SyncError("MISSING_DEPENDENCY");
       const payloadWorkspaceId = parsed.payload?.workspaceId ?? null;
       if (payloadWorkspaceId !== null && payloadWorkspaceId !== scope.workspaceId) {
         throw new SyncError("SCOPE_FORBIDDEN", "payload 的 workspaceId 与 Scope 不一致");
@@ -1043,6 +1046,7 @@ app.post("/push", async (c) => {
       const code = error instanceof SyncError && isSyncErrorCode(error.code)
         ? error.code
         : error instanceof EncryptedNotePayloadError ? "INVALID_PAYLOAD" : "SERVER_ERROR";
+      blockedParents.add(entityKey(parsed.entityType,parsed.entityId));
       if (code === "VERSION_CONFLICT") conflicts += 1;
       if (parsed.entityType === "note" && unappliedNotes.get(parsed.entityId) !== "conflict") {
         unappliedNotes.set(parsed.entityId, code === "VERSION_CONFLICT" ? "conflict" : "retry");

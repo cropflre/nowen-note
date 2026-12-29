@@ -1,3 +1,4 @@
+import { PersonalIntegrity } from "./PersonalIntegrity";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -722,6 +723,10 @@ export function SyncSettingsPanel({ onQueueBlocked }: { onQueueBlocked?: (blocke
               ) : null}
             </div>
           ) : null}
+          {isDesktop() && mode === "server" && activeProfile && settings.authorized && diagnostics?.profileId === activeProfile.id && (
+            <PersonalIntegrity key={activeProfile.id} profileId={activeProfile.id} reload={reload}
+              failed={diagnostics.retryableWrites} disabled={busy || diagnostics.engineStatus?.state === "syncing"} />
+          )}
           {queueIssues.length > 0 && (
             <section aria-label={t("desktopSyncPanel.checkQueue")} className="max-h-80 space-y-2 overflow-auto rounded-lg border border-app-border p-3 text-xs">
               {queueIssues.map(issue => {
