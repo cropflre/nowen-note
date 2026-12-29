@@ -304,6 +304,9 @@
       "title": "断网、服务端失败或停止调度不得静默丢弃待同步修改",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-003/006/008: 同名标签换绑核对分页和权限，写入失败回滚，保留手工改色" },
+        { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-003/006: 同向标签关联回传保留待确认队列，反向修改仍报告冲突" },
+        { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-003/004: NAS 和桌面各自修复同名标签，确认丢失后沿用 NAS 标签且不新增冲突" },
         { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-003: 新关联未成功入队不能解除旧关联或解决冲突" },
         { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-001/003: 停用期间保留错绑，原账号恢复后自动修复，ACK 丢失时仍保留队列" },
         { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-002/003/004: 旧关联失败与冲突经升级恢复，断网重试后服务端可按目标标签读取正文" },
@@ -484,6 +487,8 @@
       "title": "冲突必须保留本机意图和服务端版本，不能静默覆盖",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-003/004: NAS 和桌面各自修复同名标签，确认丢失后沿用 NAS 标签且不新增冲突" },
+        { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-004/007: 原件回收和副本上传完成前不报目录冲突，升级后核实两端回收状态再销账" },
         { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-002/003/004: 旧关联失败与冲突经升级恢复，断网重试后服务端可按目标标签读取正文" },
         { "file": "frontend/src/lib/__tests__/localOffice.test.ts", "case": "DCC-004: 另存期间继续修改、原件冲突或切换语言均保留未保存版本" },
         { "file": "frontend/src/lib/__tests__/documentEditor.test.ts", "case": "DCC-004: 外部冲突和另存副本不丢本地输入，也不冒充写回成功" },
@@ -849,6 +854,8 @@
       "title": "跨账号跨服务端 Outbox 不得串用",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-003/006/008: 同名标签换绑核对分页和权限，写入失败回滚，保留手工改色" },
+        { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-003/006: 同向标签关联回传保留待确认队列，反向修改仍报告冲突" },
         { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-006: 不越权修复其他账号、只读空间、其他服务器或冲突双方不一致的关联" },
         { "file": "backend/tests/notebook-transfer-copy.test.ts", "case": "DCC-006: 复制笔记本时目标空间创建独立标签" },
         { "file": "backend/tests/note-transfer.test.ts", "case": "DCC-006: 禁止转移不属于源账号的个人标签" },
@@ -1197,6 +1204,7 @@
       "title": "删除必须以明确的删除操作或墓碑同步",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-004/007: 原件回收和副本上传完成前不报目录冲突，升级后核实两端回收状态再销账" },
         { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-007: 升级修复双向错绑和重复关联，保留原件、其他笔记、附件及目标标签" },
         { "file": "frontend/src/lib/__tests__/nativeLocalNoteList.test.ts", "case": "DCC-007: 本机标签计数排除回收站，保留原关联供恢复" },
         { "file": "backend/tests/note-transfer.test.ts", "case": "DCC-007: 移动后原标签不计回收站和跨空间误绑，恢复后重新计入" },
@@ -1372,6 +1380,7 @@
       "title": "不完整备份不可直接覆盖线上数据，失败要回滚",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-003/006/008: 同名标签换绑核对分页和权限，写入失败回滚，保留手工改色" },
         { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-008: 升级中途失败整体回滚，可重新打开并重试" },
         { "file": "backend/tests/sync-v2-tree-queue-repair.test.ts", "case": "DCC-004/008: 无冲突记录时先备份再修复指定目录队列，拒绝越权、过期预览和备份失败" },
         { "file": "frontend/src/lib/__tests__/nativeAttachmentStore.test.ts", "case": "DCC-008: 原生下载好的临时文件校验通过才替换旧文件，不符时保留旧文件" },

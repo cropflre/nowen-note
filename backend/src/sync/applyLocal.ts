@@ -676,6 +676,20 @@ export function applyRemoteChanges(
     }
     const pending = getPendingLocalChange(db,item.entityType,item.entityId,scopeKey,applyOptions.profileId);
     if (!pending) return true;
+    // 标签关联只有存在和不存在两种状态。回传与最终本地意图一致时仍等 Push 确认。
+    if (item.entityType === "note_tag" && applyOptions.profileId) {
+      const latest = prepareCached(db, `
+        SELECT operation FROM sync_outbox WHERE profileId=? AND scopeKey=? AND entityType='note_tag' AND entityId=?
+        ORDER BY createdAt DESC, rowid DESC LIMIT 1
+      `).pluck().get(applyOptions.profileId, scopeKey, item.entityId);
+      const payload = item.payload;
+      const sameRelation = !payload || (item.entityId === payload.noteId + ":" + payload.tagId
+        && (payload.workspaceId === undefined || payload.workspaceId === applyOptions.workspaceId));
+      if (latest === item.operation && sameRelation) {
+        result.skipped += 1;
+        return false;
+      }
+    }
     // The remote note still equals the base of the unsent edits (including
     // our own Push echo). Preserve local content without inventing a conflict.
     if (!(item.entityType === "note" && item.operation === "upsert"

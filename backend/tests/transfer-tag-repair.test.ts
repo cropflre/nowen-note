@@ -14,6 +14,7 @@ import { coalesceMutations } from "../src/sync/push";
 import { SyncEngine } from "../src/sync/engine";
 import { SyncError } from "../src/sync/errors";
 import type { PushMutationPayload, SyncRemoteClient } from "../src/sync/remote";
+import { applyRemoteChanges } from "../src/sync/applyLocal";
 import { applyMutation } from "../src/sync/apply";
 import { assertSyncMutationAccess, resolveAuthorizedScope } from "../src/sync/scope";
 
@@ -248,7 +249,8 @@ test("DCC-001/003: 停用期间保留错绑，原账号恢复后自动修复，A
     listScopes: async () => [
       { scopeKey, workspaceId: "w", workspaceName: "团队", canWrite: true, role: "owner", accessFingerprint: "" },
     ],
-    snapshot: async () => {
+    snapshot: async (cursor: string) => {
+      if (cursor === "tag:") return { scopeKey, items: [], nextCursor: null };
       throw new SyncError("INVALID_PAYLOAD", "未订阅知识树");
     },
     changes: async () => ({
@@ -308,4 +310,182 @@ test("DCC-003: 新关联未成功入队不能解除旧关联或解决冲突", ()
   const before = [rows("note_tags"), rows("sync_outbox"), rows("sync_conflicts")];
   assert.throws(() => runMigrations(db), /入队/);
   assert.deepEqual([rows("note_tags"), rows("sync_outbox"), rows("sync_conflicts")], before);
+});
+
+test("DCC-003/004: NAS 和桌面各自修复同名标签，确认丢失后沿用 NAS 标签且不新增冲突", async (t) => {
+  misbind();
+  const server = await clone(db);
+  t.after(() => server.close());
+  ensureNormalizedSearchFts(server);
+  runMigrations(server);
+  server.exec("UPDATE tags SET color='#abcdef' WHERE workspaceId='w'");
+  const remote = server.prepare("SELECT * FROM tags WHERE workspaceId='w'").get() as { id: string };
+  const { profileId, deviceId } = enable();
+  runMigrations(db);
+  const initial = localTag();
+  assert.notEqual(initial, remote.id);
+  const ids = () => db.prepare("SELECT mutationId FROM sync_outbox ORDER BY rowid").pluck().all();
+  const before = ids();
+  const content = [rows("notes"), rows("attachments")];
+  const calls: PushMutationPayload[][] = [];
+  const client = {
+    listScopes: async () => [
+      { scopeKey, workspaceId: "w", workspaceName: "团队", canWrite: true, role: "owner", accessFingerprint: "" },
+    ],
+    snapshot: async (cursor: string) => {
+      if (cursor !== "tag:") throw new SyncError("INVALID_PAYLOAD", "未订阅知识树");
+      return { scopeKey, nextCursor: null, items: [{ entityType: "tag", entityId: remote.id, payload: remote }] };
+    },
+    changes: async () => ({
+      scopeKey, serverSequence: 0, nextSequence: 0, items: [], hasMore: false, resetRequired: false,
+    }),
+    push: async (device: string, items: PushMutationPayload[]) => {
+      calls.push(items);
+      const results = items.map((item) =>
+        server.transaction(() => applyMutation(server, { ...item, userId: "a", deviceId: device, workspaceId: "w" }))(),
+      );
+      if (calls.length === 1) throw new SyncError("NETWORK_UNAVAILABLE", "确认丢失");
+      return { serverSequence: 0, results };
+    },
+    ack: async () => ({ lastSequence: 0 }),
+  };
+  const engine = new SyncEngine({
+    db, userId: "a", deviceId, profileId, intervalMs: 0, client: client as unknown as SyncRemoteClient,
+  });
+  t.after(() => engine.stop());
+  await engine.syncOnce();
+  assert.equal(localTag(), remote.id);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].map((row) => row.entityId).sort(), [oldId, "moved:" + remote.id].sort());
+  assert.ok(before.every((id) => ids().includes(id)));
+  assert.equal(db.prepare("SELECT color FROM tags WHERE id=?").pluck().get(remote.id), "#abcdef");
+  await engine.syncOnce();
+  assert.deepEqual(calls[1], calls[0]);
+  assert.deepEqual(ids(), []);
+  assert.deepEqual(rows("sync_conflicts"), []);
+  assert.deepEqual([rows("notes"), rows("attachments")], content);
+  assert.deepEqual(server.prepare("SELECT tagId FROM note_tags WHERE noteId='moved'").all(), [{ tagId: remote.id }]);
+  assert.equal(server.prepare("SELECT color FROM tags WHERE id=?").pluck().get(remote.id), "#abcdef");
+});
+
+test("DCC-003/006: 同向标签关联回传保留待确认队列，反向修改仍报告冲突", () => {
+  const { profileId } = enable();
+  misbind();
+  runMigrations(db);
+  const tagId = localTag();
+  const before = rows("sync_outbox");
+  const options = { userId: "a", workspaceId: "w", scopeKey, profileId };
+  const relation = {
+    entityType: "note_tag" as const, entityId: "moved:" + tagId, operation: "upsert" as const,
+    payload: { noteId: "moved", tagId, workspaceId: "w" },
+  };
+  const result = applyRemoteChanges(db, [
+    relation, { entityType: "note_tag", entityId: oldId, operation: "delete" },
+  ], options);
+  assert.deepEqual(result.pendingConflicts, []);
+  const opposite = applyRemoteChanges(db, [{ ...relation, operation: "delete", payload: undefined }], options);
+  assert.equal(opposite.pendingConflicts.length, 1);
+  const mismatch = applyRemoteChanges(db, [{ ...relation, payload: { ...relation.payload, workspaceId: "other" } }], options);
+  assert.equal(mismatch.pendingConflicts.length, 1);
+  assert.equal(localTag(), tagId);
+  assert.deepEqual(rows("sync_outbox"), before);
+});
+
+test("DCC-004/007: 原件回收和副本上传完成前不报目录冲突，升级后核实两端回收状态再销账", async (t) => {
+  const { prepareKnowledgeTreeSnapshot } = await import("../src/sync/knowledgeTreeSnapshot");
+  const { profileId, deviceId } = enable();
+  runMigrations(db);
+  const tree = () => prepareKnowledgeTreeSnapshot(db, "a", null);
+  const original = tree().find((item) => item.entityId === "note:original")!;
+  assert.equal(original.payload.isDeleted, 1);
+  const live = { ...original.payload, isDeleted: 0, deletedAt: null };
+  let remote = live;
+  const client = {
+    snapshot: async () => ({
+      scopeKey: "personal", snapshotSequence: 1, nextCursor: null,
+      items: tree().map((item) => ({ ...item, entityType: "knowledge_tree_node",
+        payload: item.entityId === original.entityId ? remote : item.payload })),
+    }),
+    ack: async () => ({ lastSequence: 1 }),
+  };
+  const engine = new SyncEngine({
+    db, userId: "a", deviceId, profileId, intervalMs: 0, client: client as unknown as SyncRemoteClient,
+  });
+  t.after(() => engine.stop());
+  const check = (target = engine) => target["ensureKnowledgeTreeBaseline"]({
+    scopeKey: "personal", workspaceId: null, workspaceName: null, canWrite: true, role: null, accessFingerprint: "",
+  });
+  db.exec("UPDATE notes SET version=version+1 WHERE id='original'");
+  const queued = rows("sync_outbox");
+  assert.ok(queued.length);
+  await check();
+  assert.deepEqual(rows("sync_conflicts"), []);
+  assert.deepEqual(rows("sync_outbox"), queued);
+  // 模拟 1.6.7 已经记录的回收差异和另一个真实的目录变动。
+  const conflict = (remotePayload: Record<string, unknown>) => recordConflict(db, {
+    profileId, scopeKey: "personal", entityType: "knowledge_tree_node", entityId: original.entityId,
+    localPayload: original.payload, remotePayload,
+  });
+  const id = conflict(live);
+  const other = tree().find((item) => item.entityId === "note:other")!;
+  const different = recordConflict(db, {
+    profileId, scopeKey: "personal", entityType: "knowledge_tree_node", entityId: other.entityId,
+    localPayload: other.payload, remotePayload: { ...other.payload, parentId: "notebook:different" },
+  });
+  const status = (key: string) => db.prepare("SELECT status FROM sync_conflicts WHERE id=?").pluck().get(key);
+  db.exec("DELETE FROM sync_outbox WHERE entityType='note' AND entityId='original'");
+  await check();
+  assert.equal(status(id), "unresolved");
+  remote = original.payload as typeof live;
+  const next = new SyncEngine({
+    db, userId: "a", deviceId, profileId, intervalMs: 0, client: client as unknown as SyncRemoteClient,
+  });
+  t.after(() => next.stop());
+  await check(next);
+  assert.equal(status(id), "resolved");
+  assert.equal(status(different), "unresolved");
+  const { isKnowledgeTreeSyncReady } = await import("../src/sync/knowledgeTreeReadiness");
+  assert.equal(isKnowledgeTreeSyncReady(db, profileId, "personal"), false);
+  assert.equal(db.prepare("SELECT content FROM notes WHERE id='original'").pluck().get(), "原始正文");
+});
+
+test("DCC-003/006/008: 同名标签换绑核对分页和权限，写入失败回滚，保留手工改色", async () => {
+  const { reconcileTransferTags } = await import("../src/sync/transferTags");
+  const { profileId, deviceId } = enable();
+  misbind();
+  runMigrations(db);
+  const tag = localTag();
+  const snapshot = () => ["tags", "note_tags", "sync_outbox", "transfer_tag_queue", "transfer_tag_repairs"].map(rows);
+  const before = snapshot();
+  const scope = { scopeKey, workspaceId: "w", workspaceName: "团队", canWrite: true, role: "owner" as const, accessFingerprint: "ok" };
+  let workspaceId = "wrong";
+  let calls = 0;
+  const client = {
+    snapshot: async (cursor: string) => {
+      calls++;
+      const first = cursor === "tag:";
+      const payload = { id: "nas", name: " test ", color: "#abcdef", workspaceId };
+      return {
+        scopeKey, accessFingerprint: "ok", snapshotSequence: 12, hasMore: true,
+        nextCursor: first ? "tag:a" : "note:last",
+        items: first ? [] : [{ entityType: "tag", entityId: "nas", payload }],
+      };
+    },
+  } as unknown as SyncRemoteClient;
+  const ctx = { db, profileId, deviceId, scope, client, userId: "a", stopped: () => false };
+  await reconcileTransferTags({ ...ctx, scope: { ...scope, canWrite: false } });
+  await reconcileTransferTags({ ...ctx, userId: "b" });
+  await reconcileTransferTags({ ...ctx, deviceId: "other" });
+  assert.equal(calls, 0);
+  await assert.rejects(reconcileTransferTags(ctx), /标签快照/);
+  assert.deepEqual(snapshot(), before);
+  workspaceId = "w";
+  db.exec("CREATE TEMP TRIGGER fail_redirect BEFORE INSERT ON sync_outbox BEGIN SELECT RAISE(ABORT,'模拟换绑失败'); END");
+  await assert.rejects(reconcileTransferTags(ctx), /模拟换绑失败/);
+  assert.deepEqual(snapshot(), before);
+  db.exec("DROP TRIGGER fail_redirect");
+  db.prepare("UPDATE tags SET color='#ddccbb' WHERE id=?").run(tag);
+  const edited = snapshot();
+  await reconcileTransferTags(ctx);
+  assert.deepEqual(snapshot(), edited);
 });

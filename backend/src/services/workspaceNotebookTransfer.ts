@@ -8,7 +8,7 @@ import { syncReferences as syncAttachmentReferences } from "../lib/attachmentRef
 import { listLockedFolderNodeIds } from "../lib/knowledgeTreePasswordAccess";
 import { syncNoteLinks } from "../lib/noteLinks";
 import { ensureAttachmentsDir, getAttachmentsDir, getUploadMonthPath } from "./attachment-storage";
-import { ensureScopedTag } from "./tagScope.js";
+import { ensureScopedTag, trackTransferredTag } from "./tagScope.js";
 import { logAudit } from "./audit";
 
 type TransferStatus = 400 | 403 | 404 | 409 | 500;
@@ -426,7 +426,10 @@ export function copyPersonalNotebookToWorkspace(input: CopyPersonalNotebookInput
               name: tag.name,
               color: tag.color || "#58a6ff",
             });
-            if (target.created) tagCount++;
+            if (target.created) {
+              trackTransferredTag(db, target.tag.id);
+              tagCount++;
+            }
             tagIdMap.set(tag.id, target.tag.id);
           }
         }

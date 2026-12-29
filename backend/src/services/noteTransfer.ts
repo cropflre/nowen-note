@@ -8,7 +8,7 @@ import {
   resolveNotePermission,
   resolveNotebookPermission,
 } from "../middleware/acl.js";
-import { ensureScopedTag } from "./tagScope.js";
+import { ensureScopedTag, trackTransferredTag } from "./tagScope.js";
 import { NoteTransferError } from "./noteTransferError.js";
 import { buildFolderPlan, createTransferFolders, applyTransferHierarchy, trashTransferFolders } from "./noteTransferFolders.js";
 import { describeLockedFolder } from "./folderUnlockRequirement.js";
@@ -672,7 +672,10 @@ export async function executeNoteTransfer(input: NoteTransferRequest): Promise<N
           color: source.color || "#58a6ff",
         });
         targetTagIds.set(source.id, tag.id);
-        if (created) copiedTagCount++;
+        if (created) {
+          trackTransferredTag(db, tag.id);
+          copiedTagCount++;
+        }
       }
 
       for (const note of revalidated.notes) {

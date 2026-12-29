@@ -1,5 +1,6 @@
 import { cleanupNoteDeletionFiles } from "./noteDeletion";
 import { closeAgreedAssetConflicts, normalizeIncomingAssetMetadata, prepareAssetBaseline, receiveAssetMetadata } from "./assetOrganization";
+import { reconcileTransferTags, includeTransferTagPredecessors } from "./transferTags";
 import { resumeTransferTagRepair } from "../db/transferTagRepairMigration.js";
 import { touchDevice } from "./device";
 import type Database from "better-sqlite3";
@@ -200,8 +201,8 @@ export class SyncEngine {
   private readonly unsupportedTreeScopes = new Set<string>();
   private readonly checkedRevokedOwnerScopes = new Set<string>();
   private readonly blockedRevokedOwnerTransfers = new Set<string>();
-  /** Outbox 清空后，针对“本机笔记尚在上传时记下的单侧知识树幽灵冲突”各 scope 最多补跑一次基线收敛。 */
-  private readonly reconciledOneSidedTreeScopes = new Set<string>();
+  /** 队列确认后，对单侧缺失或回收状态差异，每个空间最多重新核对一次知识树。 */
+  private readonly recheckedTreeScopes = new Set<string>();
   /** 弱网超时或断流后逐次减半快照页大小，最低降到 1 条，完整重建后恢复默认值。 */
   private snapshotPageLimit = SYNC_SNAPSHOT_REBUILD_PAGE_SIZE;
   /** 请求超限或超时后缩小各批次，待当前积压发完再恢复默认预算。 */
@@ -456,6 +457,11 @@ export class SyncEngine {
             && this.db.prepare("SELECT 1 FROM asset_sync_bindings WHERE profileId=? AND userId=?").get(this.profileId,this.userId)) {
             throw new SyncError("SERVER_ERROR","服务器不支持已绑定的附件目录同步，已保留本地数据与游标");
           }
+          await reconcileTransferTags({
+            db: this.db, profileId: this.profileId, userId: this.userId, deviceId: this.deviceId,
+            scope: descriptor, client: this.client, stopped: () => this.stopped,
+          });
+          if (this.stopped) return this.getStatus();
           if (local.accessStatus === "replan_required") {
             resetKnowledgeTreeSyncReadiness(this.db, this.profileId, descriptor.scopeKey);
             this.unsupportedTreeScopes.delete(descriptor.scopeKey);
@@ -702,32 +708,38 @@ export class SyncEngine {
     return Boolean(row);
   }
 
-  private hasUnresolvedOneSidedTreeConflict(scopeKey: string): boolean {
+  private hasRecheckableTreeConflict(scopeKey: string): boolean {
     const row = this.db.prepare(`
       SELECT 1 FROM sync_conflicts
       WHERE profileId = ? AND scopeKey = ?
         AND entityType = 'knowledge_tree_node' AND status = 'unresolved'
-        AND (localPayload IS NULL OR remotePayload IS NULL)
+        AND (localPayload IS NULL OR remotePayload IS NULL OR
+          CASE WHEN json_valid(localPayload) AND json_valid(remotePayload) THEN
+            json_extract(localPayload,'$.resourceType')='note' AND json_extract(localPayload,'$.isDeleted')=1
+            AND json_extract(remotePayload,'$.isDeleted')=0 END)
       LIMIT 1
     `).get(this.profileId, scopeKey);
     return Boolean(row);
   }
 
   private async ensureKnowledgeTreeBaseline(scope: SyncScopeDescriptor): Promise<void> {
-    const needsOneSidedReconcile =
-      !this.reconciledOneSidedTreeScopes.has(scope.scopeKey)
+    const needsTreeRecheck =
+      !this.recheckedTreeScopes.has(scope.scopeKey)
       && countPendingMutations(this.db, this.profileId, scope.scopeKey) === 0
-      && this.hasUnresolvedOneSidedTreeConflict(scope.scopeKey);
+      && this.hasRecheckableTreeConflict(scope.scopeKey);
     if (this.treeSubscription(scope.scopeKey)
       || this.unsupportedTreeScopes.has(scope.scopeKey)
       || !this.businessBootstrapReady()
-      || (this.hasUnresolvedRealTreeConflict(scope.scopeKey) && !needsOneSidedReconcile)) {
+      || (this.hasUnresolvedRealTreeConflict(scope.scopeKey) && !needsTreeRecheck)) {
       return;
     }
-    if (needsOneSidedReconcile) {
-      this.reconciledOneSidedTreeScopes.add(scope.scopeKey);
-    }
-
+    // 转移先创建副本、再回收原件。首次绑定知识树前，先让已有的业务写入送达，
+    // 避免把尚未收到副本或回收操作的远端快照当作用户修改。
+    if (this.db.prepare(`
+      SELECT 1 FROM sync_outbox WHERE profileId=? AND scopeKey=? AND entityType='note' AND operation='upsert'
+        AND (baseVersion IS NULL OR CASE WHEN json_valid(payload) THEN json_extract(payload,'$.isTrashed')=1 END)
+      LIMIT 1
+    `).get(this.profileId, scope.scopeKey)) return;
     let result;
     try {
       result = await runKnowledgeTreeBaseline({
@@ -746,6 +758,7 @@ export class SyncEngine {
       }
       throw error;
     }
+    if (needsTreeRecheck) this.recheckedTreeScopes.add(scope.scopeKey);
     if (result.status === "unsupported") {
       this.unsupportedTreeScopes.add(scope.scopeKey);
       logSyncInfo("engine.tree-protocol-unsupported", {
@@ -989,6 +1002,7 @@ export class SyncEngine {
     if (batch.some(item => item.entityType === "task" && ["stop","series"].includes(String(item.payload?.recurrenceAction))) && scope.taskRecurrenceLifecycle !== "v1") {
       throw new SyncError("SERVER_ERROR","请升级服务器以同步循环任务操作；本机修改已保留");
     }
+    includeTransferTagPredecessors(this.db, batch);
     this.inflightPushIds = batch.flatMap((mutation) => [mutation.mutationId, ...mutation.supersededIds]);
     for (const id of this.inflightPushIds) markMutationInflight(this.db, id);
 

@@ -108,3 +108,11 @@ export function ensureScopedTag(
   }
   return { tag: created, created: true };
 }
+
+// 只标记本次转移新建的标签。手工创建或复用的同名标签不自动改写。
+export function trackTransferredTag(db: Database.Database, tagId: string): void {
+  db.prepare(`
+    INSERT INTO transfer_tag_queue (mutationId)
+    SELECT mutationId FROM sync_outbox WHERE entityType='tag' AND entityId=? AND operation='upsert'
+  `).run(tagId);
+}

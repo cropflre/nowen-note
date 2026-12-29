@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
-import { ensureScopedTag } from "../services/tagScope.js";
+import { ensureScopedTag, trackTransferredTag } from "../services/tagScope.js";
 import type { Migration } from "./migrations.impl.js";
 
 interface Binding {
@@ -174,6 +174,7 @@ function repair(db: Database.Database, pendingProfile?: string) {
       ) {
         throw new Error("标签修复未完整入队，操作已回滚");
       }
+      if (created) trackTransferredTag(db, tag.id);
       if (entries.some((e) => e.deviceId)) {
         orderDetach.run(profile.id, scopeKey, entityId, profile.id, scopeKey, entityId, before);
       }
@@ -209,6 +210,24 @@ export const transferTagRepairMigration: Migration = {
     `);
     // 旧进程异常退出可能残留防回环标记，常规启动复位晚于迁移。
     db.exec("UPDATE sync_v2_suppression SET suppressed=0 WHERE id=1 AND suppressed<>0");
+    installTransferTagQueue(db);
     repair(db);
   },
+};
+
+// v175 执行修复时需要记录自动新建标签的来源。早期已执行 v175 的开发库由 v176 补表。
+function installTransferTagQueue(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS transfer_tag_queue (
+      mutationId TEXT PRIMARY KEY REFERENCES sync_outbox(mutationId) ON DELETE CASCADE,
+      supersededBy TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_transfer_tag_replacement ON transfer_tag_queue(supersededBy);
+  `);
+}
+
+export const transferTagQueueMigration: Migration = {
+  version: 176,
+  name: "track-transferred-tag-queue",
+  up: installTransferTagQueue,
 };

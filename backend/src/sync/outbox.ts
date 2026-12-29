@@ -186,6 +186,7 @@ export function listPendingMutationBatch(
         AND (entityType <> 'attachment_organization' OR NOT EXISTS (SELECT 1 FROM sync_conflicts c
           WHERE c.profileId=sync_outbox.profileId AND c.scopeKey=sync_outbox.scopeKey AND c.entityType=sync_outbox.entityType
             AND c.entityId=sync_outbox.entityId AND c.status='unresolved'))
+        AND NOT EXISTS (SELECT 1 FROM transfer_tag_queue q WHERE q.mutationId=sync_outbox.mutationId AND q.supersededBy IS NOT NULL)
         ${treeFilter}
       GROUP BY entityType, entityId
       ORDER BY
@@ -200,6 +201,7 @@ export function listPendingMutationBatch(
     )
     SELECT * FROM sync_outbox
     WHERE profileId = ? AND scopeKey = ? AND status IN ('pending', 'failed')
+      AND NOT EXISTS (SELECT 1 FROM transfer_tag_queue q WHERE q.mutationId=sync_outbox.mutationId AND q.supersededBy IS NOT NULL)
       AND (entityType, entityId) IN (SELECT entityType, entityId FROM entities)
     ORDER BY createdAt ASC, rowid ASC
   `).all(profileId, scopeKey, limit, profileId, scopeKey) as SyncOutboxRow[];

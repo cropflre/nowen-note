@@ -44,6 +44,29 @@ function sameStructure(a: Record<string, unknown>, b: Record<string, unknown>): 
   return STRUCTURE_FIELDS.every((key) => (a[key] ?? null) === (b[key] ?? null));
 }
 
+// 旧版本可能在回收操作上传前就比较两端目录。仅当历史差异只有回收状态，
+// 且当前两端都与当时的本机回收状态完全一致时，才关闭该条提示。
+function closeAgreedTrashConflict(options: BaselineOptions, entityId: string, current: Record<string, unknown>): void {
+  if (current.resourceType !== "note" || current.isDeleted !== 1 || entityId !== "note:" + current.resourceId) return;
+  const { db, profileId, scopeKey, workspaceId } = options;
+  const rows = db.prepare(`
+    SELECT id,localPayload,remotePayload FROM sync_conflicts
+    WHERE profileId=? AND scopeKey=? AND entityType='knowledge_tree_node' AND entityId=? AND status='unresolved'
+      AND localPayload IS NOT NULL AND remotePayload IS NOT NULL AND basePayload IS NULL
+  `).all(profileId, scopeKey, entityId) as Array<{ id: string; localPayload: string; remotePayload: string }>;
+  for (const row of rows) {
+    let local: Record<string, unknown>, remote: Record<string, unknown>;
+    try {
+      local = JSON.parse(row.localPayload);
+      remote = JSON.parse(row.remotePayload);
+    } catch { continue; }
+    if (local?.id !== entityId || remote?.id !== entityId || local.workspaceId !== workspaceId || remote.workspaceId !== workspaceId
+        || remote.isDeleted !== 0 || remote.deletedAt !== null || !sameStructure(local, current)
+        || !sameStructure(remote, { ...current, isDeleted: 0, deletedAt: null })) continue;
+    db.prepare("UPDATE sync_conflicts SET status='resolved',resolvedAt=datetime('now') WHERE id=?").run(row.id);
+  }
+}
+
 function hasUnresolvedConflict(
   db: Database.Database,
   profileId: string,
@@ -195,6 +218,7 @@ export async function runKnowledgeTreeBaseline(
       continue;
     }
     if (sameStructure(localPayload, remotePayload)) {
+      closeAgreedTrashConflict(options, entityId, localPayload);
       // 两端结构已完全一致（零数据改写）时，自动销账因升级错绑（localPayload IS NULL）
       // 或本机笔记尚在上传队列中（remotePayload IS NULL）产生的单侧幽灵知识树冲突，让树同步自然收敛。
       options.db.prepare(`
@@ -220,6 +244,13 @@ export async function runKnowledgeTreeBaseline(
     conflicts += 1;
   }
 
+  // 复核旧回收差异时，同一空间还可能有用户未处理的目录移动，不能提前确认整棵树。
+  if (!conflicts) {
+    conflicts = options.db.prepare(`
+      SELECT count(*) FROM sync_conflicts WHERE profileId=? AND scopeKey=?
+        AND entityType='knowledge_tree_node' AND status='unresolved'
+    `).pluck().get(options.profileId, options.scopeKey) as number;
+  }
   if (conflicts > 0) {
     return {
       status: "conflict",
