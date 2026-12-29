@@ -1,3 +1,4 @@
+import {PART,append,bounded,eligible,publish,segment,sha,withPrefix,type Transfer} from "./blobParts";
 // backend/src/sync/blob.ts
 //
 // 附件二进制的客户端传输层（阶段 H）。
@@ -100,6 +101,8 @@ export async function classifyBlobHttpFailure(res: Response, action: string): Pr
 
 /** 远端二进制通道客户端。 */
 export class SyncBlobClient {
+  private signal?: AbortSignal;
+  setAbortSignal(signal:AbortSignal){this.signal=signal}
   private readonly base: string;
   private readonly credential: RemoteCredentials;
   private readonly timeoutMs: number;
@@ -135,14 +138,15 @@ export class SyncBlobClient {
     scopeKey = "personal",
     retriedAuth = false,
     basePath: string = SYNC_V2_BLOB_PATH,
+    parts = false,
   ): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     let response: Response;
     try {
-      response = await this.fetchImpl(this.url(attachmentId, scopeKey, basePath), {
+      response = await this.fetchImpl(this.url(attachmentId, scopeKey, basePath).replace("?",parts?"/parts?":"?"), {
         ...init,
-        signal: controller.signal,
+        signal: this.signal ? AbortSignal.any([controller.signal,this.signal]) : controller.signal,
         redirect: "manual",
       });
     } catch (error) {
@@ -160,10 +164,53 @@ export class SyncBlobClient {
       if (refreshed) {
         const nextHeaders = new Headers(init.headers);
         nextHeaders.set("Authorization", `Bearer ${refreshed}`);
-        return this.request(attachmentId, { ...init, headers: nextHeaders }, scopeKey, true, basePath);
+        return this.request(attachmentId, { ...init, headers: nextHeaders }, scopeKey, true, basePath,parts);
       }
     }
     return response;
+  }
+
+  async uploadParts(m:Transfer,key:string,scope="personal"):Promise<boolean>{
+    let offset=0,session="";
+    for(;;){
+      this.signal?.throwIfAborted();
+      const part=session?await segment(key,offset,m.size):null;
+      const headers:Record<string,string>={"X-Blob-Hash":m.hash};
+      if(part)Object.assign(headers,{"X-Part-Session":session,"X-Part-Offset":String(offset),"X-Part-Hash":sha(part)});
+      const res=await this.request(m.id,{method:part?"PUT":"POST",headers:this.headers(headers),body:part?new Uint8Array(part):undefined},scope,false,SYNC_V2_BLOB_PATH,true);
+      if(!part&&[404,405].includes(res.status))return false;
+      if(!res.ok)throw await classifyBlobHttpFailure(res,"part");
+      const ack=await res.json() as {hash:string;size:number;partSize:number;session:string;stored:boolean;offset:number};
+      this.signal?.throwIfAborted();
+      if(ack.hash!==m.hash||ack.size!==m.size||ack.partSize!==PART||!/^[a-f0-9]{64}$/.test(ack.session)||
+         !Number.isSafeInteger(ack.offset)||ack.offset<0||ack.offset>m.size||
+         (part&&(session!==ack.session||ack.offset!==offset+part.length))||ack.stored!==(ack.offset===m.size))throw new SyncError("VALIDATION_FAILED");
+      if(ack.stored)return true;
+      session=ack.session;
+      offset=ack.offset;
+    }
+  }
+
+  async downloadParts(m:Transfer,scope:string,profile:string|null,mime:string,filename:string):Promise<string|null>{
+    return withPrefix(["download",this.base,profile,scope,m.id,m.hash,m.size],m.size,async(file,offset)=>{
+      // Even a complete prefix from a crashed process needs a fresh authorized response.
+      if(offset===m.size){offset=Math.floor((m.size-1)/PART)*PART;await fs.truncate(file,offset)}
+      while(offset<m.size){
+        this.signal?.throwIfAborted();
+        const res=await this.request(m.id,{method:"GET",headers:this.headers({"X-Blob-Hash":m.hash,"X-Part-Offset":String(offset)})},scope,false,SYNC_V2_BLOB_PATH,true);
+        if([404,405].includes(res.status))return null;
+        if(res.status!==206)throw await classifyBlobHttpFailure(res,"part");
+        const data=await bounded(res.body,Math.min(PART,m.size-offset));
+        if(res.headers.get("X-Part-Offset")!==String(offset)||sha(data)!==res.headers.get("X-Part-Hash"))throw new SyncError("VALIDATION_FAILED");
+        await append(file,offset,data);
+        offset+=data.length;
+      }
+      this.signal?.throwIfAborted();
+      const key=await publish(m,file,mime,filename);
+      await fs.unlink(file).catch(()=>{});
+      this.signal?.throwIfAborted();
+      return key;
+    });
   }
 
   taskRequest(
@@ -328,6 +375,12 @@ export async function pushAttachmentBlobs(
         return;
       }
 
+      if (eligible(meta) && await client.uploadParts(meta,meta.path,options.scopeKey)) {
+        if(loadMeta(db,meta.id)?.hash!==meta.hash)throw new SyncError("VERSION_CONFLICT");
+        markUploaded(db,meta.id);
+        result.uploaded++;
+        return;
+      }
       const buffer = await readAttachmentObject(meta.path);
       if (!buffer || buffer.length === 0) {
         // 本地文件不见了：标失败保留记录，不静默丢弃。
@@ -443,6 +496,19 @@ async function downloadAttachmentBlobCore(
   }
 
   try {
+    if(eligible(meta)){
+      const key=await client.downloadParts(meta,options.scopeKey??"personal",options.profileId??null,meta.mimeType??"application/octet-stream",meta.filename??"");
+      if(key){
+        db.transaction(()=>{
+          if(JSON.stringify(loadMeta(db,attachmentId))!==JSON.stringify(meta))throw new SyncError("VERSION_CONFLICT");
+          runChangeFeedSuppressed(db,()=>{
+            db.prepare("UPDATE attachments SET path=? WHERE id=?").run(key,attachmentId);
+            markAttachmentDownloaded(db,attachmentId,options.profileId);
+          });
+        })();
+        return {ok:true,path:key};
+      }
+    }
     const { buffer, hash } = await client.download(attachmentId, options.scopeKey);
 
     // 完整性校验：元数据或响应头带 hash 就必须对得上。

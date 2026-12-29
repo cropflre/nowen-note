@@ -1411,6 +1411,7 @@
       "title": "不完整备份不可直接覆盖线上数据，失败要回滚",
       "status": "covered",
       "checks": [
+        { "file": "backend/tests/sync-v2-parts.test.ts", "case": "DCC-008: resumable blob HTTP validates bytes, retains offsets across restarts and denies another account" },
         { "file": "backend/tests/workspace-issues.test.ts", "case": "DCC-008: SQLite 历史议题迁移只扩列，重复升级保留原正文和关闭历史" },
         { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-003/006/008: 同名标签换绑核对分页和权限，写入失败回滚，保留手工改色" },
         { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-008: 升级中途失败整体回滚，可重新打开并重试" },

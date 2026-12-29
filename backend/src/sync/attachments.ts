@@ -284,7 +284,7 @@ export function listPersonalTransfers(
     AND NOT EXISTS (SELECT 1 FROM sync_conflicts c WHERE c.profileId=s.profileId
       AND c.entityType='attachment' AND c.entityId=s.attachmentId AND c.status='unresolved')`;
   return db.prepare(`SELECT s.* ${PERSONAL_FILES} AND ${filter}
-    ORDER BY s.retryCount, s.updatedAt LIMIT @limit`).all({ ...target, limit }) as AttachmentSyncRow[];
+    ORDER BY s.retryCount, (a.size >= 8388608), s.updatedAt LIMIT @limit`).all({ ...target, limit }) as AttachmentSyncRow[];
 }
 
 export function personalUploadSummary(db: Database.Database, target: PersonalTransferTarget) {

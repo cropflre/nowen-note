@@ -123,11 +123,12 @@ export function knowledgeTreeSnapshotPage(
   workspaceId: string | null,
   afterId: string | null,
   limit: number,
+  personalPage?: () => KnowledgeTreeSnapshotItem[],
 ): { items: KnowledgeTreeSnapshotItem[]; nextCursor: string | null } {
   if (!Number.isSafeInteger(limit) || limit < 1) {
     throw new SyncError("INVALID_PAYLOAD", "知识树快照分页大小无效");
   }
-  const ordered = prepareKnowledgeTreeSnapshot(db, userId, workspaceId);
+  const ordered = workspaceId === null && personalPage ? personalPage() : prepareKnowledgeTreeSnapshot(db, userId, workspaceId);
   const cursorIndex = afterId === null ? -1 : ordered.findIndex((item) => item.entityId === afterId);
   if (afterId !== null && cursorIndex < 0) {
     throw new SyncError("INVALID_PAYLOAD", "知识树快照游标已失效，需重新开始");

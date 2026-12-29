@@ -17,6 +17,10 @@
 //   GET  /api/sync/v2/blob/:attachmentId    下载二进制
 //   HEAD /api/sync/v2/blob/:attachmentId    探测是否已存在（省去重复上传）
 
+import {PART,append,bounded,eligible,publish,segment,sha,withPrefix,validPath} from "../sync/blobParts";
+import {getRuntimeAttachmentStorage} from "../services/attachment-runtime-storage";
+import fs from "node:fs/promises";
+import {SyncError} from "../sync/errors";
 import { Hono } from "hono";
 import crypto from "node:crypto";
 import path from "node:path";
@@ -135,7 +139,13 @@ async function blobExists(relPath: string): Promise<boolean> {
 async function isBlobComplete(row: AttachmentRow): Promise<boolean> {
   const size = await getAttachmentSize(row.path);
   if (!size) return false;
-  if (size === row.size || !row.hash) return true;
+  if (!row.hash) return true;
+  if (eligible(row) && size === row.size) {
+    const hash=crypto.createHash("sha256");
+    for(let i=0;i<size;i+=PART)hash.update(await segment(row.path,i,size));
+    return hash.digest("hex")===row.hash;
+  }
+  if(size===row.size)return true;
   const stored = await readAttachmentObject(row.path);
   return !!stored && crypto.createHash("sha256").update(stored).digest("hex") === row.hash;
 }
@@ -181,6 +191,63 @@ app.on("HEAD", "/:attachmentId", async (c) => {
  * 前置条件是元数据行已存在 —— 元数据通过 Sync V2 的 push 先行同步。
  * 顺序不能颠倒：先有二进制没有元数据，等于产生一个无人引用的孤儿文件。
  */
+// Separate path prevents a legacy PUT endpoint interpreting a part as a full upload.
+app.on(["GET","PUT","POST"],"/:attachmentId/parts",async c=>{
+  const denied=guard(c);
+  if(denied)return denied;
+  if(getRuntimeAttachmentStorage())return c.notFound();
+  const db=getDb(),user=c.req.header("X-User-Id")!,id=c.req.param("attachmentId")!;
+  const write=c.req.method!=="GET";
+  const authorize=()=>{
+    const scope=resolveAuthorizedScope(db,user,c.req.query("scopeKey"),write?"write":"read");
+    const {row}=loadOwnedAttachment(id,user,scope,write);
+    if(!row||(write&&scope.workspaceId&&row.uploadSource===MANUAL_UPLOAD_SOURCE&&!isFeatureEnabled(resolveWorkspaceFeatures(scope.workspaceId),"files")))throw new SyncError("SCOPE_FORBIDDEN");
+    return row;
+  };
+  try{
+    const row=authorize();
+    if(!eligible(row)||row.hash!==c.req.header("X-Blob-Hash"))return c.json({code:"VALIDATION_FAILED"},409);
+    if(write&&row.size>getConfiguredMaxAttachmentSizeBytes())return c.json({code:"PAYLOAD_TOO_LARGE"},413);
+    const current=()=>{if(JSON.stringify(authorize())!==JSON.stringify(row))throw new SyncError("VERSION_CONFLICT");};
+    const start=Number(c.req.header("X-Part-Offset"));
+    c.header("Cache-Control","no-store");
+    if(!write){
+      const data=await segment(row.path,start,row.size);
+      current();
+      c.header("X-Part-Hash",sha(data));
+      c.header("X-Part-Offset",String(start));
+      return c.body(new Uint8Array(data),206);
+    }
+    return await withPrefix(["upload",user,row.workspaceId,row.noteId,id,row.hash,row.size],row.size,async(file,offset,session)=>{
+      const response=(next:number)=>c.json({session,offset:next,hash:row.hash,size:row.size,partSize:PART,stored:next===row.size});
+      if(c.req.method==="PUT"){
+        if(c.req.header("X-Part-Session")!==session||start!==offset||start>=row.size)return c.json({code:"VERSION_CONFLICT"},409);
+        const data=await bounded(c.req.raw.body,Math.min(PART,row.size-offset));
+        if(sha(data)!==c.req.header("X-Part-Hash"))throw new SyncError("VALIDATION_FAILED");
+        current();
+        await append(file,offset,data);
+        offset+=data.length;
+      }else if(validPath(row.path)&&await isBlobComplete(row)){
+        current();
+        return response(row.size);
+      }
+      current();
+      if(offset===row.size){
+        const key=await publish(row,file,row.mimeType,row.filename);
+        db.transaction(()=>{
+          current();
+          db.prepare("UPDATE attachments SET path=? WHERE id=? AND hash=?").run(key,id,row.hash);
+        })();
+        await fs.unlink(file).catch(()=>{});
+      }
+      return response(offset);
+    });
+  }catch(e){
+    const code=e instanceof SyncError?e.code:"SERVER_ERROR";
+    return c.json({code},code==="SCOPE_FORBIDDEN"||code==="ACCESS_REVOKED"?403:code==="SERVER_ERROR"?503:409);
+  }
+});
+
 app.put("/:attachmentId", async (c) => {
   const denied = guard(c);
   if (denied) return denied;

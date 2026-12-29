@@ -170,6 +170,7 @@ function isSameTreeStructure(a: Record<string, unknown>, b: Record<string, unkno
 }
 
 export class SyncEngine {
+  private readonly idleAcks = new Map<string,{key:string;at:number}>();
   private readonly pausedScopes = new Set<string>();
   private state: SyncEngineState = "idle";
   private phase: SyncEnginePhase | null = null;
@@ -247,6 +248,7 @@ export class SyncEngine {
       this.abortController = new AbortController();
     }
     this.client.setAbortSignal?.(this.abortController.signal);
+    this.blobClient?.setAbortSignal?.(this.abortController.signal);
   }
 
   // -------------------------------------------------------------------------
@@ -1246,17 +1248,22 @@ export class SyncEngine {
         profileId: this.profileId,
         pullSequence: after,
       });
+      this.idleAcks.delete(scope.scopeKey);
       resetSyncState(this.db, this.profileId, scope.scopeKey);
       await this.runSnapshotRebuild(scope);
       return;
     }
 
     if (changes.items.length === 0) {
-      // 无变更也要推进游标，避免下次重复扫描同一段序号。
+      if(changes.hasMore)this.rerunRequested=true;
+      const key=JSON.stringify([scope.accessFingerprint,subscription?.entityTypes,changes.nextSequence]);
+      const previous=this.idleAcks.get(scope.scopeKey);
+      if(after===changes.nextSequence && !cursor?.lastError && previous?.key===key && performance.now()-previous.at<30000)return;
+      this.idleAcks.delete(scope.scopeKey);
       advanceSyncState(this.db, this.profileId, changes.nextSequence, scope.scopeKey);
-      await this.client.ack(
-        this.deviceId, changes.nextSequence, scope.scopeKey, subscription,
-      );
+      const receipt=await this.client.ack(this.deviceId, changes.nextSequence, scope.scopeKey, subscription);
+      if(receipt.lastSequence===changes.nextSequence && receipt.accessFingerprint===scope.accessFingerprint)
+        this.idleAcks.set(scope.scopeKey,{key,at:performance.now()});
       return;
     }
 

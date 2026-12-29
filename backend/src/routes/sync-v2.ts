@@ -42,7 +42,7 @@ import {
 } from "../services/knowledgeCapabilities";
 import { ROOT_DOCUMENT_NOTEBOOK_PREFIX } from "../services/knowledgeTreeRootDocuments.js";
 import { readAssetMetadata } from "../sync/assetOrganization";
-import { knowledgeTreeSnapshotPage } from "../sync/knowledgeTreeSnapshot";
+import { knowledgeTreeSnapshotPage, prepareKnowledgeTreeSnapshot, type KnowledgeTreeSnapshotItem } from "../sync/knowledgeTreeSnapshot";
 import { readKnowledgeTreeLifecycleSubtree } from "../sync/knowledgeTreeLifecycle";
 
 /**
@@ -704,6 +704,20 @@ function authorizedSnapshotPage(
   return {rows,scannedThrough,exhausted:false,bytesUsed,byteLimitHit:false};
 }
 
+// Reuse only the immediately preceding personal tree on this SQLite handle.
+// data_version observes other connections, total_changes observes this one.
+// Workspace ACL and tree visibility are always recomputed on every page.
+const treePages = new WeakMap<Database.Database,{
+  userId:string; revision:string; until:number; items:KnowledgeTreeSnapshotItem[];
+}>();
+function treeRevision(db: Database.Database): string | null {
+  try {
+    if (db.inTransaction || typeof db.pragma !== "function") return null;
+    const version=db.pragma("data_version",{simple:true});
+    const writes=db.prepare("SELECT total_changes()").pluck().get();
+    return typeof version==="number" && typeof writes==="number" ? version+":"+writes : null;
+  } catch { return null; }
+}
 app.get("/snapshot", (c) => {
   const denied = guard(c);
   if (denied) return denied;
@@ -754,6 +768,18 @@ app.get("/snapshot", (c) => {
   const items: Array<{ entityType: SyncNegotiatedEntityType; entityId: string; payload?: Record<string, unknown> }> = [];
   let nextCursor: string | null = null;
   let accumulatedBytes = 0;
+  let tree:KnowledgeTreeSnapshotItem[]|undefined;
+  let treeStamp:string|null=null;
+  const personalPage=()=>{
+    treeStamp=treeRevision(db);
+    const previous=treePages.get(db);
+    if(previous && afterId && previous.userId===userId && previous.revision===treeStamp && performance.now()<previous.until){
+      tree=previous.items;
+    }else{
+      tree=prepareKnowledgeTreeSnapshot(db,userId,null);
+    }
+    return tree;
+  };
 
   while (typeIndex < order.length && items.length < limit) {
     const type = order[typeIndex];
@@ -764,7 +790,7 @@ app.get("/snapshot", (c) => {
         userId,
         scope.workspaceId,
         afterId || null,
-        limit - items.length,
+        limit - items.length, personalPage,
       );
       for (const row of page.items) {
         items.push({ entityType: type, entityId: row.entityId, payload: withPayload ? row.payload : undefined });
@@ -817,6 +843,14 @@ app.get("/snapshot", (c) => {
       snapshotSequence, nextCursor, rawCursor || null, nextCursor === null ? 1 : 0);
   }
 
+  if(tree && treeStamp && nextCursor && tree.length<=100000){
+    const revision=treeRevision(db);
+    // No intervening write except the snapshot-session upsert above.
+    const [external,local]=String(treeStamp).split(":");
+    if(revision===external+":"+(Number(local)+Number(needsBinding))){
+      treePages.set(db,{userId,revision,items:tree,until:performance.now()+15000});
+    }
+  } else if(tree)treePages.delete(db);
   return c.json({
     scopeKey: scope.scopeKey,
     accessFingerprint: scope.accessFingerprint,
