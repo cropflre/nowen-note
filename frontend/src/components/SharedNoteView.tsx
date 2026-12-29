@@ -18,7 +18,6 @@ import { lazyDialog } from "@/lib/lazyDialog";
 import { toast } from "@/lib/toast";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import { sanitizeForShare, sanitizeSvg } from "@/lib/sanitizeHtml";
 import { MotionPhotoOverlay, SharedPhotoMotionBridge } from "@/components/MotionPhotoOverlay";
@@ -45,6 +44,21 @@ import {
   preprocessSharedMindMapMarkdown,
   renderSharedMindMapPlaceholder,
 } from "@/lib/sharedMindMapSnapshots";
+
+// Raw HTML, including generated math and footnote placeholders, needs the
+// HTML parser. Keep the sanitizer in both paths and run it after parsing.
+type MarkdownProps = React.ComponentProps<typeof ReactMarkdown>;
+const MarkdownWithHtml = React.lazy(async () => {
+  const { default: rehypeRaw } = await import("rehype-raw");
+  function ParsedMarkdown({ rehypePlugins, ...props }: MarkdownProps) {
+    return <ReactMarkdown {...props} rehypePlugins={[rehypeRaw, ...(rehypePlugins ?? [])]} />;
+  }
+  return { default: ParsedMarkdown };
+});
+
+function SharedMarkdown(props: MarkdownProps) {
+  return props.children?.includes("<") ? <MarkdownWithHtml {...props} /> : <ReactMarkdown {...props} />;
+}
 
 // Reading a share must not download the image lightbox, slides or tables it does not show.
 const DeckPreview = React.lazy(() => import("@/components/DeckPreview"));
@@ -1267,12 +1281,10 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                 prose-img:rounded-lg prose-img:border prose-img:border-zinc-200 dark:prose-img:border-zinc-800"
               onClick={handleSharedContentClick}
             >
-              <ReactMarkdown
+              <SharedMarkdown
                 remarkPlugins={[remarkGfm, remarkPreserveLineBreaks]}
-                // rehype-raw 让 raw HTML（math 占位）能透传过 mdast→hast 阶段，
-                // 否则 ReactMarkdown 默认会丢弃 raw HTML 节点。
-                // SEC-XSS-01-C: rehype-raw 后接 rehype-sanitize，防止 raw HTML 中的 XSS
-                rehypePlugins={[rehypeRaw, [
+                // SEC-XSS-01-C: sanitize both plain Markdown and parsed HTML.
+                rehypePlugins={[[
                   rehypeSanitize,
                   {
                     tagNames: [
@@ -1391,7 +1403,7 @@ export default function SharedNoteView({ shareToken }: SharedNoteViewProps) {
                     computeFootnoteOrderFromMarkdown(sharedMarkdownForDisplay)
                   )
                 )}
-              </ReactMarkdown>
+              </SharedMarkdown>
             </div>
           ) : (
             <>

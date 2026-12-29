@@ -22,6 +22,8 @@ describe("分享页保留 Markdown 源码里的单个换行", () => {
       updatedAt: "2026-11-08T00:00:00Z", version: 1,
     });
     await act(async () => root.render(<SharedNoteView shareToken="test-token" />));
+    // HTML tables load the parser asynchronously before the article can commit.
+    await act(async () => { await vi.dynamicImportSettled(); });
     const body = host.querySelector<HTMLElement>(".shared-note-content");
     expect(body).not.toBeNull();
     return body!;

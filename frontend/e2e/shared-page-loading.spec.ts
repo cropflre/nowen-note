@@ -210,3 +210,14 @@ test("shared attachment images fetch signed share-access URLs instead of failing
   expect(imageRequests.some((item) => item.includes("sig=test-sig"))).toBe(true);
   await expect(page.getByText("照片暂时无法预览")).toHaveCount(0);
 });
+
+test("shared Markdown preserves inline HTML and sanitizes it after loading the parser", async ({ page }) => {
+  await installShareFixture(page, { content: '正文 **加粗** <mark onclick="alert(1)">标注</mark> <script>window.unsafeShare=true</script>' });
+  await page.goto("/share/abc_-123");
+  const body = page.locator("main");
+  await expect(body.locator("mark")).toHaveText("标注");
+  await expect(body.locator("strong")).toHaveText("加粗");
+  await expect(body.locator("mark")).not.toHaveAttribute("onclick");
+  await expect(body.locator("script")).toHaveCount(0);
+  expect(await page.evaluate(() => "unsafeShare" in window)).toBe(false);
+});

@@ -225,8 +225,8 @@ export default defineConfig(({ mode }) => ({
       input: [path.resolve(__dirname, "index.html"), path.resolve(__dirname, "document.html")],
       output: {
         // 按需加载拆得越细，首屏零碎文件越多，外网访问 NAS 时每个文件都要多等一次往返。
-        // 小于约 3.5KB 的块并进相邻的块；再调大会把首屏用不到的代码也并进来，总下载量反而增加。
-        experimentalMinChunkSize: 3500,
+        // 小于约 4.5KB 的块并进相邻的块；再调大会把首屏用不到的代码也并进来，总下载量反而增加。
+        experimentalMinChunkSize: 4500,
         manualChunks(id, { getModuleInfo }) {
           // 冷门语言的高亮和断词表各自只有几 KB。不单独留着的话，上面的合并会把首屏的小模块塞进去，它们就跟着一起下载。
           const leaf = /\/node_modules\/@(?:codemirror\/legacy-modes\/mode|univerjs\/engine-render\/lib\/es)\/([\w-]+)\.js$/.exec(id)
