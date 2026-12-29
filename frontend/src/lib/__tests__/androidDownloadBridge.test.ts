@@ -190,6 +190,24 @@ describe("安卓下载接管", () => {
     expect(mocks.deleted).toHaveLength(3);
   });
 
+  it("DCC-006: 旧安装包读取本机文件失败时不能把错误页交给系统保存", async () => {
+    const { saveAndroidFile } = await import("../androidFileActions");
+    mocks.save.mockRejectedValueOnce(Object.assign(new Error("unsupported"), { code: "UNIMPLEMENTED" }));
+    mocks.legacySave.mockResolvedValueOnce({ success: true, uri: "content://wrong" });
+    window.fetch = async () => new Response("file missing", { status: 404 });
+    await saveAndroidFile({ url: LOCAL, filename: "lost.txt" });
+    expect(mocks.legacySave).not.toHaveBeenCalled();
+    expect(mocks.toast.success).not.toHaveBeenCalled();
+    expect(mocks.toast.error).toHaveBeenCalled();
+  });
+
+  it("DCC-006: 系统未返回保存位置时不报告导出成功", async () => {
+    const { saveGeneratedAndroidFile } = await import("../androidFileActions");
+    mocks.save.mockResolvedValueOnce({ success: false, canceled: false, uri: "" });
+    await expect(saveGeneratedAndroidFile(new Blob(["data"]), "logs.json", "application/json")).rejects.toThrow("androidFiles.FAILED");
+    expect(mocks.toast.success).not.toHaveBeenCalled();
+  });
+
   it("旧安装包没有新方法时，小文件走原来的保存，大文件提示更新", async () => {
     const { saveAndroidFile } = await import("../androidFileActions");
     mocks.save.mockRejectedValue(Object.assign(new Error("not implemented on android"), { code: "UNIMPLEMENTED" }));

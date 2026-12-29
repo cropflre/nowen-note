@@ -88,7 +88,7 @@ function createApi() {
   };
 
   const native = {
-    getTasks: vi.fn(async (_filter?: TaskFilter, _noteId?: string, _projectId?: string, _assigneeId?: string) => [task()]),
+    getTasks: vi.fn<[filter?: TaskFilter, noteId?: string, projectId?: string, assigneeId?: string], Promise<Task[]>>(async () => [task()]),
     getTaskStats: vi.fn(async () => taskStats),
     createTask: vi.fn(async (data: Partial<Task>) => task({ id: "server-task", ...data })),
     updateTask: vi.fn(async (id: string, data: Partial<Task>) => ({

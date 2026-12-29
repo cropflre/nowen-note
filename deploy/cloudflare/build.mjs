@@ -10,7 +10,15 @@ const run = (cwd, cmd, args, env = process.env) => execFileSync(cmd, args, { cwd
 if (!existsSync(join(root, "backend/node_modules/esbuild"))) run(join(root, "backend"), "npm", ["install", "--ignore-scripts"]);
 if (!process.env.NOWEN_SKIP_FRONTEND) {
   if (!existsSync(join(root, "frontend/node_modules"))) run(join(root, "frontend"), "npm", ["install", "--ignore-scripts"]);
-  run(join(root, "frontend"), "npm", ["run", "build"], { ...process.env, VITE_NOWEN_CLOUDFLARE: "1" });
+  // Workers Builds can default to a 2 GiB Node heap. Use the same budget as
+  // frontend-loading-performance-ci, preserving explicit builder overrides.
+  const options = process.env.NODE_OPTIONS || "";
+  const heapConfigured = /(?:^|\s)--max[-_]old[-_]space[-_]size(?:[-_]percentage)?(?:=|\s)/.test(options);
+  run(join(root, "frontend"), "npm", ["run", "build"], {
+    ...process.env,
+    NODE_OPTIONS: heapConfigured ? options : (options + " --max-old-space-size=3900").trim(),
+    VITE_NOWEN_CLOUDFLARE: "1",
+  });
 }
 
 const stubs = join(root, "backend/src/cloudflare/stubs");

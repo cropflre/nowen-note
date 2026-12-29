@@ -911,6 +911,8 @@
         { "file": "frontend/src/lib/__tests__/nativeLocalFavorites.test.ts", "case": "DCC-006: 换成另一个用户后看不到上一个用户的收藏" },
         { "file": "frontend/src/components/__tests__/NoteListMobileSearch.test.tsx", "case": "DCC-006: 换账号或空间后不沿用上一次的搜索和筛选" },
         { "file": "backend/tests/search-list-filters.test.ts", "case": "DCC-006: 搜索先按目录、收藏和标签收窄，再限制条数，也不会越过权限" },
+        { "file": "frontend/src/lib/__tests__/androidDownloadBridge.test.ts", "case": "DCC-006: 系统未返回保存位置时不报告导出成功" },
+        { "file": "frontend/src/lib/__tests__/androidDownloadBridge.test.ts", "case": "DCC-006: 旧安装包读取本机文件失败时不能把错误页交给系统保存" },
         { "file": "frontend/src/lib/__tests__/androidDownloadBridge.test.ts", "case": "DCC-006: 断网且文件还没下载到手机时说明原因，不当成保存成功" },
         { "file": "backend/tests/sync-attachment-references.test.ts", "case": "引用登记不能变成授权：写上别人的附件编号仍读不到别人的文件" },
         { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-006: 当前令牌属于另一个用户时一个请求都不发；同一账号续期后用新令牌继续" },

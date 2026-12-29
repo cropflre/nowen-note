@@ -475,12 +475,9 @@ describe("LogsSettingsPanel playful UI, grouping, friendly copy, and role contro
     vi.spyOn(logsApi, "exportBundle").mockResolvedValue({
       exportedAt: "2026-12-29T00:00:00.000Z",
       scope: "mine",
-      stats: {
-        scope: "mine",
-        canViewAll: false,
-        operations: { total: 1, todayCount: 1, byCategory: [], byLevel: [] },
-        errors: { total: 1, todayCount: 1, todaySevereCount: 1, byLevel: [], bySource: [] },
-      },
+      appVersion: "test",
+      errorsTotal: 0,
+      operationsTotal: 0,
       errors: [],
       operations: [],
     });

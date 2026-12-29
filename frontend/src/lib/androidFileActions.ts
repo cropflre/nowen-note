@@ -7,7 +7,7 @@ import { getAccessToken } from "./authSession";
 import { filenameFromDisposition } from "./contentDisposition";
 import { isDeviceStorageFull } from "./deviceStorage";
 import { getLocalRepository, newLocalId } from "./localRepository";
-import { isAndroidNative, isHarmonyNative, MediaStoreSave as plugin, saveBlobToSystemFile } from "./nativeImageSave";
+import { isAndroidNative, isHarmonyNative, MediaStoreSave as plugin, type NativeSavedFileResult, saveBlobToSystemFile } from "./nativeImageSave";
 import { extractAttachmentId, resolveAttachmentAccessUrl } from "./noteAttachmentAccessBridge";
 import { toast } from "./toast";
 
@@ -197,13 +197,19 @@ function report(error: unknown, retrySave?: () => void): void {
     code === "NO_APP" && retrySave ? { label: i18n.t("androidFiles.save"), onClick: retrySave } : undefined);
 }
 
-async function saveWithOldInstaller(file: PreparedFile): Promise<{ canceled?: boolean; uri: string; displayName?: string }> {
-  const blob = file.blob ?? await fetch(Capacitor.convertFileSrc(`file://${file.path}`)).then((response) => response.blob());
+async function saveWithOldInstaller(file: PreparedFile): Promise<NativeSavedFileResult> {
+  let blob = file.blob;
+  if (!blob) {
+    const response = await fetch(Capacitor.convertFileSrc(`file://${file.path}`));
+    if (!response.ok) throw new FileActionError("FAILED");
+    blob = await response.blob();
+  }
   if (blob.size > LEGACY_SAVE_LIMIT) throw new FileActionError("UPDATE_REQUIRED");
   return saveBlobToSystemFile({ blob, fileName: file.filename, mimeType: file.mimeType || "application/octet-stream" });
 }
 
-function notifySaved(saved: { uri: string; mimeType?: string }, fallbackMimeType: string): void {
+function notifySaved(saved: NativeSavedFileResult & { mimeType?: string }, fallbackMimeType: string): void {
+  if (!saved.success || !saved.uri?.trim()) throw new FileActionError("FAILED");
   toast.success(i18n.t("androidFiles.saved"), 5000, {
     label: i18n.t("androidFiles.open"),
     onClick: () => {
@@ -217,7 +223,7 @@ async function fallbackToSystemPicker(
   fileName: string,
   mimeType: string,
   originalError: unknown,
-): Promise<{ canceled?: boolean; uri: string; displayName?: string }> {
+): Promise<NativeSavedFileResult> {
   if (isDeviceStorageFull(originalError) || blob.size > LEGACY_SAVE_LIMIT) throw originalError;
   try {
     const fallback = await saveBlobToSystemFile({
@@ -273,7 +279,7 @@ async function store(request: AndroidFileRequest, content?: Promise<Blob>): Prom
       throw error;
     });
     if (result.canceled) return false;
-    notifySaved(result as { uri: string; mimeType?: string }, mimeType);
+    notifySaved(result, mimeType);
     return true;
   } finally { await file?.dispose(); }
 }
