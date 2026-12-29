@@ -1,3 +1,4 @@
+import {setTimeout as wait} from "node:timers/promises";
 import {PART,append,bounded,eligible,publish,segment,sha,withPrefix,type Transfer} from "./blobParts";
 // backend/src/sync/blob.ts
 //
@@ -102,6 +103,17 @@ export async function classifyBlobHttpFailure(res: Response, action: string): Pr
 /** 远端二进制通道客户端。 */
 export class SyncBlobClient {
   private signal?: AbortSignal;
+  private nextPartAt = 0;
+  private readonly partRateKiB = Number(process.env.NOWEN_SYNC_PART_KIB_PER_SECOND);
+
+  // Reserve a slot before awaiting so parallel transfers share the same budget.
+  private async pace(bytes:number) {
+    if (!Number.isFinite(this.partRateKiB) || this.partRateKiB < 1) return;
+    const now = performance.now();
+    const start = Math.max(now, this.nextPartAt);
+    this.nextPartAt = start + bytes * 1000 / (1024 * this.partRateKiB);
+    if (start > now) await wait(start-now,undefined,{signal:this.signal});
+  }
   setAbortSignal(signal:AbortSignal){this.signal=signal}
   private readonly base: string;
   private readonly credential: RemoteCredentials;
@@ -140,13 +152,13 @@ export class SyncBlobClient {
     basePath: string = SYNC_V2_BLOB_PATH,
     parts = false,
   ): Promise<Response> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    // Keep the deadline active while consuming a streaming response body.
+    const deadline = AbortSignal.timeout(this.timeoutMs);
     let response: Response;
     try {
       response = await this.fetchImpl(this.url(attachmentId, scopeKey, basePath).replace("?",parts?"/parts?":"?"), {
         ...init,
-        signal: this.signal ? AbortSignal.any([controller.signal,this.signal]) : controller.signal,
+        signal: this.signal ? AbortSignal.any([deadline,this.signal]) : deadline,
         redirect: "manual",
       });
     } catch (error) {
@@ -156,8 +168,7 @@ export class SyncBlobClient {
         "NETWORK_UNAVAILABLE",
         `附件传输失败: ${(error as Error)?.message || error}`,
       );
-    } finally {
-      clearTimeout(timer);
+
     }
     if (response.status === 401 && !retriedAuth && this.refreshToken) {
       const refreshed = await this.refreshToken();
@@ -175,6 +186,7 @@ export class SyncBlobClient {
     for(;;){
       this.signal?.throwIfAborted();
       const part=session?await segment(key,offset,m.size):null;
+      if(part)await this.pace(part.length);
       const headers:Record<string,string>={"X-Blob-Hash":m.hash};
       if(part)Object.assign(headers,{"X-Part-Session":session,"X-Part-Offset":String(offset),"X-Part-Hash":sha(part)});
       const res=await this.request(m.id,{method:part?"PUT":"POST",headers:this.headers(headers),body:part?new Uint8Array(part):undefined},scope,false,SYNC_V2_BLOB_PATH,true);
@@ -197,6 +209,7 @@ export class SyncBlobClient {
       if(offset===m.size){offset=Math.floor((m.size-1)/PART)*PART;await fs.truncate(file,offset)}
       while(offset<m.size){
         this.signal?.throwIfAborted();
+        await this.pace(Math.min(PART,m.size-offset));
         const res=await this.request(m.id,{method:"GET",headers:this.headers({"X-Blob-Hash":m.hash,"X-Part-Offset":String(offset)})},scope,false,SYNC_V2_BLOB_PATH,true);
         if([404,405].includes(res.status))return null;
         if(res.status!==206)throw await classifyBlobHttpFailure(res,"part");
@@ -235,13 +248,26 @@ export class SyncBlobClient {
   }
 
   /** 探测远端是否已有该二进制，避免重复上传（hash 去重下很常见）。 */
-  async exists(attachmentId: string, scopeKey = "personal"): Promise<boolean> {
+  async exists(attachmentId: string, scopeKey = "personal", expected?: { hash: string | null; size: number | null }): Promise<boolean> {
     const res = await this.request(
       attachmentId,
       { method: "HEAD", headers: this.headers() },
       scopeKey,
     );
-    if (res.status === 200) return true;
+    if (res.status === 200) {
+      const hash = res.headers.get("X-Blob-Hash");
+      const size = res.headers.get("X-Blob-Size");
+      if (hash && expected?.hash && hash !== expected.hash) throw new SyncError("VALIDATION_FAILED");
+      if (hash && /^[a-f0-9]{64}$/.test(hash)) return true;
+      if (!expected?.hash && size && /^[1-9][0-9]*$/.test(size) && (!expected?.size || Number(size) === expected.size)) return true;
+      // Older hosts omit custom HEAD headers. Verify an authorized GET against
+      // the local digest before accepting a response from a reverse proxy.
+      if (expected?.hash && !eligible(expected)) {
+        const { buffer } = await this.download(attachmentId, scopeKey);
+        if (sha(buffer) === expected.hash) return true;
+      }
+      throw new SyncError("VALIDATION_FAILED");
+    }
     // v1.5.5 及更早的服务端把 HEAD 交给 GET 处理，用 409 BLOB_NOT_READY 表示尚未上传。
     if (res.status === 404 || res.status === 409) return false;
     throw await classifyBlobHttpFailure(res, "HEAD 失败");
@@ -261,7 +287,14 @@ export class SyncBlobClient {
       }),
       body: new Uint8Array(buffer),
     }, scopeKey);
-    if (res.ok) return;
+    if (res.ok) {
+      const ack = await res.json().catch(() => null);
+      if (ack?.stored !== true ||
+        (ack.attachmentId !== undefined && ack.attachmentId !== attachmentId) ||
+        (ack.size !== undefined && ack.size !== buffer.length) ||
+        (ack.hash !== undefined && ack.hash !== sha(buffer))) throw new SyncError("VALIDATION_FAILED");
+      return;
+    }
 
     // Content integrity and access failures must retain a stable code.
     // Never match against arbitrary response text or echo raw upstream content.
@@ -369,7 +402,7 @@ export async function pushAttachmentBlobs(
     markUploading(db, row.attachmentId);
     try {
       // 先探测：hash 去重下服务端常已有同一份内容，省去整个上传。
-      if (await client.exists(row.attachmentId, options.scopeKey)) {
+      if (await client.exists(row.attachmentId, options.scopeKey, meta)) {
         markUploaded(db, row.attachmentId);
         result.skipped += 1;
         return;
@@ -389,7 +422,7 @@ export async function pushAttachmentBlobs(
         return;
       }
 
-      if (options.personal && meta.hash && crypto.createHash("sha256").update(buffer).digest("hex") !== meta.hash) {
+      if (meta.hash && crypto.createHash("sha256").update(buffer).digest("hex") !== meta.hash) {
         markUploadFailed(db, row.attachmentId, "VALIDATION_FAILED");
         result.failed += 1;
         return;
@@ -433,7 +466,7 @@ export async function verifyAttachmentBlobs(
 ): Promise<void> {
   for (const row of listUnconfirmedUploads(db, options.workspace, options.batchSize ?? DEFAULT_VERIFY_BATCH)) {
     try {
-      if (await client.exists(row.attachmentId, options.scopeKey)) markRemoteConfirmed(db, row.attachmentId);
+      if (await client.exists(row.attachmentId, options.scopeKey, loadMeta(db,row.attachmentId) ?? undefined)) markRemoteConfirmed(db, row.attachmentId);
       else markRemoteMissing(db, row.attachmentId);
     } catch (error) {
       markRemoteCheckFailed(db, row.attachmentId);

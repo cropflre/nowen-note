@@ -1,4 +1,5 @@
 import test from "node:test";
+import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -80,12 +81,31 @@ test("DCC-008: resumable blob HTTP validates bytes, retains offsets across resta
           },
         });
       if (mb === 1) {
+        const proxy = new SyncBlobClient({
+          serverUrl,
+          credential: { serverUrl, token: "u" },
+          fetchImpl: async (_url, init) =>
+            new Response(
+              init?.method === "HEAD" ? null : "<html>login</html>",
+              { status: 200, headers: { "Content-Type": "text/html" } },
+            ),
+        });
+        await assert.rejects(proxy.exists(id));
+        await assert.rejects(proxy.upload(id, fs.readFileSync(src)));
         cut = false;
         await client().upload(id, fs.readFileSync(src));
         assert.deepEqual(
           (await client().download(id)).buffer,
           fs.readFileSync(src),
         );
+        const localKey = db
+          .prepare("SELECT path FROM attachments WHERE id=?")
+          .pluck()
+          .get(id) as string;
+        const file = storage.getLocalAttachmentPath(localKey);
+        assert.notEqual(file, src);
+        fs.writeFileSync(file, Buffer.alloc(size, 3));
+        assert.equal(await client().exists(id), false);
         continue;
       }
       const url =
@@ -120,6 +140,17 @@ test("DCC-008: resumable blob HTTP validates bytes, retains offsets across resta
         await fetch(url, { method: "POST", headers })
       ).json()) as any;
       assert.equal(state.offset, PART);
+      const stopped = client(),
+        abort = new AbortController();
+      stopped.setAbortSignal(abort.signal);
+      abort.abort();
+      await assert.rejects(stopped.uploadParts(m, id));
+      assert.equal(uploads, PART);
+      assert.equal(
+        (await fetch(url, { method: "POST", headers: { "X-Blob-Hash": hash } }))
+          .status,
+        403,
+      );
       assert.equal(await client().exists(id), false);
       assert.equal(await client().uploadParts(m, id), true);
       assert.equal(await client().uploadParts(m, id), true);
@@ -139,6 +170,65 @@ test("DCC-008: resumable blob HTTP validates bytes, retains offsets across resta
       assert.ok(key);
       assert.equal(await fileHash(storage.getLocalAttachmentPath(key)), hash);
       assert.equal(downloads, size);
+      if (mb === 20) {
+        // The first child exits after persisting one part. A fresh process
+        // must independently discover that prefix on disk before resuming.
+        const runChild = async (drop: boolean) => {
+          const env = { ...process.env, DB_PATH: path.join(dir, "child.db") };
+          delete (env as NodeJS.ProcessEnv).NODE_TEST_CONTEXT;
+          const child = spawn(
+            process.execPath,
+            [
+              "--import",
+              "tsx",
+              "-e",
+              `
+            const { SyncBlobClient } = require("./src/sync/blob.ts");
+            const options = JSON.parse(process.argv[1]);
+            const client = new SyncBlobClient({
+              serverUrl:options.serverUrl, credential:{serverUrl:options.serverUrl,token:"u"},
+              fetchImpl:async(url,init)=>{
+                const offset = Number(new Headers(init.headers).get("X-Part-Offset"));
+                if(options.drop && offset>0) process.exit(79);
+                console.log("OFFSET",offset);
+                return fetch(url,init);
+              }
+            });
+            client.downloadParts(options.m,"personal","crash-fixture","application/pdf","asset.pdf")
+              .then(key=>console.log("KEY",key)).catch(()=>process.exit(1));
+          `,
+              JSON.stringify({ serverUrl, m, drop }),
+            ],
+            { env, stdio: ["ignore", "pipe", "pipe"] },
+          );
+          let output = "";
+          child.stdout.on("data", (chunk) => {
+            output += chunk;
+          });
+          child.stderr.on("data", (chunk) => {
+            output += chunk;
+          });
+          const exit = await new Promise((resolve, reject) => {
+            child.once("error", reject);
+            child.once("close", resolve);
+          });
+          assert.equal(exit, drop ? 79 : 0, output.slice(-500));
+          return output;
+        };
+        assert.match(await runChild(true), /^OFFSET 0$/m);
+        const resumed = await runChild(false);
+        assert.deepEqual(
+          Array.from(resumed.matchAll(/^OFFSET (\d+)$/gm), (m) => Number(m[1])),
+          Array.from({ length: 9 }, (_, i) => (i + 1) * PART),
+        );
+        const result = resumed.match(/^KEY (.+)$/m);
+        assert.ok(result);
+        assert.equal(
+          await fileHash(storage.getLocalAttachmentPath(result[1])),
+          hash,
+        );
+        console.log("PROCESS_RESUME", PART, size);
+      }
       assert.equal(await fileHash(src), hash);
       console.log(
         "PARTS",

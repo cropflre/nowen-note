@@ -350,3 +350,61 @@ test("PC 断网期间 Web 继续输入，网络恢复后 PC 自动补齐", async
   await webContext.close();
   await pcContext.close();
 });
+
+test("Web 离线编辑确实写入 IndexedDB，关闭页面再联网重开后服务端收到正文", async ({browser,server}) => {
+  const {headers,noteId} = await registerAndCreateNote(server);
+  const context = await browser.newContext({viewport:{width:1440,height:900}});
+  try {
+    const start = Date.now();
+    const page = await signIn(context,server);
+    const source = await openEditor(page,server,noteId);
+    await expect(source).toContainText("同步起点");
+    const read = async () => {
+      const response = await fetch(server+"/api/notes/"+noteId,{headers});
+      expect(response.status).toBe(200);
+      return ((await response.json()) as {content:string}).content;
+    };
+    const updateCount = () => page.evaluate(async id => {
+      const name = (await indexedDB.databases()).find(row => row.name?.endsWith("-"+id))?.name;
+      if(!name) return 0;
+      return new Promise<number>((resolve,reject) => {
+        const request = indexedDB.open(name);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const counter = db.transaction("updates","readonly").objectStore("updates").count();
+          counter.onsuccess = () => {db.close();resolve(counter.result);};
+          counter.onerror = () => {db.close();reject(counter.error);};
+        };
+      });
+    },noteId);
+    await expect.poll(updateCount).toBeGreaterThan(0);
+    const opened = Date.now()-start;
+    const before = await updateCount();
+    await context.setOffline(true);
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+    const marker = "LOCAL-IDB-"+Date.now();
+    await source.click();
+    await page.keyboard.press("Control+End");
+    const typed = Date.now();
+    await page.keyboard.insertText(marker);
+    await expect(source).toContainText(marker);
+    const visible = Date.now()-typed;
+    await expect.poll(updateCount).toBeGreaterThan(before);
+    expect(await read()).not.toContain(marker);
+    await page.close();
+    expect(await read()).not.toContain(marker);
+    await context.setOffline(false);
+    const reopened = await context.newPage();
+    const began = Date.now();
+    const restored = await openEditor(reopened,server,noteId);
+    await expect(restored).toContainText(marker);
+    await expect.poll(read,{timeout:30000}).toContain(marker);
+    const content = await read();
+    expect(content.split(marker)).toHaveLength(2);
+    expect(content).toContain("同步起点");
+    console.log("[idb]",JSON.stringify({opened,visible,recovered:Date.now()-began}));
+  } finally {
+    await context.close();
+  }
+});

@@ -10,7 +10,7 @@ import { fetchSnapshotEntities } from "./snapshotSeek";
 
 type Row = Record<string, unknown>;
 const queries = {
-  note: "SELECT id,version,title,content,contentFormat,note_type,notebookId,isPinned,isArchived,isLocked,isTrashed,trashedAt,sortOrder,themeId FROM notes WHERE userId=@user AND workspaceId IS NULL",
+  note: "SELECT id,version,title,content,contentFormat,note_type,notebookId,isPinned,isFavorite,isArchived,isLocked,isTrashed,trashedAt,sortOrder,themeId FROM notes WHERE userId=@user AND workspaceId IS NULL",
   notebook:
     "SELECT id,parentId,name,isDeleted,deletedAt,sortOrder,color,icon,description FROM notebooks WHERE userId=@user AND workspaceId IS NULL",
   tag: "SELECT id,name,color FROM tags WHERE userId=@user AND workspaceId IS NULL",
@@ -26,6 +26,7 @@ const fields = [
   "note_type",
   "notebookId",
   "isPinned",
+  "isFavorite",
   "isArchived",
   "isLocked",
   "isTrashed",

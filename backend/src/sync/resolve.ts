@@ -9,7 +9,7 @@ import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { SYNC_TABLES } from "./constants";
 import { SyncError } from "./errors";
-import { getConflict, resolveConflict, validateEncryptedConflictPayload } from "./conflict";
+import { getConflict, recordConflict, resolveConflict, validateEncryptedConflictPayload } from "./conflict";
 import { enqueueMutation } from "./outbox";
 import { applyRemoteChanges } from "./applyLocal";
 import { applyKnowledgeTreeChangesLocal } from "./knowledgeTreeApplyLocal";
@@ -168,6 +168,34 @@ export function applyConflictResolution(
   if (row.entityType === "note" && input.resolution === "manual" && [parse(row.basePayload), local, remote].some(isProtectedNotePayload)) throw new SyncError("INVALID_PAYLOAD", "加密内容冲突只能选择完整版本，不能手动合并密文");
   const workspaceId=workspaceIdFromScope(row.scopeKey);
   const applyOptions={userId:input.userId,scopeKey:row.scopeKey,workspaceId,profileId:row.profileId};
+
+  // A choice made against an older draft must never consume a later local save.
+  // Rotate the conflict id so a retry of the stale request remains harmless.
+  if (row.entityType === "note" && local && !local._deletionRecovery) {
+    const pending = db.prepare(`SELECT operation, payload, baseVersion FROM ${SYNC_TABLES.outbox}
+      WHERE profileId=? AND scopeKey=? AND entityType='note' AND entityId=?
+      ORDER BY createdAt DESC,rowid DESC LIMIT 1`)
+      .get(row.profileId,row.scopeKey,row.entityId) as
+        {operation:string;payload:string|null;baseVersion:number|null} | undefined;
+    if (pending) {
+      const next = parse(pending.payload);
+      if (!next || (pending.operation==="delete" && !next._deletionRecovery)) {
+        throw new SyncError("VERSION_CONFLICT");
+      }
+      if (["content","title","contentFormat","version","notebookId","isTrashed","_deletionRecovery"]
+        .some(key => JSON.stringify(next[key]) !== JSON.stringify(local[key]))) {
+        db.transaction(() => {
+          resolveConflict(db,row.id);
+          recordConflict(db,{
+            profileId:row.profileId, scopeKey:row.scopeKey, entityType:"note", entityId:row.entityId,
+            basePayload:parse(row.basePayload), localPayload:next, localVersion:pending.baseVersion,
+            remotePayload:remote, remoteVersion:row.remoteVersion,
+          });
+        })();
+        throw new SyncError("VERSION_CONFLICT");
+      }
+    }
+  }
 
   const run = db.transaction(() => {
     // 冲突台账已经接管该实体；旧 Outbox 不能继续重放，否则“保留服务器”

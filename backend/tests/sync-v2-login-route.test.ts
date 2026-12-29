@@ -164,7 +164,7 @@ test("DCC-003: Sync V2 持久化 refreshToken，在 15 分钟 Access Token 过�
       return Response.json({ items: [{ scopeKey: "personal", workspaceId: null, workspaceName: null, role: null, canWrite: true, accessFingerprint: "fp" }] });
     }
     if (url.includes("/api/sync/v2/blob/")) {
-      return new Response(null, { status: 200 });
+      return new Response(null, { status: 200, headers: { "X-Blob-Size": "48" } });
     }
     return Response.json({}, { status: 404 });
   }) as typeof fetch;
@@ -428,12 +428,12 @@ test("lite-migration 成功后持久化远端 @username，且 /settings 暴露�
       return Response.json({ serverSequence: 1, minAvailableSequence: 0, resetRequired: false, notebookCount: 0, noteCount: 0, tagCount: 0 });
     }
     if (url.includes("/api/sync/v2/snapshot")) {
-      return Response.json({ snapshotSequence: 1, items: [], nextCursor: null });
+      return Response.json({ snapshotSequence: 1, items: [], nextCursor: null, hasMore: false });
     }
     if (url.includes("/api/sync/v2/changes")) {
       return Response.json({ serverSequence: 1, nextSequence: 1, hasMore: false, resetRequired: false, items: [] });
     }
-    if (url.includes("/api/sync/v2/ack")) return Response.json({ ok: true });
+    if (url.includes("/api/sync/v2/ack")) return Response.json({ lastSequence: 1, accessFingerprint:"personal" });
     if (url.includes("/api/sync/v2/scopes")) return Response.json({ items: [] });
     return Response.json({ error: "unexpected " + url }, { status: 404 });
   }) as typeof fetch;

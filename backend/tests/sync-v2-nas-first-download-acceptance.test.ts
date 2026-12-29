@@ -102,7 +102,7 @@ const nasFetch: FetchLike = async (url, init) => {
   if (pushInterceptor && target.pathname.endsWith("/push") && init?.body) {
     const results = pushInterceptor((JSON.parse(init.body) as { mutations: Array<{ mutationId: string }> }).mutations);
     if (results) {
-      const body = { scopeKey: "personal", accessFingerprint: "personal:owner", serverSequence: 0, results };
+      const body = { scopeKey: "personal", accessFingerprint: createHash("sha256").update("personal:"+NAS_USER).digest("hex"), serverSequence: 0, results };
       return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
     }
   }

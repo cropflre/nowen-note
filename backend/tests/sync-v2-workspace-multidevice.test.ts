@@ -128,7 +128,14 @@ test("DCC-003 / DCC-004 / DCC-006 / DCC-007: live workspace clients converge, fr
     assert.equal(plain(sqlNote(nas!)?.content),"mobile offline");
     assert.deepEqual(await pending(),before);
     await assert.rejects(editPhone("must not write"),/只读|撤销/);
-    await waitFor(async () => { await editorSync(); const row = await editorScope(); return row?.canWrite===false || row?.canWrite===0; }, "desktop role degradation received");
+    // /sync-now may return while the permission snapshot is still rebuilding.
+    await waitFor(async () => {
+      await editorSync();
+      const row = await editorScope();
+      assert.notEqual(row?.accessStatus, "access_revoked");
+      assert.deepEqual(editorPending(),editorBefore);
+      return (row?.canWrite===false || row?.canWrite===0) && row.accessStatus==="active";
+    }, "desktop role degradation received and snapshot applied");
     assert.equal((await editorScope()).accessStatus,"active", "viewer should remain readable, not access-revoked");
     assert.deepEqual(editorPending(),editorBefore);
     assert.equal(plain(ok(await readEditor()).content),"desktop retained draft");

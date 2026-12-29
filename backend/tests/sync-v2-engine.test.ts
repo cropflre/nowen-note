@@ -1081,9 +1081,13 @@ test("DCC-003: malformed duplicate ACK cannot acknowledge any member of a batch"
   remote.pushResponder=([m])=>({serverSequence:1,results:[m,m].map(({mutationId})=>({mutationId,status:"applied",version:1}))});
   assert.equal((await engine.syncOnce()).lastError,"SERVER_ERROR");
   assert.equal(sync.countPendingMutations(db),2);
+  remote.pushResponder=ms=>({serverSequence:1,accessFingerprint:"different-identity",results:ms.map(m=>({mutationId:m.mutationId,status:"applied",version:1}))});
+  assert.equal((await engine.syncOnce()).lastError,"SERVER_ERROR");
+  assert.equal(sync.countPendingMutations(db),2);
   remote.pushResponder=null;
   await engine.syncOnce();
   assert.deepEqual(remote.pushCalls[0],remote.pushCalls[1]);
+  assert.deepEqual(remote.pushCalls[0],remote.pushCalls[2]);
   assert.equal(sync.countPendingMutations(db),0);
 });
 
@@ -1163,4 +1167,33 @@ test("DCC-003: lost response followed by another edit retries the exact first ba
   await engine.syncOnce();
   assert.equal(remote.pushCalls[2][0].payload.title, "abc");
   assert.equal(sync.countPendingMutations(db), 0);
+});
+
+test("DCC-004: stale conflict choices cannot discard the edit made after the conflict", () => {
+  resetSyncTables();
+  const {profileId} = createEngine();
+  const db = getDb(), notebookId = seedNotebook(), entityId = seedNote(notebookId,"draft",5);
+  db.prepare("UPDATE notes SET content='later unsent edit' WHERE id=?").run(entityId);
+  const initial = {id:entityId,notebookId,title:"draft",content:"before",version:4};
+  const remotePayload = {...initial,content:"remote",version:5};
+  const conflictId = sync.recordConflict(db,{
+    profileId,entityType:"note",entityId,localPayload:initial,
+    remotePayload,remoteVersion:5,localVersion:3,
+  });
+  const payload = {...initial,content:"later unsent edit",version:5};
+  sync.enqueueMutation(db,{
+    profileId,deviceId:DEVICE_ID,entityId,entityType:"note",operation:"upsert",payload,baseVersion:4,
+  });
+  const choose = () => sync.applyConflictResolution(db,{
+    conflictId,deviceId:DEVICE_ID,userId:USER_ID,resolution:"keep-remote",
+  });
+  assert.throws(choose,(e:unknown)=>e instanceof sync.SyncError && e.code==="VERSION_CONFLICT");
+  const [current] = sync.listUnresolvedConflicts(db,profileId);
+  assert.notEqual(current.id,conflictId);
+  assert.deepEqual(JSON.parse(current.localPayload!),payload);
+  assert.deepEqual(JSON.parse(current.remotePayload!),remotePayload);
+  assert.deepEqual(JSON.parse(sync.getConflict(db,conflictId)!.localPayload!),initial);
+  choose();
+  assert.equal(sync.countPendingMutations(db,profileId),1);
+  assert.equal(db.prepare("SELECT content FROM notes WHERE id=?").pluck().get(entityId),"later unsent edit");
 });

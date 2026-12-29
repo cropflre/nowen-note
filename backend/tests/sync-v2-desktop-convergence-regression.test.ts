@@ -666,6 +666,9 @@ test("DCC-005: personal integrity repairs a proven Markdown replica and rejects 
   assert.equal((await check()).preview.differences.note,257);
   runChangeFeedSuppressed(db,()=>db.prepare("DELETE FROM notes WHERE id LIKE 'zz-local-%'").run());
   corrupt();
+  runChangeFeedSuppressed(db,()=>db.prepare("UPDATE notes SET isFavorite=1 WHERE id=?").run(id));
+  assert.equal((await check()).preview.repairable,0);
+  runChangeFeedSuppressed(db,()=>db.prepare("UPDATE notes SET isFavorite=0 WHERE id=?").run(id));
   const repair=await check();
   assert.equal(repair.preview.repairable,1);
   await assert.rejects(repair.apply("wrong"));

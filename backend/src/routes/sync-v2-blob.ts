@@ -145,7 +145,7 @@ async function isBlobComplete(row: AttachmentRow): Promise<boolean> {
     for(let i=0;i<size;i+=PART)hash.update(await segment(row.path,i,size));
     return hash.digest("hex")===row.hash;
   }
-  if(size===row.size)return true;
+  // Length alone does not rule out same-size corruption.
   const stored = await readAttachmentObject(row.path);
   return !!stored && crypto.createHash("sha256").update(stored).digest("hex") === row.hash;
 }
