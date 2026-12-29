@@ -82,7 +82,9 @@ it("多工作表的编辑保留公式、共享字符串和未编辑的工作表"
   input(table.querySelector('[aria-label="A2"]')!, "123");
   const copy = (await book.exportCopy())!;
   const reopened = await openOffice("xlsx", copy, vi.fn());
-  expect(reopened.pages[0].render().textContent).toContain("=1+1=A2+1");
+  const reopenedTable = reopened.pages[0].render();
+  expect(reopenedTable.textContent).toContain("=1+18");
+  expect(reopenedTable.querySelector('[aria-label="B1"]')?.getAttribute("title")).toBe("=A2+1");
   expect(reopened.pages[1].render().textContent).toContain("原始");
   const zip = await JSZip.loadAsync(copy);
   const out = await zip.file("xl/worksheets/custom0.xml")!.async("string");

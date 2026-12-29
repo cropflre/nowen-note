@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const iconv = require("iconv-lite");
-const { openDocument, MAX_BYTES } = require("../externalDocument");
+const { isDocument, normalizeDocumentInput, openDocument, openDocumentAsync, writeExclusiveCopyAsync, MAX_BYTES } = require("../externalDocument");
 
 function fixture(t, bytes, name = "测试.md") {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nowen-doc-"));

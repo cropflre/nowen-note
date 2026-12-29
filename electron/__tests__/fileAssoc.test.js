@@ -52,7 +52,7 @@ function setup(t, getLocale = () => "zh-CN") {
     getFrontendDist: () => dir, getLocale, getMainWindow: () => library, openLibrary() {},
   });
   t.after(() => {
-    dialog.showMessageBoxSync = () => 1;
+    dialog.showMessageBoxSync = () => 2;
     windows.closeAll();
     fs.rmSync(dir, { recursive: true, force: true });
   });
@@ -126,7 +126,7 @@ test("已打开的窗口和关闭确认框同步切换语言，不发送文件�
   assert.deepEqual(messages, [["document:language", "ko"]]);
   dialog.showMessageBoxSync = (_, opts) => {
     assert.equal(opts.message, "파일에 저장하지 않은 변경 사항이 있습니다");
-    assert.deepEqual([...opts.buttons], ["계속 편집", "변경 사항 버리기"]);
+    assert.deepEqual([...opts.buttons], ["계속 편집", "저장 후 닫기", "변경 사항 버리기"]);
     return 0;
   };
   assert.equal(windows.closeAll(), false);
@@ -195,4 +195,102 @@ test("安装包为 Office 和 PDF 注册候选打开方式，NSIS 不写这四�
   }
   assert.match(include, /OpenWithProgids/);
   assert.doesNotMatch(include, /UserChoice.*"|WriteRegStr .*Classes\\\.\$\{EXT\}" ""/);
+});
+
+test("D01/D02/D03: 版本化保存、外部重载、崩溃恢复与多窗口同名区分", async t => {
+  const { windows, created, ipcMain, file, event, dialog } = setup(t);
+  const read0 = ipcMain["document:read"](event);
+  assert.equal(read0.readOnly, false);
+  assert.equal(read0.recovery, null);
+  assert.ok(read0.sessionId);
+
+  // 写入崩溃恢复草稿并验证重启可读
+  const savedDraft = await ipcMain["document:recovery-save"](event, {
+    revision: 3,
+    content: "未保存草稿内容",
+    lineEnding: "LF",
+  });
+  assert.equal(savedDraft.ok, true);
+  const readWithRecovery = ipcMain["document:read"](event);
+  assert.equal(readWithRecovery.recovery.revision, 3);
+  assert.equal(readWithRecovery.recovery.content, "未保存草稿内容");
+  assert.equal(readWithRecovery.recovery.sourceMatchesCurrent, true);
+
+  // 版本化保存成功后清理 <= revision 的恢复草稿
+  const ack = await ipcMain["document:save-versioned"](event, { revision: 3, content: "正式保存内容" });
+  assert.equal(ack.status, "saved");
+  assert.equal(ack.revision, 3);
+  assert.equal(ack.sessionId, read0.sessionId);
+  assert.equal(fs.readFileSync(file, "utf8"), "正式保存内容");
+  assert.equal(ipcMain["document:read"](event).recovery, null);
+
+  // 外部修改后读取外部内容用于对比，并支持显式重载
+  fs.writeFileSync(file, "外部新版本");
+  const ext = await ipcMain["document:read-external"](event);
+  assert.equal(ext.content, "外部新版本");
+  const reloaded = await ipcMain["document:reload"](event);
+  assert.equal(reloaded.content, "外部新版本");
+  assert.equal(reloaded.externalState.status, "unchanged");
+
+  // 不同目录同名文件允许各自打开且标题自动区分但不泄露完整路径
+  const subDir = path.join(path.dirname(file), "子目录");
+  fs.mkdirSync(subDir, { recursive: true });
+  const sameName = path.join(subDir, path.basename(file));
+  fs.writeFileSync(sameName, "另一个文件");
+  assert.equal(windows.handleArgv([sameName]), true);
+  assert.equal(created.length, 2);
+  const secondSender = created[1].webContents;
+  const secondEvent = { sender: secondSender, senderFrame: secondSender.mainFrame };
+  const secondRead = ipcMain["document:read"](secondEvent);
+  assert.ok(secondRead.displayTitle.includes("子目录"));
+  assert.ok(!secondRead.displayTitle.includes(path.dirname(path.dirname(file))));
+
+  // 拖放非法文件被拒绝，有效文件被打开
+  const badDrop = path.join(path.dirname(file), "evil.exe");
+  fs.writeFileSync(badDrop, "MZ");
+  const dropRes = await ipcMain["document:open-dropped"](event, [badDrop, sameName]);
+  assert.equal(dropRes.opened, 1);
+  assert.deepEqual([...dropRes.rejected], ["evil.exe"]);
+
+  // 渲染进程异常崩溃时不删除崩溃恢复记录并重新加载页面
+  await ipcMain["document:recovery-save"](event, { revision: 9, content: "崩溃前稿件", lineEnding: "LF" });
+  let reloadedOnCrash = false;
+  created[0].loadFile = async () => { reloadedOnCrash = true; };
+  event.sender.emit("render-process-gone", {}, { reason: "crashed" });
+  assert.equal(reloadedOnCrash, true);
+  const afterCrash = ipcMain["document:read"](event);
+  assert.equal(afterCrash.recovery.revision, 9);
+  assert.equal(afterCrash.recovery.content, "崩溃前稿件");
+
+  // 保存并关闭失败时阻止退出并保留窗口
+  ipcMain.emit("document:dirty", event, true);
+  dialog.showMessageBoxSync = () => 1; // 选择保存并关闭
+  const closePromise = windows.closeAllAsync();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  ipcMain.emit("document:save-and-close-result", event, false);
+  assert.equal(await closePromise, false);
+  assert.equal(windows.hasDirtyWindows(), true);
+});
+
+test("D08: 显式导入同版本重复保护与 requestId 幂等", async t => {
+  const { ipcMain, event, main, sent } = setup(t);
+  ipcMain.emit("file:import-ready", main, 7);
+  const p1 = ipcMain["document:import"](event, "同份正文", { requestId: "req-1" });
+  // 同一个 requestId 在途复用同一个请求，不重复投递到主窗口
+  const p1Dup = ipcMain["document:import"](event, "同份正文", { requestId: "req-1" });
+  assert.equal(sent.length, 1);
+  ipcMain.emit("file:import-result", main, "req-1", true);
+  assert.equal(await p1, "imported");
+  assert.equal(await p1Dup, "imported");
+
+  // 同一内容再次导入（新 requestId）未显式 allowDuplicate 时返回 duplicate 提醒
+  const dup = await ipcMain["document:import"](event, "同份正文", { requestId: "req-2" });
+  assert.equal(dup, "duplicate");
+  assert.equal(sent.length, 1);
+
+  // 用户明确确认后 allowDuplicate=true 允许再导一份
+  const p3 = ipcMain["document:import"](event, "同份正文", { requestId: "req-3", allowDuplicate: true });
+  assert.equal(sent.length, 2);
+  ipcMain.emit("file:import-result", main, "req-3", true);
+  assert.equal(await p3, "imported");
 });

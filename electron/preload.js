@@ -37,17 +37,67 @@ function readSystemLocale() {
 }
 
 let importHandler;
+let libraryContextHandler;
+let docAiAskHandler;
+let docAiCancelHandler;
 let importSession = 0;
-ipcRenderer.on("file:import", async (_event, { id, session, name, content, bytes }) => {
+ipcRenderer.on("file:import", async (_event, msg) => {
+  const { id, session, name, content, bytes, sourceKey, contentHash, mode, notebookId, title, location, excerpt } = msg || {};
   // 切换账号、重新挂载工作区后不接收上一会话的文件。
   if (!importHandler || session !== importSession) {
     ipcRenderer.send("file:import-result", id, false);
     return;
   }
   let ok = false;
-  try { ok = await importHandler(bytes ? { name, bytes } : { name, content }) === true; }
+  try {
+    const payload = {
+      id,
+      name,
+      sourceKey,
+      contentHash,
+      ...(bytes ? { bytes } : { content }),
+      ...(typeof mode === "string" ? { mode } : {}),
+      ...(typeof notebookId === "string" ? { notebookId } : {}),
+      ...(typeof title === "string" ? { title } : {}),
+      ...(typeof location === "string" ? { location } : {}),
+      ...(excerpt === true ? { excerpt: true } : {}),
+    };
+    ok = await importHandler(payload) === true;
+  }
   catch { /* 只反馈结果，不向日志或独立窗口传递笔记错误详情。 */ }
   ipcRenderer.send("file:import-result", id, ok);
+});
+
+ipcRenderer.on("file:library-context", async (_event, { id, session } = {}) => {
+  if (!libraryContextHandler || session !== importSession) {
+    ipcRenderer.send("file:library-context-result", id, { ok: false, reason: "login" });
+    return;
+  }
+  try {
+    const result = await libraryContextHandler();
+    ipcRenderer.send("file:library-context-result", id, result || { ok: false, reason: "failed" });
+  } catch {
+    ipcRenderer.send("file:library-context-result", id, { ok: false, reason: "failed" });
+  }
+});
+
+ipcRenderer.on("file:doc-ai-ask", async (_event, msg) => {
+  const { id, session, fileName, kind, scope, location, prompt, content } = msg || {};
+  if (!docAiAskHandler || session !== importSession) {
+    ipcRenderer.send("file:doc-ai-result", id, { ok: false, reason: "login" });
+    return;
+  }
+  try {
+    const result = await docAiAskHandler({ id, fileName, kind, scope, location, prompt, content });
+    ipcRenderer.send("file:doc-ai-result", id, result || { ok: false, reason: "failed" });
+  } catch {
+    ipcRenderer.send("file:doc-ai-result", id, { ok: false, reason: "failed" });
+  }
+});
+
+ipcRenderer.on("file:doc-ai-cancel", (_event, { id, session } = {}) => {
+  if (!docAiCancelHandler || session !== importSession) return;
+  try { docAiCancelHandler(id); } catch { /* ignore */ }
 });
 
 const desktopBridge = {
@@ -58,6 +108,20 @@ const desktopBridge = {
     return () => {
       importHandler = undefined;
       ipcRenderer.send("file:import-ready", null);
+    };
+  },
+  onLibraryContext(handler) {
+    libraryContextHandler = handler || undefined;
+    return () => {
+      libraryContextHandler = undefined;
+    };
+  },
+  onDocAiAsk(handler, cancelHandler) {
+    docAiAskHandler = handler || undefined;
+    docAiCancelHandler = cancelHandler || undefined;
+    return () => {
+      docAiAskHandler = undefined;
+      docAiCancelHandler = undefined;
     };
   },
   /**
@@ -232,6 +296,43 @@ const desktopBridge = {
       const listener = (_event, payload) => callback(payload || {});
       ipcRenderer.on("quick-note:open-note", listener);
       return () => ipcRenderer.removeListener("quick-note:open-note", listener);
+    },
+  },
+
+  documentViewer: {
+    getSettings() {
+      return ipcRenderer.invoke("document-viewer:get-settings");
+    },
+    updateSettings(patch) {
+      const safe = patch && typeof patch === "object" ? patch : {};
+      return ipcRenderer.invoke("document-viewer:update-settings", {
+        ...(typeof safe.defaultMarkdownMode === "string" ? { defaultMarkdownMode: safe.defaultMarkdownMode } : {}),
+        ...(Number.isFinite(Number(safe.defaultZoom)) ? { defaultZoom: Number(safe.defaultZoom) } : {}),
+        ...(typeof safe.rememberReadingPosition === "boolean" ? { rememberReadingPosition: safe.rememberReadingPosition } : {}),
+        ...(typeof safe.crashRecoveryEnabled === "boolean" ? { crashRecoveryEnabled: safe.crashRecoveryEnabled } : {}),
+        ...(Number.isFinite(Number(safe.recoveryRetentionDays)) ? { recoveryRetentionDays: Number(safe.recoveryRetentionDays) } : {}),
+        ...(typeof safe.recentFilesEnabled === "boolean" ? { recentFilesEnabled: safe.recentFilesEnabled } : {}),
+        ...(typeof safe.legacyLibreOfficeConvertEnabled === "boolean" ? { legacyLibreOfficeConvertEnabled: safe.legacyLibreOfficeConvertEnabled } : {}),
+        ...(typeof safe.theme === "string" ? { theme: safe.theme } : {}),
+      });
+    },
+    clearHistory() {
+      return ipcRenderer.invoke("document-viewer:clear-history");
+    },
+    clearRecovery() {
+      return ipcRenderer.invoke("document-viewer:clear-recovery");
+    },
+    openDefaultApps() {
+      return ipcRenderer.invoke("document-viewer:open-default-apps");
+    },
+    openLocalFileDialog() {
+      return ipcRenderer.invoke("document-viewer:open-local-file");
+    },
+    openRecent(documentKey) {
+      return ipcRenderer.invoke("document-viewer:open-recent", typeof documentKey === "string" ? documentKey.slice(0, 64) : "");
+    },
+    removeRecent(documentKey) {
+      return ipcRenderer.invoke("document-viewer:remove-recent", typeof documentKey === "string" ? documentKey.slice(0, 64) : "");
     },
   },
 

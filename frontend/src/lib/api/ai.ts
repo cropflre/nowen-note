@@ -18,7 +18,14 @@ export const aiApi = {
     }),
   getAIModels: () =>
     request<{ models: { id: string; name: string }[] }>("/ai/models"),
-  aiChat: async (action: string, text: string, context?: string, onChunk?: (chunk: string) => void, customPrompt?: string): Promise<string> => {
+  aiChat: async (
+    action: string,
+    text: string,
+    context?: string,
+    onChunk?: (chunk: string) => void,
+    customPrompt?: string,
+    signal?: AbortSignal,
+  ): Promise<string> => {
     const token = getToken();
     const res = await fetch(`${getBaseUrl()}/ai/chat`, {
       method: "POST",
@@ -27,6 +34,7 @@ export const aiApi = {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify({ action, text, context, ...(customPrompt ? { customPrompt } : {}) }),
+      ...(signal ? { signal } : {}),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));

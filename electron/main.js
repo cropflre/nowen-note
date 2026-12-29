@@ -18,6 +18,7 @@ const { createRendererRecoveryGate } = require("./renderer-recovery");
 const { allowVoicePermissionRequest, allowVoicePermissionCheck } = require("./voice-permissions");
 const { allowClipboardPermissionRequest, allowClipboardPermissionCheck } = require("./clipboard-permissions");
 const { createFileWindows } = require("./fileAssoc");
+const { getFileAssociationSummary } = require("./documentPreferences");
 const { isDocument } = require("./externalDocument");
 const { setSettingsPath, readSettings, writeSettings, shouldUseLocalRuntime } = require("./settings");
 const { openSetupWindow } = require("./setupWindow");
@@ -1838,7 +1839,8 @@ async function clearWebStorage() {
 }
 
 async function relaunchApp() {
-  if (!fileWindows.closeAll()) return;
+  const closed = fileWindows.closeAllAsync ? await fileWindows.closeAllAsync() : fileWindows.closeAll();
+  if (!closed) return;
   // 标记退出意图，避免 close → hide 拦截
   markQuitting();
   taskWidget.close();
@@ -2251,6 +2253,102 @@ function registerAppIpc() {
     }
     quickNote.close();
     return { ok: true };
+  });
+
+  ipcMain.handle("document-viewer:get-settings", async (event) => {
+    const reject = assertMainWindowSender(event);
+    if (reject) return reject;
+    const prefs = fileWindows.preferences.readPreferences();
+    const drafts = await fileWindows.recovery.listDraftSummaries();
+    const associations = getFileAssociationSummary({
+      platform: process.platform,
+      isPortable: Boolean(process.env.PORTABLE_EXECUTABLE_FILE),
+      isWindowsStore: Boolean(process.windowsStore),
+    });
+    return {
+      ok: true,
+      preferences: prefs,
+      associations,
+      recoveryCount: drafts.length,
+      recoveryDrafts: drafts,
+      readingPositionCount: fileWindows.preferences.countReadingPositions(),
+      recentFiles: fileWindows.preferences.listRecentFiles(),
+    };
+  });
+
+  ipcMain.handle("document-viewer:update-settings", async (event, patch = {}) => {
+    const reject = assertMainWindowSender(event);
+    if (reject) return reject;
+    const next = fileWindows.preferences.updatePreferences(patch);
+    const drafts = await fileWindows.recovery.listDraftSummaries();
+    return {
+      ok: true,
+      preferences: next,
+      recoveryCount: drafts.length,
+      readingPositionCount: fileWindows.preferences.countReadingPositions(),
+      recentFiles: fileWindows.preferences.listRecentFiles(),
+    };
+  });
+
+  ipcMain.handle("document-viewer:clear-history", (event) => {
+    const reject = assertMainWindowSender(event);
+    if (reject) return reject;
+    fileWindows.preferences.clearReadingPositions();
+    fileWindows.preferences.clearRecentFiles();
+    return { ok: true };
+  });
+
+  ipcMain.handle("document-viewer:clear-recovery", async (event) => {
+    const reject = assertMainWindowSender(event);
+    if (reject) return reject;
+    const res = await fileWindows.recovery.clearAll();
+    return { ok: true, removedCount: res.removedCount };
+  });
+
+  ipcMain.handle("document-viewer:open-default-apps", async (event) => {
+    const reject = assertMainWindowSender(event);
+    if (reject) return reject;
+    if (process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_FILE) {
+      try {
+        await shell.openExternal("ms-settings:defaultapps");
+        return { ok: true };
+      } catch {
+        return { ok: false, reason: "open-failed" };
+      }
+    }
+    return { ok: false, reason: "manual-system-settings" };
+  });
+
+  ipcMain.handle("document-viewer:open-local-file", async (event) => {
+    const reject = assertMainWindowSender(event);
+    if (reject) return reject;
+    const copy = require("./native-labels").nativeLabels(getActiveLocale());
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: copy.openDocumentTitle,
+      properties: ["openFile", "multiSelections"],
+      filters: fileWindows.getOpenDialogFilters(),
+    });
+    if (result.canceled || !result.filePaths?.length) return { ok: true, opened: 0, canceled: true };
+    let opened = 0;
+    for (const p of result.filePaths) {
+      if (await fileWindows.openFile(p)) opened += 1;
+    }
+    return { ok: true, opened };
+  });
+
+  ipcMain.handle("document-viewer:open-recent", async (event, documentKey) => {
+    const reject = assertMainWindowSender(event);
+    if (reject) return reject;
+    if (typeof documentKey !== "string" || !documentKey) return { ok: false, reason: "INVALID_ID" };
+    return fileWindows.openRecent(documentKey);
+  });
+
+  ipcMain.handle("document-viewer:remove-recent", (event, documentKey) => {
+    const reject = assertMainWindowSender(event);
+    if (reject) return reject;
+    if (typeof documentKey !== "string" || !documentKey) return { ok: false };
+    fileWindows.removeRecent(documentKey);
+    return { ok: true, recentFiles: fileWindows.preferences.listRecentFiles() };
   });
 
   ipcMain.removeHandler("client:http-json");
@@ -3137,7 +3235,7 @@ ipcMain.handle("task:notify-permission", () => {
 // ---------- 生命周期 ----------
 // macOS 双击 .md 的 open-file 事件需要在 ready 之前监听
 const fileWindows = createFileWindows({
-  getFrontendDist, getLocale: getActiveLocale, getMainWindow: () => mainWindow,
+  getFrontendDist, getLocale: getActiveLocale, getMainWindow: () => mainWindow, getUserDataRoot,
   openLibrary() { startLibrary(); showMainWindow(); },
 });
 const { handleArgv } = fileWindows;
@@ -3508,6 +3606,7 @@ async function initializeLibrary() {
 
   // 自动更新（生产环境生效）
   initAutoUpdater({
+    onBeforeQuit: () => (fileWindows.closeAllAsync ? fileWindows.closeAllAsync() : fileWindows.closeAll()),
     onQuitRequested: () => markQuitting(),
   });
   // 把 userData 路径注入 updater，升级前 DB 备份需要从这里取

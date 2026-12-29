@@ -1,84 +1,49 @@
-
 # `office/` — 自研 Office 文档（Word/Excel/PPT）模块
 
-> 长期自研路线，目标：在 nowen-note 内**原生**预览与编辑 OOXML 文档（.docx/.xlsx/.pptx），不依赖服务端转换，不依赖大体积第三方库。
+> 长期自研路线：在 Nowen Note 内原生预览与有限编辑 OOXML 文档（`.docx` / `.xlsx` / `.pptx`），不依赖服务端转换，不引入重型商业 Office 内核。
 
 ## 设计原则
 
-1. **核心壁垒在 IR**（内部数据模型）。OOXML 解析进 IR，编辑改 IR，导出从 IR 序列化。换 UI 框架、换渲染后端，IR 不动。
-2. **不重复造轮子**：zip 容器复用项目已有的 `jszip`；XML 解析先用浏览器原生 `DOMParser`（零依赖、零体积）；将来有性能瓶颈再换 `fast-xml-parser`。
-3. **核心层不依赖 React/DOM**：`core/` 下只有纯 TS，未来可剥离成独立 npm 包，或挪到 Web Worker / Node 后端复用。
-4. **分阶段交付**：每个里程碑都可独立发布，禁止大爆炸式重写。
+1. **IR 与 OPC 分层**：OOXML 解析进入 IR 或安全 DOM 映射，导出/另存副本严格保留未修改的 OPC 部件与关系。
+2. **轻量依赖**：ZIP 容器复用项目已有的 `jszip`；XML 解析优先使用原生 `DOMParser`，配合大小上限、压缩比检查与 `<!DOCTYPE`/`<!ENTITY` 拦截。
+3. **跨模块复用**：主笔记库 Word/PPT 编辑器与桌面独立阅读器「弄文轻阅」（`frontend/src/lib/localOffice.ts`）共享 `parsers/styles.ts` 与 `parsers/numbering.ts`，避免维护两套不兼容的样式/编号模型。
+4. **诚实降级**：不隐瞒复杂排版/宏/动画/公式重算限制，所有未完整渲染的特性通过显式 `warnings` 列表向用户说明。
 
 ## 目录结构
 
-```
+```text
 office/
-├── ir/         # 内部数据模型（Document Model），自研壁垒
-├── opc/        # Open Packaging Convention：zip + parts 关系
-├── parsers/    # OOXML → IR
-├── serializers/  # IR → OOXML（W2 阶段才有）
-├── word/       # Word UI（W1.5 起）
-├── excel/      # Excel UI（E 阶段）
-├── ppt/        # PPT UI（P 阶段）
-└── index.ts    # 对外公开 API
+├── ir/           # DocxIR / PptDeckIR 内部数据模型
+├── opc/          # Open Packaging Convention：zip + parts 关系读取
+├── parsers/      # docx-parser.ts / pptx-parser.ts / styles.ts / numbering.ts
+├── serializers/  # docx-blank.ts / docx-serializer.ts / pptx-serializer.ts / tiptap-to-ir.ts / ir-to-tiptap.ts
+├── word/         # WordViewer.tsx / DocxAttachmentPreview.tsx
+├── __tests__/    # wordRoundTrip.test.ts / pptRoundTrip.test.ts
+└── index.ts      # 模块公开 API
 ```
 
-## 路线图
+## 当前真实实现状态（v1.7.0）
 
-### Word
+### Word (`.docx`)
+- [x] OPC 读取、样式继承链（`styles.ts`，支持中文“标题 1”与 `basedOn` 链）、多级编号与 Wingdings 符号映射（`numbering.ts`）
+- [x] 段落对齐、缩进、行距、字体/颜色/高亮、底纹、分页符、页眉/页脚基础布局
+- [x] 表格列宽、横向合并（`gridSpan`）与纵向合并（`vMerge`）、底纹与边框
+- [x] 内联与定位图片（`blob:` URL 生命周期托管）、安全超链接
+- [x] `DocxIR` ↔ Tiptap JSON 双向转换与 `createDocx` 序列化（见 `wordRoundTrip.test.ts`）
+- [x] 桌面「弄文轻阅」复用 `styles.ts` / `numbering.ts` 实现保真预览、目录提取、只修改 `<w:t>` 的无损 OPC 另存副本、最小补丁崩溃恢复与显式降级提示（浮动对象/修订/批注/域代码/SmartArt/宏）
 
-| 阶段 | 目标 | 状态 |
-|---|---|---|
-| W1 | 高保真预览（段落/标题/列表/表格/图片，兼容 90%） | 🚧 进行中 |
-| W2 | 基础编辑 + 回写 docx，往返 95% 一致 | ⏳ |
-| W3 | 页眉页脚 / 批注 / 修订 / 目录 / 节 | ⏳ |
-| W4 | 域代码 / SmartArt / 复杂版式（可选） | ⏳ |
+### Excel (`.xlsx`)
+- [x] `frontend/src/lib/sheetXlsx.ts` 提供有界流式解压（`boundedPartReader`）、1900/1904 日期、公式缓存、多工作表解析与单表往返
+- [x] 桌面「弄文轻阅」（`frontend/src/lib/localOffice.ts`）支持多工作表、空表、日期/货币/百分比格式、合并单元格、行列宽高、基础样式、冻结窗格、公式栏与选区信息、缓存过期提醒与受限单元格另存副本
+- [ ] 公式求值引擎（留待后续按需懒加载，当前公式只读不重算）
 
-### Excel
+### PowerPoint (`.pptx`)
+- [x] `PptDeckIR` + `parsePptx` / `createPptx` 双向往返与大纲转 PPT（见 `pptRoundTrip.test.ts`）
+- [x] 桌面「弄文轻阅」支持 `sldSz` 真实画布宽高比、主题色板、定位文本框与基本形状、图片、表格、缩略图侧栏、演讲者备注只读面板、全屏放映与动效/SmartArt/图表降级提示
 
-| 阶段 | 目标 | 状态 |
-|---|---|---|
-| E1 | 只读表格（单 sheet/数值/公式结果/合并/基础样式） | ⏳ |
-| E2 | 编辑（公式引擎用 hyperformula，懒加载 ~600KB） | ⏳ |
-| E3+ | 多 sheet / 图表 / 条件格式 | ⏳ |
+## 明确不做 / 边界
 
-### PowerPoint
-
-| 阶段 | 目标 | 状态 |
-|---|---|---|
-| P1 | 只读放映（SVG 渲染） | ⏳ |
-| P2 | 基础编辑 | ⏳ |
-
-## 当前进度（W1.1）
-
-- [x] 模块骨架 + IR 接口最小集
-- [x] OPC reader（zip → parts，基于已有 jszip）
-- [x] docx-parser：段落 + run + 加粗 / 斜体 / 下划线
-- [ ] styles.xml 解析（W1.3）
-- [ ] 表格 / 列表 / 图片（W1.4）
-- [ ] React 渲染组件 `WordViewer.tsx`（W1.5）
-
-## 公开 API（持续演进）
-
-```ts
-import { parseDocx } from "@/office";
-
-const ir = await parseDocx(file);      // file: File | Blob | ArrayBuffer
-console.log(ir);                       // 内部 IR
-```
-
-## 不做的事（避免越界）
-
-- ❌ 不解析二进制 .doc/.xls/.ppt（97-2003 格式）。要求用户先在 Word 里另存为 OOXML。
-- ❌ 不内嵌 Microsoft 商业字体（版权问题）。fallback 到 Noto / 思源。
-- ❌ 不实现完整公式求值器（用 hyperformula）。
-- ❌ 不追求 PPT 动画的完整实现。
-
-## 兼容性追踪
-
-详见 [`COMPAT.md`](./COMPAT.md)（W1.2 完成后建立）。
-
-## 测试
-
-测试语料库放在 `__tests__/corpus/`（gitignore 大文件，仅小样本入库）。Round-trip 测试（解析→序列化→再解析，IR 必须一致）是命根子，W2 阶段必须先建。
+- 不解析旧版二进制 `.doc` / `.xls` / `.ppt`（检测到 OLE/CFB 文件头立即拒绝并提示转换）
+- 不执行任何 VBA 宏（`vbaProject.bin` 仅提示已禁用）
+- 不自动联网加载外部字体、外部关系或远程媒体
+- 桌面独立阅读器绝不原地覆写 Office 原件，任何有限编辑仅允许「另存副本」

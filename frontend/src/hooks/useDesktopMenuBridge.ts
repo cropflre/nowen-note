@@ -18,7 +18,12 @@ import {
   onMenuAction,
   onFormatMenu,
   onFileImport,
+  onLibraryContext,
+  onDocAiAsk,
   type OpenFilePayload,
+  type DesktopLibraryContextPayload,
+  type DesktopDocAiAskPayload,
+  type DesktopDocAiResult,
   type FormatMenuPayload,
 } from "@/lib/desktopBridge";
 
@@ -29,6 +34,9 @@ export interface DesktopMenuBridgeOptions {
   onToggleSidebar?: () => void;
   onFocusNoteList?: () => void;
   onFileImport?: (file: OpenFilePayload) => Promise<boolean>;
+  onLibraryContext?: () => Promise<DesktopLibraryContextPayload>;
+  onDocAiAsk?: (payload: DesktopDocAiAskPayload) => Promise<DesktopDocAiResult>;
+  onDocAiCancel?: (requestId: string) => void;
   /** 格式菜单（macOS 格式菜单 / 快捷键）。若未提供则派发 window 事件 "nowen:format"。 */
   onFormat?: (payload: FormatMenuPayload) => void;
 }
@@ -36,8 +44,29 @@ export interface DesktopMenuBridgeOptions {
 export function useDesktopMenuBridge(opts: DesktopMenuBridgeOptions) {
   const importFile = useRef(opts.onFileImport);
   importFile.current = opts.onFileImport;
+  const libraryContext = useRef(opts.onLibraryContext);
+  libraryContext.current = opts.onLibraryContext;
+  const docAiAsk = useRef(opts.onDocAiAsk);
+  docAiAsk.current = opts.onDocAiAsk;
+  const docAiCancel = useRef(opts.onDocAiCancel);
+  docAiCancel.current = opts.onDocAiCancel;
   useEffect(() => {
-    if (importFile.current) return onFileImport(file => importFile.current?.(file) ?? Promise.resolve(false));
+    const offs: Array<() => void> = [];
+    if (importFile.current) {
+      offs.push(onFileImport(file => importFile.current?.(file) ?? Promise.resolve(false)));
+    }
+    if (libraryContext.current) {
+      offs.push(onLibraryContext(() => libraryContext.current?.() ?? Promise.resolve({ ok: false, reason: "login" })));
+    }
+    if (docAiAsk.current) {
+      offs.push(onDocAiAsk(
+        payload => docAiAsk.current?.(payload) ?? Promise.resolve({ ok: false, reason: "login" }),
+        reqId => docAiCancel.current?.(reqId),
+      ));
+    }
+    return () => {
+      for (const off of offs) off();
+    };
   }, []);
   useEffect(() => {
     const unsubs: Array<() => void> = [];

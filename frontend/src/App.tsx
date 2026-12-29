@@ -77,7 +77,7 @@ import { User } from "@/types";
 import { api, getBaseUrl, getCurrentWorkspace, getServerUrl, setCurrentWorkspace, setServerUrl, clearServerUrl, broadcastLogout } from "@/lib/api";
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { listenForMobileTaskWidgetOpen } from "@/lib/mobileTaskWidget";
-import { getDesktopQuickNoteBridge, getDesktopTaskWidgetBridge, onFileImport } from "@/lib/desktopBridge";
+import { getDesktopQuickNoteBridge, getDesktopTaskWidgetBridge, onDocAiAsk, onFileImport, onLibraryContext } from "@/lib/desktopBridge";
 import {
   KNOWLEDGE_TREE_REVEAL_NOTE_EVENT,
   type KnowledgeTreeRevealNoteDetail,
@@ -168,7 +168,7 @@ import { getDesktopStartupSession } from "@/lib/desktopLocalSession";
 import DesktopOfflineSyncGate from '@/components/DesktopOfflineSyncGate';
 import { shouldRetainNativeOfflineSession, MOBILE_SYNC_AUTH_REQUIRED_EVENT } from '@/lib/nativeOfflineSession';
 import { hasMobileBoundLocalAccount } from '@/lib/nativeRuntimeState';
-import { importLocalFile, localFileScope } from "@/lib/importLocalFile";
+import { importLocalFile, isSameLocalFileScope, localFileScope, runIdempotentLocalImport } from "@/lib/importLocalFile";
 import { getOfflineQueueStorageKey } from '@/lib/offlineScope';
 import { reloadApp } from "@/lib/nativeRuntimeReload";
 import { tokenRenewalDelay } from "@/lib/tokenRenewalSchedule";
@@ -1020,44 +1020,178 @@ function AppLayout() {
     };
   }, [actions, loadNote]);
 
+  const docAiControllersRef = useRef<Map<string, AbortController>>(new Map());
+  useEffect(() => {
+    const map = docAiControllersRef.current;
+    return () => {
+      for (const ctrl of map.values()) ctrl.abort();
+      map.clear();
+    };
+  }, []);
+
   // Electron 桌面端：菜单 / 托盘动作 IPC 桥
   useDesktopMenuBridge({
     onNewNote: () => void quickCreateNote(),
     onToggleSidebar: () => actions.toggleSidebar(),
     // 焦点在笔记外或使用 Dock 搜索时，与 Cmd-K 共用命令面板。
     onOpenSearch: () => setCommandPaletteOpen(true),
+    // 仅当用户在独立文档窗口点击导入或文档 AI 时按需查询笔记本与脱敏 AI 配置（绝不泄露密钥）
+    onLibraryContext: async () => {
+      const { notebooks, selectedNotebookId, activeNote } = stateRef.current;
+      let ai: { configured: boolean; provider?: string; model?: string } = { configured: false };
+      try {
+        const s = await api.getAISettings();
+        ai = {
+          configured: Boolean(s.ai_api_key_set || s.ai_provider === "ollama" || (s.ai_api_url && s.ai_model)),
+          provider: s.ai_provider || undefined,
+          model: s.ai_model || undefined,
+        };
+      } catch {
+        ai = { configured: false };
+      }
+      return {
+        ok: true,
+        notebooks: notebooks.map(nb => ({ id: nb.id, name: nb.name })),
+        selectedNotebookId: selectedNotebookId ?? null,
+        activeNote: activeNote && !activeNote.isTrashed
+          ? { id: activeNote.id, title: activeNote.title, locked: Boolean(activeNote.isLocked) }
+          : null,
+        ai,
+      };
+    },
+    // 独立文档窗口显式点击“发送给 AI”后通过主窗口复用已配置 AI 通道，含防 Prompt Injection 与取消支持
+    onDocAiAsk: async (req) => {
+      const scope = localFileScope();
+      const ctrl = new AbortController();
+      docAiControllersRef.current.set(req.id, ctrl);
+      const timer = window.setTimeout(() => ctrl.abort(), 60_000);
+      try {
+        const { buildHardenedDocAiPayload } = await import("@/lib/documentAssist");
+        const { systemInstruction, wrappedDocument } = buildHardenedDocAiPayload({
+          fileName: req.fileName,
+          kind: req.kind,
+          scope: req.scope,
+          location: req.location,
+          prompt: req.prompt,
+          content: req.content,
+        });
+        const settings = await api.getAISettings().catch(() => null);
+        const answer = await api.aiChat("custom", wrappedDocument, undefined, undefined, systemInstruction, ctrl.signal);
+        if (!isSameLocalFileScope(scope)) return { ok: false, reason: "login" };
+        return {
+          ok: true,
+          answer: answer.trim(),
+          provider: settings?.ai_provider || undefined,
+          model: settings?.ai_model || undefined,
+        };
+      } catch (err: any) {
+        if (ctrl.signal.aborted) return { ok: false, reason: "cancelled" };
+        return { ok: false, reason: "failed", error: err?.message || "AI request failed" };
+      } finally {
+        window.clearTimeout(timer);
+        docAiControllersRef.current.delete(req.id);
+      }
+    },
+    onDocAiCancel: (reqId) => {
+      const ctrl = docAiControllersRef.current.get(reqId);
+      if (ctrl) {
+        ctrl.abort();
+        docAiControllersRef.current.delete(reqId);
+      }
+    },
     // 独立文件窗口主动导入当前版本，不改变本地文件的保存状态。
     onFileImport: async (file) => {
       const scope = localFileScope();
       const { toast } = await import("@/lib/toast");
       try {
-        if ("bytes" in file) {
-          await importLocalFile(file, scope);
-          actions.setViewMode("files");
-          window.dispatchEvent(new Event("nowen:local-file-imported"));
-          toast.success(t("urlImport.importSuccess", { title: file.name }));
+        return await runIdempotentLocalImport(file.id, scope, async () => {
+          if ("bytes" in file) {
+            await importLocalFile(file, scope);
+            if (!isSameLocalFileScope(scope)) return false;
+            actions.setViewMode("files");
+            window.dispatchEvent(new Event("nowen:local-file-imported"));
+            toast.success(t("urlImport.importSuccess", { title: file.name }));
+            return true;
+          }
+
+          // 追加到当前激活笔记（阅读摘录 / 富导入 insert 模式）
+          if (file.mode === "insert") {
+            const current = stateRef.current.activeNote;
+            if (!current || current.isTrashed || current.isLocked) {
+              toast.error(t("urlImport.importFailed", { defaultValue: "请先打开一条未锁定的笔记" }));
+              return false;
+            }
+            const latest = await api.getNote(current.id);
+            if (!isSameLocalFileScope(scope) || !latest || latest.isLocked || latest.isTrashed) return false;
+            const addition = file.content.trim();
+            if (!addition) return false;
+
+            let nextContent = latest.content || "";
+            const fmt = latest.contentFormat || "markdown";
+            if (fmt === "tiptap" || nextContent.trim().startsWith("{")) {
+              try {
+                const parsed = JSON.parse(nextContent);
+                if (parsed && parsed.type === "doc" && Array.isArray(parsed.content)) {
+                  const paragraphs = addition.split(/\n{2,}/).map(block => ({
+                    type: "paragraph",
+                    content: [{ type: "text", text: block }],
+                  }));
+                  parsed.content.push(...paragraphs);
+                  nextContent = JSON.stringify(parsed);
+                } else {
+                  nextContent = `${nextContent}\n\n${addition}`;
+                }
+              } catch {
+                nextContent = `${nextContent}\n\n${addition}`;
+              }
+            } else if (fmt === "html") {
+              const esc = addition.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br/>");
+              nextContent = `${nextContent}<p>${esc}</p>`;
+            } else {
+              nextContent = nextContent ? `${nextContent}\n\n${addition}` : addition;
+            }
+
+            const nextText = latest.contentText ? `${latest.contentText}\n\n${addition}` : addition;
+            const updated = await api.updateNote(latest.id, {
+              content: nextContent,
+              contentText: nextText,
+              version: latest.version,
+            });
+            if (!isSameLocalFileScope(scope)) return false;
+            actions.setActiveNote(updated);
+            actions.refreshNotes();
+            toast.success(t("urlImport.importSuccess", { defaultValue: "已追加到：{{title}}", title: updated.title }));
+            return true;
+          }
+
+          // 新建笔记（尊重用户选定的目标笔记本与标题，校验笔记本归属当前账号）
+          const title = (file.title && file.title.trim())
+            || file.name.replace(/\.(md|markdown|txt|docx|xlsx|pptx|pdf|csv|tsv|json|yaml|yml|log|html|htm|rtf|epub)$/i, "")
+            || file.name;
+
+          const { notebooks, selectedNotebookId } = stateRef.current;
+          const requestedNb = file.notebookId && notebooks.some(nb => nb.id === file.notebookId)
+            ? file.notebookId
+            : null;
+          const target = requestedNb || selectedNotebookId || notebooks[0]?.id;
+          const contentFormat = file.mode === "markdown" || file.excerpt
+            ? "markdown" as const
+            : /\.txt$/i.test(file.name) ? "plaintext" as const : "markdown" as const;
+          const input = { title, content: file.content, contentText: file.content, contentFormat };
+          const note = target ? await api.createNote({ notebookId: target, ...input }) : await createNoteWithoutNotebook(input);
+          if (!isSameLocalFileScope(scope)) return false;
+          const notebookId = isRootDocumentNotebookId(note.notebookId) ? null : note.notebookId;
+
+          actions.setActiveNote(note);
+          actions.setSelectedNotebook(notebookId);
+          actions.setViewMode(notebookId ? "notebook" : "all");
+          actions.setMobileView("editor");
+          actions.refreshNotes();
+          actions.refreshNotebooks();
+
+          toast.success(t('urlImport.importSuccess', { defaultValue: '已导入：{{title}}', title }));
           return true;
-        }
-        // 从文件名提取标题（去掉扩展名）
-        const title = file.name.replace(/\.(md|markdown|txt)$/i, "") || file.name;
-
-        const { notebooks, selectedNotebookId } = stateRef.current;
-        // 优先使用当前选中的笔记本，否则取第一个笔记本
-        const target = selectedNotebookId || notebooks[0]?.id;
-        const contentFormat = /\.txt$/i.test(file.name) ? "plaintext" as const : "markdown" as const;
-        const input = { title, content: file.content, contentText: file.content, contentFormat };
-        const note = target ? await api.createNote({ notebookId: target, ...input }) : await createNoteWithoutNotebook(input);
-        const notebookId = isRootDocumentNotebookId(note.notebookId) ? null : note.notebookId;
-
-        actions.setActiveNote(note);
-        actions.setSelectedNotebook(notebookId);
-        actions.setViewMode(notebookId ? "notebook" : "all");
-        actions.setMobileView("editor");
-        actions.refreshNotes();
-        actions.refreshNotebooks();
-
-        toast.success(t('urlImport.importSuccess', { defaultValue: '已导入：{{title}}', title }));
-        return true;
+        });
       } catch (err: any) {
         toast.error(err?.message || t('urlImport.importFailed', { defaultValue: '导入失败' }));
         return false;
@@ -1579,9 +1713,14 @@ function AuthGate() {
   const [quickLoginState, setQuickLoginState] = useState<"pending" | "skipped">("pending");
   const { t } = useTranslation();
 
-  // 首次打开笔记库落到登录页时立即结束导入，登录后由用户重新发起。
+  // 首次打开笔记库落到登录页时立即结束导入/上下文/文档 AI，登录后由用户重新发起。
   useEffect(() => {
-    if (isAuthenticated === false) return onFileImport(null);
+    if (isAuthenticated === false) {
+      const off1 = onFileImport(null);
+      const off2 = onLibraryContext(null);
+      const off3 = onDocAiAsk(null, null);
+      return () => { off1(); off2(); off3(); };
+    }
   }, [isAuthenticated]);
 
   // P1: Splash Screen — 应用就绪后隐藏启动屏（必须在条件返回之前调用）

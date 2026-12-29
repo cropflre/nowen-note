@@ -185,7 +185,59 @@ export interface DataDirMigrationResult {
   restartError?: string;
 }
 
-export type OpenFilePayload = { name: string; content: string } | { name: string; bytes: ArrayBuffer };
+export type OpenFilePayload =
+  | {
+      id?: string;
+      sourceKey?: string;
+      contentHash?: string;
+      name: string;
+      content: string;
+      mode?: "auto" | "note" | "markdown" | "insert" | "attachment";
+      notebookId?: string;
+      title?: string;
+      location?: string;
+      excerpt?: boolean;
+    }
+  | {
+      id?: string;
+      sourceKey?: string;
+      contentHash?: string;
+      name: string;
+      bytes: ArrayBuffer;
+      mode?: "auto" | "note" | "markdown" | "insert" | "attachment";
+      notebookId?: string;
+      title?: string;
+      location?: string;
+      excerpt?: boolean;
+    };
+
+export interface DesktopLibraryContextPayload {
+  ok: boolean;
+  reason?: string;
+  notebooks?: Array<{ id: string; name: string }>;
+  selectedNotebookId?: string | null;
+  activeNote?: { id: string; title: string; locked?: boolean } | null;
+  ai?: { configured: boolean; provider?: string; model?: string };
+}
+
+export interface DesktopDocAiAskPayload {
+  id: string;
+  fileName: string;
+  kind: string;
+  scope: "selection" | "page" | "full";
+  location?: string;
+  prompt: string;
+  content: string;
+}
+
+export interface DesktopDocAiResult {
+  ok: boolean;
+  reason?: string;
+  answer?: string;
+  provider?: string;
+  model?: string;
+  error?: string;
+}
 
 /** 文件夹同步配置 */
 export interface FolderSyncConfig {
@@ -371,6 +423,11 @@ export interface DesktopHotUpdateAPI {
 
 export interface NowenDesktopAPI {
   onFileImport?: (handler: ((file: OpenFilePayload) => Promise<boolean>) | null) => () => void;
+  onLibraryContext?: (handler: (() => Promise<DesktopLibraryContextPayload>) | null) => () => void;
+  onDocAiAsk?: (
+    handler: ((payload: DesktopDocAiAskPayload) => Promise<DesktopDocAiResult>) | null,
+    cancelHandler?: ((requestId: string) => void) | null,
+  ) => () => void;
   on: (channel: string, listener: (payload: unknown) => void) => () => void;
   checkForUpdates: () => Promise<{ ok: boolean; reason?: string; version?: string }>;
   openMicrosoftStoreUpdates?: () => Promise<{ ok: boolean; reason?: string }>;
@@ -473,6 +530,64 @@ export interface NowenDesktopAPI {
   hotUpdate?: DesktopHotUpdateAPI;
   taskWidget?: DesktopTaskWidgetAPI;
   quickNote?: DesktopQuickNoteAPI;
+  documentViewer?: DesktopDocumentViewerAPI;
+}
+
+export interface DesktopDocumentViewerPreferences {
+  defaultMarkdownMode: "live" | "source" | "split";
+  defaultZoom: number;
+  rememberReadingPosition: boolean;
+  crashRecoveryEnabled: boolean;
+  recoveryRetentionDays: number;
+  recentFilesEnabled: boolean;
+  legacyLibreOfficeConvertEnabled?: boolean;
+  theme: "system" | "light" | "dark";
+}
+
+export interface DesktopDocumentViewerFormatSummary {
+  ext: string;
+  kind: "text" | "office" | "pdf" | "preview";
+  role: "editor" | "open-with-candidate" | "in-app-open-only";
+  editMode: "in-place" | "copy-only" | "read-only";
+  maxMb: number;
+  mimeType?: string;
+}
+
+export interface DesktopDocumentViewerRecentFile {
+  documentKey: string;
+  fileName: string;
+  kind: string;
+  openedAt: number;
+  available?: boolean;
+}
+
+export interface DesktopDocumentViewerSettingsResponse {
+  ok: true;
+  preferences: DesktopDocumentViewerPreferences;
+  associations: {
+    platform: string;
+    isPortable: boolean;
+    isWindowsStore: boolean;
+    defaultHandlerStatus: "check-in-system-settings";
+    canOpenSystemDefaultApps: boolean;
+    libreOfficeAvailable?: boolean;
+    formats: DesktopDocumentViewerFormatSummary[];
+    extendedFormats?: DesktopDocumentViewerFormatSummary[];
+  };
+  recoveryCount: number;
+  readingPositionCount: number;
+  recentFiles: DesktopDocumentViewerRecentFile[];
+}
+
+export interface DesktopDocumentViewerAPI {
+  getSettings(): Promise<DesktopDocumentViewerSettingsResponse | { ok: false; error?: string }>;
+  updateSettings(patch: Partial<DesktopDocumentViewerPreferences>): Promise<{ ok: true; preferences: DesktopDocumentViewerPreferences; recoveryCount: number; readingPositionCount: number; recentFiles?: DesktopDocumentViewerRecentFile[] } | { ok: false; error?: string }>;
+  clearHistory(): Promise<{ ok: boolean }>;
+  clearRecovery(): Promise<{ ok: boolean; removedCount?: number }>;
+  openDefaultApps(): Promise<{ ok: boolean; reason?: string }>;
+  openLocalFileDialog(): Promise<{ ok: boolean; opened?: number; canceled?: boolean }>;
+  openRecent?(documentKey: string): Promise<{ ok: boolean; reason?: string | null }>;
+  removeRecent?(documentKey: string): Promise<{ ok: boolean; recentFiles?: DesktopDocumentViewerRecentFile[] }>;
 }
 
 export interface DesktopQuickNoteSettings {
@@ -540,6 +655,10 @@ export function getDesktopTaskWidgetBridge(): DesktopTaskWidgetAPI | null {
 
 export function getDesktopQuickNoteBridge(): DesktopQuickNoteAPI | null {
   return getBridge()?.quickNote ?? null;
+}
+
+export function getDesktopDocumentViewerBridge(): DesktopDocumentViewerAPI | null {
+  return getBridge()?.documentViewer ?? null;
 }
 
 /** 检查文件夹同步是否可用 */
@@ -741,6 +860,19 @@ export async function changeDesktopServer(): Promise<{ ok: boolean; reason?: str
 /** 仅接收独立文件窗口发起的显式导入。 */
 export function onFileImport(handler: ((file: OpenFilePayload) => Promise<boolean>) | null): () => void {
   return getBridge()?.onFileImport?.(handler) ?? (() => {});
+}
+
+/** 仅响应独立文件窗口在用户主动点击导入/文档 AI 时发起的只读上下文查询。 */
+export function onLibraryContext(handler: (() => Promise<DesktopLibraryContextPayload>) | null): () => void {
+  return getBridge()?.onLibraryContext?.(handler) ?? (() => {});
+}
+
+/** 仅响应独立文件窗口在用户显式点击文档 AI 发送后发起的提问与取消。 */
+export function onDocAiAsk(
+  handler: ((payload: DesktopDocAiAskPayload) => Promise<DesktopDocAiResult>) | null,
+  cancelHandler?: ((requestId: string) => void) | null,
+): () => void {
+  return getBridge()?.onDocAiAsk?.(handler, cancelHandler) ?? (() => {});
 }
 
 /** 打开日志目录（用户反馈问题时附带日志） */

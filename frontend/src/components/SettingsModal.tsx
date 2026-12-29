@@ -31,6 +31,7 @@ import MobileAccountSettings from "@/components/settings/MobileAccountSettings";
 import { isAndroidNativeRuntime, isMobileLocalMode } from "@/lib/mobileLocalMode";
 import ShortcutSettingsPanel from "@/components/settings/ShortcutSettingsPanel";
 import QuickNoteSettingsSection from "@/components/settings/QuickNoteSettingsSection";
+import DocumentViewerSettingsSection from "@/components/settings/DocumentViewerSettingsSection";
 import AutomationCenter from "@/components/automation/AutomationCenter";
 // Same component the build aliases @/components/AISettingsPanel to (vite.config.ts); imported directly so it can host serverSettings.
 import AISettingsPanel from "@/components/AISettingsReliabilityShell";
@@ -2114,6 +2115,7 @@ const SettingsModal = React.forwardRef<HTMLDivElement, SettingsModalProps>(
             {activeTab === "preferences" && (
               <div className="space-y-6">
                 {isDesktop() && <QuickNoteSettingsSection />}
+                {isDesktop() && <DocumentViewerSettingsSection />}
                 <PreferencesPanel
                   isAdmin={isAdmin}
                   relatedTabLabels={{ security: securityTabLabel, ai: t('settings.ai'), users: t('settings.users') }}

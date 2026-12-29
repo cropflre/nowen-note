@@ -364,6 +364,29 @@ async function installNow(opts = {}) {
   if (installPromise) return installPromise;
 
   installPromise = (async () => {
+    // 升级退出前先逐一检查独立文档窗口，用户取消或保存失败时中止安装并保留草稿。
+    if (typeof opts.onBeforeQuit === "function") {
+      try {
+        const canQuit = await opts.onBeforeQuit();
+        if (!canQuit) {
+          installPromise = null;
+          return {
+            ok: false,
+            reason: "cancelled",
+            state: broadcast("downloaded", {
+              phase: "downloaded",
+              message: "",
+              installOnQuit: false,
+            }),
+          };
+        }
+      } catch (error) {
+        console.warn("[updater] onBeforeQuit failed:", sanitizeError(error));
+        installPromise = null;
+        return { ok: false, reason: "cancelled", state: publicState() };
+      }
+    }
+
     // renderer 收到此状态后会立即触发 Ctrl/Cmd+S、blur 和自定义 flush 事件。
     broadcast("preparing-install", {
       phase: "installing",
