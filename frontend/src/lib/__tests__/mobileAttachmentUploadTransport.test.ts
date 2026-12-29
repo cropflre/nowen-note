@@ -120,7 +120,7 @@ function blobServer(expected: Uint8Array, mimeType: string, missingHeadStatus: n
       stored.set(id, body);
       return json(200, { attachmentId: id, size: body.length, hash: sha256(body), stored: true });
     }
-    if (stored.has(id)) return { status: 200, headers: { "Content-Type": mimeType } };
+    if (stored.has(id)) return { status: 200, headers: { "Content-Type": mimeType, "X-Blob-Size": String(expected.length), "X-Blob-Hash": sha256(expected) } };
     return { status: missingHeadStatus, headers: { "Content-Type": "application/json; charset=UTF-8" } };
   };
   return { stored, methods, handle };

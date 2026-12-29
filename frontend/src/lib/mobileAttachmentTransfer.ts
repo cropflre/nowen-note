@@ -69,6 +69,21 @@ function isPermanentFailure(status: number, code: string | undefined): boolean {
 
 const FALLBACK_CODES: Record<number, string> = { 400: "INVALID_PAYLOAD", 404: "NOT_FOUND", 413: "PAYLOAD_TOO_LARGE" };
 
+const digest = (hash: string) => hash.replace(/^sha256:/i, "").toLowerCase();
+
+// A reverse proxy can answer PUT or HEAD with its own login page and HTTP 200.
+// Acknowledge the attachment only after checking the server's storage receipt.
+async function verifyUpload(row: TransferRow, response: Response) {
+  if (!response.ok) return response;
+  const receipt = await response.json().catch(() => null);
+  if (receipt?.stored !== true || receipt.attachmentId !== row.id ||
+      (receipt.size !== undefined && receipt.size !== row.size) ||
+      (receipt.hash !== undefined && row.hash && (typeof receipt.hash !== "string" || digest(receipt.hash) !== digest(row.hash)))) {
+    throw new TransferError("UPLOAD_RECEIPT_INVALID");
+  }
+  return response;
+}
+
 export function createAttachmentTransferQueue(options: AttachmentTransferOptions) {
   const { db, attachments, transferPlugin = () => null } = options;
   const scopes = new Set<string>();
@@ -85,6 +100,9 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
   let uploadedCount = 0;
 
   const keyOf = (direction: Direction, id: string) => `${options.serverUrl}\n${options.userId}\n${id}\n${direction}`;
+
+  const receiptKey = (row: TransferRow) =>
+    JSON.stringify([options.serverUrl, options.userId, options.profileId, row.scopeKey, row.id, row.size, row.hash]);
 
   // 引擎停止后，迟到的结果不能再写数据库。
   const write = async (row: TransferRow, assignment: string, values: unknown[] = []) => {
@@ -149,14 +167,17 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
     });
     aborted.catch(() => undefined);
     const apiBaseUrl = getResolvedApiBaseUrl(options.serverUrl);
-    const request = fetchWithAuthRefresh(
+    const transportResult = fetchWithAuthRefresh(
       `${apiBaseUrl}/sync/v2/blob/${encodeURIComponent(row.id)}?scopeKey=${encodeURIComponent(row.scopeKey)}`,
       { ...init, signal: controller.signal, headers: { Authorization: `Bearer ${sessionToken}`, ...init.headers } },
       apiBaseUrl, transport,
     );
+    const request = init.method === "PUT"
+      ? transportResult.then((response) => verifyUpload(row, response))
+      : transportResult;
     if (init.method !== "HEAD") {
       const done = request.then(
-        (response) => { if (direction === "upload" && response.ok) confirmedUploads.add(key); }, () => undefined,
+        (response) => { if (direction === "upload" && response.ok && row.hash) confirmedUploads.add(receiptKey(row)); }, () => undefined,
       ).finally(() => { if (inFlight.get(key)?.done === done) inFlight.delete(key); });
       inFlight.set(key, { done, startedAt: Date.now() });
     }
@@ -184,15 +205,25 @@ export function createAttachmentTransferQueue(options: AttachmentTransferOptions
 
   /** Android 读不到非 2xx 的 HEAD 响应并直接抛错，只表示“没确认”，照常往下走。 */
   const existsOnServer = (direction: Direction, row: TransferRow) =>
-    send(direction, row, (input, init) => fetch(input, init), { method: "HEAD" }).then((response) => response.ok, () => false);
+    send(direction, row, (input, init) => fetch(input, init), { method: "HEAD" }).then((response) => {
+      const hash = response.headers.get("X-Blob-Hash");
+      return response.status === 200 && !!hash && !!row.hash && digest(hash) === digest(row.hash)
+        && response.headers.get("X-Blob-Size") === String(row.size);
+    }, () => false);
 
   const bearer = (init?: RequestInit) => (new Headers(init?.headers).get("Authorization") || "").replace(/^Bearer /, "");
   const toResponse = ({ status, body }: { status: number; body: string }) =>
     new Response([204, 205, 304].includes(status) ? null : body, { status: status >= 200 && status <= 599 ? status : 599 });
 
   const upload = async (row: TransferRow) => {
-    const uploaded = () => write(row, "transferStatus='uploaded',transferError=NULL");
-    if (confirmedUploads.has(keyOf("upload", row.id))) return uploaded();
+    const uploaded = async () => {
+      if (stopped()) return;
+      await db.run("UPDATE attachments SET transferStatus='uploaded',transferError=NULL,updatedAt=? WHERE scopeKey=? AND id=? AND hash IS ? AND size=?",
+        [new Date().toISOString(), row.scopeKey, row.id, row.hash, row.size]);
+      confirmedUploads.delete(receiptKey(row));
+      if (!stopped()) notifyMobileSyncStatusChanged();
+    };
+    if (confirmedUploads.has(receiptKey(row))) return uploaded();
     // 上次没得到确认的上传可能已经落地，先问服务器。状态停在 uploading 说明传到一半应用被关掉了。
     if ((row.transferError || row.transferStatus !== "pending_upload") && await existsOnServer("upload", row)) {
       if (stopped()) return;

@@ -132,6 +132,36 @@ describe.skipIf(!DatabaseSync)("手机附件传输队列", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it("DCC-003: 登录页和错配的上传回执不确认本地附件，重试仍需服务端证明", async () => {
+    add("a");
+    server = () => new Response("<html>Sign in</html>", { headers: { "Content-Type": "text/html" } });
+    const queue = await round();
+    expect(row("a")).toMatchObject({ status: "pending_upload", available: 1 });
+    for (const invalid of [{ stored: false }, { attachmentId: "b" }, { size: 5 }, { hash: sha("wrong") }]) {
+      server = (method) => method === "HEAD" ? new Response(null, { status: 200 })
+        : json(200, { stored: true, attachmentId: "a", size: 4, hash: sha("data"), ...invalid });
+      queue.retryNow(); await flush();
+      expect(row("a")).toMatchObject({ status: "pending_upload", available: 1 });
+    }
+    expect(puts()).toHaveLength(5);
+    server = (method) => method === "HEAD" ? new Response(null, { headers: { "X-Blob-Size": "4", "X-Blob-Hash": sha("wrong") } }) : stored("a");
+    queue.retryNow(); await flush();
+    expect(puts()).toHaveLength(6);
+    expect(row("a").status).toBe("uploaded");
+  });
+
+  it("DCC-003: 同编号附件换内容后不能沿用上一版的成功回执", async () => {
+    add("a");
+    const queue = await round();
+    expect(row("a").status).toBe("uploaded");
+    files.set("a", "next");
+    sqlite.prepare("UPDATE attachments SET hash=?,transferStatus='pending_upload' WHERE id='a'").run(sha("next"));
+    server = () => json(200, { stored: true, attachmentId: "a", size: 4, hash: sha("data") });
+    queue.retryNow(); await flush();
+    expect(puts()).toHaveLength(2);
+    expect(row("a")).toMatchObject({ status: "pending_upload", available: 1 });
+  });
+
   /** 传到一半应用被系统关掉：内存里的登记都没了，也来不及写错误。重新打开后服务器先回答有没有收到。 */
   async function reopenDuringUpload(probe: number) {
     add("big");
@@ -139,7 +169,7 @@ describe.skipIf(!DatabaseSync)("手机附件传输队列", () => {
     const killed = await round();
     expect(puts()).toEqual(["big"]);
     killed.stop(); resetAttachmentTransferStateForTests();
-    server = (method, id) => method === "HEAD" ? new Response(null, { status: probe }) : stored(id);
+    server = (method, id) => method === "HEAD" ? new Response(null, { status: probe, headers: { "X-Blob-Hash": sha("data"), "X-Blob-Size": "4" } }) : stored(id);
     await round();
     expect(requests[1].method).toBe("HEAD");
     expect(row("big")).toEqual({ status: "uploaded", error: null, available: 1 });
@@ -237,7 +267,7 @@ describe.skipIf(!DatabaseSync)("手机附件传输队列", () => {
 
   it("DCC-003: 有原生传输插件时不读文件内容，上传和下载都走流式接口", async () => {
     add("up"); add("down", "pending_download", { available: 0 });
-    const upload = vi.fn(async () => ({ status: 200, body: '{"stored":true}' }));
+    const upload = vi.fn(async () => ({ status: 200, body: '{"stored":true,"attachmentId":"up"}' }));
     const download = vi.fn(async () => ({ status: 200, body: "", size: 4, sha256: sha("data") }));
     mocks.plugin = { upload, download, cancel: vi.fn(async () => undefined) };
     await round();

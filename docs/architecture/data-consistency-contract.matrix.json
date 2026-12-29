@@ -323,6 +323,8 @@
         { "file": "frontend/src/lib/__tests__/mobileRuntimeSession.test.ts", "case": "DCC-003: 附件地址还没准备完，本机功能就已经可用；换账号后旧账号立即停止准备" },
         { "file": "frontend/src/lib/__tests__/imageUploadService.test.ts", "case": "DCC-003: 手机本机库就绪时断网也能插入图片，启用图床插件时仍拒绝" },
         { "file": "frontend/src/lib/__tests__/mobileAttachmentStableUrl.test.ts", "case": "DCC-003: 超过服务器给过的上限时不存入本机，从没拿到过上限时不拦" },
+        { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-003: 同编号附件换内容后不能沿用上一版的成功回执" },
+        { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-003: 登录页和错配的上传回执不确认本地附件，重试仍需服务端证明" },
         { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-003: 读文件抛异常时数据库不变，也不算校验通过" },
         { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-003: 文件丢失时，待上传和上传失败的不会变成待下载" },
         { "file": "frontend/src/lib/__tests__/mobileAttachmentTransfer.test.ts", "case": "DCC-003: 没有原生插件时连续失败 3 次停止自动重试，服务器恢复后可以再试" },
