@@ -167,6 +167,7 @@ function isSameTreeStructure(a: Record<string, unknown>, b: Record<string, unkno
 }
 
 export class SyncEngine {
+  private readonly pausedScopes = new Set<string>();
   private state: SyncEngineState = "idle";
   private phase: SyncEnginePhase | null = null;
   private running = false;
@@ -317,7 +318,7 @@ export class SyncEngine {
     this.timerDueAt = Date.now() + delayMs;
     this.timer = this.scheduler.setTimeout(() => {
       this.timer = null;
-      void this.syncOnce();
+      void this.syncOnce(true);
     }, delayMs);
   }
 
@@ -415,7 +416,7 @@ export class SyncEngine {
    * 并发保护：同一时刻只允许一轮。重入请求记为 rerunRequested，
    * 结束后立刻补跑，避免"用户刚编辑完却要等一整个周期"。
    */
-  async syncOnce(): Promise<SyncEngineStatus> {
+  async syncOnce(automatic = false): Promise<SyncEngineStatus> {
     if (this.stopped) return this.getStatus();
     if (this.running) {
       this.rerunRequested = true;
@@ -448,7 +449,10 @@ export class SyncEngine {
         deviceId:this.deviceId,descriptors,checked:this.checkedRevokedOwnerScopes,blocked:this.blockedRevokedOwnerTransfers,isStopped:()=>this.stopped,
         fetchPage:(cursor,limit)=>this.client.snapshot(cursor,0,limit,"personal")});
 
+      let failed: { scope: string; error: unknown } | undefined;
+      if (!automatic) this.pausedScopes.clear();
       for (const descriptor of descriptors) {
+        if (this.pausedScopes.has(descriptor.scopeKey)) continue;
         if (this.stopped) return this.getStatus();
         const local = states.find((item) => item.scopeKey === descriptor.scopeKey);
         if (!local || local.accessStatus === "access_revoked") continue;
@@ -515,13 +519,30 @@ export class SyncEngine {
             continue;
           }
           if (descriptor.scopeKey === "personal" && this.blockedRevokedOwnerTransfers.size && error?.code === "DATA_STRUCTURE") {
-            throw new SyncError("DATA_STRUCTURE", "已撤权工作区与个人空间存在迁移冲突：远端归属证明不完整，原始数据和同步队列已保留。请在工作区恢复入口先核对或复制数据。", {step:"workspace.owner-transfer",reason:"WORKSPACE_TRANSFER_PARTIAL_PROOF"});
+            error = new SyncError("DATA_STRUCTURE", "已撤权工作区与个人空间存在迁移冲突：远端归属证明不完整，原始数据和同步队列已保留。请在工作区恢复入口先核对或复制数据。", {step:"workspace.owner-transfer",reason:"WORKSPACE_TRANSFER_PARTIAL_PROOF"});
           }
-          throw error;
+          this.recoverCurrentPush();
+          const classified = classifyApplyFailure(error, { stage: "engine:" + this.phase });
+          const code = classified instanceof SyncError ? classified.code : "SERVER_ERROR";
+          if (code === "AUTH_EXPIRED" || code === "NETWORK_UNAVAILABLE") throw classified;
+          recordSyncError(this.db, this.profileId, code, descriptor.scopeKey,
+            classified instanceof SyncError ? classified.diagnostic : null);
+          if (!isRetryableSyncError(code) && descriptors.length > 1) this.pausedScopes.add(descriptor.scopeKey);
+          failed ??= {scope:descriptor.scopeKey, error:classified};
         }
       }
 
       if (this.stopped) return this.getStatus();
+      if (failed) {
+        this.handleCycleError(failed.error, failed.scope);
+        if (this.pausedScopes.has(failed.scope) && descriptors.length > this.pausedScopes.size) this.scheduleNextAfterSuccess();
+        return this.getStatus();
+      }
+      if (this.pausedScopes.size) {
+        this.state = "error";
+        this.scheduleNextAfterSuccess();
+        return this.getStatus();
+      }
       this.state = "idle";
       this.lastError = null;
       this.lastErrorDiagnostic = null;
@@ -788,7 +809,7 @@ export class SyncEngine {
    * 关键点：无论哪种失败，本地数据与 Outbox 都保持原样。
    * 同步失败只是"等待同步"，绝不是"保存失败"。
    */
-  private handleCycleError(rawError: any): void {
+  private handleCycleError(rawError: any, scopeKey: string = SYNC_PERSONAL_SCOPE_KEY): void {
     // 引擎已显式停止（如切换服务器/重登触发 stop() 中止在途请求）：
     // 不污染 lastError、不写库、不排程重试。
     if (this.stopped) return;
@@ -805,7 +826,7 @@ export class SyncEngine {
       : null;
     this.lastError = code;
     this.lastErrorDiagnostic = diagnostic;
-    recordSyncError(this.db, this.profileId, code, SYNC_PERSONAL_SCOPE_KEY, diagnostic);
+    recordSyncError(this.db, this.profileId, code, scopeKey, diagnostic);
 
     if (code === "NETWORK_UNAVAILABLE") {
       // 离线不是错误状态：本地照常工作，等网络回来。
@@ -819,7 +840,7 @@ export class SyncEngine {
         step: diagnostic?.step,
         reason: diagnostic?.reason,
       });
-      this.scheduleNext(syncRetryDelayMs(this.retryCount));
+      this.scheduleNext(Math.round(syncRetryDelayMs(this.retryCount) * (0.85 + Math.random() * 0.15)));
       return;
     }
 
@@ -838,7 +859,7 @@ export class SyncEngine {
       ...diagnosticLogFields(code, error instanceof SyncError ? error.diagnostic : undefined, isRetryableSyncError(code)),
     });
     if (isRetryableSyncError(code)) {
-      this.scheduleNext(syncRetryDelayMs(this.retryCount));
+      this.scheduleNext(Math.round(syncRetryDelayMs(this.retryCount) * (0.85 + Math.random() * 0.15)));
     }
   }
 
@@ -1048,6 +1069,18 @@ export class SyncEngine {
       throw error;
     }
     if (this.stopped) return;
+    // Validate the complete envelope before committing any individual receipt.
+    const expected = new Set(batch.map(item => item.mutationId));
+    if ((response.scopeKey !== undefined && response.scopeKey !== scope.scopeKey)
+      || (response.accessFingerprint !== undefined && response.accessFingerprint !== scope.accessFingerprint)
+      || !Number.isSafeInteger(response.serverSequence) || response.serverSequence < 0
+      || !Array.isArray(response.results) || response.results.length !== batch.length
+      || response.results.some(r => !r || !expected.delete(r.mutationId)
+        || !["applied","duplicate","conflict"].includes(r.status)
+        || (r.status !== "conflict" && (r.code != null || (r.version != null && (!Number.isSafeInteger(r.version) || r.version < 0))))
+        || (r.status === "conflict" && !isSyncErrorCode(r.code)))) {
+      throw new SyncError("SERVER_ERROR","Invalid push acknowledgement",{reason:"INVALID_PUSH_ACK"});
+    }
     this.remoteSequence = response.serverSequence;
     this.lastPushAt = new Date().toISOString();
 
@@ -1092,13 +1125,11 @@ export class SyncEngine {
       }
 
       if (result.code === "VERSION_CONFLICT") {
-        this.recordPushConflict(
-          result.mutationId,result.serverVersion,result.serverPayload,rows,scope.scopeKey,
-        );
-        // 冲突条目出队：它已经转入冲突台账，继续重试只会反复失败。
-        // 本地内容仍在库里，两个版本都可恢复。
-        markMutationSynced(this.db, result.mutationId);
-        for (const id of superseded) markMutationSynced(this.db, id);
+        this.db.transaction(() => {
+          this.recordPushConflict(result.mutationId,result.serverVersion,result.serverPayload,rows,scope.scopeKey);
+          markMutationSynced(this.db, result.mutationId);
+          for (const id of superseded) markMutationSynced(this.db, id);
+        })();
         continue;
       }
 

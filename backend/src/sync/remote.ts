@@ -369,6 +369,12 @@ export class SyncRemoteClient {
     return `?${params.toString()}`;
   }
 
+  integrity(kind:string,after:string,sequence:number,detail:boolean) {
+    return this.request<import("./integrity").IntegrityPage>("/integrity",{
+      method:"GET",query:this.query("personal",{v:1,kind,after,sequence,detail:detail?1:0}),
+    });
+  }
+
   listScopes(): Promise<SyncScopeDescriptor[]> {
     return this.request<{ items: SyncScopeDescriptor[] }>(SYNC_V2_ROUTES.scopes, {
       method: "GET",

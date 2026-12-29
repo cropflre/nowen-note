@@ -1072,3 +1072,54 @@ test("a missing trash-stage ACK version cannot dequeue the stage before permanen
   const ids=sync.listPendingMutations(db,100,profileId).map(row=>row.mutationId);
   assert.ok(ids.includes(trash!));assert.ok(ids.includes(permanent!));
 });
+
+test("DCC-003: malformed duplicate ACK cannot acknowledge any member of a batch",async()=>{
+  resetSyncTables();
+  const {engine,remote,profileId}=createEngine();
+  const db=getDb();
+  for(let i=0;i<2;i++)sync.enqueueMutation(db,{entityType:"note",entityId:randomUUID(),operation:"upsert",deviceId:DEVICE_ID,profileId,payload:{title:"draft"}});
+  remote.pushResponder=([m])=>({serverSequence:1,results:[m,m].map(({mutationId})=>({mutationId,status:"applied",version:1}))});
+  assert.equal((await engine.syncOnce()).lastError,"SERVER_ERROR");
+  assert.equal(sync.countPendingMutations(db),2);
+  remote.pushResponder=null;
+  await engine.syncOnce();
+  assert.deepEqual(remote.pushCalls[0],remote.pushCalls[1]);
+  assert.equal(sync.countPendingMutations(db),0);
+});
+
+test("DCC-005: a broken personal feed cannot stall or misattribute a healthy workspace",async()=>{
+  resetSyncTables();
+  const {engine,remote,profileId}=createEngine();
+  const [personal]=await remote.listScopes();
+  const team={...personal,workspaceId:"team",scopeKey:"workspace:team",accessFingerprint:"team:owner"};
+  Object.assign(remote,{listScopes:async()=>[personal,team]});
+  const original=remote.changes.bind(remote);
+  Object.assign(remote,{changes:async(after:number,_limit:number,key:string)=>{
+    if(key==="personal")throw new sync.SyncError("DATA_STRUCTURE","bad page");
+    return original(after);
+  }});
+  remote.serverSequence=11;
+  assert.equal((await engine.syncOnce()).lastError,"DATA_STRUCTURE");
+  assert.equal(sync.getSyncState(getDb(),profileId,"personal")?.lastSequence,0);
+  assert.equal(sync.getSyncState(getDb(),profileId,team.scopeKey)?.lastSequence,11);
+  assert.equal(sync.getSyncState(getDb(),profileId,team.scopeKey)?.lastError,null);
+});
+
+test("DCC-004: one conflict out of 100 isolates later edits while unrelated notes continue",async()=>{
+  resetSyncTables();
+  const {engine,remote,profileId}=createEngine();
+  const db=getDb(),id=randomUUID();
+  const add=(entityId:string)=>sync.enqueueMutation(db,{entityType:"note",entityId,operation:"upsert",deviceId:DEVICE_ID,profileId,payload:{title:"draft"}});
+  add(id);
+  for(let i=1;i<100;i++)add(randomUUID());
+  remote.pushResponder=ms=>({serverSequence:1,results:ms.map(m=>m.entityId===id?
+    {mutationId:m.mutationId,status:"conflict",code:"VERSION_CONFLICT",serverVersion:2,serverPayload:{id,title:"remote"}}:
+    {mutationId:m.mutationId,status:"applied",version:1})});
+  await engine.syncOnce();
+  assert.equal(sync.countPendingMutations(db),0);
+  assert.equal(sync.countUnresolvedConflicts(db,profileId),1);
+  add(id);add(randomUUID());
+  await engine.syncOnce();
+  assert.equal(remote.pushCalls[1].length,1);
+  assert.equal(sync.listPendingMutations(db,10)[0].entityId,id);
+});

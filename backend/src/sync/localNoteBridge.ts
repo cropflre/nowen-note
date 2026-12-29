@@ -27,7 +27,8 @@ export function setLocalNoteHooks(next: LocalNoteHooks | null): void {
   hooks = next;
 }
 
-export function flushLocalNote(noteId: string): void {
+export function flushLocalNote(noteId: string, strict = false): void {
+  if (strict) { hooks?.flushNote(noteId); return; }
   try { hooks?.flushNote(noteId); } catch { /* 落盘失败时由 Yjs 自身重试；拉取仍按 Outbox 判断冲突 */ }
 }
 

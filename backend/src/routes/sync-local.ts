@@ -1,3 +1,4 @@
+import {inspectPersonal} from "../sync/integrity";
 import { Hono, type Context } from "hono";
 import { getDb } from "../db/schema";
 import { isDesktopRuntime, isLocalDesktopRequest } from "../runtime/desktop-runtime";
@@ -1094,6 +1095,30 @@ app.post("/scopes/:scopeKey/copy-to-personal", (c) => {
 // ---------------------------------------------------------------------------
 // 冲突中心
 // ---------------------------------------------------------------------------
+
+const integrityChecks = new WeakSet<object>();
+app.post("/integrity/:action",async c=>{
+  const action=c.req.param("action");
+  if(action!=="preview"&&action!=="apply")return c.notFound();
+  const db=getDb(), profile=ownActiveProfile(c), user=c.req.header("X-User-Id")!;
+  const body=await c.req.json().catch(()=>null);
+  if(!profile||profile.id!==body?.profileId||profile.localUserId!==user)return c.json({code:"SCOPE_FORBIDDEN"},403);
+  const client=createRemoteClientForProfile(profile.id,profile.serverUrl);
+  if(!client)return c.json({code:"AUTH_EXPIRED"},401);
+  if(integrityChecks.has(db)||ownEngine(c)?.getStatus().state==="syncing")return c.json({code:"VERSION_CONFLICT"},409);
+  integrityChecks.add(db);
+  try {
+    const signal=AbortSignal.any([c.req.raw.signal,AbortSignal.timeout(150000)]);
+    client.setAbortSignal(signal);
+    const check=await inspectPersonal(db,client,profile.id,user,signal);
+    if(action==="preview")return c.json(check.preview);
+    if(body.confirm!==true||body.token!==check.preview.token||!check.preview.repairable)return c.json({code:"VERSION_CONFLICT"},409);
+    const backup=await getBackupManager().createBackup({type:"full",description:"Sync V2 integrity",preserveNoteHistory:true});
+    if(!backup.id||ownEngine(c)?.getStatus().state==="syncing")return c.json({code:"VERSION_CONFLICT"},409);
+    return c.json({repaired:await check.apply(body.token),backupId:backup.id});
+  }catch(error){return errorResponse(c,error);}
+  finally{integrityChecks.delete(db);}
+});
 
 app.post("/knowledge-tree/repair/:action", async (c) => {
   const action = c.req.param("action");

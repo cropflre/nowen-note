@@ -1,3 +1,4 @@
+import {page,digest,type Kind} from "../sync/integrity";
 import { cleanupNoteDeletionFiles, finishSyncNoteDeletions } from "../sync/noteDeletion";
 import { EncryptedNotePayloadError, withEncryptedBlocksSupport } from "../lib/encryptedNotes.js";
 import { withExcelDocumentSupport } from "../services/excelData.js";
@@ -303,12 +304,34 @@ app.get("/scopes", (c) => {
   if (denied) return denied;
   const db = getDb();
   const userId = c.req.header("X-User-Id") as string;
-  return c.json({ items: listAuthorizedScopes(db, userId).map(scope => ({...scope,noteDeletionLifecycle:"trash-before-delete-v1",taskRecurrenceLifecycle:"v1",assetOrganization:scope.workspaceId===null?"personal-v1":null,diaryAttachments:"v1",taskAttachments:"v1"})) });
+  return c.json({ items: listAuthorizedScopes(db, userId).map(scope => ({...scope,integrity:scope.workspaceId===null?"personal-v1":undefined,noteDeletionLifecycle:"trash-before-delete-v1",taskRecurrenceLifecycle:"v1",assetOrganization:scope.workspaceId===null?"personal-v1":null,diaryAttachments:"v1",taskAttachments:"v1"})) });
 });
 
 // ---------------------------------------------------------------------------
 // GET /plan
 // ---------------------------------------------------------------------------
+
+app.get("/integrity", (c) => {
+  const denied=guard(c);
+  if(denied)return denied;
+  const db=getDb(),user=c.req.header("X-User-Id")!;
+  try {
+    const scope=requestScope(c,db);
+    const {kind,v,after,sequence,detail,scopeKey,entityTypes}=c.req.query();
+    if(scope.workspaceId!==null||scopeKey!=="personal"||v!=="1"||entityTypes!==undefined||!["0","1"].includes(detail))
+      throw new SyncError("INVALID_PAYLOAD");
+    const result=db.transaction(()=>{
+      const seq=currentSequence(db,user,null);
+      const instance=db.prepare("SELECT value FROM system_settings WHERE key='server_instance_id'").pluck().get();
+      if(!instance||String(seq)!==sequence)throw new SyncError("VERSION_CONFLICT");
+      const items=page(db,user,kind as Kind,after||"");
+      return {version:1,sequence:seq,instance,fingerprint:scope.accessFingerprint,digest:digest(kind as Kind,items),
+        end:items.length===128?items.at(-1)!.id:null,items:detail==="1"?items:undefined};
+    })();
+    c.header("Cache-Control","private, no-store");
+    return c.json(result);
+  }catch(error){return scopeError(c,error);}
+});
 
 app.get("/plan", (c) => {
   const denied = guard(c);

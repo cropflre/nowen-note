@@ -21,6 +21,7 @@ import type { SyncEntityType, SyncOperation } from "./types";
 export type SyncScopeAccessStatus = "read" | "write";
 
 export interface SyncScopeDescriptor {
+  integrity?: "personal-v1";
   assetOrganization?: string;
   noteDeletionLifecycle?: "trash-before-delete-v1";
   taskRecurrenceLifecycle?: "v1";

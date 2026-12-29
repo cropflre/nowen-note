@@ -639,3 +639,76 @@ test("DCC-003 / DCC-006: multi-user local DB binds SyncEngine to actual owner an
   assert.equal(wsScope?.accessStatus, "replan_required", "上一轮重建失败后不能因指纹未变就提前翻回 active");
 });
 
+
+test("DCC-005: personal integrity repairs a proven Markdown replica and rejects pending or changing data",async()=>{
+  const {inspectPersonal}=await import("../src/sync/integrity");
+  const {runChangeFeedSuppressed}=await import("../src/sync/suppression");
+  const {enqueueMutation}=await import("../src/sync/outbox");
+  nas.exec("INSERT OR REPLACE INTO system_settings(key,value) VALUES('server_instance_id','lab')");
+  const id=seedNasNote(seedNasNotebook("integrity",null,"test"),"note");
+  nas.prepare("UPDATE notes SET contentFormat='markdown',content='trusted' WHERE id=?").run(id);
+  const db=openWinDb("repair"),client=createClient();
+  const {profileId}=await runLiteMigration({db,userId:WIN_USER,remoteUserId:NAS_USER,remoteUrl:SERVER_URL,client});
+  assert.ok(profileId);
+  db.prepare("UPDATE sync_profiles SET serverInstanceId='lab' WHERE id=?").run(profileId);
+  const deviceId=ensureDevice(db,{profileId}).id;
+  const engine=new SyncEngine({db,userId:WIN_USER,profileId,deviceId,client,intervalMs:0});
+  assert.equal((await engine.syncOnce()).lastError,null);
+  engine.stop();
+  const check=()=>inspectPersonal(db,createClient(),profileId,WIN_USER);
+  const corrupt=()=>runChangeFeedSuppressed(db,()=>db.prepare("UPDATE notes SET content='damaged' WHERE id=?").run(id));
+  const text=()=>db.prepare("SELECT content FROM notes WHERE id=?").pluck().get(id);
+  assert.deepEqual((await check()).preview.differences,{});
+  corrupt();
+  const repair=await check();
+  assert.equal(repair.preview.repairable,1);
+  await assert.rejects(repair.apply("wrong"));
+  assert.equal(text(),"damaged");
+  await repair.apply(repair.preview.token);
+  assert.equal(text(),"trusted");
+  corrupt();
+  const stale=await check();
+  nas.prepare("UPDATE notes SET content='new',version=version+1 WHERE id=?").run(id);
+  await assert.rejects(stale.apply(stale.preview.token));
+  assert.equal(text(),"damaged");
+  enqueueMutation(db,{profileId,deviceId,entityId:id,entityType:"note",operation:"upsert",payload:{content:"offline"}});
+  await assert.rejects(check());
+  assert.equal(countPendingMutations(db),1);
+  assert.equal((await nasApp.request("/api/sync/v2/integrity?v=1&scopeKey=workspace:other&kind=note&sequence=0&detail=1")).ok,false);
+});
+
+test("DCC-003: 2076 pending and 29 conflicts drain only independent writes after workspace removal",async()=>{
+  const {enqueueMutation}=await import("../src/sync/outbox");
+  const {runChangeFeedSuppressed}=await import("../src/sync/suppression");
+  const db=openWinDb("history"),client=createClient(),scopeKey="workspace:removed";
+  const book=seedNasNotebook("history",null,"retained");
+  const {profileId}=await runLiteMigration({db,userId:WIN_USER,remoteUserId:NAS_USER,remoteUrl:SERVER_URL,client});
+  assert.ok(profileId);
+  const deviceId=ensureDevice(db,{profileId}).id;
+  const engine=new SyncEngine({db,profileId,deviceId,userId:WIN_USER,client,intervalMs:0,scheduler:{setTimeout:()=>0,clearTimeout:()=>{}}});
+  await engine.syncOnce();
+  db.prepare("INSERT INTO sync_workspace_scopes(profileId,scopeKey,workspaceId,role,canWrite,accessFingerprint,accessStatus,updatedAt) VALUES(?,?,'removed','editor',1,'former','active',datetime('now'))").run(profileId,scopeKey);
+  db.transaction(()=>{
+    for(let i=0;i<2076;i++){
+      const id="synth-"+i;
+      const payload={id,title:id,content:"body-"+id,contentText:"body-"+id,contentFormat:"markdown",notebookId:book,version:1};
+      if(i<1706)runChangeFeedSuppressed(db,()=>db.prepare("INSERT INTO notes(id,userId,title,content,contentText,contentFormat,notebookId,version) VALUES(@id,@user,@title,@content,@contentText,@contentFormat,@notebookId,1)").run({...payload,user:WIN_USER}));
+      enqueueMutation(db,{profileId,deviceId,scopeKey:i<1706?"personal":scopeKey,entityType:"note",entityId:id,operation:"upsert",payload});
+    }
+    for(let i=0;i<29;i++)recordConflict(db,{profileId,scopeKey:i<2?"personal":scopeKey,entityType:"note",entityId:"conflict-"+i,localPayload:{content:"left-"+i},remotePayload:{content:"right-"+i}});
+  })();
+  const frozen=()=>db.prepare("SELECT * FROM sync_outbox WHERE scopeKey=? ORDER BY id").all(scopeKey);
+  const history=()=>db.prepare("SELECT * FROM sync_conflicts ORDER BY id").all();
+  const pending=frozen(),conflicts=history();
+  assert.equal(pending.length,370);assert.equal(conflicts.length,29);
+  assert.equal(countPendingMutations(db),2076);
+  try{
+    for(let i=0;i<30&&countPendingMutations(db)>370;i++)assert.equal((await engine.syncOnce()).lastError,null);
+    await engine.syncOnce();
+    assert.equal(countPendingMutations(db),370);
+    assert.equal(nas.prepare("SELECT count(*) FROM notes WHERE id LIKE 'synth-%' AND content='body-'||id").pluck().get(),1706);
+    assert.equal(nas.prepare("SELECT count(*) FROM notes").pluck().get(),1706);
+    assert.deepEqual(frozen(),pending);assert.deepEqual(history(),conflicts);
+    assert.equal(db.prepare("SELECT accessStatus FROM sync_workspace_scopes WHERE scopeKey=?").pluck().get(scopeKey),"access_revoked");
+  }finally{engine.stop()}
+});
