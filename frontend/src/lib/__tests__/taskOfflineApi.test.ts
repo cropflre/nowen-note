@@ -60,6 +60,14 @@ function habit(overrides: Partial<Habit> = {}): Habit {
   };
 }
 
+function makeJwt(userId: string): string {
+  const payload = btoa(JSON.stringify({ typ: "login", userId, username: userId }))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  return `eyJhbGciOiJIUzI1NiJ9.${payload}.sig`;
+}
+
 function createApi() {
   const taskStats: TaskStats = {
     total: 1,
@@ -80,7 +88,7 @@ function createApi() {
   };
 
   const native = {
-    getTasks: vi.fn(async (_filter?: TaskFilter, _noteId?: string, _projectId?: string) => [task()]),
+    getTasks: vi.fn(async (_filter?: TaskFilter, _noteId?: string, _projectId?: string, _assigneeId?: string) => [task()]),
     getTaskStats: vi.fn(async () => taskStats),
     createTask: vi.fn(async (data: Partial<Task>) => task({ id: "server-task", ...data })),
     updateTask: vi.fn(async (id: string, data: Partial<Task>) => ({
@@ -409,5 +417,66 @@ describe("taskOfflineApi", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("filters workspace tasks by assigneeId='me', 'unassigned', and explicit user id both online and offline without truncating cache", async () => {
+    localStorage.setItem("nowen-token", makeJwt("user-me"));
+    const { api, native } = createApi();
+    const workspaceTasks = [
+      task({ id: "mine", workspaceId: "ws-1", userId: "user-other", assigneeId: "user-me", assigneeName: "Me" }),
+      task({ id: "theirs", workspaceId: "ws-1", userId: "user-me", assigneeId: "user-other", assigneeName: "Other" }),
+      task({ id: "unassigned", workspaceId: "ws-1", userId: "user-me", assigneeId: null, assigneeName: null }),
+    ];
+    native.getTasks.mockResolvedValue(workspaceTasks);
+
+    installTaskOfflineApi(api, {
+      getServerUrl: () => "https://todo.test",
+      getWorkspaceId: () => "ws-1",
+      getScopeKey: () => "assignee-filter",
+    });
+
+    expect((await api.getTasks("all", undefined, undefined, "me")).map((t) => t.id)).toEqual(["mine"]);
+    expect((await api.getTasks("all", undefined, undefined, "unassigned")).map((t) => t.id)).toEqual(["unassigned"]);
+    expect((await api.getTasks("all", undefined, undefined, "user-other")).map((t) => t.id)).toEqual(["theirs"]);
+    // Full workspace cache must remain intact after assignee-filtered reads
+    expect((await api.getTasks("all")).map((t) => t.id)).toEqual(["mine", "theirs", "unassigned"]);
+
+    // Offline read & optimistic reassignment must stay consistent
+    setOnline(false);
+    native.getTasks.mockRejectedValue(new TypeError("Failed to fetch"));
+    expect((await api.getTasks("all", undefined, undefined, "me")).map((t) => t.id)).toEqual(["mine"]);
+
+    await api.updateTask("unassigned", { assigneeId: "user-me" });
+    await api.updateTask("mine", { assigneeId: "user-other" });
+    expect((await api.getTasks("all", undefined, undefined, "me")).map((t) => t.id)).toEqual(["unassigned"]);
+  });
+
+  it("delegates assigneeId='me' to native online when token lacks a decodable userId and hides tasks offline", async () => {
+    localStorage.setItem("nowen-token", "opaque-non-jwt-token");
+    const { api, native } = createApi();
+    const allTasks = [
+      task({ id: "mine", workspaceId: "ws-1", assigneeId: "user-me" }),
+      task({ id: "theirs", workspaceId: "ws-1", assigneeId: "user-other" }),
+    ];
+    native.getTasks.mockImplementation(async (_filter, _noteId, _projectId, assigneeId) => (
+      assigneeId === "me" ? [allTasks[0]] : allTasks
+    ));
+
+    installTaskOfflineApi(api, {
+      getServerUrl: () => "https://todo.test",
+      getWorkspaceId: () => "ws-1",
+      getScopeKey: () => "assignee-opaque-token",
+    });
+
+    // Prime full cache first, then request assigned-to-me
+    expect((await api.getTasks("all")).map((t) => t.id)).toEqual(["mine", "theirs"]);
+    expect((await api.getTasks("all", undefined, undefined, "me")).map((t) => t.id)).toEqual(["mine"]);
+    expect(native.getTasks).toHaveBeenLastCalledWith("all", undefined, undefined, "me");
+
+    // Cache must still hold all tasks when offline, while 'me' without userId returns empty safely
+    setOnline(false);
+    native.getTasks.mockRejectedValue(new TypeError("Failed to fetch"));
+    expect((await api.getTasks("all")).map((t) => t.id)).toEqual(["mine", "theirs"]);
+    expect(await api.getTasks("all", undefined, undefined, "me")).toEqual([]);
   });
 });

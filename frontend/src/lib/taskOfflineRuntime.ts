@@ -41,7 +41,7 @@ type State = {
 
 type Options = { getServerUrl: () => string; getWorkspaceId: () => string; getScopeKey?: () => string };
 type NativeApi = {
-  getTasks: (filter?: TaskFilter, noteId?: string, projectId?: string) => Promise<Task[]>;
+  getTasks: (filter?: TaskFilter, noteId?: string, projectId?: string, assigneeId?: string) => Promise<Task[]>;
   archiveTask?: (id: string, archived?: boolean) => Promise<{ success: boolean; affected: number }>;
   getTaskStats: () => Promise<TaskStats>;
   createTask: (data: Partial<Task>) => Promise<Task>;
@@ -142,14 +142,29 @@ function isOverdueTask(task: Task, todayKey: string, nowMs: number): boolean {
   return !!key && key < todayKey;
 }
 
-export function filterOfflineTasks(tasks: Task[], filter: TaskFilter = "all", noteId?: string, projectId?: string): Task[] {
+export function filterOfflineTasks(
+  tasks: Task[],
+  filter: TaskFilter = "all",
+  noteId?: string,
+  projectId?: string,
+  assigneeId?: string,
+  currentUserId?: string,
+): Task[] {
   const nowMs = Date.now();
   const start = localDate(new Date(nowMs));
   const end = plusDays(start, 6);
   const parentTitles = new Map(tasks.map((task) => [task.id,task.title]));
+  const resolvedMe = assigneeId === "me" ? (currentUserId ?? userId()) : null;
   return tasks.map((task) => ({...task,parentTitle:(task.parentId ? parentTitles.get(task.parentId) : null) || task.parentTitle || null})).filter((task) => {
     if (noteId && task.noteId !== noteId) return false;
     if (projectId && task.projectId !== projectId) return false;
+    if (assigneeId === "me") {
+      if (!resolvedMe || resolvedMe === "anonymous" || task.assigneeId !== resolvedMe) return false;
+    } else if (assigneeId === "unassigned") {
+      if (task.assigneeId) return false;
+    } else if (assigneeId) {
+      if (task.assigneeId !== assigneeId) return false;
+    }
     if (filter === "archived") return !!task.archivedAt;
     if (filter === "completed-today") return isTaskCompletedToday(task);
     if (filter !== "history" && task.archivedAt) return false;
@@ -582,23 +597,30 @@ export function installTaskOfflineApi(api: any, options: Options) {
     if (scope !== suffix()) throw new Error("账号、服务器或工作区已切换，请重新打开任务");
   };
   let taskReadGeneration = 0;
-  api.getTasks = async (filter?: TaskFilter, noteId?: string, projectId?: string) => {
+  api.getTasks = async (filter?: TaskFilter, noteId?: string, projectId?: string, assigneeId?: string) => {
     const scope = suffix();
     const generation = ++taskReadGeneration;
     if (online()) await flush();
     assertReadScope(scope);
+    const me = userId();
+    const needsRemoteAssigneeResolution = assigneeId === "me" && me === "anonymous";
     try {
+      if (needsRemoteAssigneeResolution) {
+        const remote = await native.getTasks(filter, noteId, projectId, assigneeId);
+        assertReadScope(scope);
+        return remote;
+      }
       const remote = await native.getTasks("history");
       assertReadScope(scope);
       const state = read();
       const tasks = applyTaskLifecycle(overlayTasks(remote, state.tasks, state.queue, options),state);
       if (generation === taskReadGeneration) write({ ...state, tasks });
-      return filterOfflineTasks(tasks, filter, noteId, projectId);
+      return filterOfflineTasks(tasks, filter, noteId, projectId, assigneeId, me);
     } catch (error) {
       if (scope !== suffix()) throw error;
       const state = read();
       if (!state.updatedAt && !state.tasks.length && !state.queue.length) throw error;
-      return filterOfflineTasks(applyTaskLifecycle(overlayTasks(state.tasks, state.tasks, state.queue, options),state), filter, noteId, projectId);
+      return filterOfflineTasks(applyTaskLifecycle(overlayTasks(state.tasks, state.tasks, state.queue, options),state), filter, noteId, projectId, assigneeId, me);
     }
   };
 
