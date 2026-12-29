@@ -1,5 +1,6 @@
 import { cleanupNoteDeletionFiles } from "./noteDeletion";
 import { closeAgreedAssetConflicts, normalizeIncomingAssetMetadata, prepareAssetBaseline, receiveAssetMetadata } from "./assetOrganization";
+import { resumeTransferTagRepair } from "../db/transferTagRepairMigration.js";
 import { touchDevice } from "./device";
 import type Database from "better-sqlite3";
 import {
@@ -438,6 +439,7 @@ export class SyncEngine {
       if (this.stopped) return this.getStatus();
       try { touchDevice(this.db, this.deviceId); } catch { /* 诊断时间戳更新失败不影响同步 */ }
       const states = refreshWorkspaceScopeStates(this.db,this.profileId,descriptors,this.userId);
+      resumeTransferTagRepair(this.db, this.profileId, this.userId);
       // Reconcile verified owner transfers before personal knowledge-tree baseline
       // or push: otherwise same IDs stranded in a revoked workspace can prevent
       // the entire personal scope from ever advancing.
