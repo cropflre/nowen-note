@@ -160,10 +160,28 @@ import { MoveTreeItem } from "./editorPane/MoveTreeItem";
 import { SyncIndicator } from "./editorPane/SyncIndicator";
 import { QueuedStatusWatcher } from "./editorPane/queuedStatus";
 
-// Keep the inactive document engine off the initial sync and list path.
-// Stable component identities preserve the editor when a Yjs room connects.
-const MarkdownEditor = React.lazy(() => import("@/components/MarkdownEditor"));
-const TiptapEditor = React.lazy(() => import("@/components/TiptapEditor"));
+// Keep the loader stable across Yjs connections. Download errors can retry
+// locally, while editor render errors still get the dirty-document recovery UI.
+function onDemandEditor<Props extends { note: { id: string } }>(
+  id: string,
+  labelKey: "note.format.markdown" | "note.format.richText",
+  download: () => Promise<{ default: React.ComponentType<Props> }>,
+) {
+  const load = async () => {
+    const { default: Editor } = await download();
+    function ProtectedEditor(props: Props) {
+      return <EditorErrorBoundary resetKey={props.note.id}><Editor {...props} /></EditorErrorBoundary>;
+    }
+    return { default: ProtectedEditor };
+  };
+  return function DeferredEditor(props: Props) {
+    const { t } = useTranslation();
+    return <LoadOnDemand<Props> id={id} name={t(labelKey)} load={load} {...props} />;
+  };
+}
+
+const MarkdownEditor = onDemandEditor("markdown-editor", "note.format.markdown", () => import("@/components/MarkdownEditor"));
+const TiptapEditor = onDemandEditor("tiptap-editor", "note.format.richText", () => import("@/components/TiptapEditor"));
 const loadWordDocumentEditor = () => import("@/components/WordDocumentEditor");
 const loadPptDocumentEditor = () => import("@/components/PptDocumentEditor");
 
@@ -3310,7 +3328,6 @@ const moveToTrash = useCallback(async () => {
           {/* ErrorBoundary �������ֱ༭�����бʼ�Ϊ key���������Զ����ã�
               �ײ㻹�ܴ� console �� [EditorErrorBoundary] ��־�� window.__lastDirtyDoc */}
           <EditorErrorBoundary resetKey={activeNote.id}>
-          <React.Suspense fallback={<div className="p-4 text-sm text-tx-secondary" role="status">{t("common.loading")}</div>}>
           {/* 文件夹同步的 PDF / DOCX 笔记默认直接显示原文件，并隐藏内部同步元数据。 */}
           {activeNote.contentFormat === "plaintext" ? (
             <PlainTextEditor key={`txt-${activeNote.id}`} ref={editorHandleRef} note={activeNote} onUpdate={handleUpdate} onLocalUpdate={handleLocalMirrorUpdate} onHeadingsChange={setHeadings} editable={editorEditable} />
@@ -3428,7 +3445,6 @@ const moveToTrash = useCallback(async () => {
               </PluginRichTextGate>
             </PhaseAPerfProfiler>
           )}
-          </React.Suspense>
           </EditorErrorBoundary>
           {!collabYDoc && <EditingLockBanner users={presenceUsers} />}
           <NoteReadingPositionBridge
