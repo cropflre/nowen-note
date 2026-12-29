@@ -138,18 +138,21 @@ export default function DiagnosticsPanel({ isAdmin, onOpenSync }: { isAdmin: boo
 
   const saveReport = async () => {
     const filename = `nowen-diagnostics-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.json`;
+    let isAndroidSaveError = (_error: unknown): _error is Error => false;
     try {
-      if (snapshot?.runtime === "mobile") {
-        // WebView 不支持 <a download>，直接写入系统「文档」目录。
-        const { Directory, Encoding, Filesystem } = await import("@capacitor/filesystem");
-        await Filesystem.writeFile({ path: filename, data: report!, directory: Directory.Documents, encoding: Encoding.UTF8 });
-      } else {
-        const { saveAs } = await import("file-saver");
-        saveAs(new Blob([report!], { type: "application/json;charset=utf-8" }), filename);
-      }
-      toast.success(t("diagnostics.report.saved", { name: filename }));
-    } catch {
-      toast.error(t("diagnostics.report.saveFailed"));
+      const [{ saveGeneratedFile }, { AndroidSaveError, canUseAndroidFiles }] = await Promise.all([
+        import("@/lib/generatedFileDownload"),
+        import("@/lib/androidFileActions"),
+      ]);
+      isAndroidSaveError = (error: unknown): error is Error => error instanceof AndroidSaveError;
+      const saved = await saveGeneratedFile(
+        new Blob([report!], { type: "application/json;charset=utf-8" }),
+        filename,
+      );
+      if (saved === "canceled") return;
+      if (!canUseAndroidFiles()) toast.success(t("diagnostics.report.saved", { name: filename }));
+    } catch (error) {
+      toast.error(isAndroidSaveError(error) ? error.message : t("diagnostics.report.saveFailed"));
     }
   };
 

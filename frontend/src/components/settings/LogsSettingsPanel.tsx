@@ -29,7 +29,7 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { MOTION_DURATION, MOTION_EASE, popoverMotion } from "@/lib/motion";
-import { isAndroidNativeRuntime, isMobileLocalMode } from "@/lib/mobileLocalMode";
+import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { getClientBreadcrumbs } from "@/lib/clientBreadcrumbs";
 import {
   clearClientErrorLogs,
@@ -121,31 +121,17 @@ async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
-async function saveJsonFile(filename: string, content: string): Promise<void> {
-  if (isAndroidNativeRuntime()) {
-    const { Directory, Encoding, Filesystem } = await import("@capacitor/filesystem");
-    await Filesystem.writeFile({
-      path: filename,
-      data: content,
-      directory: Directory.Documents,
-      encoding: Encoding.UTF8,
-    });
-    return;
-  }
-  try {
-    const { saveAs } = await import("file-saver");
-    saveAs(new Blob([content], { type: "application/json;charset=utf-8" }), filename);
-  } catch {
-    const blob = new Blob([content], { type: "application/json;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  }
+async function saveJsonFile(filename: string, content: string): Promise<"saved" | "saved-android" | "canceled"> {
+  const [{ saveGeneratedFile }, { canUseAndroidFiles }] = await Promise.all([
+    import("@/lib/generatedFileDownload"),
+    import("@/lib/androidFileActions"),
+  ]);
+  const result = await saveGeneratedFile(
+    new Blob([content], { type: "application/json;charset=utf-8" }),
+    filename,
+  );
+  if (result === "canceled") return "canceled";
+  return canUseAndroidFiles() ? "saved-android" : "saved";
 }
 
 function LevelPill({ level, label }: { level: string; label: string }) {
@@ -611,8 +597,8 @@ export default function LogsSettingsPanel({ isAdmin }: LogsSettingsPanelProps) {
       };
 
       const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-      await saveJsonFile(`nowen-logs-${stamp}.json`, JSON.stringify(bundle, null, 2));
-      toast.success(t("logs.feedback.exportSuccess"));
+      const saved = await saveJsonFile(`nowen-logs-${stamp}.json`, JSON.stringify(bundle, null, 2));
+      if (saved === "saved") toast.success(t("logs.feedback.exportSuccess"));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error(t("logs.feedback.exportFailed", { message: msg }));
