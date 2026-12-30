@@ -2,14 +2,17 @@ import type { api } from "@/lib/api";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import SystemFullDataTransferBridge from "../SystemFullDataTransferBridge";
 import DataManager, { DataFileSection } from "../DataManager";
 import { consumeMobileBack, registerMobileBackHandler } from "@/lib/mobileBackNavigation";
 import zh from "@/i18n/locales/zh-CN.json";
 import en from "@/i18n/locales/en.json";
-const mocks = vi.hoisted(() => ({ me: vi.fn(), download: vi.fn(), dryRun: vi.fn(), import: vi.fn(), export: vi.fn(), backupStatus: vi.fn(), deviceOnly: false,
+const mocks = vi.hoisted(() => ({ me: vi.fn(), cleanup: vi.fn(), confirm: vi.fn(), download: vi.fn(), dryRun: vi.fn(), import: vi.fn(), export: vi.fn(), backupStatus: vi.fn(), deviceOnly: false,
   getStorageConfig: vi.fn(), putStorageConfig: vi.fn(), getInfo: vi.fn(), getStorageStatus: vi.fn(), language: "zh-CN",
   workspace: vi.fn(), actions: { refreshNotes: vi.fn(), refreshNotebooks: vi.fn(), setNotebooks: vi.fn(), setSelectedNotebook: vi.fn(), setActiveNote: vi.fn(), setViewMode: vi.fn(), setMobileView: vi.fn() },
 }));
+vi.mock("@/i18n", () => ({ default: { t: (key: string) => translate(key) } }));
+vi.mock("@/components/ui/confirm", () => ({ confirm: mocks.confirm, prompt: vi.fn() }));
 vi.mock("@/lib/mobileLocalMode", () => ({ isMobileLocalMode: () => mocks.deviceOnly }));
 // MigrationHub 的加载副作用依赖 t；与 react-i18next 一样保持 t 引用稳定，避免测试中反复重载。
 const translate = (key: string, params?: Record<string, unknown> | string) => {
@@ -20,7 +23,7 @@ const translate = (key: string, params?: Record<string, unknown> | string) => {
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: translate }) }));
 vi.mock("@/store/AppContext", () => ({ useApp: () => ({ state: { notebooks: [] } }), useAppActions: () => mocks.actions }));
 vi.mock("@/lib/api", () => ({ getBaseUrl: () => "/api", getServerUrl: () => "", getCurrentWorkspace: () => "other-global-space", setCurrentWorkspace: mocks.workspace, withSudo: async (run: (token: string) => Promise<unknown>) => ({ result: await run("sudo"), sudoToken: "sudo" }), api: {
-  dataFile: { getInfo: mocks.getInfo },
+  dataFile: { getInfo: mocks.getInfo, cleanupOrphans: mocks.cleanup },
   attachmentsAdmin: {
     getStorageConfig: mocks.getStorageConfig, putStorageConfig: mocks.putStorageConfig,
     getStorageStatus: mocks.getStorageStatus,
@@ -70,6 +73,51 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 const mount = async () => { await act(async () => root.render(<DataManager />)); };
 const click = async (text: string) => { const button = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim() === text)!; await act(async () => button.click()); };
 describe("数据管理首页和迁移范围", () => {
+  const openMaintenance = async () => {
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    await act(async () => root.render(<DataFileSection />));
+    const toggle = Array.from(host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]"))
+      .find(button => button.textContent?.includes(zh.dataManager.dataFile.title))!;
+    await act(async () => toggle.click());
+  };
+
+  it("完整备份面板替换旧版 .data 导入导出时保留全部维护按钮", async () => {
+    await openMaintenance();
+    await act(async () => root.render(<><DataFileSection /><SystemFullDataTransferBridge /></>));
+    expect(host.textContent).toContain(zh.systemTransferUi.download);
+    expect(host.querySelector('input[accept*=".sqlite"]')?.closest('[style*="display: none"]')).toBeTruthy();
+    const { healthCheckButton, scanOrphansButton, cleanupOrphansButton, vacuumButton } = zh.dataManager.dataFile;
+    for (const label of [healthCheckButton, scanOrphansButton, cleanupOrphansButton, vacuumButton]) {
+      const button = Array.from(host.querySelectorAll("button")).find(el => el.textContent?.trim() === label);
+      expect(button?.closest('[style*="display: none"], [hidden]'), label).toBeNull();
+    }
+    expect(mocks.cleanup).not.toHaveBeenCalled();
+    await act(async () => root.render(<DataFileSection />));
+    expect(host.querySelector('input[accept*=".sqlite"]')?.closest('[style*="display: none"]')).toBeNull();
+  });
+
+  it("DCC-007: 孤儿附件清理先预演，取消或统计变化时不删除", async () => {
+    await openMaintenance();
+    const preview = { dryRun: true, totalRemovedItems: 2, totalFreedBytes: 512 };
+    mocks.cleanup.mockResolvedValue(preview);
+    mocks.confirm.mockResolvedValueOnce(false).mockResolvedValue(true);
+    await click(zh.dataManager.dataFile.cleanupOrphansButton);
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true, confirmText: "确认清理 2 项" }));
+    expect(mocks.cleanup.mock.calls).toEqual([[{ dryRun: true }]]);
+
+    mocks.cleanup.mockResolvedValueOnce(preview).mockResolvedValueOnce({ ...preview, totalRemovedItems: 3 });
+    await click(zh.dataManager.dataFile.cleanupOrphansButton);
+    expect(mocks.cleanup.mock.calls).toEqual(Array(3).fill([{ dryRun: true }]));
+    await click(zh.dataManager.dataFile.cleanupOrphansButton);
+    expect(mocks.cleanup.mock.calls.slice(3)).toEqual([[{ dryRun: true }], [{ dryRun: true }], [{ dryRun: false }]]);
+
+    mocks.cleanup.mockResolvedValueOnce({ dryRun: true, totalRemovedItems: 0 });
+    await click(zh.dataManager.dataFile.cleanupOrphansButton);
+    expect(host.textContent).toContain(zh.fileExplorer.storage.nothing);
+    expect(mocks.confirm).toHaveBeenCalledTimes(3);
+    expect(mocks.cleanup.mock.calls.slice(6)).toEqual([[{ dryRun: true }]]);
+  });
+
   it("localizes advanced attachment storage, usage counts, and expanded controls", async () => {
     mocks.language = "en";
     mocks.getStorageStatus.mockResolvedValue({ storage: { driver: "local" }, db: { rows: 0, bytes: 0 }, local: { files: 0, bytes: 0, dir: "/data" } });

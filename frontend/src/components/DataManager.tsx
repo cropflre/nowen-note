@@ -18,6 +18,7 @@ import { api, withSudo, getCurrentWorkspace, setCurrentWorkspace } from "@/lib/a
 import { emitKnowledgeTreeRefresh } from "@/lib/workspaceRefreshBridge";
 import { toast } from "@/lib/toast";
 import { AndroidSaveError } from "@/lib/androidFileActions";
+import { sameCleanupPreview, summarizeCleanup } from "@/lib/filePageViews";
 import { formatAppDateTime } from "@/lib/dateTime";
 import { storeAuthTokens } from "@/lib/authSession";
 import { scheduleObjectUrlRevocation } from "@/lib/reliableExportDownloadBridge";
@@ -2411,9 +2412,7 @@ export function DataFileSection() {
   const [isVacuuming, setIsVacuuming] = useState(false);
   const [maintenanceMsg, setMaintenanceMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  // 扫描孤儿（仅管理员，"只看不删"的预览版）
-  // —— 与 cleanupOrphans 不同：cleanupOrphans 是直接清理，scan 只返回数量+字节，
-  //    用来在删除前显示"将释放 X MB"，避免一冲动一键清空。
+  // 管理员只读扫描，与清理前包含磁盘残留的预演分开。
   const [isScanningOrphans, setIsScanningOrphans] = useState(false);
 
   // 阶段 C：附件健康检查（裂图/404 定位）。
@@ -2665,11 +2664,38 @@ export function DataFileSection() {
   };
 
   /** 清理孤儿附件（所有登录用户均可；管理员会顺带做磁盘全量扫描） */
-  const handleCleanupOrphans = async () => {
+  const handleCleanupOrphans = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    const button = event.currentTarget;
     setIsCleaningOrphans(true);
     setMaintenanceMsg(null);
     try {
-      const res = await api.dataFile.cleanupOrphans();
+      const preview = summarizeCleanup(await api.dataFile.cleanupOrphans({ dryRun: true }));
+      if (!button.isConnected) return;
+      if (!preview.count) {
+        setMaintenanceMsg({ type: "ok", text: t("fileExplorer.storage.nothing") });
+        return;
+      }
+      const confirmed = await confirmDialog({
+        title: t("dataManager.dataFile.cleanupOrphansButton"),
+        description: [
+          t(isAdmin ? "fileExplorer.storage.scopeAdmin" : "fileExplorer.storage.scopeUser"),
+          t("fileExplorer.storage.rules", { hours: preview.graceHours }),
+          t("fileExplorer.storage.total", { count: preview.count, size: fmtBytes(preview.bytes) }),
+        ].join("\n"),
+        confirmText: t("fileExplorer.storage.confirm", { count: preview.count }),
+        danger: true,
+      });
+      if (!confirmed || !button.isConnected) return;
+      const fresh = summarizeCleanup(await api.dataFile.cleanupOrphans({ dryRun: true }));
+      if (!button.isConnected) return;
+      if (!sameCleanupPreview(preview, fresh)) {
+        setMaintenanceMsg({
+          type: "err",
+          text: t("fileExplorer.storage.changed") + " " + t("fileExplorer.storage.total", { count: fresh.count, size: fmtBytes(fresh.bytes) }),
+        });
+        return;
+      }
+      const res = await api.dataFile.cleanupOrphans({ dryRun: false });
       setMaintenanceMsg({
         type: "ok",
         text: t("dataManager.dataFile.cleanupOrphansSuccess", {
@@ -3487,8 +3513,8 @@ export function DataFileSection() {
 
               <button
                 onClick={handleCleanupOrphans}
-                disabled={isCheckingHealth || isCleaningOrphans || isVacuuming || isScanningOrphans}
-                className={`flex items-center justify-center py-2 px-3 rounded-xl font-medium text-xs transition-all active:scale-95 ${isCheckingHealth || isCleaningOrphans || isVacuuming || isScanningOrphans
+                disabled={isRepairingAttachment || isCheckingHealth || isCleaningOrphans || isVacuuming || isScanningOrphans}
+                className={`flex items-center justify-center py-2 px-3 rounded-xl font-medium text-xs transition-all active:scale-95 ${isRepairingAttachment || isCheckingHealth || isCleaningOrphans || isVacuuming || isScanningOrphans
                   ? "bg-app-hover text-tx-tertiary cursor-not-allowed"
                   : "bg-rose-600 hover:bg-rose-700 text-white shadow-xs"
                   }`}
@@ -3640,7 +3666,7 @@ export function DataFileSection() {
 
           {/* .data 导出 / 导入 */}
           {isAdmin ? (
-            <div className="grid grid-cols-1 gap-3 pt-3 border-t border-app-border/60 sm:grid-cols-2">
+            <div data-nowen-legacy-data-transfer="true" className="grid grid-cols-1 gap-3 pt-3 border-t border-app-border/60 sm:grid-cols-2">
               <div className="space-y-2 rounded-xl border border-app-border/70 bg-app-elevated p-3">
                 <div className="flex items-center gap-1.5">
                   <FolderDown size={14} className="text-indigo-500" />

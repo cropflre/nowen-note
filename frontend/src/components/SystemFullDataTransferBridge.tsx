@@ -111,77 +111,38 @@ async function downloadBackup(
   return { filename: downloadName, size: blob.size, completed: true };
 }
 
-function findLegacyTransferSections(): {
-  host: HTMLElement;
-  exportSection: HTMLElement;
-  importSection: HTMLElement;
-} | null {
-  const existing = document.querySelector<HTMLElement>(`[${HOST_ATTR}]`);
-  if (existing?.isConnected) {
-    const exportSection = existing.dataset.exportSectionId
-      ? document.getElementById(existing.dataset.exportSectionId)
-      : null;
-    const importSection = existing.dataset.importSectionId
-      ? document.getElementById(existing.dataset.importSectionId)
-      : null;
-    if (exportSection && importSection) return { host: existing, exportSection, importSection };
-  }
-
-  const input = document.querySelector<HTMLInputElement>(
-    'input[type="file"][accept*=".data"][accept*=".sqlite"]',
-  );
-  if (!input) return null;
-
-  const importSection = input.closest<HTMLElement>(".pt-3.border-t");
-  const exportSection = importSection?.previousElementSibling instanceof HTMLElement
-    ? importSection.previousElementSibling
-    : null;
-  const parent = importSection?.parentElement;
-  if (!importSection || !exportSection || !parent) return null;
-
-  if (!exportSection.id) exportSection.id = `nowen-legacy-data-export-${Date.now()}`;
-  if (!importSection.id) importSection.id = `nowen-legacy-data-import-${Date.now()}`;
-
-  exportSection.dataset.nowenOriginalDisplay = exportSection.style.display;
-  importSection.dataset.nowenOriginalDisplay = importSection.style.display;
-  exportSection.style.display = "none";
-  importSection.style.display = "none";
+// 旧版导入和导出共用一个容器，相邻区块是附件维护工具，不能按位置推断。
+function bindLegacyTransfer() {
+  const section = document.querySelector<HTMLElement>("[data-nowen-legacy-data-transfer]");
+  if (!section) return null;
 
   const host = document.createElement("div");
   host.setAttribute(HOST_ATTR, "true");
-  host.dataset.exportSectionId = exportSection.id;
-  host.dataset.importSectionId = importSection.id;
-  parent.insertBefore(host, exportSection);
-  return { host, exportSection, importSection };
-}
-
-function restoreLegacySections(binding: ReturnType<typeof findLegacyTransferSections>): void {
-  if (!binding) return;
-  if (binding.exportSection.isConnected) {
-    binding.exportSection.style.display = binding.exportSection.dataset.nowenOriginalDisplay || "";
-    delete binding.exportSection.dataset.nowenOriginalDisplay;
-  }
-  if (binding.importSection.isConnected) {
-    binding.importSection.style.display = binding.importSection.dataset.nowenOriginalDisplay || "";
-    delete binding.importSection.dataset.nowenOriginalDisplay;
-  }
-  removeOwnedPortalHostSafely(binding.host);
+  const originalDisplay = section.style.display;
+  section.style.display = "none";
+  section.before(host);
+  return {
+    host,
+    section,
+    restore() {
+      section.style.display = originalDisplay;
+      removeOwnedPortalHostSafely(host);
+    },
+  };
 }
 
 function useTransferHost(): HTMLElement | null {
   const [host, setHost] = useState<HTMLElement | null>(null);
-  const bindingRef = useRef<ReturnType<typeof findLegacyTransferSections>>(null);
+  const bindingRef = useRef<ReturnType<typeof bindLegacyTransfer>>(null);
 
   useEffect(() => {
     let frame = 0;
     const scan = () => {
       frame = 0;
-      if (bindingRef.current?.host.isConnected) {
-        bindingRef.current.exportSection.style.display = "none";
-        bindingRef.current.importSection.style.display = "none";
-        return;
-      }
-      bindingRef.current = findLegacyTransferSections();
+      const current = bindingRef.current;
+      if (current?.host.isConnected && current.section.isConnected) return;
+      current?.restore();
+      bindingRef.current = bindLegacyTransfer();
       setHost(bindingRef.current?.host || null);
     };
     const schedule = () => {
@@ -195,7 +156,7 @@ function useTransferHost(): HTMLElement | null {
     return () => {
       observer.disconnect();
       if (frame) window.cancelAnimationFrame(frame);
-      restoreLegacySections(bindingRef.current);
+      bindingRef.current?.restore();
       bindingRef.current = null;
     };
   }, []);
