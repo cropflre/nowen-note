@@ -19,7 +19,12 @@ let app: Hono;
 const exists = (id: string) => Boolean(db.prepare("SELECT 1 FROM attachments WHERE id = ?").get(id));
 
 async function cleanup(query = "") {
-  const response = await app.request(`/api/data-file/cleanup-orphans?graceHours=0${query}`, { method: "POST", headers });
+  const url = "/api/data-file/cleanup-orphans?graceHours=0";
+  const preview = await app.request(url + "&dryRun=1", { method: "POST", headers });
+  assert.equal(preview.status, 200);
+  const plan = await preview.json() as { revision: string; contentOrphansRemoved: number };
+  if (query === "&dryRun=1") return plan.contentOrphansRemoved;
+  const response = await app.request(url + query, { method: "POST", headers, body: JSON.stringify({ revision: plan.revision }) });
   const body = await response.json() as { contentOrphansRemoved: number };
   assert.equal(response.status, 200, JSON.stringify(body));
   return body.contentOrphansRemoved;

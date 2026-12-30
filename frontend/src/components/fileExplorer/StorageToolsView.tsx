@@ -71,7 +71,8 @@ export default function StorageToolsView({ refreshKey, isCurrent, onCleaned, onG
   }, [loadStats, runScan]);
 
   const confirmCleanup = async () => {
-    if (scan.status !== "ready" || !scan.preview.count || cleaning.current) return;
+    if (scan.status !== "ready" || !scan.preview.count || !scan.preview.revision || cleaning.current) return;
+    setLastResult(null);
     const confirmed = scan.preview;
     cleaning.current = true;
     scanRequest.current++;
@@ -83,7 +84,7 @@ export default function StorageToolsView({ refreshKey, isCurrent, onCleaned, onG
         setScan({ status: "ready", preview: fresh, changed: true });
         return;
       }
-      const result = summarizeCleanup(await api.dataFile.cleanupOrphans({ dryRun: false }));
+      const result = summarizeCleanup(await api.dataFile.cleanupOrphans({ dryRun: false, revision: confirmed.revision }));
       if (!isCurrent()) return;
       setLastResult(result);
       toast.success(t("fileExplorer.storage.done", { count: result.count, size: humanFileSize(result.bytes) }));
@@ -92,7 +93,8 @@ export default function StorageToolsView({ refreshKey, isCurrent, onCleaned, onG
     } catch (failure: unknown) {
       if (!isCurrent()) return;
       toast.error(failure instanceof Error && failure.message ? failure.message : t("fileExplorer.storage.scanFailed"));
-      setScan({ status: "ready", preview: confirmed });
+      loadStats();
+      setScan({ status: "error", error: failure instanceof Error ? failure.message : "" });
     } finally {
       cleaning.current = false;
     }
@@ -148,7 +150,8 @@ export default function StorageToolsView({ refreshKey, isCurrent, onCleaned, onG
           </dl>
           <p className="text-sm font-medium">{preview.count ? t("fileExplorer.storage.total", { count: preview.count, size: humanFileSize(preview.bytes) }) : t("fileExplorer.storage.nothing")}</p>
           <p className="text-xs leading-5 text-tx-tertiary">{t("fileExplorer.storage.rules", { hours: preview.graceHours })}</p>
-          {preview.count > 0 && <button type="button" disabled={scan.status === "cleaning"} onClick={() => void confirmCleanup()}
+          {preview.count > 0 && !preview.revision && <p role="alert" className="text-xs text-red-500">{t("dataManager.dataFile.upgradeForCleanup")}</p>}
+          {preview.count > 0 && preview.revision && <button type="button" disabled={scan.status === "cleaning"} onClick={() => void confirmCleanup()}
             className="flex min-h-9 items-center gap-1.5 rounded-lg border border-red-500/40 px-3 text-sm text-red-600 hover:bg-red-500/10 disabled:opacity-40">
             {scan.status === "cleaning" ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
             {scan.status === "cleaning" ? t("fileExplorer.storage.cleaning") : t("fileExplorer.storage.confirm", { count: preview.count })}

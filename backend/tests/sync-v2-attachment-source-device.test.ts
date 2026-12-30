@@ -118,12 +118,13 @@ async function syncWith(server: FakeServer): Promise<void> {
   assert.equal(status.lastError, null);
 }
 
-async function cleanup(dryRun = false) {
+async function cleanup(dryRun = false): Promise<{ contentOrphansRemoved: number; revision: string }> {
+  const revision = dryRun ? undefined : (await cleanup(true)).revision;
   const response = await app.request(`http://localhost/api/data-file/cleanup-orphans?graceHours=0${dryRun ? "&dryRun=1" : ""}`, {
-    method: "POST", headers: { "X-User-Id": USER },
+    method: "POST", headers: { "X-User-Id": USER }, body: JSON.stringify({ revision }),
   });
   assert.equal(response.status, 200);
-  return await response.json() as { contentOrphansRemoved: number };
+  return await response.json() as { contentOrphansRemoved: number; revision: string };
 }
 
 const source = (id: string) => (db.prepare("SELECT uploadSource FROM attachments WHERE id=?").get(id) as
@@ -175,6 +176,11 @@ for (const mode of ["snapshot", "incremental"] as const) {
     assert.equal(source(manual), "file_manager");
     assert.equal(source(inline), null);
 
+    assert.equal((await cleanup(true)).contentOrphansRemoved, 0, "只收到元数据时不清理");
+    sync.runWithOutboxSuppressed(() => sync.runChangeFeedSuppressed(db, () => {
+      db.prepare("UPDATE attachments SET path=id||'.bin'").run();
+      db.prepare("UPDATE attachment_sync_state SET remoteOnly=0,status='synced',remoteConfirmed=1").run();
+    }));
     const preview = await cleanup(true);
     const removed = await cleanup();
     assert.deepEqual([exists(manual), exists(unknown), exists(inline)], [true, true, false]);

@@ -226,7 +226,7 @@ test("Live Photo 自动关联同笔记 UUID，动态原件可下载，缺失伴�
   assert.equal(limitedInfo.hasMotionOriginal, true); assert.equal(limitedInfo.canDownloadOriginal, false); assert.equal(limitedInfo.accessUrls, undefined);
   assert.equal((await app.request(query(limitedUrl, { variant: "motion-original", download: "1" }))).status, 403);
   schema.getDb().prepare("UPDATE notes SET content = ? WHERE id = ?").run(`/api/attachments/${still.id}`, "photo-note");
-  assert.ok(!core.scanOrphanAttachments(0).contentOrphans.some((row) => row.id === companion.id));
+  assert.ok(!(await core.scanOrphanAttachments(0)).contentOrphans.some((row) => row.id === companion.id));
   const backup = path.join(tmp, "snapshot.db"); await schema.getDb().backup(backup);
   const restored = new Database(backup, { readonly: true });
   assert.equal((restored.prepare("SELECT variantAttachmentId FROM attachment_media_variants WHERE sourceAttachmentId = ? AND kind = 'original-motion'").get(still.id) as { variantAttachmentId: string }).variantAttachmentId, companion.id); restored.close();

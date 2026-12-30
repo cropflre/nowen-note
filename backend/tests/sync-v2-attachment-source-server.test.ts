@@ -138,9 +138,13 @@ test("DCC-007: the server's orphan cleanup keeps manual uploads and files whose 
   await pushOk(OWNER, "personal", legacy, personalNote, {});
   await pushOk(OWNER, "personal", inline, personalNote, { uploadSource: null });
 
+  // 未传完二进制时不能清理。模拟服务器收到文件后再验证上传来源保护。
+  const waiting = await json("/api/data-file/cleanup-orphans?dryRun=1&graceHours=0", OWNER, {});
+  assert.equal(waiting.body.totalRemovedItems, 0);
+  db.prepare("UPDATE attachments SET path=id||'.bin' WHERE path=''").run();
   const preview = await json("/api/data-file/cleanup-orphans?dryRun=1&graceHours=0", OWNER, {});
   assert.equal(preview.status, 200);
-  const cleanup = await json("/api/data-file/cleanup-orphans?graceHours=0", OWNER, {});
+  const cleanup = await json("/api/data-file/cleanup-orphans?graceHours=0", OWNER, { revision: preview.body.revision });
   assert.equal(cleanup.status, 200);
   assert.equal(exists(manual), true, "手动上传的文件保留");
   assert.equal(exists(legacy), true, "来源未知的文件不自动清理");
@@ -161,7 +165,10 @@ test("DCC-007: the admin attachment cleanup keeps manual uploads and files of un
   await pushOk(OWNER, "personal", inline, personalNote, { uploadSource: null });
 
   assert.equal((await json("/api/attachments/_orphans/clean", OWNER, { dryRun: false, graceHours: 0 })).status, 403);
-  const cleaned = await json("/api/attachments/_orphans/clean", ADMIN, { dryRun: false, graceHours: 0, kinds: ["contentOrphans"] });
+  db.prepare("UPDATE attachments SET path=id||'.bin' WHERE path=''").run();
+  const scope = { graceHours: 0, kinds: ["contentOrphans"] };
+  const preview = await json("/api/attachments/_orphans/clean", ADMIN, scope);
+  const cleaned = await json("/api/attachments/_orphans/clean", ADMIN, { ...scope, dryRun: false, revision: preview.body.revision });
   assert.equal(cleaned.status, 200);
   assert.deepEqual([exists(manual), exists(legacy), exists(inline)], [true, true, false]);
 });
@@ -205,7 +212,9 @@ test("DCC-007: a malformed upload source is kept as unknown instead of being tre
   for (const uploadSource of [42, { kind: "file_manager" }, "", "x".repeat(65), ["file_manager"]]) {
     const id = randomUUID();
     await pushOk(OWNER, "personal", id, personalNote, { uploadSource });
-    await json("/api/data-file/cleanup-orphans?graceHours=0", OWNER, {});
+    db.prepare("UPDATE attachments SET path=id||'.bin' WHERE id=?").run(id);
+    const preview = await json("/api/data-file/cleanup-orphans?dryRun=1&graceHours=0", OWNER, {});
+    assert.equal((await json("/api/data-file/cleanup-orphans?graceHours=0", OWNER, { revision: preview.body.revision })).status, 200);
     assert.equal(exists(id), true, JSON.stringify(uploadSource));
     assert.notEqual(source(id), "file_manager");
   }

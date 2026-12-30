@@ -43,8 +43,9 @@ import { retainAttachmentInTrash } from "../services/attachment-trash";
  *     记录了 noteId + userId，后续需要审计哪位用户上传的附件也可追溯。
  */
 import { Hono } from "hono";
-import { attachmentDeletionRisk, attachmentsKeptFromCleanup } from "../services/attachment-deletion-safety";
-import { mindmapsByAttachment } from "../services/mindmapAttachments";
+import { attachmentDeletionRisk } from "../services/attachment-deletion-safety";
+import { scanOrphanAttachments, scanAttachmentHealth, cleanupRequest, maintenanceError } from "../services/attachment-maintenance";
+export { scanOrphanAttachments, scanAttachmentHealth };
 import {
   resolveFileAttachmentAccess,
   type FileAttachmentAccessRow,
@@ -56,7 +57,6 @@ import { v4 as uuid } from "uuid";
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { taskAttachmentsRepository } from "../repositories";
 import { yFollowStoredContent } from "../services/yjs";
 import { attachmentQueryService } from "../queries";
 import { resolveEffectiveNoteCapabilities } from "../services/share-capabilities";
@@ -66,7 +66,6 @@ import { verifySudoFromRequest } from "../lib/auth-security";
 import { createUserAttachmentAccessUrls } from "../lib/attachment-signed-url";
 import { imageAttachmentUrl } from "../lib/attachment-image-url";
 import { extractAttachmentIdsFromContent, syncReferences } from "../lib/attachmentRefs";
-import { isAutoCleanupProtectedSource } from "../lib/attachmentUploadSource";
 import {
   checkAttachmentObjectExists,
   deleteObjectStorageConfig,
@@ -1269,388 +1268,6 @@ export function extractInlineBase64Images(
 //   仅管理员可访问。
 // ============================================================================
 
-interface OrphanScanResult {
-  /** 磁盘存在但 DB 无对应行的文件 */
-  dbOrphans: { filename: string; bytes: number }[];
-  /** DB 有行但 notes.content 不再引用 */
-  contentOrphans: { id: string; filename: string; bytes: number; noteId: string; createdAt: string }[];
-  /** 总可回收字节数（dbOrphans + contentOrphans） */
-  reclaimableBytes: number;
-  /** 磁盘附件目录总占用 */
-  totalAttachmentBytes: number;
-  /** 扫描使用的内容孤儿宽限期小时数（早于该窗口的才参与） */
-  graceHours: number;
-}
-
-/**
- * 递归扫描 ATTACHMENTS_DIR，返回所有物理文件的相对路径列表。
- * 兼容两种存储格式：
- *   - 旧平铺：<uuid>.<ext>
- *   - 新月归档：YYYY/MM/<uuid>.<ext>
- * 跳过隐藏目录（如 .thumbs/）。
- */
-function listDiskFilesRecursive(): string[] {
-  const results: string[] = [];
-  function walk(dir: string, relPrefix: string) {
-    let entries: string[];
-    try {
-      entries = fs.readdirSync(dir);
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (entry.startsWith(".")) continue;
-      const abs = path.join(dir, entry);
-      const rel = relPrefix ? `${relPrefix}/${entry}` : entry;
-      try {
-        const stat = fs.statSync(abs);
-        if (stat.isFile()) {
-          results.push(rel);
-        } else if (stat.isDirectory()) {
-          walk(abs, rel);
-        }
-      } catch {
-        /* skip */
-      }
-    }
-  }
-  walk(ATTACHMENTS_DIR, "");
-  return results;
-}
-
-/**
- * 扫描孤儿附件。
- *
- * @param graceHours 内容孤儿的宽限期：createdAt 距今不足该小时数的附件不参与
- *                   （避免误杀"刚上传还没保存到 content"的窗口期附件）
- */
-export function scanOrphanAttachments(graceHours = 24): OrphanScanResult {
-  ensureAttachmentsDir();
-  const db = getDb();
-
-  // 1) 物理目录全部文件（递归扫描 YYYY/MM 子目录）
-  const diskFiles = listDiskFilesRecursive();
-
-  let totalAttachmentBytes = 0;
-  const fileSizes = new Map<string, number>();
-  for (const f of diskFiles) {
-    try {
-      const sz = fs.statSync(path.join(ATTACHMENTS_DIR, f)).size;
-      fileSizes.set(f, sz);
-      totalAttachmentBytes += sz;
-    } catch {
-      /* 单个 stat 失败忽略 */
-    }
-  }
-
-  // 2) DB 中所有附件
-  const dbRows = db
-    .prepare("SELECT id, noteId, path, size, createdAt, trashedAt, uploadSource FROM attachments")
-    .all() as { id: string; noteId: string; path: string; size: number; createdAt: string; trashedAt: string | null; uploadSource: string | null }[];
-  const templatePaths = db
-    .prepare("SELECT path FROM note_template_attachments")
-    .all() as Array<{ path: string }>;
-  const dbFilenames = new Set([
-    ...dbRows.map((r) => r.path),
-    ...templatePaths.map((r) => r.path),
-    ...pendingNoteDeletionAttachments(db).map((r)=>r.path),
-    ...(db.prepare("SELECT attachments FROM sync_note_deletion_cleanup").all() as {attachments:string}[]).flatMap(row=>(JSON.parse(row.attachments) as {path:string}[]).map(a=>a.path)),
-  ]);
-
-  // 3) DB 孤儿：磁盘有 + DB 无
-  const dbOrphans: { filename: string; bytes: number }[] = [];
-  for (const f of diskFiles) {
-    if (!dbFilenames.has(f)) {
-      dbOrphans.push({ filename: f, bytes: fileSizes.get(f) ?? 0 });
-    }
-  }
-
-  // 4) 内容孤儿：DB 有行，但所属 note 的 content 不再含 `/api/attachments/<id>`
-  //   - 我们一次性把所有 notes 的 content 拼起来做 indexOf 检查（避免 N+1）。
-  //   - 内容字段可能很大，但只取 content（已知是 TEXT）。一次扫描 OK。
-  const allContents = db.prepare("SELECT id, content FROM notes").all() as { id: string; content: string | null }[];
-  // 也要把 task_attachments 等其他可能引用 attachment id 的源头一并考虑——
-  // task-attachments 是独立目录与表，不在这里；脑图和流程图节点的附件见下方 usedByMaps。
-  const sources: string[] = [];
-  for (const n of allContents) {
-    if (n.content) sources.push(n.content);
-  }
-  const haystack = sources.join("\n");
-  const usedByMaps = mindmapsByAttachment(db);
-
-  const cutoff = Date.now() - graceHours * 3600 * 1000;
-  const unreferenced: OrphanScanResult["contentOrphans"] = [];
-  for (const r of dbRows) {
-    if (r.trashedAt) continue;
-    // 与「清理未引用文件」同一口径：手动上传和来源未知的文件只能由用户显式删除
-    if (isAutoCleanupProtectedSource(r.uploadSource)) continue;
-    // 仅扫描宽限期之外的附件
-    const created = new Date(r.createdAt).getTime();
-    if (Number.isFinite(created) && created > cutoff) continue;
-    // 引用判定只找附件编号：旧版手机写进正文的是本机路径，不含 `/api/attachments/`。uuid 误判的后果只是少删一个文件。
-    if (haystack.includes(r.id) || usedByMaps.has(r.id)) continue;
-    unreferenced.push({
-      id: r.id,
-      filename: r.path,
-      bytes: r.size ?? fileSizes.get(r.path) ?? 0,
-      noteId: r.noteId,
-      createdAt: r.createdAt,
-    });
-  }
-  const kept = attachmentsKeptFromCleanup(db, unreferenced.map((item) => item.id));
-  const contentOrphans = unreferenced.filter((item) => !kept.has(item.id));
-
-  const reclaimableBytes =
-    dbOrphans.reduce((s, x) => s + x.bytes, 0) + contentOrphans.reduce((s, x) => s + x.bytes, 0);
-
-  return {
-    dbOrphans,
-    contentOrphans,
-    reclaimableBytes,
-    totalAttachmentBytes,
-    graceHours,
-  };
-}
-
-interface AttachmentHealthIssue {
-  id: string;
-  noteId: string;
-  noteTitle?: string;
-  filename: string;
-  path: string;
-  mimeType?: string;
-  size: number;
-  createdAt: string;
-  referencedBy: number;
-}
-
-interface AttachmentDanglingReference {
-  attachmentId: string;
-  noteId: string;
-  noteTitle?: string;
-  isTrashed?: boolean;
-}
-
-interface AttachmentSharedPhysicalFile {
-  path: string;
-  count: number;
-  bytes: number;
-  attachmentIds: string[];
-}
-
-interface AttachmentHealthReport {
-  ok: boolean;
-  totalAttachments: number;
-  totalPhysicalFiles: number;
-  totalAttachmentBytes: number;
-  missingPhysicalFiles: AttachmentHealthIssue[];
-  danglingReferences: AttachmentDanglingReference[];
-  sharedPhysicalFiles: AttachmentSharedPhysicalFile[];
-  orphans: OrphanScanResult;
-  checkedAt: string;
-}
-
-/**
- * 阶段 C：附件健康检查。
- *
- * 目标不是清理，而是把“会导致用户看见裂图/404”的问题列出来：
- *   - missingPhysicalFiles：attachments 行存在，但 path 指向的物理文件不存在；
- *   - danglingReferences：notes.content 引用了 /api/attachments/<id>，但 DB 行不存在；
- *   - sharedPhysicalFiles：多条 attachments 行共享同一个 path（阶段 B 的正常形态），
- *     仅作观测，帮助确认引用计数兜底是否生效。
- */
-export function scanAttachmentHealth(graceHours = 24): AttachmentHealthReport {
-  ensureAttachmentsDir();
-  const db = getDb();
-  const orphans = scanOrphanAttachments(graceHours);
-
-  // 递归扫描物理目录，兼容 YYYY/MM 子目录
-  const diskFiles = listDiskFilesRecursive();
-  const diskFileSet = new Set(diskFiles);
-
-  const rows = db
-    .prepare(
-      `SELECT a.id, a.noteId, a.path, a.filename, a.mimeType, COALESCE(a.size, 0) AS size,
-              a.createdAt, n.title AS noteTitle
-         FROM attachments a
-         LEFT JOIN notes n ON n.id = a.noteId`,
-    )
-    .all() as Array<{
-      id: string;
-      noteId: string;
-      path: string;
-      filename: string;
-      mimeType: string;
-      size: number;
-      createdAt: string;
-      noteTitle?: string;
-    }>;
-
-  const attachmentIds = new Set(rows.map((r) => r.id.toLowerCase()));
-  const refCount = new Map<string, number>();
-  const danglingReferences: AttachmentDanglingReference[] = [];
-  const notes = db
-    .prepare("SELECT id, title, content, isTrashed FROM notes WHERE content IS NOT NULL AND content <> ''")
-    .all() as Array<{ id: string; title?: string; content: string; isTrashed?: number }>;
-  for (const n of notes) {
-    const ids = extractAttachmentIdsFromContent(n.content);
-    for (const id of ids) {
-      refCount.set(id, (refCount.get(id) || 0) + 1);
-      if (!attachmentIds.has(id)) {
-        danglingReferences.push({
-          attachmentId: id,
-          noteId: n.id,
-          noteTitle: n.title,
-          isTrashed: !!n.isTrashed,
-        });
-      }
-    }
-  }
-
-  const missingPhysicalFiles: AttachmentHealthIssue[] = [];
-  const byPath = new Map<string, typeof rows>();
-  for (const r of rows) {
-    if (!diskFileSet.has(r.path)) {
-      missingPhysicalFiles.push({
-        id: r.id,
-        noteId: r.noteId,
-        noteTitle: r.noteTitle,
-        filename: r.filename || r.path,
-        path: r.path,
-        mimeType: r.mimeType,
-        size: r.size || 0,
-        createdAt: r.createdAt,
-        referencedBy: refCount.get(r.id.toLowerCase()) || 0,
-      });
-    }
-    const list = byPath.get(r.path) || [];
-    list.push(r);
-    byPath.set(r.path, list);
-  }
-
-  const sharedPhysicalFiles: AttachmentSharedPhysicalFile[] = [];
-  for (const [p, list] of byPath.entries()) {
-    if (list.length <= 1) continue;
-    sharedPhysicalFiles.push({
-      path: p,
-      count: list.length,
-      bytes: list[0]?.size || 0,
-      attachmentIds: list.map((r) => r.id),
-    });
-  }
-  sharedPhysicalFiles.sort((a, b) => b.count - a.count || b.bytes - a.bytes);
-
-  return {
-    ok: missingPhysicalFiles.length === 0 && danglingReferences.length === 0,
-    totalAttachments: rows.length,
-    totalPhysicalFiles: diskFiles.length,
-    totalAttachmentBytes: orphans.totalAttachmentBytes,
-    missingPhysicalFiles,
-    danglingReferences,
-    sharedPhysicalFiles,
-    orphans,
-    checkedAt: new Date().toISOString(),
-  };
-}
-
-/**
- * 清理孤儿附件。
- *
- * @param opts.dryRun     仅返回将要清理的清单，不动磁盘和 DB（默认 true）
- * @param opts.kinds      要清理的孤儿类型，默认 ["dbOrphans", "contentOrphans"]
- * @param opts.graceHours 内容孤儿宽限期，与扫描一致
- */
-export function cleanOrphanAttachments(opts: {
-  dryRun?: boolean;
-  kinds?: ("dbOrphans" | "contentOrphans")[];
-  graceHours?: number;
-}): {
-  dryRun: boolean;
-  removedFiles: number;
-  removedRows: number;
-  freedBytes: number;
-  scan: OrphanScanResult;
-} {
-  const dryRun = opts.dryRun !== false;
-  const kinds = opts.kinds ?? ["dbOrphans", "contentOrphans"];
-  const scan = scanOrphanAttachments(opts.graceHours ?? 24);
-
-  let removedFiles = 0;
-  let removedRows = 0;
-  let freedBytes = 0;
-
-  if (dryRun) {
-    return { dryRun, removedFiles: 0, removedRows: 0, freedBytes: 0, scan };
-  }
-
-  // 删 DB 孤儿（仅文件）：scan.dbOrphans 的定义是“磁盘有、DB 无”，因此可直接 unlink。
-  if (kinds.includes("dbOrphans")) {
-    for (const f of scan.dbOrphans) {
-      try {
-        fs.unlinkSync(path.join(ATTACHMENTS_DIR, f.filename));
-        removedFiles++;
-        freedBytes += f.bytes;
-      } catch {
-        /* 单个失败不阻塞批量 */
-      }
-    }
-  }
-
-  // 删内容孤儿（DB 行 + 可安全回收的物理文件）。
-  // 阶段 B 后多条 attachments 行可能共享同一个 path；只有当“本次删除集合以外”
-  // 没有任何行继续引用该 path 时，才允许 unlink 物理文件。
-  if (kinds.includes("contentOrphans") && scan.contentOrphans.length > 0) {
-    const db = getDb();
-    const orphanIds = new Set(scan.contentOrphans.map((o) => o.id));
-    const pathToOrphans = new Map<string, typeof scan.contentOrphans>();
-    for (const o of scan.contentOrphans) {
-      const arr = pathToOrphans.get(o.filename) || [];
-      arr.push(o);
-      pathToOrphans.set(o.filename, arr);
-    }
-
-    const pathsSafeToUnlink = new Set<string>();
-    for (const [p] of pathToOrphans.entries()) {
-      const rows = db
-        .prepare("SELECT id FROM attachments WHERE path = ?")
-        .all(p) as { id: string }[];
-      const hasLiveRef = rows.some((r) => !orphanIds.has(r.id));
-      if (!hasLiveRef) pathsSafeToUnlink.add(p);
-    }
-
-    const del = db.prepare("DELETE FROM attachments WHERE id = ?");
-    const tx = db.transaction(() => {
-      for (const o of scan.contentOrphans) {
-        try {
-          if (attachmentDeletionRisk(o.id)) continue;
-          const info = del.run(o.id);
-          if (info.changes > 0) removedRows++;
-        } catch {
-          continue;
-        }
-        deleteThumbnailsFor(ATTACHMENTS_DIR, o.id);
-      }
-    });
-    tx();
-
-    for (const [p, list] of pathToOrphans.entries()) {
-      if (!pathsSafeToUnlink.has(p)) continue;
-      if (db.prepare("SELECT 1 FROM attachments WHERE path = ? LIMIT 1").get(p)) continue;
-      try {
-        fs.unlinkSync(path.join(ATTACHMENTS_DIR, p));
-        removedFiles++;
-        freedBytes += list[0]?.bytes || 0;
-      } catch {
-        /* 文件已不存在或权限问题；DB 行已删，后续健康检查会显示 */
-      }
-      const baseName = (p || "").replace(/\.[^.]+$/, "");
-      if (baseName) deleteThumbnailsFor(ATTACHMENTS_DIR, baseName);
-    }
-  }
-
-  return { dryRun, removedFiles, removedRows, freedBytes, scan };
-}
-
 // ===== Admin 路由：扫描 / 清理 =====
 
 /** 仅管理员；与 data-file.ts 同款实现，避免相互依赖。 */
@@ -1877,43 +1494,20 @@ app.get("/_storage/remote-check", async (c) => {
   });
 });
 
-/** GET /api/attachments/_orphans/scan?graceHours=24 */
-app.get("/_orphans/scan", (c) => {
-  const denied = requireAdminOrDeny(c);
-  if (denied) return denied;
-  const grace = Number(c.req.query("graceHours") || 24);
-  return c.json(scanOrphanAttachments(Number.isFinite(grace) && grace >= 0 ? grace : 24));
-});
-
-/** GET /api/attachments/_health/report?graceHours=24 */
-app.get("/_health/report", (c) => {
-  const denied = requireAdminOrDeny(c);
-  if (denied) return denied;
-  const grace = Number(c.req.query("graceHours") || 24);
-  return c.json(scanAttachmentHealth(Number.isFinite(grace) && grace >= 0 ? grace : 24));
-});
-
-/**
- * POST /api/attachments/_orphans/clean
- * body: { dryRun?: boolean, kinds?: ("dbOrphans"|"contentOrphans")[], graceHours?: number }
- *
- * 默认 dryRun=true，必须显式传 false 才会真正删除——避免管理员一次手抖清空所有附件。
- */
-app.post("/_orphans/clean", async (c) => {
-  const denied = requireAdminOrDeny(c);
-  if (denied) return denied;
-  const body = (await c.req.json().catch(() => ({}))) as {
-    dryRun?: boolean;
-    kinds?: ("dbOrphans" | "contentOrphans")[];
-    graceHours?: number;
-  };
-  const result = cleanOrphanAttachments({
-    dryRun: body.dryRun !== false,
-    kinds: body.kinds,
-    graceHours: body.graceHours,
+for (const [route, scan] of [
+  ["/_orphans/scan", scanOrphanAttachments],
+  ["/_health/report", scanAttachmentHealth],
+] as const) {
+  app.get(route, async (c) => {
+    const denied = requireAdminOrDeny(c);
+    if (denied) return denied;
+    const grace = Number(c.req.query("graceHours") || 24);
+    try {
+      return c.json(await scan(Number.isFinite(grace) && grace >= 0 ? grace : 24, c.req.header("X-User-Id")!));
+    } catch (error) { return maintenanceError(c, error); }
   });
-  return c.json(result);
-});
+}
+app.post("/_orphans/clean", (c) => cleanupRequest(c, true));
 
 /**
  * POST /api/attachments/_repair/missing/:id/upload
@@ -1957,7 +1551,9 @@ app.post("/_repair/missing/:id/upload", async (c) => {
 
   ensureAttachmentsDir();
   const abs = path.join(ATTACHMENTS_DIR, row.path);
-  if (fs.existsSync(abs) && !force) {
+  const stored = await checkAttachmentObjectExists(row.path);
+  if (stored.error) return maintenanceError(c, stored.error);
+  if ((stored.exists || fs.existsSync(abs)) && !force) {
     return c.json({ error: "物理文件已存在；如需覆盖请显式 force=1", code: "FILE_EXISTS" }, 409);
   }
 
@@ -1970,7 +1566,7 @@ app.post("/_repair/missing/:id/upload", async (c) => {
   const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
 
   try {
-    fs.writeFileSync(abs, buffer);
+    await writeAttachmentObject(row.path, buffer, mime);
   } catch (err: unknown) {
     return attachmentWriteErrorResponse(c, "repair-storage", err);
   }
@@ -2004,7 +1600,7 @@ app.post("/_repair/missing/:id/upload", async (c) => {
     path: row.path,
     size: buffer.length,
     hash: sha256,
-    health: scanAttachmentHealth(24),
+    health: await scanAttachmentHealth(24, c.req.header("X-User-Id")!),
   });
 });
 
@@ -2045,6 +1641,7 @@ app.post("/_repair/dangling/remove", async (c) => {
       let next = n.content || "";
       let removedForNote = 0;
       for (const id of ids) {
+        if (db.prepare("SELECT 1 FROM attachments WHERE id=?").get(id)) continue;
         const needle = `/api/attachments/${id}`;
         const before = next.length;
         next = next.split(needle).join("");
@@ -2077,7 +1674,7 @@ app.post("/_repair/dangling/remove", async (c) => {
     notesUpdated,
     referencesRemoved,
     changed,
-    health: scanAttachmentHealth(24),
+    health: await scanAttachmentHealth(24, c.req.header("X-User-Id")!),
   });
 });
 

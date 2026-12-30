@@ -252,10 +252,23 @@ test("desktop delete durably retains the last body and attachment bytes until th
   const { scanOrphanAttachments } =
     await import("../src/routes/attachments-core");
   assert.ok(
-    !scanOrphanAttachments(0).dbOrphans.some(
+    !(await scanOrphanAttachments(0)).dbOrphans.some(
       (row) => row.filename === filename,
     ),
   );
+  const maintenance = new Hono().route("/data", (await import("../src/routes/data-file")).default);
+  const post = (suffix: string, body: object) => maintenance.request("/data/cleanup-orphans?graceHours=0" + suffix, {
+    method: "POST", headers: { "X-User-Id": owner, "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  db.prepare("UPDATE users SET role='admin' WHERE id=?").run(owner);
+  try {
+    const preview = await (await post("&dryRun=1", {})).json() as { revision: string; diskOrphansRemoved: number };
+    assert.equal(preview.diskOrphansRemoved, 0);
+    assert.equal((await post("", { revision: preview.revision })).status, 200);
+    assert.equal(fs.readFileSync(path.join(dir, filename), "utf8"), "recovery bytes");
+  } finally {
+    db.prepare("UPDATE users SET role='user' WHERE id=?").run(owner);
+  }
   db.prepare("UPDATE sync_profiles SET enabled=0 WHERE id=?").run(profile.id);
 });
 

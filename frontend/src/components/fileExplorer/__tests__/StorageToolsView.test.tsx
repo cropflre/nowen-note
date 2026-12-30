@@ -14,7 +14,7 @@ vi.mock("@/lib/toast", () => ({ toast: { success: state.success, error: state.er
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const preview = {
-  success: true, dryRun: true, graceHours: 24,
+  revision: "original", success: true, dryRun: true, graceHours: 24,
   dbOrphansRemoved: 1, dbOrphanFilesRemoved: 0, dbOrphanBytes: 1024,
   contentOrphansRemoved: 2, contentOrphanFilesRemoved: 0, contentOrphanBytes: 2048,
   diskOrphansRemoved: 0, diskOrphanBytes: 0, diskScanSkipped: true,
@@ -59,7 +59,7 @@ it("shows usage, counts, storage location and the scan breakdown before any clea
 it("cleans up only after the user confirms and a fresh scan still matches", async () => {
   await render();
   await act(async () => confirmButton()!.click());
-  expect(state.cleanup.mock.calls.map(([options]) => options)).toEqual([{ dryRun: true }, { dryRun: true }, { dryRun: false }]);
+  expect(state.cleanup.mock.calls.map(([options]) => options)).toEqual([{ dryRun: true }, { dryRun: true }, { dryRun: false, revision: "original" }]);
   expect(onCleaned).toHaveBeenCalledTimes(1);
   expect(state.success).toHaveBeenCalledWith('fileExplorer.storage.done|{"count":3,"size":"3.0 KB"}');
 });
@@ -70,7 +70,7 @@ it("does not delete anything when the result changed after the scan", async () =
     ? { ...preview, contentOrphansRemoved: 3, contentOrphanBytes: 3072, totalRemovedItems: 4, totalFreedBytes: 4096 }
     : { ...preview, dryRun: false });
   await act(async () => confirmButton()!.click());
-  expect(state.cleanup).not.toHaveBeenCalledWith({ dryRun: false });
+  expect(state.cleanup).not.toHaveBeenCalledWith({ dryRun: false, revision: "original" });
   expect(onCleaned).not.toHaveBeenCalled();
   expect(host.querySelector('[role="alert"]')!.textContent).toBe("fileExplorer.storage.changed");
   expect(confirmButton()!.textContent).toBe('fileExplorer.storage.confirm|{"count":4}');
@@ -101,4 +101,16 @@ it("treats the reduced device-only response as nothing to clean", () => {
   expect(summary).toMatchObject({ count: 0, bytes: 0, graceHours: 24, disk: { skipped: true } });
   expect(sameCleanupPreview(summary, summarizeCleanup({}))).toBe(true);
   expect(sameCleanupPreview(summary, summarizeCleanup({ totalRemovedItems: 1 }))).toBe(false);
+});
+
+it("refuses a same-size replacement and a legacy preview without a revision", async () => {
+  await render();
+  state.cleanup.mockResolvedValueOnce({ ...preview, revision: "replacement" });
+  await act(async () => confirmButton()!.click());
+  expect(state.cleanup).toHaveBeenCalledTimes(2);
+  state.cleanup.mockResolvedValueOnce({ ...preview, revision: undefined });
+  await act(async () => confirmButton()!.click());
+  expect(confirmButton()).toBeUndefined();
+  expect(host.textContent).toContain("dataManager.dataFile.upgradeForCleanup");
+  expect(onCleaned).not.toHaveBeenCalled();
 });

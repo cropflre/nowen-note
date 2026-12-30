@@ -1,3 +1,4 @@
+import { attachmentCleanupMigration } from "./attachmentCleanupMigration.js";
 import { agentP2Migration } from "./agentP2Migration.js";
 import { aiMemoryMigration } from "./aiMemoryMigration.js";
 import { diaryFileAttachmentsMigration } from "./diaryFileAttachmentsMigration.js";
@@ -531,6 +532,7 @@ export const MIGRATIONS: Migration[] = [
   workspaceGroupAclMigration,
   workspaceAuditMigration,
   workspaceNotificationPreferencesMigration,
+  attachmentCleanupMigration,
 ].sort((a, b) => a.version - b.version);
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

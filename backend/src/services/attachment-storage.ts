@@ -1009,3 +1009,57 @@ export async function readAttachmentRange(
     return null;
   }
 }
+
+/** A maintenance pass must not switch buckets or silently fall back to the local driver. */
+export function maintenanceStorage() {
+  if (getAttachmentStorageConfigurationIssue()) throw new Error("Attachment storage configuration unavailable");
+  const runtime = getRuntimeAttachmentStorage();
+  const cfg = runtime ? null : getS3Config();
+  const key = crypto.createHash("sha256").update(JSON.stringify(getAttachmentStorageInfo())).digest("hex");
+  async function inspect(rel: string, verify: boolean): Promise<{ size: number; hash: string; identity: string; etag: string } | null> {
+    if (runtime) {
+      const data = await runtime.get(rel);
+      if (!data) return null;
+      const hash = crypto.createHash("sha256").update(Buffer.from(data)).digest("hex");
+      return { size: data.byteLength, hash, identity: hash, etag: "" };
+    }
+    if (!cfg) return null;
+    const response = await signedFetch(verify ? "GET" : "HEAD", rel, cfg);
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error("Cannot inspect attachment object");
+    const etag = response.headers.get("etag") || "";
+    if (!verify && (!etag || !response.headers.has("content-length"))) return inspect(rel, true);
+    let size = Number(response.headers.get("content-length"));
+    let hash = "";
+    if (verify) {
+      if (!response.body) throw new Error("Missing object response");
+      const digest = crypto.createHash("sha256");
+      const reader = response.body.getReader();
+      size = 0;
+      for (;;) {
+        const part = await reader.read();
+        if (part.done) break;
+        size += part.value.length;
+        digest.update(part.value);
+      }
+      hash = digest.digest("hex");
+    }
+    if (!Number.isSafeInteger(size) || size < 0) throw new Error("Missing object size");
+    return { size, hash, identity: JSON.stringify([size, etag || hash]), etag };
+  }
+  async function remove(rel: string, identity: string, stillSafe: () => boolean) {
+    const current = await inspect(rel, false);
+    if (!current) return false;
+    if (current.identity !== identity || !stillSafe()) throw new Error("Attachment changed");
+    if (runtime) await runtime.delete(rel);
+    else if (cfg) {
+      const response = await signedFetch("DELETE", rel, cfg, undefined, undefined,
+        current.etag ? { "If-Match": current.etag } : undefined);
+      if (response.status === 404) return false;
+      if (!response.ok) throw new Error("Object deletion failed");
+    }
+    if (await inspect(rel, false)) throw new Error("Object still exists");
+    return true;
+  }
+  return { key, remote: !!(runtime || cfg), runtime: !!runtime, inspect, remove };
+}

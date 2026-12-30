@@ -97,13 +97,14 @@ export const dataFileApi = {
      * @param dryRun 仅返回"将要清理"的统计，不真动磁盘/DB。
      *               前端用来显示"可回收 X MB / 共 N 项"的徽标。
      */
-    cleanupOrphans: (opts?: { dryRun?: boolean; graceHours?: number }) => {
+    cleanupOrphans: (opts: { dryRun: true; graceHours?: number } | { dryRun: false; graceHours?: number; revision: string }) => {
       const qs = new URLSearchParams();
       if (opts?.dryRun) qs.set("dryRun", "1");
       if (typeof opts?.graceHours === "number") qs.set("graceHours", String(opts.graceHours));
       const suffix = qs.toString() ? `?${qs.toString()}` : "";
       return request<{
         success: true;
+        revision: string;
         dryRun: boolean;
         graceHours: number;
         // DB 孤儿
@@ -121,7 +122,10 @@ export const dataFileApi = {
         // 汇总
         totalFreedBytes: number;
         totalRemovedItems: number;
-      }>(`/data-file/cleanup-orphans${suffix}`, { method: "POST" });
+      }>(`/data-file/cleanup-orphans${suffix}`, {
+        method: "POST",
+        body: opts.dryRun ? undefined : JSON.stringify({ revision: opts.revision }),
+      });
     },
 
     /**

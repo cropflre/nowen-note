@@ -1,3 +1,4 @@
+import { writeAttachmentObject } from "../src/services/attachment-storage";
 import assert from "node:assert/strict";
 import test from "node:test";
 import crypto from "node:crypto";
@@ -35,13 +36,14 @@ test("cleanup dry run reports the same items the real cleanup removes", async ()
   db.prepare(`INSERT INTO file_shares (id, token, attachmentId, noteId, ownerId, isActive)
     VALUES (?, ?, ?, ?, ?, 1)`).run(crypto.randomUUID(), `token-${suffix}`, sharedOrphanId, noteId, userId);
 
+  await writeAttachmentObject(`${orphanId}.png`, Buffer.alloc(orphanSize));
   const app = new Hono();
   app.route("/api/data-file", dataFileRouter);
   const headers = { "X-User-Id": userId };
   try {
     const preview = await (await app.request(
       "http://localhost/api/data-file/cleanup-orphans?dryRun=1&graceHours=0", { method: "POST", headers },
-    )).json() as Record<string, number | boolean>;
+    )).json() as Record<string, number | boolean | string>;
     assert.equal(preview.dryRun, true);
     assert.equal(preview.contentOrphansRemoved, 1);
     assert.equal(preview.contentOrphanBytes, orphanSize);
@@ -51,8 +53,8 @@ test("cleanup dry run reports the same items the real cleanup removes", async ()
     assert.ok(db.prepare("SELECT 1 FROM attachments WHERE id = ?").get(orphanId));
 
     const cleanup = await (await app.request(
-      "http://localhost/api/data-file/cleanup-orphans?graceHours=0", { method: "POST", headers },
-    )).json() as Record<string, number | boolean>;
+      "http://localhost/api/data-file/cleanup-orphans?graceHours=0", { method: "POST", headers, body: JSON.stringify({ revision: preview.revision }) },
+    )).json() as Record<string, number | boolean | string>;
     assert.equal(cleanup.contentOrphansRemoved, preview.contentOrphansRemoved);
     assert.equal(cleanup.totalRemovedItems, preview.totalRemovedItems);
     assert.equal(db.prepare("SELECT 1 FROM attachments WHERE id = ?").get(orphanId), undefined);

@@ -307,9 +307,11 @@ async function requestInternal<T>(url: string, options?: RequestOptions): Promis
     else userSignal.addEventListener("abort", () => linkedController.abort(), { once: true });
   }
   // Android 原生壳里错误地址/弱网下 GET 体感很像"永远加载"；Web 端保持较长读超时。
-  const TIMEOUT_MS =
-    // Read-only model calls need time to finish their bounded upstream request.
-    /^\/files\/ai\/(?:preview|search)(?:\?|$)/.test(url)
+  // 校验大文件和 SQLite 重写可能超过普通 POST 时限，不自动重放维护请求。
+  const maintenance = /^\/(?:data-file\/(?:vacuum|cleanup-orphans)|attachments\/(?:_health\/report|_orphans\/scan))(?:\?|$)/.test(url);
+  // Read-only model calls need time to finish their bounded upstream request.
+  const TIMEOUT_MS = maintenance ? 600000
+    : /^\/files\/ai\/(?:preview|search)(?:\?|$)/.test(url)
       ? 60000
       : method === "GET" || method === "HEAD"
       ? isNativeCapacitor()

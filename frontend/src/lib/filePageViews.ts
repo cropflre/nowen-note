@@ -25,6 +25,7 @@ export function publicLinkStatus(file: Pick<FileItem, "externalAccessEnabled" | 
 }
 
 export interface CleanupResponseLike {
+  revision?: string;
   dbOrphansRemoved?: number; dbOrphanBytes?: number;
   contentOrphansRemoved?: number; contentOrphanBytes?: number;
   diskOrphansRemoved?: number; diskOrphanBytes?: number; diskScanSkipped?: boolean;
@@ -32,6 +33,7 @@ export interface CleanupResponseLike {
 }
 
 export interface CleanupSummary {
+  revision: string;
   content: { count: number; bytes: number };
   db: { count: number; bytes: number };
   disk: { count: number; bytes: number; skipped: boolean };
@@ -44,6 +46,7 @@ export interface CleanupSummary {
 export function summarizeCleanup(result: CleanupResponseLike): CleanupSummary {
   const n = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
   return {
+    revision: typeof result.revision === "string" ? result.revision : "",
     content: { count: n(result.contentOrphansRemoved), bytes: n(result.contentOrphanBytes) },
     db: { count: n(result.dbOrphansRemoved), bytes: n(result.dbOrphanBytes) },
     disk: { count: n(result.diskOrphansRemoved), bytes: n(result.diskOrphanBytes), skipped: result.diskScanSkipped !== false },
@@ -55,6 +58,8 @@ export function summarizeCleanup(result: CleanupResponseLike): CleanupSummary {
 
 /** Cleanup only runs when a fresh preview still matches what the user confirmed. */
 export function sameCleanupPreview(left: CleanupSummary, right: CleanupSummary): boolean {
-  return left.count === right.count && left.bytes === right.bytes
+  return (left.count === 0 || !!left.revision) && left.revision === right.revision
+    && left.graceHours === right.graceHours && left.disk.skipped === right.disk.skipped
+    && left.count === right.count && left.bytes === right.bytes
     && left.content.count === right.content.count && left.db.count === right.db.count && left.disk.count === right.disk.count;
 }

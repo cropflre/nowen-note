@@ -7,7 +7,7 @@ import DataManager, { DataFileSection } from "../DataManager";
 import { consumeMobileBack, registerMobileBackHandler } from "@/lib/mobileBackNavigation";
 import zh from "@/i18n/locales/zh-CN.json";
 import en from "@/i18n/locales/en.json";
-const mocks = vi.hoisted(() => ({ me: vi.fn(), cleanup: vi.fn(), confirm: vi.fn(), download: vi.fn(), dryRun: vi.fn(), import: vi.fn(), export: vi.fn(), backupStatus: vi.fn(), deviceOnly: false,
+const mocks = vi.hoisted(() => ({ me: vi.fn(), health: vi.fn(), vacuum: vi.fn(), cleanup: vi.fn(), confirm: vi.fn(), download: vi.fn(), dryRun: vi.fn(), import: vi.fn(), export: vi.fn(), backupStatus: vi.fn(), deviceOnly: false,
   getStorageConfig: vi.fn(), putStorageConfig: vi.fn(), getInfo: vi.fn(), getStorageStatus: vi.fn(), language: "zh-CN",
   workspace: vi.fn(), actions: { refreshNotes: vi.fn(), refreshNotebooks: vi.fn(), setNotebooks: vi.fn(), setSelectedNotebook: vi.fn(), setActiveNote: vi.fn(), setViewMode: vi.fn(), setMobileView: vi.fn() },
 }));
@@ -23,10 +23,10 @@ const translate = (key: string, params?: Record<string, unknown> | string) => {
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: translate }) }));
 vi.mock("@/store/AppContext", () => ({ useApp: () => ({ state: { notebooks: [] } }), useAppActions: () => mocks.actions }));
 vi.mock("@/lib/api", () => ({ getBaseUrl: () => "/api", getServerUrl: () => "", getCurrentWorkspace: () => "other-global-space", setCurrentWorkspace: mocks.workspace, withSudo: async (run: (token: string) => Promise<unknown>) => ({ result: await run("sudo"), sudoToken: "sudo" }), api: {
-  dataFile: { getInfo: mocks.getInfo, cleanupOrphans: mocks.cleanup },
+  dataFile: { vacuum: mocks.vacuum, getInfo: mocks.getInfo, cleanupOrphans: mocks.cleanup },
   attachmentsAdmin: {
     getStorageConfig: mocks.getStorageConfig, putStorageConfig: mocks.putStorageConfig,
-    getStorageStatus: mocks.getStorageStatus,
+    getStorageStatus: mocks.getStorageStatus, scanHealth: mocks.health,
   },
   getMe: mocks.me, getWorkspaces: async () => [{ id: "chosen-space", name: "工作区 A" }], downloadNowenPackage: mocks.download, dryRunNowenPackage: mocks.dryRun, importNowenPackage: mocks.import,
   backup: { status: mocks.backupStatus, list: async () => [] },
@@ -98,7 +98,7 @@ describe("数据管理首页和迁移范围", () => {
 
   it("DCC-007: 孤儿附件清理先预演，取消或统计变化时不删除", async () => {
     await openMaintenance();
-    const preview = { dryRun: true, totalRemovedItems: 2, totalFreedBytes: 512 };
+    const preview = { dryRun: true, revision: "original", totalRemovedItems: 2, totalFreedBytes: 512 };
     mocks.cleanup.mockResolvedValue(preview);
     mocks.confirm.mockResolvedValueOnce(false).mockResolvedValue(true);
     await click(zh.dataManager.dataFile.cleanupOrphansButton);
@@ -109,13 +109,49 @@ describe("数据管理首页和迁移范围", () => {
     await click(zh.dataManager.dataFile.cleanupOrphansButton);
     expect(mocks.cleanup.mock.calls).toEqual(Array(3).fill([{ dryRun: true }]));
     await click(zh.dataManager.dataFile.cleanupOrphansButton);
-    expect(mocks.cleanup.mock.calls.slice(3)).toEqual([[{ dryRun: true }], [{ dryRun: true }], [{ dryRun: false }]]);
+    expect(mocks.cleanup.mock.calls.slice(3)).toEqual([[{ dryRun: true }], [{ dryRun: true }], [{ dryRun: false, revision: "original" }]]);
 
-    mocks.cleanup.mockResolvedValueOnce({ dryRun: true, totalRemovedItems: 0 });
+    mocks.cleanup.mockResolvedValueOnce({ dryRun: true, revision: "empty", totalRemovedItems: 0 });
     await click(zh.dataManager.dataFile.cleanupOrphansButton);
     expect(host.textContent).toContain(zh.fileExplorer.storage.nothing);
     expect(mocks.confirm).toHaveBeenCalledTimes(3);
     expect(mocks.cleanup.mock.calls.slice(6)).toEqual([[{ dryRun: true }]]);
+  });
+
+  it("清理清单换成等量文件或旧服务器未提供清单时拒绝删除", async () => {
+    await openMaintenance();
+    const preview = { dryRun: true, totalRemovedItems: 1, totalFreedBytes: 32 };
+    mocks.cleanup.mockResolvedValueOnce({ ...preview, revision: "first" })
+      .mockResolvedValueOnce({ ...preview, revision: "second" }).mockResolvedValueOnce(preview);
+    mocks.confirm.mockResolvedValue(true);
+    await click(zh.dataManager.dataFile.cleanupOrphansButton);
+    expect(host.textContent).toContain(zh.fileExplorer.storage.changed);
+    await click(zh.dataManager.dataFile.cleanupOrphansButton);
+    expect(host.textContent).toContain(zh.dataManager.dataFile.upgradeForCleanup);
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    expect(mocks.cleanup.mock.calls).toEqual(Array(3).fill([{ dryRun: true }]));
+  });
+
+  it("清理后刷新体检与容量，区分损坏、待同步和数据库繁忙", async () => {
+    await openMaintenance();
+    const report = { ok: true, checkedAt: new Date().toISOString(), missingPhysicalFiles: [], danglingReferences: [],
+      sharedPhysicalFiles: [], orphans: { reclaimableBytes: 0 } };
+    mocks.health.mockResolvedValueOnce({ ...report, ok: false, corruptFiles: [{ id: "1", filename: "bad.jpg" }],
+      pendingAttachments: [{ id: "2", filename: "pending.jpg" }] }).mockResolvedValue(report);
+    await click(zh.dataManager.dataFile.healthCheckButton);
+    expect(host.textContent).toContain("bad.jpg");
+    expect(host.textContent).toContain("pending.jpg");
+    const calls = mocks.getStorageStatus.mock.calls.length;
+    mocks.cleanup.mockResolvedValue({ revision: "catalog", totalRemovedItems: 1, totalFreedBytes: 512 });
+    mocks.confirm.mockResolvedValue(true);
+    await click(zh.dataManager.dataFile.cleanupOrphansButton);
+    expect(mocks.health).toHaveBeenCalledTimes(2);
+    expect(mocks.getStorageStatus).toHaveBeenCalledTimes(calls + 1);
+    expect(host.textContent).not.toContain("bad.jpg");
+    expect(host.textContent).not.toContain("pending.jpg");
+    mocks.vacuum.mockRejectedValueOnce({ code: "VACUUM_BUSY" });
+    await click(zh.dataManager.dataFile.vacuumButton);
+    expect(host.textContent).toContain(zh.dataManager.dataFile.vacuumBusy);
   });
 
   it("localizes advanced attachment storage, usage counts, and expanded controls", async () => {

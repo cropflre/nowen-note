@@ -2666,12 +2666,17 @@ export function DataFileSection() {
   /** 清理孤儿附件（所有登录用户均可；管理员会顺带做磁盘全量扫描） */
   const handleCleanupOrphans = async (event: React.MouseEvent<HTMLButtonElement>) => {
     const button = event.currentTarget;
+    let attempted = false;
     setIsCleaningOrphans(true);
     setMaintenanceMsg(null);
     try {
       const preview = summarizeCleanup(await api.dataFile.cleanupOrphans({ dryRun: true }));
       if (!button.isConnected) return;
-      if (!preview.count) {
+      if (!preview.revision && (preview.count || (isAdmin && preview.disk.skipped))) {
+        setMaintenanceMsg({ type: "err", text: t("dataManager.dataFile.upgradeForCleanup") });
+        return;
+      }
+      if (!preview.count || !preview.revision) {
         setMaintenanceMsg({ type: "ok", text: t("fileExplorer.storage.nothing") });
         return;
       }
@@ -2695,7 +2700,9 @@ export function DataFileSection() {
         });
         return;
       }
-      const res = await api.dataFile.cleanupOrphans({ dryRun: false });
+      setHealthReport(null);
+      attempted = true;
+      const res = await api.dataFile.cleanupOrphans({ dryRun: false, revision: preview.revision });
       setMaintenanceMsg({
         type: "ok",
         text: t("dataManager.dataFile.cleanupOrphansSuccess", {
@@ -2709,14 +2716,25 @@ export function DataFileSection() {
           diskSize: fmtBytes(res.diskOrphanBytes),
         }),
       });
-      reload();
+      if (healthReport && isAdmin && button.isConnected) {
+        try {
+          setHealthReport(await api.attachmentsAdmin.scanHealth(24));
+        } catch {
+          setMaintenanceMsg({ type: "err", text: t("dataManager.dataFile.refreshFailed") });
+        }
+      }
     } catch (err: any) {
+      setHealthReport(null);
       setMaintenanceMsg({
         type: "err",
         text: t("dataManager.dataFile.cleanupOrphansFailed", { error: err.message || "error" }),
       });
     } finally {
       setIsCleaningOrphans(false);
+      if (attempted && button.isConnected) {
+        void reload();
+        if (isAdmin) void api.attachmentsAdmin.getStorageStatus().then(setStorageStatus).catch(() => setStorageStatus(null));
+      }
     }
   };
 
@@ -2758,6 +2776,7 @@ export function DataFileSection() {
 
   /** 阶段 C：附件健康检查 —— 找出 DB 行存在但物理文件缺失、正文悬空引用等问题 */
   const handleCheckAttachmentHealth = async () => {
+    setHealthReport(null);
     setIsCheckingHealth(true);
     setMaintenanceMsg(null);
     try {
@@ -2777,7 +2796,7 @@ export function DataFileSection() {
       } else {
         setMaintenanceMsg({
           type: "err",
-          text: t("dataManager.dataFile.healthIssues", { missing, dangling }),
+          text: t("dataManager.dataFile.healthIssues", { missing, dangling, corrupt: res.corruptFiles?.length ?? 0, pending: res.pendingAttachments?.length ?? 0 }),
         });
       }
     } catch (err: any) {
@@ -2913,7 +2932,8 @@ export function DataFileSection() {
     } catch (err: any) {
       setMaintenanceMsg({
         type: "err",
-        text: t("dataManager.dataFile.vacuumFailed", { error: err.message || "error" }),
+        text: err.code === "VACUUM_BUSY" ? t("dataManager.dataFile.vacuumBusy")
+          : t("dataManager.dataFile.vacuumFailed", { error: err.message || "error" }),
       });
     } finally {
       setIsVacuuming(false);
@@ -3593,6 +3613,19 @@ export function DataFileSection() {
                   </div>
                 </div>
 
+                {(["corruptFiles", "pendingAttachments"] as const).map((key) => {
+                  const items = healthReport[key];
+                  if (!items?.length) return null;
+                  return (
+                    <details key={key} className="text-xs text-amber-800 dark:text-amber-300">
+                      <summary className="cursor-pointer">{t(`dataManager.dataFile.${key}`, { count: items.length })}</summary>
+                      <ul className="max-h-36 overflow-auto break-all">
+                        {items.map(item => <li key={item.id}>{item.filename} · {item.id}</li>)}
+                      </ul>
+                    </details>
+                  );
+                })}
+
                 {healthReport.missingPhysicalFiles.length > 0 && (
                   <div className="space-y-1">
                     <div className="text-xs font-medium text-amber-700 dark:text-amber-300">
@@ -3609,7 +3642,7 @@ export function DataFileSection() {
                           </div>
                           <button
                             type="button"
-                            disabled={isRepairingAttachment}
+                            disabled={isRepairingAttachment || isCleaningOrphans || isVacuuming || isScanningOrphans}
                             onClick={() => handlePickReplacementFile(x)}
                             className="shrink-0 px-2 py-1 rounded border border-amber-300/70 dark:border-amber-700/60 bg-white/70 dark:bg-zinc-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/30 disabled:opacity-50"
                           >
@@ -3634,7 +3667,7 @@ export function DataFileSection() {
                       </div>
                       <button
                         type="button"
-                        disabled={isRepairingAttachment}
+                        disabled={isRepairingAttachment || isCleaningOrphans || isVacuuming || isScanningOrphans}
                         onClick={handleRemoveDanglingReferences}
                         className="text-[11px] px-2 py-1 rounded bg-red-600 hover:bg-red-700 text-white disabled:opacity-50"
                       >

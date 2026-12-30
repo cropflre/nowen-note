@@ -6,10 +6,7 @@ export const attachmentAdminApi = {
   // ============================================================
   // 附件孤儿扫描（A2 配套）
   // ------------------------------------------------------------
-  // 与 dataFile.cleanupOrphans 不同：
-  //   - cleanupOrphans 是\"扫 + 删\"一步走（普通用户也能调，作用域是自己）
-  //   - scanOrphans 是\"只扫不删\"的预览，仅管理员，可在删除前展示\"将释放 X MB\"
-  // ============================================================
+  // 管理员的只读扫描与清理共用候选规则，删除需要另行提交预演凭据。
   attachmentsAdmin: {
     getStorageStatus: () =>
       request<{
@@ -143,6 +140,8 @@ export const attachmentAdminApi = {
         totalAttachments: number;
         totalPhysicalFiles: number;
         totalAttachmentBytes: number;
+        corruptFiles?: Array<{ id: string; filename: string; size: number; actualSize: number }>;
+        pendingAttachments?: Array<{ id: string; filename: string }>;
         missingPhysicalFiles: Array<{
           id: string;
           noteId: string;

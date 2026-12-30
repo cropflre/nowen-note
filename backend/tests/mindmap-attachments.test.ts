@@ -228,18 +228,18 @@ test("unused-file views and cleanups skip files used by a diagram", async () => 
   const ids = unreferenced.items.map((item: any) => item.id);
   assert.ok(ids.includes(unused.id) && !ids.includes(used.id));
   assert.equal(getImmediateOrphanSummary(db, { kind: "personal", workspaceId: null }, OWNER).count, unreferenced.total);
-  const scanned = scanOrphanAttachments(24).contentOrphans.map((row) => row.id);
+  const scanned = (await scanOrphanAttachments(24)).contentOrphans.map((row) => row.id);
   assert.ok(scanned.includes(unused.id) && !scanned.includes(used.id));
 
   const preview = await json(req("/api/data-file/cleanup-orphans?dryRun=1", "POST"));
-  const cleaned = await json(req("/api/data-file/cleanup-orphans", "POST"));
+  const cleaned = await json(req("/api/data-file/cleanup-orphans", "POST", { revision: preview.revision }));
   assert.equal(preview.contentOrphansRemoved, cleaned.contentOrphansRemoved);
   assert.ok(db.prepare("SELECT 1 FROM attachments WHERE id = ?").get(used.id), "the file in use must survive the cleanup");
   assert.equal(db.prepare("SELECT 1 FROM attachments WHERE id = ?").get(unused.id), undefined);
 
   await json(req(`/api/mindmaps/${map}`, "PUT", { data: JSON.stringify(flowData("gone")) }));
   assert.ok((await listIds("filter=unreferenced")).includes(used.id));
-  assert.ok(scanOrphanAttachments(24).contentOrphans.some((row) => row.id === used.id));
+  assert.ok((await scanOrphanAttachments(24)).contentOrphans.some((row) => row.id === used.id));
 });
 
 test("attaching a file keeps its id when the file library owns it", async () => {

@@ -112,12 +112,12 @@ test("orphan scan, dry run and cleanup preserve retained note-attachment bytes",
   db.prepare("UPDATE attachments SET uploadSource=NULL,createdAt='2000-01-01 00:00:00' WHERE id=?").run(file.id);
   const row = db.prepare("SELECT path FROM attachments WHERE id=?").get(file.id) as any;
   const { scanOrphanAttachments } = await import("../src/routes/attachments-core");
-  const scan = scanOrphanAttachments(0);
+  const scan = (await scanOrphanAttachments(0));
   assert.equal(scan.contentOrphans.some((entry) => entry.id === file.id), false);
   assert.equal(scan.dbOrphans.some((entry) => entry.filename === row.path), false);
   const dryRun = await json(req("/api/data-file/cleanup-orphans?dryRun=1&graceHours=0", "POST"));
   assert.equal(dryRun.contentOrphanBytes, 0);
-  const cleanup = await json(req("/api/data-file/cleanup-orphans?graceHours=0", "POST"));
+  const cleanup = await json(req("/api/data-file/cleanup-orphans?graceHours=0", "POST", { revision: dryRun.revision }));
   assert.equal(cleanup.contentOrphansRemoved, 0);
   assert.ok(db.prepare("SELECT 1 FROM attachments WHERE id=?").get(file.id));
   assert.equal(fs.readFileSync(path.join(attachmentsDir, row.path), "utf8"), "retained outside garbage collection");

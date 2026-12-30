@@ -1,3 +1,4 @@
+import { writeAttachmentObject } from "../src/services/attachment-storage";
 import assert from "node:assert/strict";
 import test from "node:test";
 import crypto from "node:crypto";
@@ -56,6 +57,7 @@ test("orphan cleanup never removes files uploaded manually from file manager", a
     null,
   );
 
+  await writeAttachmentObject(`${editorAttachmentId}.png`, Buffer.alloc(editorSize));
   const app = new Hono();
   app.route("/api/data-file", dataFileRouter);
   const headers = { "X-User-Id": userId };
@@ -72,7 +74,7 @@ test("orphan cleanup never removes files uploaded manually from file manager", a
 
     const cleanupResponse = await app.request(
       "http://localhost/api/data-file/cleanup-orphans?graceHours=0",
-      { method: "POST", headers },
+      { method: "POST", headers, body: JSON.stringify({ revision: dryRun.revision }) },
     );
     assert.equal(cleanupResponse.status, 200);
     const cleanup = await cleanupResponse.json() as any;

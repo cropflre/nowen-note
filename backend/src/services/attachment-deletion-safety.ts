@@ -4,14 +4,16 @@ import { extractAttachmentIdsFromContent } from "../lib/attachmentRefs";
 import { mindmapIdsUsingAttachment, mindmapsByAttachment } from "./mindmapAttachments";
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
-const COPY_PAGE_SIZE = 20;
-
-/** 笔记正文之外还存着内容的地方：历史版本、冲突记录里的几份内容、还没同步出去的改动。 */
-const NOTE_COPIES = [
-  "SELECT rowid AS seq, content AS text FROM note_versions WHERE rowid > ?",
-  `SELECT rowid AS seq, COALESCE(basePayload, '') || COALESCE(localPayload, '') || COALESCE(remotePayload, '') AS text
-    FROM sync_conflicts WHERE entityType = 'note' AND rowid > ?`,
-  "SELECT rowid AS seq, payload AS text FROM sync_outbox WHERE entityType = 'note' AND rowid > ?",
+// 每次只读取一条正文，避免每个候选都在全库做一次 instr 搜索。也检查旧版客户端的本机路径。
+const CONTENT_SOURCES = [
+  "SELECT content AS text FROM notes",
+  "SELECT data AS text FROM mindmaps",
+  "SELECT content AS text FROM note_versions",
+  "SELECT payload AS text FROM sync_outbox WHERE entityType IN ('note','mindmap')",
+  "SELECT payload AS text FROM sync_outbox_legacy_unbound WHERE entityType IN ('note','mindmap')",
+  ...["basePayload", "localPayload", "remotePayload"].map(
+    (column) => `SELECT ${column} AS text FROM sync_conflicts WHERE entityType IN ('note','mindmap')`,
+  ),
 ];
 
 /**
@@ -26,28 +28,32 @@ export function attachmentsKeptFromCleanup(db: Database.Database, candidates: st
   const kept = new Set<string>();
   if (!candidates.length) return kept;
   const pending = new Map(candidates.map((id) => [id.toLowerCase(), id]));
-  for (const copies of NOTE_COPIES) {
-    // 分页读取，避免把几 GB 的历史一次读进内存。
-    const page = db.prepare(`SELECT seq, CASE WHEN instr(text, 'attachment') > 0 THEN text ELSE '' END AS text
-      FROM (${copies} ORDER BY rowid LIMIT ${COPY_PAGE_SIZE})`);
-    for (let after = 0, more = true; more;) {
-      const rows = page.all(after) as { seq: number; text: string }[];
-      for (const row of rows) {
-        for (const [id] of row.text.matchAll(UUID)) {
-          const candidate = pending.get(id.toLowerCase());
-          if (candidate) kept.add(candidate);
-        }
-        after = row.seq;
-      }
-      more = rows.length === COPY_PAGE_SIZE;
+  const protect = (id: string) => {
+    const candidate = pending.get(id.toLowerCase());
+    if (candidate) kept.add(candidate);
+  };
+  for (const sql of CONTENT_SOURCES) {
+    for (const { text } of db.prepare(sql).iterate() as Iterable<{ text: string | null }>) {
+      if (text) for (const [id] of text.matchAll(UUID)) protect(id);
     }
+  }
+  for (const { id } of db.prepare("SELECT attachmentId AS id FROM attachment_references").iterate() as Iterable<{ id: string }>) {
+    protect(id);
+  }
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='file_shares'").get()) {
+    for (const { id } of db.prepare(`SELECT attachmentId AS id FROM file_shares WHERE isActive = 1
+      AND (expiresAt IS NULL OR datetime(expiresAt) > datetime('now'))`).iterate() as Iterable<{ id: string }>) protect(id);
+  }
+  // 保留对旧版非 UUID 编号的精确匹配。
+  for (const id of candidates) {
+    if (id.match(UUID)?.[0] !== id && attachmentDeletionRisk(id)) kept.add(id);
   }
   const motions = db.prepare(`SELECT sourceAttachmentId AS photo, variantAttachmentId AS video FROM attachment_media_variants
     WHERE kind = 'original-motion' AND variantAttachmentId IS NOT NULL`).all() as { photo: string; video: string }[];
   const candidateIds = new Set(candidates);
   for (const { photo, video } of motions) {
     if (!candidateIds.has(video)) continue;
-    if (!candidateIds.has(photo) || kept.has(photo) || attachmentDeletionRisk(photo)) kept.add(video);
+    if (!candidateIds.has(photo) || kept.has(photo)) kept.add(video);
   }
   return kept;
 }
