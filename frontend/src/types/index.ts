@@ -562,6 +562,7 @@ export interface Task {
 export interface TaskStats {
   completedToday?: number;
   archived?: number;
+  assignedToMe?: number;
   total: number;
   completed: number;
   pending: number;

@@ -249,8 +249,8 @@ function makeHabitCheckinLogItem(overrides: Record<string, any> = {}) {
     };
 }
 
-function makeStats() {
-    return { total: 0, completed: 0, pending: 0, today: 0, overdue: 0, week: 0 };
+function makeStats(overrides: Record<string, any> = {}) {
+    return { total: 0, completed: 0, pending: 0, today: 0, overdue: 0, week: 0, ...overrides };
 }
 
 function setInputValue(input: HTMLInputElement, value: string) {
@@ -1264,6 +1264,7 @@ describe("TaskCenter quick-add integration", () => {
             apiMocks.currentWorkspace = "ws-team";
             const project = { id: "proj-1", name: "cardputerZero", color: "#3b82f6", taskCount: 2, completedCount: 0, progress: 0 };
             apiMocks.getTaskProjects.mockResolvedValue([project]);
+            apiMocks.getTaskStats.mockResolvedValue(makeStats({ total: 2, pending: 2, assignedToMe: 2 }));
             const myTask = makeTask({ id: "t-mine", workspaceId: "ws-team", title: "指派给我的任务", assigneeId: "user-1", assigneeName: "alice" });
             const otherTask = makeTask({ id: "t-other", workspaceId: "ws-team", title: "别人的任务", assigneeId: "user-2", assigneeName: "bob" });
             apiMocks.getTasks.mockImplementation(async (_filter?: string, _noteId?: string, projectId?: string, assigneeId?: string) => {
@@ -1281,8 +1282,11 @@ describe("TaskCenter quick-add integration", () => {
                 .find((b) => b.textContent?.includes("tasks.allTasks"))!;
             const assignedButtons = Array.from(host.querySelectorAll<HTMLButtonElement>("button"))
                 .filter((b) => b.textContent?.includes("editorTaskAudit.taskCenterImpl1"));
-            // Both desktop sidebar and mobile filter bar should expose the assigned-to-me entry
+            // Both desktop sidebar and mobile filter bar should expose the assigned-to-me entry with its count badge
             expect(assignedButtons.length).toBeGreaterThanOrEqual(2);
+            for (const btn of assignedButtons) {
+                expect(btn.querySelector("[data-assigned-count]")?.textContent).toBe("2");
+            }
             const desktopAssignedBtn = Array.from(desktopNav.querySelectorAll<HTMLButtonElement>("button"))
                 .find((b) => b.textContent?.includes("editorTaskAudit.taskCenterImpl1"))!;
 

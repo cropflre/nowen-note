@@ -134,6 +134,12 @@ test("团队 P1：议题与笔记评论 @提及精准通知、权限隔离、任
   assert.equal(aliceMyTasks.some((t) => t.id === createdTask.id), true);
   assert.equal(bobMyTasks.some((t) => t.id === createdTask.id), false);
 
+  // 任务统计同步返回当前用户的 assignedToMe 数量
+  const aliceStats = (await (await app.request(`/api/tasks/stats/summary?workspaceId=${ws.id}&timezone=UTC`, { headers: headers(memberA) })).json()) as { assignedToMe?: number };
+  const bobStats = (await (await app.request(`/api/tasks/stats/summary?workspaceId=${ws.id}&timezone=UTC`, { headers: headers(memberB) })).json()) as { assignedToMe?: number };
+  assert.equal(aliceStats.assignedToMe, 1);
+  assert.equal(bobStats.assignedToMe, 0);
+
   // alice 收到 task_assigned 实时通知；移出工作区后通知自动不可见
   const aliceAfterTask = (await (await app.request("/api/notifications", { headers: headers(memberA) })).json()) as { items: Array<{ type: string; resourceType: string }> };
   assert.equal(aliceAfterTask.items.some((n) => n.type === "task_assigned" && n.resourceType === "workspace_task"), true);

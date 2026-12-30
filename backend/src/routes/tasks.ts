@@ -245,21 +245,23 @@ tasks.get("/stats/summary", requireWorkspaceFeature("tasks"), (c) => {
       SUM(CASE WHEN isCompleted = 1 THEN 1 ELSE 0 END)                                 AS completed,
       SUM(CASE WHEN isCompleted = 0 AND ${taskTodayConditionSql()} THEN 1 ELSE 0 END)   AS today,
       SUM(CASE WHEN ${taskOverdueConditionSql()} THEN 1 ELSE 0 END)                     AS overdue,
-      SUM(CASE WHEN isCompleted = 0 AND ${taskWeekConditionSql()} THEN 1 ELSE 0 END)    AS week
+      SUM(CASE WHEN isCompleted = 0 AND ${taskWeekConditionSql()} THEN 1 ELSE 0 END)    AS week,
+      SUM(CASE WHEN assigneeId = ? THEN 1 ELSE 0 END)                                   AS assignedToMe
     FROM tasks
     WHERE ${whereSql} AND archivedAt IS NULL
-  `).get(whereArg) as any;
+  `).get(userId, whereArg) as any;
 
-  const total     = row.total     ?? 0;
-  const completed = row.completed ?? 0;
-  const today     = row.today     ?? 0;
-  const overdue   = row.overdue   ?? 0;
-  const week      = row.week      ?? 0;
+  const total        = row.total        ?? 0;
+  const completed    = row.completed    ?? 0;
+  const today        = row.today        ?? 0;
+  const overdue      = row.overdue      ?? 0;
+  const week         = row.week         ?? 0;
+  const assignedToMe = row.assignedToMe ?? 0;
 
   const timezone = validTaskTimezone(c.req.query("timezone"));
   if (!timezone) return c.json({ error: "Invalid timezone" }, 400);
   const history = db.prepare(`SELECT isCompleted,completedAt,archivedAt FROM tasks WHERE ${whereSql}`).all(whereArg) as any[];
-  return c.json({ total, completed, pending: total - completed, today, overdue, week,
+  return c.json({ total, completed, pending: total - completed, today, overdue, week, assignedToMe,
     completedToday: history.filter(localDayCompletionFilter(timezone)).length,
     archived: history.filter((task) => task.archivedAt).length });
 });

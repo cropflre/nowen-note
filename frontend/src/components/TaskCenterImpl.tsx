@@ -1219,6 +1219,9 @@ export default function TaskCenter() {
       default: return 0;
     }
   };
+  const assignedToMeCount = stats?.assignedToMe ?? (
+    assignedToMeOnly && !selectedProjectId ? tasks.length : 0
+  );
 
   // Esc 键退出全屏
   useEffect(() => {
@@ -1420,6 +1423,17 @@ export default function TaskCenter() {
                 )}
                 <CheckCircle2 size={15} className="relative z-10 text-sky-500 dark:text-sky-400" />
                 <span className="relative z-10 flex-1 text-left">{t("editorTaskAudit.taskCenterImpl1")}</span>
+                <span
+                  data-assigned-count=""
+                  className={cn(
+                    "relative z-10 text-[11px] min-w-[20px] text-center rounded-full px-1.5 py-0.5 tabular-nums",
+                    assignedActive
+                      ? "bg-sky-500/18 text-sky-600 dark:text-sky-300 font-semibold"
+                      : "text-tx-tertiary",
+                  )}
+                >
+                  {assignedToMeCount}
+                </span>
               </button>
             );
           })()}
@@ -1677,6 +1691,17 @@ export default function TaskCenter() {
             >
               <CheckCircle2 size={14} />
               {t("editorTaskAudit.taskCenterImpl1")}
+              <span
+                data-assigned-count=""
+                className={cn(
+                  "text-[10px] min-w-[16px] text-center tabular-nums",
+                  centerMode === "tasks" && assignedToMeOnly && !selectedProjectId
+                    ? "text-sky-600 dark:text-sky-300"
+                    : "text-tx-tertiary",
+                )}
+              >
+                {assignedToMeCount}
+              </span>
             </button>
           )}
           <button

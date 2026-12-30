@@ -445,10 +445,16 @@ describe("taskOfflineApi", () => {
     setOnline(false);
     native.getTasks.mockRejectedValue(new TypeError("Failed to fetch"));
     expect((await api.getTasks("all", undefined, undefined, "me")).map((t) => t.id)).toEqual(["mine"]);
+    native.getTaskStats.mockRejectedValue(new TypeError("Failed to fetch"));
+    expect(await api.getTaskStats()).toMatchObject({ total: 3, assignedToMe: 1 });
 
     await api.updateTask("unassigned", { assigneeId: "user-me" });
     await api.updateTask("mine", { assigneeId: "user-other" });
     expect((await api.getTasks("all", undefined, undefined, "me")).map((t) => t.id)).toEqual(["unassigned"]);
+    expect(await api.getTaskStats()).toMatchObject({ total: 3, assignedToMe: 1 });
+
+    await api.updateTask("theirs", { assigneeId: "user-me" });
+    expect(await api.getTaskStats()).toMatchObject({ total: 3, assignedToMe: 2 });
   });
 
   it("delegates assigneeId='me' to native online when token lacks a decodable userId and hides tasks offline", async () => {

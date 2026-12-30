@@ -177,12 +177,13 @@ export function filterOfflineTasks(
   });
 }
 
-export function deriveOfflineTaskStats(history: Task[]): TaskStats {
+export function deriveOfflineTaskStats(history: Task[], currentUserId?: string): TaskStats {
   const tasks = history.filter((task) => !task.archivedAt);
   const nowMs = Date.now();
   const start = localDate(new Date(nowMs));
   const end = plusDays(start, 6);
-  let done = 0, todayCount = 0, overdue = 0, week = 0;
+  const me = currentUserId ?? userId();
+  let done = 0, todayCount = 0, overdue = 0, week = 0, assignedToMe = 0;
   for (const task of tasks) {
     const isDone = completed(task);
     const key = due(task);
@@ -190,8 +191,9 @@ export function deriveOfflineTaskStats(history: Task[]): TaskStats {
     if (!isDone && key === start) todayCount += 1;
     if (isOverdueTask(task, start, nowMs)) overdue += 1;
     if (!isDone && key && key >= start && key <= end) week += 1;
+    if (me && me !== "anonymous" && task.assigneeId === me) assignedToMe += 1;
   }
-  return { total: tasks.length, completed: done, pending: tasks.length - done, today: todayCount, overdue, week, completedToday: history.filter((task) => isTaskCompletedToday(task)).length, archived: history.filter((task) => task.archivedAt).length };
+  return { total: tasks.length, completed: done, pending: tasks.length - done, today: todayCount, overdue, week, assignedToMe, completedToday: history.filter((task) => isTaskCompletedToday(task)).length, archived: history.filter((task) => task.archivedAt).length };
 }
 
 function upsert<T extends { id: string }>(items: T[], item: T): T[] {
@@ -655,17 +657,21 @@ export function installTaskOfflineApi(api: any, options: Options) {
     const generation = ++statsReadGeneration;
     if (online()) await flush();
     assertReadScope(scope);
+    const me = userId();
     try {
       const remote = await native.getTaskStats();
       assertReadScope(scope);
       const state = read();
-      if (generation === statsReadGeneration) write({ ...state, taskStats: remote });
-      return state.queue.some((item) => item.kind.startsWith("task.")) ? deriveOfflineTaskStats(state.tasks) : remote;
+      const enrichedRemote = remote.assignedToMe === undefined && state.updatedAt > 0 && me !== "anonymous"
+        ? { ...remote, assignedToMe: deriveOfflineTaskStats(state.tasks, me).assignedToMe }
+        : remote;
+      if (generation === statsReadGeneration) write({ ...state, taskStats: enrichedRemote });
+      return state.queue.some((item) => item.kind.startsWith("task.")) ? deriveOfflineTaskStats(state.tasks, me) : enrichedRemote;
     } catch (error) {
       if (scope !== suffix()) throw error;
       const state = read();
       if (!state.updatedAt && !state.tasks.length && !state.queue.length) throw error;
-      return deriveOfflineTaskStats(state.tasks);
+      return deriveOfflineTaskStats(state.tasks, me);
     }
   };
 
