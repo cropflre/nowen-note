@@ -1,5 +1,6 @@
 import { discoverNowenApiPath, setServerUrl } from "@/lib/api";
-import { getResolvedApiBaseUrl } from "@/lib/serverUrl";
+import type { NowenDesktopAPI } from "@/lib/desktopBridge";
+import { getResolvedApiBaseUrl, isDesktopServiceUrl } from "@/lib/serverUrl";
 import { getDeviceId } from "@/lib/deviceId";
 import { fetchLoginRequest } from "@/lib/loginRequest";
 import { loadRememberedCredentials } from "@/lib/rememberLogin";
@@ -73,6 +74,8 @@ async function commitSwitch(
   refreshToken: string | undefined,
   user: User,
 ): Promise<AccountLoginSwitchResult> {
+  // 同一地址可能换过库，即使用户名相同也不能用另一个 ID 替换选中的历史账号。
+  if (user.id !== account.userId) return { status: "failed" };
   setServerUrl(account.serverUrl);
   if (isAndroidNativeRuntime()) completeMobileAccountLogin();
   if ((window as Window & { nowenDesktop?: { isDesktop?: boolean } }).nowenDesktop?.isDesktop) {
@@ -124,6 +127,16 @@ async function retryWithRememberedPassword(
 }
 
 export async function switchAccountLogin(account: AccountLoginHistoryItem): Promise<AccountLoginSwitchResult> {
+  // 升级重启时旧端口可能已被占用。内置服务只使用主进程本次确认的地址。
+  const bridge = (window as Window & { nowenDesktop?: NowenDesktopAPI }).nowenDesktop;
+  if (bridge?.isDesktop && bridge.getAppInfo && isDesktopServiceUrl(account.serverUrl)) {
+    const info = await bridge.getAppInfo().catch(() => null);
+    const url = info?.localServerUrl;
+    if (info?.runtime !== "local" || info.localRuntimeAvailable === false || !url || !/^http:\/\/127\.0\.0\.1:\d+$/.test(url)) {
+      return { status: "network_error" };
+    }
+    account = { ...account, serverUrl: url };
+  }
   // 不先做 /health 探测：直接用已缓存（或标准）的 API 路径校验会话，由实际响应决定结果。
   let apiBaseUrl = getResolvedApiBaseUrl(account.serverUrl);
   const loaded = await loadAccountLoginToken(account.id);

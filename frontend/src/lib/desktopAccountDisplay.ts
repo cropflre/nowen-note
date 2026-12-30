@@ -143,7 +143,9 @@ export function resolveDesktopAccountDisplay(
 
   const sync = input.syncSettings;
   const activeProfile = sync?.mode === "server" ? sync.activeProfile : null;
-  const accountHandle = extractDesktopSyncedHandle(sync, input.syncedAccountUsername, activeLibrary);
+  const accountHandle = isLocalServer && !isManagedDesktop && !activeProfile
+    ? normalizeHandle(input.username)
+    : extractDesktopSyncedHandle(sync, input.syncedAccountUsername, activeLibrary);
   const remoteServerUrl = activeProfile?.serverUrl || activeLibrary?.serverUrl || "";
   const serverLabel = remoteServerUrl ? formatServerHostLabel(remoteServerUrl) : null;
 

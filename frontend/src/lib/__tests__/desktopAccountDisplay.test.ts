@@ -249,3 +249,10 @@ describe("resolveDesktopAccountDisplay", () => {
     }
   });
 });
+
+it("DCC-006: 本机自定义账号显示自己的用户名", () => {
+  const model = resolveDesktopAccountDisplay({
+    isDesktop: true, serverUrl: "http://127.0.0.1:57892", username: "alice",
+  }, tZh);
+  expect(model?.label).toBe("@alice · 本地模式");
+});

@@ -35,7 +35,7 @@ vi.mock("@/hooks/useSiteSettings", () => ({
 
 vi.mock("@/hooks/useCapacitor", () => ({ useKeyboardLayout: () => {} }));
 vi.mock("@/hooks/useKeyboardVisible", () => ({ useKeyboardVisible: () => ({ height: 0 }) }));
-vi.mock("@/components/AccountLoginHistory", () => ({ AccountLoginHistoryList: () => null }));
+vi.mock("@/components/AccountLoginHistory", () => ({ AccountLoginHistoryList: () => <div data-recent-accounts /> }));
 vi.mock("@/lib/accountLoginHistory", () => ({ consumePendingAccountReauth: vi.fn(() => null) }));
 vi.mock("@/lib/rememberLogin", () => ({
   canPersistPassword: vi.fn(async () => false),
@@ -567,7 +567,6 @@ describe("桌面完整版登录页：本机入口优先", () => {
 
   it.each([
     ["LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN", "auth.localEntry.requiresManualLogin"],
-    ["LOCAL_ACCOUNT_NOT_FOUND", "auth.localEntry.notFound"],
     ["LOCAL_ACCOUNT_DISABLED", "auth.localEntry.disabled"],
     ["ACCOUNT_LOCKED", "auth.localEntry.locked"],
   ])("%s 说明原因并可原地恢复，恢复成功后直接进入工作台", async (error, message) => {
@@ -686,6 +685,21 @@ describe("桌面完整版登录页：本机入口优先", () => {
     await click(byText("auth.localEntry.passwordLogin"));
     expect(field("username")?.value).toBe("alice");
     expect(field("current-password")?.value).toBe("alice-local");
+  });
+
+  it("DCC-006: 旧账号可从登录首页进入，缺少托管账号时不提供空账号重置", async () => {
+    resumeLocalAuth.mockResolvedValueOnce({ ok: false, error: "LOCAL_ACCOUNT_NOT_FOUND" })
+      .mockResolvedValueOnce({ ...localSession, user: { id: "old", username: "alice" }, renamed: true });
+    await renderPage({ hasRenamedAccount: true });
+    expect(host.querySelector("[data-recent-accounts]")).not.toBeNull();
+    await click(card());
+    expect(alertText()).toContain("auth.localEntry.notFound");
+    expect(byText("auth.localEntry.recover")).toBeUndefined();
+    await click(byText("auth.localEntry.resumeRenamed"));
+    expect(resumeLocalAuth).toHaveBeenLastCalledWith("renamed");
+    expect(onAccountLogin).toHaveBeenCalledWith("fresh", expect.objectContaining({ id: "old" }));
+    expect(resetLocalAuth).not.toHaveBeenCalled();
+    expect(localStorage.getItem("nowen-offline-queue")).toBe("pending");
   });
 
   it("本机数据里没有 desktop 账号时，不预填不存在的用户名", async () => {

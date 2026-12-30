@@ -80,10 +80,10 @@ function formatDiagnostic(progress: DownloadProgress | undefined): string | null
 type DesktopDownloadBridge = Pick<DesktopStartupBridge,'getAppInfo'|'startLiteMigration'>;
 const downloads = new WeakMap<DesktopDownloadBridge, {serverUrl:string;token:string;work:Promise<boolean>}>();
 
-/** Reasons the confirmed reset (/auth/desktop/reset-local) repairs: it re-enables, unlocks and re-promotes the account, or creates it. */
+/** Reasons the confirmed reset (/auth/desktop/reset-local) repairs: it re-enables, unlocks and re-promotes the account, and keeps its identity. */
 export function needsLocalAccountRecovery(error: string) {
   return [
-    'LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN','LOCAL_ACCOUNT_NOT_FOUND','LOCAL_ACCOUNT_DISABLED','ACCOUNT_LOCKED',
+    'LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN','LOCAL_ACCOUNT_DISABLED','ACCOUNT_LOCKED',
     'local-account-unavailable',
   ].includes(error);
 }
@@ -134,7 +134,12 @@ export async function getDesktopStartupSession(bridge: DesktopStartupBridge, exi
   const info = await bridge.getAppInfo?.();
   if (info?.directRemote === true) return null;
   const migrated = info?.runtime === 'local' && info.localMigrationComplete === true;
-  if (!migrated && existingToken) return null;
+  // 迁移完成标记长期保留。只在远端交接时替换令牌，不能在每次重启时覆盖手动选中的本机账号。
+  if (existingToken) {
+    if (!migrated) return null;
+    const stored = localStorage.getItem('nowen-server-url') || '';
+    if (/^http:\/\/127\.0\.0\.1:\d+\/?$/i.test(stored)) return null;
+  }
   const auth = await bridge.getLocalAuth();
   if (!auth) return null;
   const serverUrl = migrated ? info?.localServerUrl : null;

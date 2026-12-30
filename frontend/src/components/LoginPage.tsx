@@ -162,6 +162,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
     () => (isClientMode && isDesktopClient && !!desktop?.resumeLocalAuth && !!desktop.getAppInfo ? null : ""),
   );
   const [desktopView, setDesktopView] = useState<DesktopLoginView>("home");
+  const [hasRenamedAccount, setHasRenamedAccount] = useState(false);
   const [localBusy, setLocalBusy] = useState(false);
   const [localFailure, setLocalFailure] = useState<{ message: string; code?: string } | null>(null);
   const remoteCredentialsRef = useRef({ username: "", password: "" });
@@ -178,6 +179,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
       void desktop.getAppInfo().then(info => {
         if (cancelled) return;
         const address = info.runtime === "local" && info.localRuntimeAvailable !== false ? info.localServerUrl || "" : "";
+        setHasRenamedAccount(info.hasRenamedAccount === true);
         setLocalAddress(/^http:\/\/127\.0\.0\.1:\d+$/.test(address) ? address : "");
       }).catch(() => {
         if (!cancelled) setLocalAddress("");
@@ -225,6 +227,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
       openLocalPassword({ username: account.username, message: message || t("auth.loginHistory.sessionExpired") });
       return;
     }
+    setDesktopView("remote");
     pendingReauthRef.current = { serverUrl: account.serverUrl, username: account.username };
     setServerParts(parseServerUrl(account.serverUrl));
     setServerUrl(account.serverUrl);
@@ -513,7 +516,8 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
   };
 
   /** 进入本机工作台。recover 会先由主进程弹窗确认，再把 desktop 账号恢复为本机托管，不删除笔记和附件。 */
-  const enterLocalWorkspace = async (recover = false) => {
+  const enterLocalWorkspace = async (target: "desktop" | "recover" | "renamed" = "desktop") => {
+    const recover = target === "recover";
     if (submitInFlightRef.current || !desktop?.resumeLocalAuth || !localAddress) return;
     if (recover && !desktop.resetLocalAuth) return;
     submitInFlightRef.current = true;
@@ -524,14 +528,18 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
       ? { code: previous?.code, message: t("auth.localEntry.recoverFailed") }
       : { code, message: describeLocalFailure(code) }));
     try {
-      const result = recover ? await desktop.resetLocalAuth!() : await desktop.resumeLocalAuth();
+      const result = recover ? await desktop.resetLocalAuth!()
+        : target === "renamed" ? await desktop.resumeLocalAuth("renamed") : await desktop.resumeLocalAuth();
       if (result && "cancelled" in result && result.cancelled) return;
       if (!result || !("token" in result) || !result.token) {
         fail(result && "error" in result ? result.error : undefined);
         return;
       }
       const user = result.user as AuthUser | undefined;
-      if (user?.username !== "desktop" || ("serverUrl" in result && result.serverUrl !== localAddress)) {
+      const matches = target === "renamed"
+        ? "renamed" in result && result.renamed === true && "serverUrl" in result && user?.id && user.username && user.username !== "desktop"
+        : user?.username === "desktop";
+      if (!user || !matches || ("serverUrl" in result && result.serverUrl !== localAddress)) {
         fail();
         return;
       }
@@ -919,6 +927,17 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
                 <ChevronRight className="h-4 w-4 shrink-0 text-white/80 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </button>
 
+              {hasRenamedAccount && desktopView === "home" && (
+                <button
+                  type="button"
+                  onClick={() => void enterLocalWorkspace("renamed")}
+                  disabled={localBusy}
+                  className="w-full rounded-xl border border-indigo-500/30 bg-indigo-500/5 px-4 py-3 text-sm font-medium text-indigo-700 dark:text-indigo-300"
+                >
+                  {t("auth.localEntry.resumeRenamed")}
+                </button>
+              )}
+
               {localFailure && (
                 <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] px-3.5 py-3 text-sm leading-6 text-zinc-700 dark:text-zinc-200">
                   <Info className="mt-1 h-4 w-4 flex-shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
@@ -927,7 +946,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
                     {desktop?.resetLocalAuth && needsLocalAccountRecovery(localFailure.code ?? "") && (
                       <button
                         type="button"
-                        onClick={() => void enterLocalWorkspace(true)}
+                        onClick={() => void enterLocalWorkspace("recover")}
                         disabled={isLoading || isAuthorizingUgreen || localBusy}
                         className="mt-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-zinc-900"
                       >
@@ -962,7 +981,7 @@ export default function LoginPage({ onLogin, onAccountLogin, isClientMode = fals
             </div>
           )}
 
-          {!isTwoFactorStep && !isRegister && isClientMode && showServerLogin && (
+          {!isTwoFactorStep && !isRegister && isClientMode && localAddress !== null && !isLocalPasswordLogin && (
             <AccountLoginHistoryList
               className="mb-5"
               title={t("auth.loginHistory.recentAccounts")}

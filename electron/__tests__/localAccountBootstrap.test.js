@@ -163,7 +163,7 @@ test("the local entry is offered only when this process can run the local servic
       assertMainWindowSender: () => null, isLiteOnlyBuild: () => lite, getDevelopmentBackendUrl: () => developmentUrl,
       app: { getVersion: () => "1.6.7", getName: () => "Nowen Note" }, process: { platform: "darwin", arch: "arm64" },
       isMicrosoftStorePackage: () => false, readSettings: () => ({}),
-      currentMode: "full", currentRuntime: "local", currentHideMenuBar: false, backendPort: 0, ...state,
+      hasRenamedAccount: false, currentMode: "full", currentRuntime: "local", currentHideMenuBar: false, backendPort: 0, ...state,
     };
     vm.runInNewContext(source.slice(start, end + 6), context);
     return context.info({});
@@ -176,4 +176,19 @@ test("the local entry is offered only when this process can run the local servic
   // A full build connected to a NAS has not started its backend yet and must still offer the first download.
   assert.equal(info({ currentMode: "lite", currentRuntime: "remote" }).localRuntimeAvailable, true);
   assert.equal(info({ lite: true, currentRuntime: "remote" }).localRuntimeAvailable, false);
+});
+
+test("DCC-006: explicit renamed login verifies the target and never replaces the NAS migration identity", async () => {
+  const context = resumeHarness({
+    localAuthCache: { token: "managed" },
+    localApiRequest: async (_route, _body, headers) => {
+      assert.equal(headers["X-Nowen-Desktop-Resume-Renamed"], "1");
+      return { status: 200, data: { token: "old", user: { id: "old-id", username: "old-user", role: "admin" } } };
+    },
+  });
+  const result = await context.resume({}, "renamed");
+  assert.equal(result.token, "old");
+  assert.equal(result.renamed, true);
+  assert.equal(context.localAuthCache.token, "managed");
+  assert.equal((await resumeHarness().resume({}, "renamed")).error, "LOCAL_ACCOUNT_UNAVAILABLE");
 });

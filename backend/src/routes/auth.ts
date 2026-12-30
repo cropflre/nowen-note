@@ -321,7 +321,7 @@ auth.post("/register", async (c) => {
   return c.json({ ...tokens, user }, 201);
 });
 
-function issueDesktopLocalAuth(c: Context, userId: string) {
+function issueDesktopLocalAuth(c: Context, userId: string, hasRenamedAccount = false) {
   const db = getDb();
   const user = db
     .prepare(
@@ -350,19 +350,18 @@ function issueDesktopLocalAuth(c: Context, userId: string) {
     ? true
     : user.personalImportEnabled !== 0;
 
-  return c.json({ ...tokens, user });
+  return c.json({ ...tokens, user, hasRenamedAccount });
 }
+
+const MANAGED_DESKTOP_EMAIL = "desktop@nowen-note.local";
 
 function createManagedDesktopUser(userId: string, passwordHash: string): void {
   const db = getDb();
-  const email = "desktop@nowen-note.local";
   db.transaction(() => {
-    // 旧版本里改过名的本机账号仍占用这个邮箱，而邮箱不能重复：新账号留空，不改动那个账号。
-    const emailTaken = db.prepare("SELECT 1 FROM users WHERE email = ?").get(email);
     db.prepare(`
       INSERT INTO users (id, username, email, passwordHash, role, displayName)
       VALUES (?, 'desktop', ?, ?, 'admin', 'Local Desktop User')
-    `).run(userId, emailTaken ? null : email, passwordHash);
+    `).run(userId, MANAGED_DESKTOP_EMAIL, passwordHash);
     // This per-install identity can later bind an existing cloud account.
     markOnboardingHandled(db, userId);
   })();
@@ -425,10 +424,10 @@ auth.post("/desktop/bootstrap-local", async (c) => {
   const password = process.env.ELECTRON_LOCAL_ACCOUNT_SECRET!;
   const db = getDb();
   return withDesktopBootstrapLock(db, async () => {
-    const readDesktopUser = () => db.prepare(`
+    const readDesktopUser = (renamed = false) => db.prepare(`
       SELECT id, role, isDisabled, mustChangePassword, twoFactorSecret, passwordHash
-      FROM users WHERE username = 'desktop'
-    `).get() as {
+      FROM users WHERE ${renamed ? "email = ? AND username <> 'desktop'" : "username = ?"}
+    `).get(renamed ? MANAGED_DESKTOP_EMAIL : "desktop") as {
       id: string;
       role: string;
       isDisabled: number;
@@ -437,44 +436,50 @@ auth.post("/desktop/bootstrap-local", async (c) => {
       passwordHash: string;
     } | undefined;
 
+    // 旧版允许改名。内置邮箱只定位候选，原本机凭据和账号状态必须全部通过。
+    // 仅用户确认后进入旧账号，绝不把它选作自动下载 NAS 数据的目标。
+    const renamed = readDesktopUser(true);
+    const hasRenamedAccount = !!renamed && renamed.role === "admin" && !renamed.isDisabled
+      && !renamed.mustChangePassword && !renamed.twoFactorSecret && !checkAccountLock(db, renamed.id)
+      && verifyPasswordCompat(password, renamed.passwordHash);
+    const missing = () => c.json({ code: "LOCAL_ACCOUNT_NOT_FOUND", hasRenamedAccount }, 409);
+    const signIn = (id: string) => {
+      resetLoginFailure(db, id);
+      db.transaction(() => {
+        markOnboardingHandled(db, id);
+        recordOnboardingLogin(db, id);
+      })();
+      return issueDesktopLocalAuth(c, id, hasRenamedAccount);
+    };
+    if (c.req.header("X-Nowen-Desktop-Resume-Renamed") === "1") {
+      return renamed && hasRenamedAccount ? signIn(renamed.id) : missing();
+    }
     const verifyExistingDesktop = (existing: NonNullable<ReturnType<typeof readDesktopUser>>) => {
-      if (existing.isDisabled) return c.json({ code: "LOCAL_ACCOUNT_DISABLED" }, 403);
-      if (checkAccountLock(db, existing.id)) return c.json({ code: "ACCOUNT_LOCKED" }, 423);
+      if (existing.isDisabled) return c.json({ code: "LOCAL_ACCOUNT_DISABLED", hasRenamedAccount }, 403);
+      if (checkAccountLock(db, existing.id)) return c.json({ code: "ACCOUNT_LOCKED", hasRenamedAccount }, 423);
       if (
         existing.role !== "admin"
         || existing.mustChangePassword
         || existing.twoFactorSecret
         || !verifyPasswordCompat(password, existing.passwordHash)
       ) {
-        return c.json({ code: "LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN" }, 409);
+        return c.json({ code: "LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN", hasRenamedAccount }, 409);
       }
-      resetLoginFailure(db, existing.id);
-      db.transaction(() => {
-        markOnboardingHandled(db, existing.id);
-        recordOnboardingLogin(db, existing.id);
-      })();
-      return issueDesktopLocalAuth(c, existing.id);
+      return signIn(existing.id);
     };
 
     const existing = readDesktopUser();
     if (existing) return verifyExistingDesktop(existing);
 
-    // An existing data directory without a desktop account may belong to a
-    // renamed/older user. Allow creation only on first-database startup or when
-    // the database is completely empty (recovering from an interrupted first boot).
-    const allowCreateHeader = c.req.header("X-Nowen-Desktop-Allow-Create") === "1";
-    if (!allowCreateHeader && !isUntouchedEmptyDesktopDatabase(db)) {
-      return c.json({ code: "LOCAL_ACCOUNT_NOT_FOUND" }, 409);
-    }
+    // 启动前的文件存在性判断可能已经过时，始终以打开后的实际数据为准。
+    if (!isUntouchedEmptyDesktopDatabase(db)) return missing();
 
     const userId = uuid();
     const passwordHash = await bcrypt.hash(password, 10);
     // Recheck after hashing; an account created in the meantime must not be changed.
     const raced = readDesktopUser();
     if (raced) return verifyExistingDesktop(raced);
-    if (!allowCreateHeader && !isUntouchedEmptyDesktopDatabase(db)) {
-      return c.json({ code: "LOCAL_ACCOUNT_NOT_FOUND" }, 409);
-    }
+    if (!isUntouchedEmptyDesktopDatabase(db)) return missing();
     createManagedDesktopUser(userId, passwordHash);
     return issueDesktopLocalAuth(c, userId);
   });
@@ -498,21 +503,18 @@ auth.post("/desktop/reset-local", async (c) => {
     .prepare("SELECT id FROM users WHERE username = ?")
     .get(username) as { id: string } | undefined;
 
-  let userId = existing?.id;
-  if (userId) {
-    db.prepare(`
-      UPDATE users
-         SET passwordHash = ?,
-             role = 'admin',
-             isDisabled = 0,
-             mustChangePassword = 0,
-             tokenVersion = tokenVersion + 1
-       WHERE id = ?
-    `).run(passwordHash, userId);
-  } else {
-    userId = uuid();
-    createManagedDesktopUser(userId, passwordHash);
-  }
+  // 恢复只能重置已有的托管账号。新建不同的 userId 无法找回旧账号的资料。
+  if (!existing) return c.json({ code: "LOCAL_ACCOUNT_NOT_FOUND" }, 409);
+  const userId = existing.id;
+  db.prepare(`
+    UPDATE users
+       SET passwordHash = ?,
+           role = 'admin',
+           isDisabled = 0,
+           mustChangePassword = 0,
+           tokenVersion = tokenVersion + 1
+     WHERE id = ?
+  `).run(passwordHash, userId);
 
   resetLoginFailure(db, userId);
   db.transaction(() => {

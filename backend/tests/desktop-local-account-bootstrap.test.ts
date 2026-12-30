@@ -191,7 +191,7 @@ test("desktop recovery re-enables, unlocks and re-promotes the managed account w
   );
 });
 
-test("desktop recovery recreates a missing account while a renamed one still holds the managed email", async () => {
+test("DCC-006: legacy desktop recovery keeps the renamed owner and refuses to create a blank replacement", async () => {
   const db = getDb();
   const renamedId = desktop()!.id;
   const recover = (header: string) => auth.request("/desktop/reset-local", {
@@ -210,16 +210,41 @@ test("desktop recovery recreates a missing account while a renamed one still hol
   assert.equal((await recover("wrong-secret")).status, 403);
   assert.equal(desktop(), undefined);
 
-  const recovery = await recover(secret);
-  assert.equal(recovery.status, 200);
-  assert.equal((await recovery.json() as any).user.username, "desktop");
-  assert.notEqual(desktop()?.id, renamedId);
-  assert.equal((await bootstrap()).status, 200);
+  assert.equal((await recover(secret)).status, 409);
+  assert.equal((await bootstrap(secret, true)).status, 409, "stale first-launch hint cannot override a populated DB");
+  assert.equal(desktop(), undefined);
+  const resume = (header = secret) => auth.request("/desktop/bootstrap-local", {
+    method: "POST",
+    headers: { "X-Nowen-Desktop-Secret": header, "X-Nowen-Desktop-Resume-Renamed": "1" },
+  });
+  assert.equal((await resume("wrong-secret")).status, 403);
+  const expectOwner = async () => {
+    const result = await resume();
+    assert.equal(result.status, 200);
+    assert.equal((await result.json() as any).user.id, renamedId);
+    assert.deepEqual(renamed(), before);
+    assert.deepEqual(
+      db.prepare("SELECT userId, contentText FROM notes WHERE id = ?").get("issue-787-note"),
+      { userId: renamedId, contentText: "keep this note" },
+    );
+  };
+  assert.equal((await (await bootstrap()).json() as any).hasRenamedAccount, true);
+  await expectOwner();
+  assert.equal(desktop(), undefined);
 
-  // The renamed account keeps its identity, password, email and notes.
-  assert.deepEqual(renamed(), before);
-  assert.deepEqual(
-    db.prepare("SELECT userId, contentText FROM notes WHERE id = ?").get("issue-787-note"),
-    { userId: renamedId, contentText: "keep this note" },
-  );
+  // 1.6.7 may already have created a replacement. Never merge either account or redirect ordinary bootstrap.
+  db.prepare("INSERT INTO users (id, username, passwordHash, role) VALUES ('replacement', 'desktop', ?, 'admin')")
+    .run(bcrypt.hashSync(secret, 4));
+  const normal = await (await bootstrap()).json() as any;
+  assert.equal(normal.user.id, "replacement");
+  assert.equal(normal.hasRenamedAccount, true);
+  await expectOwner();
+  assert.equal(desktop()?.id, "replacement");
+  for (const update of ["isDisabled = 1", "twoFactorSecret = 'enabled'", "role = 'user'",
+    "mustChangePassword = 1", "lockedUntil = '2999-01-01T00:00:00Z'", "passwordHash = 'changed'", "email = NULL"]) {
+    db.exec("SAVEPOINT invalid_owner");
+    db.prepare("UPDATE users SET " + update + " WHERE id = ?").run(renamedId);
+    assert.notEqual((await resume()).status, 200, update);
+    db.exec("ROLLBACK TO invalid_owner; RELEASE invalid_owner");
+  }
 });

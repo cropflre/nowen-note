@@ -5,7 +5,6 @@ describe('desktop local account failure classification', () => {
   it('DCC-006: confirmed recovery is offered for every reason the reset endpoint repairs and for the unknown fallback', () => {
     for (const code of [
       'LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN',
-      'LOCAL_ACCOUNT_NOT_FOUND',
       'LOCAL_ACCOUNT_DISABLED',
       'ACCOUNT_LOCKED',
       'local-account-unavailable',
@@ -17,6 +16,7 @@ describe('desktop local account failure classification', () => {
       expect(isLocalAccountBootstrapFailure(code), code).toBe(true);
       expect(needsLocalAccountRecovery(code), code).toBe(false);
     }
+    expect(needsLocalAccountRecovery('LOCAL_ACCOUNT_NOT_FOUND')).toBe(false);
     for (const other of ['', 'download interrupted', 'LOCAL_ACCOUNT_DISABLED', 'HTTP_4', 'HTTP_4033']) {
       expect(isLocalAccountBootstrapFailure(other), other).toBe(false);
     }

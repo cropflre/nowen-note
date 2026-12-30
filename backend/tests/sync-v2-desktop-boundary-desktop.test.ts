@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
 import {
-  addUsers, desktopAccount, PASSWORD, removeDirectory, startBackend, startFakeNas, waitFor, type TestBackend,
+  addUsers, desktopAccount, DESKTOP_SECRET, PASSWORD, removeDirectory, startBackend, startFakeNas, waitFor, type TestBackend,
 } from "./helpers/syncBoundary";
 
 // 可信桌面后端要保留完整的本机同步能力，同时本机账号之间、远端与本机权限之间必须隔离。
@@ -406,5 +406,39 @@ test("DCC-006: 独立账号库重启后只收发自己的正文和附件，切�
   } finally {
     await client?.stop();
     await server.stop();
+  }
+});
+
+test("DCC-006: 旧版账号改名后可读原笔记和附件，已补建的空账号不能读取它们", async () => {
+  const directory = fs.mkdtempSync(path.join(root, "legacy-"));
+  let client = await startBackend({ directory, desktop: true });
+  try {
+    const owner = await desktopAccount(client);
+    const note = await createNote(client, owner.headers, "升级前", "保留原文");
+    const bytes = Buffer.from("legacy attachment bytes");
+    const file = await client.upload(owner.headers, note.id, "legacy.bin", bytes);
+    const db = client.database();
+    db.prepare("UPDATE users SET username = 'legacy-owner' WHERE id = ?").run(owner.id);
+    // 重现 1.6.7 已经执行过恢复的情况，两个 ID 共存。
+    db.prepare(`INSERT INTO users (id, username, passwordHash, role)
+      SELECT 'new-id', 'desktop', passwordHash, role FROM users WHERE id = ?`).run(owner.id);
+    await client.stop();
+    client = await startBackend({ directory, desktop: true });
+    const replacement = await desktopAccount(client);
+    assert.equal(replacement.id, "new-id");
+    assert.equal(await contentOf(client, replacement.headers, note.id), null);
+    assert.equal(await client.download(replacement.headers, file), null);
+
+    const result = await client.call("POST", "/api/auth/desktop/bootstrap-local", {
+      "X-Nowen-Desktop-Secret": DESKTOP_SECRET,
+      "X-Nowen-Desktop-Resume-Renamed": "1",
+    });
+    assert.equal(result.status, 200);
+    assert.equal(result.body.user.id, owner.id);
+    const headers = { Authorization: `Bearer ${result.body.token}` };
+    assert.equal(await contentOf(client, headers, note.id), "保留原文");
+    assert.deepEqual(await client.download(headers, file), bytes);
+  } finally {
+    await client.stop();
   }
 });

@@ -61,23 +61,28 @@ function isProtectedSystemPath(targetPath) {
 
 function readCustomDataDir(userDataRoot) {
   const pointerPath = getDataDirPointerPath(userDataRoot);
+  // 只有未配置时才使用默认库。磁盘掉线、权限不足或指针损坏都不能视为首次启动。
+  let raw;
   try {
-    if (!fs.existsSync(pointerPath)) return null;
-    const raw = JSON.parse(fs.readFileSync(pointerPath, "utf8"));
-    const dataDir = normalizeAbsolutePath(raw?.dataDir);
-    if (!dataDir) return null;
-    if (isProtectedSystemPath(dataDir)) {
-      console.warn("[dataDir] ignored custom data directory under Program Files:", dataDir);
-      return null;
-    }
-
-    if (fs.existsSync(dataDir)) return dataDir;
-    const parent = path.dirname(dataDir);
-    return fs.existsSync(parent) ? dataDir : null;
+    raw = fs.readFileSync(pointerPath, "utf8");
   } catch (err) {
-    console.warn("[dataDir] read pointer failed:", err?.message || err);
-    return null;
+    if (err.code === "ENOENT") return null;
+    throw Object.assign(new Error(pointerPath), { code: "DATA_DIR_UNAVAILABLE" });
   }
+  let dataDir;
+  try {
+    dataDir = normalizeAbsolutePath(JSON.parse(raw)?.dataDir);
+  } catch { /* invalid JSON */ }
+  if (!dataDir || isProtectedSystemPath(dataDir)) {
+    throw Object.assign(new Error(pointerPath), { code: "DATA_DIR_INVALID" });
+  }
+  try {
+    if (!fs.statSync(dataDir).isDirectory()) throw new Error("not a directory");
+    fs.accessSync(dataDir, fs.constants.R_OK | fs.constants.W_OK);
+  } catch {
+    throw Object.assign(new Error(dataDir), { code: "DATA_DIR_UNAVAILABLE" });
+  }
+  return dataDir;
 }
 
 function writeCustomDataDir(userDataRoot, dataDir) {

@@ -94,6 +94,7 @@ export interface AppInfo {
   directRemote?: boolean;
   localRuntimeAvailable?: boolean;
   localMigrationComplete?: boolean;
+  hasRenamedAccount?: boolean;
   localServerUrl?: string | null;
   hideMenuBar?: boolean;
   // SEC-ELECTRON-01-C: 敏感字段可选，由 getDiagnosticsInfo 获取
@@ -473,8 +474,8 @@ export interface NowenDesktopAPI {
   getLocalLoginHint?: () => Promise<DesktopLocalLoginHint | null>;
   completeLocalLoginHint?: (payload: { serverUrl: string; username: string }) => Promise<{ ok: boolean; reason?: string }>;
   /** 失败时返回错误码，例如 LOCAL_ACCOUNT_REQUIRES_MANUAL_LOGIN、BACKEND_UNAVAILABLE；旧版本主进程只返回 null。 */
-  resumeLocalAuth?: () => Promise<
-    | { serverUrl: string; token: string; refreshToken?: string; user: import("@/types").User }
+  resumeLocalAuth?: (target?: "renamed") => Promise<
+    | { serverUrl: string; token: string; refreshToken?: string; user: import("@/types").User; renamed?: boolean }
     | { cancelled: true }
     | { ok: false; error: string }
     | null

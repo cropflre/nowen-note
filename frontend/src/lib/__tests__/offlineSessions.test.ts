@@ -149,3 +149,20 @@ it('DCC-006: explicit desktop direct-remote mode and remembered remote switch su
   expect(migrate).toHaveBeenCalledTimes(1);
   expect(getLocalAuth).not.toHaveBeenCalled();
 });
+
+it('DCC-006: reopening a migrated desktop keeps the selected local account across port changes', async () => {
+  const desktopWindow = window as Window & {nowenDesktop?: object};
+  const getLocalAuth = vi.fn(async () => ({token:'managed-token',user:{id:'managed'}}));
+  desktopWindow.nowenDesktop = {
+    isDesktop:true, getLocalAuth,
+    getAppInfo: async () => ({runtime:'local',localMigrationComplete:true,localServerUrl:'http://127.0.0.1:57893'}),
+  };
+  try {
+    localStorage.setItem('nowen-server-url','http://127.0.0.1:57892');
+    storeAuthTokens({token:'selected-token',refreshToken:'selected-refresh'});
+    await initializeDesktopLocalSession();
+    expect(getAccessToken()).toBe('selected-token');
+    expect(localStorage.getItem('nowen-refresh-token')).toBe('selected-refresh');
+    expect(getLocalAuth).not.toHaveBeenCalled();
+  } finally { delete desktopWindow.nowenDesktop; }
+});

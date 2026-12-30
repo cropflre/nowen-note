@@ -218,7 +218,8 @@ function LiteMigrationWizard({progress,previousRemoteUrl,onProgress}:{
         {stage === "attachments" ? ` · ${t("syncSettingsTab.attachmentProgress", { done: progress.attachmentsDone || 0, pending: progress.attachmentsPending || 0 })}` : ""}
       </p> : null}
     </div>
-    {(error || progress?.error) ? <p className="text-sm text-destructive">{needsLocalAccountRecovery(error || progress?.error || '') ? t('offlineAvailability.localAccountRecoveryHint')
+    {(error || progress?.error) ? <p className="text-sm text-destructive">{(error || progress?.error) === 'LOCAL_ACCOUNT_NOT_FOUND' ? t('auth.localEntry.notFound')
+      : needsLocalAccountRecovery(error || progress?.error || '') ? t('offlineAvailability.localAccountRecoveryHint')
       : isLocalAccountBootstrapFailure(error || progress?.error || '') ? t('offlineAvailability.localAccountUnavailableHint', { code: error || progress?.error })
         : error || progress?.error}</p> : null}
     {needsLocalAccountRecovery(error || '') && <button type="button" disabled={running} onClick={()=>void start(true)}

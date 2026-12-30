@@ -352,7 +352,7 @@ export default function DesktopOfflineSyncGate({children}: {children:ReactNode})
           } else {
             const message = reason instanceof Error ? reason.message : String(reason);
             setError(message);
-            permanent = reason instanceof DesktopDownloadError && !reason.retryable;
+            permanent = message === 'LOCAL_ACCOUNT_NOT_FOUND' || (reason instanceof DesktopDownloadError && !reason.retryable);
             setBlocked(permanent);
             setDetail(reason instanceof DesktopDownloadError ? reason.diagnostic ?? '' : '');
             if (!recover && !permanent && !needsLocalAccountRecovery(message)) timer = setTimeout(()=>void run(),5000);
@@ -634,14 +634,15 @@ export default function DesktopOfflineSyncGate({children}: {children:ReactNode})
         {error && (
           <div className="mt-4 space-y-3 rounded-2xl border border-amber-500/30 bg-amber-500/8 p-4 text-center text-sm">
             <p className="font-medium text-amber-700 dark:text-amber-300">
-              {needsLocalAccountRecovery(error)
+              {error === 'LOCAL_ACCOUNT_NOT_FOUND' ? t('auth.localEntry.notFound')
+                : needsLocalAccountRecovery(error)
                 ? t('offlineAvailability.localAccountRecoveryHint')
                 : isLocalAccountBootstrapFailure(error)
                   ? t('offlineAvailability.localAccountUnavailableHint', { code: error })
                   : error}
             </p>
             <p className="text-xs leading-relaxed text-tx-tertiary">
-              {t(blocked ? 'offlineAvailability.structureHint' : 'offlineAvailability.onlineOnlyHint')}
+              {t(blocked && error !== 'LOCAL_ACCOUNT_NOT_FOUND' ? 'offlineAvailability.structureHint' : 'offlineAvailability.onlineOnlyHint')}
             </p>
             {detail && (
               <p className="select-text break-words rounded-lg bg-app-surface/80 px-2.5 py-1.5 font-mono text-[11px] text-tx-tertiary">

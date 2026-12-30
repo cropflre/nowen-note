@@ -465,3 +465,14 @@ it('409 MIGRATION_BUSY smoothly observes live progress without flashing failure 
     Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
   }
 });
+
+it('DCC-006: missing desktop identity stops NAS retries without offering an empty replacement', async () => {
+  const gate=await mountFailingGate({ok:false,error:'LOCAL_ACCOUNT_NOT_FOUND'});
+  try {
+    expect(gate.host.textContent).toContain('auth.localEntry.notFound');
+    expect(gate.recoverButton()).toBeUndefined();
+    await act(async()=>{await vi.advanceTimersByTimeAsync(15000);window.dispatchEvent(new Event('online'));});
+    expect(gate.migrate).toHaveBeenCalledOnce();
+    expect(gate.reset).not.toHaveBeenCalled();
+  } finally {gate.cleanup();}
+});

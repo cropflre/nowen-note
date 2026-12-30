@@ -35,7 +35,7 @@ test("reads a valid custom data directory from the bootstrap pointer", () => {
   assert.equal(getUserDataPathFromRoot(root), custom);
 });
 
-test("ignores a custom data directory under Program Files", () => {
+test("refuses a custom data directory under Program Files without opening a different library", () => {
   const root = tempRoot();
   const programFiles = path.join(root, "Program Files");
   const custom = path.join(programFiles, "Nowen Note");
@@ -45,7 +45,7 @@ test("ignores a custom data directory under Program Files", () => {
   const originalProgramFiles = process.env.ProgramFiles;
   process.env.ProgramFiles = programFiles;
   try {
-    assert.equal(getUserDataPathFromRoot(root), getDefaultDataPath(root));
+    assert.throws(() => getUserDataPathFromRoot(root), { code: "DATA_DIR_INVALID" });
   } finally {
     if (originalProgramFiles === undefined) delete process.env.ProgramFiles;
     else process.env.ProgramFiles = originalProgramFiles;
@@ -113,4 +113,19 @@ test("does not prompt in lite mode or lite-only builds", () => {
 
   assert.equal(shouldPromptDataDirOnFirstRun(root, { mode: "lite", liteOnly: false }), false);
   assert.equal(shouldPromptDataDirOnFirstRun(root, { mode: "full", liteOnly: true }), false);
+});
+
+test("DCC-006: startup never falls back to a blank library for an inaccessible configured data directory", () => {
+  const root = tempRoot();
+  const custom = path.join(root, "other drive", "library");
+  writeCustomDataDir(root, custom);
+  for (const dir of [root, path.dirname(custom)]) {
+    fs.mkdirSync(dir, { recursive: true });
+    assert.throws(() => getUserDataPathFromRoot(root), { code: "DATA_DIR_UNAVAILABLE" });
+    assert.equal(fs.existsSync(getDefaultDataPath(root)), false);
+  }
+  fs.mkdirSync(custom);
+  assert.equal(getUserDataPathFromRoot(root), custom);
+  fs.writeFileSync(getDataDirPointerPath(root), "{");
+  assert.throws(() => getUserDataPathFromRoot(root), { code: "DATA_DIR_INVALID" });
 });

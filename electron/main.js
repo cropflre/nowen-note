@@ -148,6 +148,7 @@ let ugreenWorkspaceWindow = null;
 let localAuthCache = null;  // { token: string, user: object } | null
 let localAuthBootstrapSucceeded = false;
 let localAuthBootstrapError = null;
+let hasRenamedAccount = false;
 let localAccountCreationAllowed = false;
 
 const MAIN_WINDOW_RELOAD_URL = "nowen-reload://main";
@@ -1069,6 +1070,7 @@ async function ensureLocalAccount() {
   const password = getLocalAccountSecret();
   // 密码不匹配、锁定、限流或网络错误都不会触发 reset-local。
   const result = await requestLocalAccountBootstrap(localApiRequest, password, localAccountCreationAllowed);
+  hasRenamedAccount = result.hasRenamedAccount === true;
   localAuthBootstrapError = result.reason;
   if (result.account) {
     localAuthBootstrapSucceeded = true;
@@ -2588,6 +2590,7 @@ function registerAppIpc() {
       directRemote: Boolean(readSettings().directRemote),
       // 外置开发后端没有本机托管的 desktop 账号，内置后端未启动时不能提供本地入口
       localRuntimeAvailable: !isLiteOnlyBuild() && !(getDevelopmentBackendUrl() && !backendPort),
+      hasRenamedAccount: currentRuntime === "local" && hasRenamedAccount,
       localMigrationComplete: readSettings().liteMigrationStatus === "complete",
       localServerUrl: currentRuntime === "local" ? (getDevelopmentBackendUrl() || (backendPort ? `http://127.0.0.1:${backendPort}` : null)) : null,
       hideMenuBar: currentHideMenuBar,
@@ -3018,7 +3021,8 @@ ipcMain.handle("task:notify-permission", () => {
   // Explicit return after logout. Never create, unlock or reset an account here.
   // 失败时返回错误码，登录页据此说明原因，并决定是否提供「恢复本机账号」。
   ipcMain.removeHandler("desktop:resume-local-auth");
-  ipcMain.handle("desktop:resume-local-auth", async (event) => {
+  ipcMain.handle("desktop:resume-local-auth", async (event, target) => {
+    const renamed = target === "renamed";
     const serverUrl = getLocalLoginServerUrl();
     // 等待确认和请求期间，窗口、运行时或端口都可能已经变化，每一步之后都要重新检查
     const refuse = () => {
@@ -3031,17 +3035,22 @@ ipcMain.handle("task:notify-permission", () => {
     let refused = refuse();
     if (refused) return refused;
     const { response } = await dialog.showMessageBox(mainWindow, {
-      type: "question", title: "直接在本机使用", message: "使用本机托管的 desktop 账号进入本地空间？",
+      type: "question", title: "直接在本机使用",
+      message: renamed ? "使用本机凭据登录旧版改过名的账号？此操作不会合并或迁移数据。" : "使用本机托管的 desktop 账号进入本地空间？",
       buttons: ["取消", "进入本地空间"], defaultId: 0, cancelId: 0,
     });
     if (response !== 1) return { cancelled: true };
     refused = refuse();
     if (refused) return refused;
-    const { account, reason } = await requestLocalAccountBootstrap(localApiRequest, getLocalAccountSecret(), false);
+    const { account, reason } = await requestLocalAccountBootstrap(localApiRequest, getLocalAccountSecret(), false, renamed);
     refused = refuse();
     if (refused) return refused;
     if (!account) return { ok: false, error: reason };
-    if (account.user.username !== "desktop") return { ok: false, error: "LOCAL_ACCOUNT_UNAVAILABLE" };
+    // 旧账号只交给本次登录，不写入 NAS 首次下载使用的托管账号缓存。
+    if (renamed && account.user.id && account.user.username && account.user.username !== "desktop") {
+      return { ...account, serverUrl, renamed: true };
+    }
+    if (renamed || account.user.username !== "desktop") return { ok: false, error: "LOCAL_ACCOUNT_UNAVAILABLE" };
     localAuthCache = account;
     localAuthBootstrapSucceeded = true;
     localAuthBootstrapError = null;
@@ -3295,21 +3304,23 @@ app.whenReady().then(() => {
 async function initializeLibrary() {
   const liteOnly = isLiteOnlyBuild();
 
-  if (!liteOnly && !getDevelopmentBackendUrl()) {
-    try {
+  try {
+    if (!liteOnly && !getDevelopmentBackendUrl()) {
       accountLibraries = openLibraries(getUserDataRoot());
       if (overlapsLibraryRoot(getUserDataRoot(), getUserDataPathFromRoot(getUserDataRoot()))) {
         throw new Error("RESERVED_LIBRARY_DIRECTORY");
       }
-    } catch (err) {
-      dialog.showErrorBox("无法安全打开本地库", "请检查本地库目录和 libraries.json，原文件已保留。\n" + err.message);
-      app.quit();
-      return;
     }
+    setSettingsPath(getUserDataPath());
+  } catch (err) {
+    const hint = err.code === "DATA_DIR_UNAVAILABLE" || err.code === "DATA_DIR_INVALID"
+      ? "无法读取原数据目录。请检查磁盘连接、目录权限和 nowen-data-location.json 后重新启动。未切换到空库。"
+      : "请检查本地库目录和 libraries.json，原文件已保留。";
+    dialog.showErrorBox("无法安全打开本地库", hint + "\n" + err.message);
+    app.quit();
+    return;
   }
 
-  // 先读一次模式用于判断是否需要首启目录选择；readSettings 不会创建默认数据目录。
-  setSettingsPath(getUserDataPath());
   let settings = readSettings();
   currentMode = settings.mode;
   currentRemoteUrl = settings.remoteUrl;

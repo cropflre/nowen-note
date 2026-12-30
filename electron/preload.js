@@ -557,8 +557,8 @@ const desktopBridge = {
     return ipcRenderer.invoke("desktop:get-local-auth");
   },
 
-  resumeLocalAuth() {
-    return ipcRenderer.invoke("desktop:resume-local-auth");
+  resumeLocalAuth(target) {
+    return ipcRenderer.invoke("desktop:resume-local-auth", target === "renamed" ? "renamed" : "desktop");
   },
 
   /** 收到浏览器剪藏的配对请求时，把主窗口带到前台等用户核对 */

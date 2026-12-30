@@ -54,6 +54,25 @@ describe("账号历史切换", () => {
     vi.restoreAllMocks();
   });
 
+  it("DCC-006: 升级后从最近登录进入本机账号只请求本次内置服务端口", async () => {
+    const serverUrl = "http://127.0.0.1:57893";
+    (window as any).nowenDesktop.getAppInfo = async () => ({ runtime: "local", localServerUrl: serverUrl });
+    const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ id: account.userId, username: account.username }));
+    const result = await switchAccountLogin({ ...account, serverUrl: "http://127.0.0.1:57892" });
+    expect(result.status).toBe("switched");
+    expect(request.mock.calls.map(([url]) => url)).toEqual([serverUrl + "/api/me"]);
+    expect(localStorage.getItem("nowen-server-url")).toBe(serverUrl);
+  });
+
+  it("DCC-006: 最近登录遇到同名新账号时保留当前会话", async () => {
+    const serverUrl = "http://127.0.0.1:57892";
+    (window as any).nowenDesktop.getAppInfo = async () => ({ runtime: "local", localServerUrl: serverUrl });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ id: "new-id", username: account.username }));
+    expect((await switchAccountLogin({ ...account, serverUrl })).status).toBe("failed");
+    expect(localStorage.getItem("nowen-token")).toBe("current-token");
+    expect(localStorage.getItem("nowen-server-url")).toBe("https://current.example.com");
+  });
+
   it("验证成功后才替换当前服务器和令牌", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
       id: "user-1", username: "alice", displayName: "Alice",
