@@ -57,7 +57,7 @@ function reference(binding: RemoteBinding, id: string): string {
   return PREFIX + Buffer.from(JSON.stringify([binding.syncProfileId, id])).toString("base64url");
 }
 
-async function remoteRequest(binding: RemoteBinding, path: string, init: RequestInit = {}): Promise<Response> {
+async function remoteRequest(binding: RemoteBinding, path: string, init: RequestInit = {}, limitMs = 60_000): Promise<Response> {
   if (process.env.NOWEN_CLOUDFLARE_FREE === "1") {
     throw new AppError("AI_DISABLED", "Cloudflare 免费部署已停用外部 AI 请求", { status: 503 });
   }
@@ -69,7 +69,7 @@ async function remoteRequest(binding: RemoteBinding, path: string, init: Request
       ...init,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${credential.token}`, ...(path === "/profiles/available" ? { "X-Nowen-Shared-Directory": "local" } : {}) },
       redirect: "error",
-      signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(60_000)]) : AbortSignal.timeout(30_000),
+      signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(limitMs)]) : AbortSignal.timeout(30_000),
     });
   } catch (error) {
     if (init.signal?.aborted) throw error;
@@ -81,6 +81,7 @@ async function remoteRequest(binding: RemoteBinding, path: string, init: Request
   }
   if (!result.ok) {
     void result.body?.cancel().catch(() => undefined);
+    if (result.status === 504) throw new DOMException("Shared model timeout", "TimeoutError");
     throw new AppError("AI_SHARED_REMOTE_UNAVAILABLE", result.status === 404
       ? "服务器尚不支持此共享模型功能，请升级服务器或重新选择模型"
       : "共享模型不可用，授权可能已撤销或登录已过期，请重新连接服务器或选择模型", { status: result.status === 401 ? 401 : 403 });
@@ -173,16 +174,18 @@ export function resolveRemoteSharedChatSettings(userId: string): AISettings | nu
     ai_api_url: `${selection.serverUrl}/api/ai/shared-profiles/${encodeURIComponent(selection.sharedProfileId)}`,
     ai_api_key: "",
     ai_custom_headers: "{}",
+    ai_ollama_options: "{}",
     ai_model: selection.model,
     ai_remote_shared: selection,
   };
 }
 
-export async function requestRemoteSharedChat(settings: AISettings, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
+export async function requestRemoteSharedChat(settings: AISettings, body: Record<string, unknown>, signal?: AbortSignal, probe = false): Promise<Response> {
   const binding = settings.ai_remote_shared;
   if (!binding) unavailable();
   if (!isManualAIEnabled(binding.localUserId)) throw new AppError("AI_DISABLED", "AI 已关闭", { status: 403 });
-  return remoteRequest(binding, `/shared-profiles/${encodeURIComponent(binding.sharedProfileId)}/invoke`, {
+  const ollama = settings.ai_provider === "ollama";
+  return remoteRequest(binding, `/shared-profiles/${encodeURIComponent(binding.sharedProfileId)}/invoke${ollama && probe ? "?probe=1" : ""}`, {
     method: "POST", body: JSON.stringify(body), signal,
-  });
+  }, ollama ? 310_000 : 60_000);
 }

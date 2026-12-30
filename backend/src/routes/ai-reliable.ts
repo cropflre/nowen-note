@@ -42,6 +42,7 @@ const GUARDED_AI_KEYS = [
   "ai_api_key",
   "ai_custom_headers",
   "ai_model",
+  "ai_ollama_options",
   "ai_embedding_profile_id",
   "ai_embedding_url",
   "ai_embedding_key",
@@ -116,6 +117,7 @@ function restoreActiveProfile(userId: string): void {
         { key: "ai_api_key", value: String(active.apiKey || "") },
         { key: "ai_custom_headers", value: JSON.stringify(normalizeAIHeaders(active.customHeaders)) },
         { key: "ai_model", value: String(active.model || "") },
+        { key: "ai_ollama_options", value: JSON.stringify(active.ollama || {}) },
       ]);
       restored = true;
     }
@@ -123,7 +125,7 @@ function restoreActiveProfile(userId: string): void {
     /* use backups below */
   }
   if (!restored) {
-    setUserAISettings(userId, ["ai_provider", "ai_api_url", "ai_api_key", "ai_custom_headers", "ai_model"].map((key) => ({
+    setUserAISettings(userId, ["ai_provider", "ai_api_url", "ai_api_key", "ai_custom_headers", "ai_model", "ai_ollama_options"].map((key) => ({
       key,
       value: getUserAISetting(userId, `ai_disabled_backup_${key}`),
     })));

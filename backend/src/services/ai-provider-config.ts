@@ -66,5 +66,8 @@ export function redactAICredentials(text: unknown, apiKey: string, customHeaders
 /** Malformed upstream JSON can contain credentials in the parser's error snippet. */
 export async function readAIResponse(response: Response): Promise<Record<string, unknown>> {
   try { return await response.json() as Record<string, unknown>; }
-  catch { throw new Error("AI 服务返回了无法解析的 JSON"); }
+  catch (error) {
+    if (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) throw error;
+    throw new Error("AI 服务返回了无法解析的 JSON");
+  }
 }

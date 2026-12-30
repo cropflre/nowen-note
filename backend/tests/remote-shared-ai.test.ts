@@ -260,3 +260,23 @@ test("concurrent shared streams retain independent provider and redaction contex
   await first.return();
   assert.equal(snapshot.ai_provider, "openai");
 });
+
+test("desktop Ollama checks use the NAS probe without forwarding local generation preferences", async () => {
+  globalThis.fetch = async () => Response.json({ capabilities: { sharedProfiles: 1 }, sharedProfiles: [
+    { id: "remote-model", name: "NAS", provider: "ollama", model: "qwen3.5" },
+  ] });
+  await select();
+  const settings = remote.resolveRemoteSharedChatSettings("local-user")!;
+  const urls: string[] = [];
+  globalThis.fetch = async (url, init) => {
+    urls.push(String(url));
+    assert.equal(JSON.parse(String(init?.body)).reasoning_effort, undefined);
+    if (urls.length === 1) return new Response(null, { status: 504 });
+    return Response.json({ choices: [{ message: { content: "OK" } }] });
+  };
+  const messages = [{ role: "user", content: "Hi" }];
+  await assert.rejects(client.callAIChat(settings, messages, { connectionTest: true }), { name: "TimeoutError" });
+  assert.equal(await client.callAIChat(settings, messages), "OK");
+  assert.match(urls[0], /invoke\?probe=1$/);
+  assert.match(urls[1], /invoke$/);
+});

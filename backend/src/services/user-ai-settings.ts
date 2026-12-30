@@ -10,6 +10,7 @@ export const GUARDED_USER_AI_KEYS = [
   "ai_api_key",
   "ai_custom_headers",
   "ai_model",
+  "ai_ollama_options",
   "ai_embedding_profile_id",
   "ai_embedding_url",
   "ai_embedding_key",

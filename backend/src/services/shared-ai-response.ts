@@ -1,3 +1,4 @@
+import { isAIProbeTimeout } from "./ollama-options";
 import { AppError } from "../lib/app-error";
 import type { AISettings } from "./ai-client";
 import { normalizeAIHeaders, redactAICredentials } from "./ai-provider-config";
@@ -24,7 +25,10 @@ export async function redactSharedAIResponse(response: Response, settings: AISet
   });
   if (!response.body) return new Response(null, { status: response.status, headers });
   if (!headers.get("Content-Type")!.includes("text/event-stream")) {
-    const data = await response.json().catch(() => { throw new AppError("AI_SHARED_UPSTREAM_ERROR", "共享模型返回了无效响应", { status: 502 }); });
+    const data = await response.json().catch((error) => {
+      if (isAIProbeTimeout(error)) throw error;
+      throw new AppError("AI_SHARED_UPSTREAM_ERROR", "共享模型返回了无效响应", { status: 502 });
+    });
     return new Response(JSON.stringify(redactValues(data)), { status: response.status, headers });
   }
   const reader = response.body.getReader();

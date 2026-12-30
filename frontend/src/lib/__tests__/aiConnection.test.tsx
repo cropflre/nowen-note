@@ -50,6 +50,30 @@ describe("AI connection availability", () => {
     vi.restoreAllMocks();
   });
 
+  it("allows slow Ollama to be used after timeout, but hides it on a definite failure", async () => {
+    mocks.available.mockResolvedValue({ ...directory, personalProfiles: [{ ...personal, provider: "ollama" }] });
+    mocks.testActive.mockRejectedValueOnce({ code: "AI_UPSTREAM_TIMEOUT" });
+    await act(async () => root.render(<AIEntry />));
+    expect(container.querySelector("button")).not.toBeNull();
+    mocks.testActive.mockRejectedValueOnce({ status: 403 });
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(container.querySelector("button")).toBeNull();
+  });
+
+  it("does not abort the Ollama probe at the old 20 second client limit", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.available.mockResolvedValue({ ...directory, personalProfiles: [{ ...personal, provider: "ollama" }] });
+      mocks.testActive.mockImplementation(() => new Promise(() => {}));
+      await act(async () => root.render(<AIEntry />));
+      const signal = mocks.testActive.mock.calls[0][0];
+      await act(async () => vi.advanceTimersByTimeAsync(60_000));
+      expect(signal.aborted).toBe(false);
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(signal.aborted).toBe(true);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("skips probing an empty default configuration", async () => {
     mocks.available.mockResolvedValue({ ...directory, personalProfiles: [{ ...personal, apiKey: "", apiKeySet: false }] });
     await act(async () => root.render(<AIEntry />));

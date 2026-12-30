@@ -226,3 +226,40 @@ test("administrators can identify and remove disabled recipients before saving a
   assert.equal(updated.status,200);
   assert.deepEqual(updated.body.profile.memberIds,[]);
 });
+
+test("shared Ollama probes skip thinking, while only admins can choose generation settings", async (t) => {
+  const ollama = { thinking: "on", timeoutSeconds: 90 };
+  const saved = await request("POST", "/shared-profiles", { ...draft, provider: "ollama", ollama });
+  assert.equal(saved.status, 201);
+  assert.deepEqual(saved.body.profile.ollama, ollama);
+  const path = "/shared-profiles/" + saved.body.profile.id;
+  const efforts: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    efforts.push(JSON.parse(String(init.body)).reasoning_effort);
+    return Response.json({ choices: [{ message: { content: "OK" } }] });
+  });
+  const input = { messages: [{ role: "user", content: "Hello" }] };
+  assert.equal((await request("POST", path + "/test", {})).status, 200);
+  assert.equal((await request("POST", path + "/invoke?probe=1", input, "member-b")).status, 403);
+  assert.equal((await request("POST", path + "/invoke?probe=1", input, "member-a")).status, 200);
+  assert.equal((await request("POST", path + "/invoke", { ...input, ollama }, "member-a")).status, 400);
+  assert.equal((await request("POST", path + "/invoke", input, "member-a")).status, 200);
+  assert.deepEqual(efforts, ["none", "none", "medium"]);
+});
+
+test("v183 keeps existing shared models and grants intact across an upgrade and a retry", async () => {
+  const { sharedAIProfilesMigration, sharedOllamaOptionsMigration } = await import("../src/db/sharedAIProfilesMigration");
+  const legacy = new Database(":memory:");
+  try {
+    legacy.exec("CREATE TABLE users(id TEXT PRIMARY KEY); INSERT INTO users VALUES ('member')");
+    sharedAIProfilesMigration.up(legacy);
+    legacy.exec(`INSERT INTO shared_ai_profiles(id,name,provider,apiUrl,model,createdAt,updatedAt)
+      VALUES ('p','NAS','ollama','http://localhost:11434/v1','qwen3.5','v1','v1');
+      INSERT INTO shared_ai_profile_grants VALUES ('p','member')`);
+    sharedOllamaOptionsMigration.up(legacy);
+    sharedOllamaOptionsMigration.up(legacy);
+    assert.deepEqual(legacy.prepare(`SELECT model, revision, userId, ollamaOptionsJson FROM shared_ai_profiles p
+      JOIN shared_ai_profile_grants g ON g.profileId = p.id`).get(),
+      { model: "qwen3.5", revision: 1, userId: "member", ollamaOptionsJson: "{}" });
+  } finally { legacy.close(); }
+});

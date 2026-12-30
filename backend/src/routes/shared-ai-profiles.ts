@@ -1,3 +1,4 @@
+import { isAIProbeTimeout } from "../services/ollama-options";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -28,6 +29,7 @@ for (const path of ["/profiles/*", "/shared-profiles", "/shared-profiles/*"]) {
   app.use(path, bodyLimit({ maxSize: 1_000_000 }));
 }
 app.onError((error, c) => {
+  if (isAIProbeTimeout(error)) return c.json({ success: false, code: "AI_UPSTREAM_TIMEOUT", error: "AI 请求超时，请稍后重试" }, 504);
   if (error instanceof AppError) return c.json({ code: error.code, error: error.message }, error.status as 400);
   if (error instanceof z.ZodError || error instanceof SyntaxError) return c.json({ code: "INVALID_INPUT", error: "请求参数无效" }, 400);
   return c.json({ code: "AI_SHARED_REQUEST_FAILED", error: "共享配置操作失败，请稍后重试" }, 500);
@@ -77,7 +79,7 @@ app.put("/profiles/active", async (c) => {
 
 // This model-only channel leaves note access and tool execution at the caller.
 app.post("/shared-profiles/:id/invoke", async (c) =>
-  createSharedAIInvocationResponse(c.req.header("X-User-Id")!, c.req.param("id"), await c.req.json(), c.req.raw.signal));
+  createSharedAIInvocationResponse(c.req.header("X-User-Id")!, c.req.param("id"), await c.req.json(), c.req.raw.signal, c.req.query("probe") === "1"));
 
 app.use("/shared-profiles", requireAdmin);
 app.use("/shared-profiles/*", requireAdmin);
@@ -96,9 +98,10 @@ app.post("/shared-profiles/:id/test", async (c) => {
   const profile = getSharedAIProfile(c.req.param("id"));
   if (!profile) throw new SharedAIProfileError("AI_SHARED_PROFILE_NOT_FOUND", "共享配置不存在", 404);
   try {
-    await callAIChat(sharedProfileSettings(profile), [{ role: "user", content: "Hi" }], { max_tokens: AI_SHORT_TASK_MAX_TOKENS, timeout_ms: 20_000 });
+    await callAIChat(sharedProfileSettings(profile), [{ role: "user", content: "Hi" }], { max_tokens: AI_SHORT_TASK_MAX_TOKENS, timeout_ms: 20_000, connectionTest: true });
     return c.json({ success: true, message: "连接成功" });
   } catch (error) {
+    if (isAIProbeTimeout(error)) throw error;
     return c.json({ success: false, code: "AI_UPSTREAM_ERROR", error: sanitizeError(redactAICredentials(
       error instanceof Error ? error.message : "连接失败", profile.apiKey, profile.customHeadersJson,
     )) }, 502);

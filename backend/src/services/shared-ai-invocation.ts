@@ -1,7 +1,8 @@
+import { chatRequestPolicy } from "./ollama-options";
 import { z } from "zod";
 import { AppError } from "../lib/app-error";
 import { resolveSharedProfileSettings } from "./shared-ai-profiles";
-import { requestAIChat, type ChatMessage } from "./ai-client";
+import { AI_SHORT_TASK_MAX_TOKENS, requestAIChat, type ChatMessage } from "./ai-client";
 import { aiOutboundFetch } from "./ai-outbound-fetch";
 import { buildAIHeaders } from "./ai-provider-config";
 import { redactSharedAIResponse } from "./shared-ai-response";
@@ -19,21 +20,25 @@ const invocation = z.object({
 }).strict();
 
 /** Only model input crosses this channel. It cannot select an upstream or execute server tools. */
-export async function createSharedAIInvocationResponse(userId: string, profileId: string, rawBody: unknown, signal?: AbortSignal): Promise<Response> {
+export async function createSharedAIInvocationResponse(userId: string, profileId: string, rawBody: unknown, signal?: AbortSignal, probe = false): Promise<Response> {
   const parsed = invocation.safeParse(rawBody);
   if (!parsed.success || JSON.stringify(rawBody).length > 1_000_000) throw new AppError("AI_SHARED_INVALID_INPUT", "共享模型请求参数无效", { status: 400 });
   const body = parsed.data;
   const settings = resolveSharedProfileSettings(userId, profileId);
   let response: Response;
-  if (body.tools?.length) {
+  if (probe && settings.ai_provider === "ollama") {
+    response = await requestAIChat(settings, [{ role: "user", content: "Hi" }], { connectionTest: true, max_tokens: AI_SHORT_TASK_MAX_TOKENS, signal });
+  } else if (body.tools?.length) {
+    const policy = chatRequestPolicy(settings, 60_000);
+    const deadline = AbortSignal.timeout(policy.timeoutMs);
     if (settings.ai_provider === "anthropic") throw new AppError("TOOL_CALLING_UNSUPPORTED", "此模型不支持当前 Agent 工具调用协议", { status: 400 });
     const host = new URL(settings.ai_api_url).hostname;
     const deepseek = settings.ai_provider === "deepseek" || host === "api.deepseek.com";
     const bailian = ["dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com", "dashscope-us.aliyuncs.com"].includes(host) || host.endsWith(".maas.aliyuncs.com");
     response = await aiOutboundFetch(`${settings.ai_api_url.replace(/\/+$/, "")}/chat/completions`, {
       method: "POST", headers: buildAIHeaders(settings.ai_provider, settings.ai_api_key, settings.ai_custom_headers),
-      body: JSON.stringify({ ...body, model: settings.ai_model, ...(bailian ? { enable_thinking: false } : deepseek ? { thinking: { type: "disabled" } } : {}) }),
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60_000)]) : AbortSignal.timeout(60_000), redirect: "error",
+      body: JSON.stringify({ ...body, ...policy.fields, model: settings.ai_model, ...(bailian ? { enable_thinking: false } : deepseek ? { thinking: { type: "disabled" } } : {}) }),
+      signal: signal ? AbortSignal.any([signal, deadline]) : deadline, redirect: "error",
     });
   } else {
     response = await requestAIChat(settings, body.messages as ChatMessage[], { temperature: body.temperature, max_tokens: body.max_tokens, response_format: body.response_format, signal }, body.stream);

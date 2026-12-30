@@ -440,3 +440,61 @@ test("connection test returns 504 AI_UPSTREAM_TIMEOUT when provider probe times 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Ollama probes skip thinking for 60s while generation uses the saved profile, including after re-enabling", async (t) => {
+  const request = (route: string, body = {}, method = "POST") => app.request(route, {
+    method, headers: { "X-User-Id": USER_ID, "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const base = "/user-preferences/ai-profiles";
+  const draft = { name: "NAS", provider: "ollama", apiUrl: "http://localhost:11434/v1", model: "qwen3.5:4b-q4_K_M",
+    ollama: { thinking: "on", timeoutSeconds: 180 } };
+  const calls: Array<[unknown, number]> = [];
+  const deadlines = new Map<AbortSignal, number>();
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    const { signal } = new AbortController();
+    deadlines.set(signal, ms);
+    return signal;
+  });
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    calls.push([body.reasoning_effort, deadlines.get(init.signal!)!]);
+    return body.stream ? new Response('data: {"choices":[{"delta":{"content":"OK"}}]}\n\ndata: [DONE]\n\n')
+      : Response.json({ choices: [{ message: { content: "OK" } }] });
+  });
+  assert.equal((await request(base + "/test-draft", draft)).status, 200);
+  assert.deepEqual(calls, [["none", 60_000]]);
+  assert.equal((await request(base, { ...draft, ollama: { timeoutSeconds: 99999 } })).status, 400);
+  const saved = (await (await request(base, { ...draft, activate: true })).json()).profile;
+  assert.deepEqual(saved.ollama, draft.ollama);
+  await request(base + "/" + saved.id + "/test");
+  await request("/ai/test?chatOnly=1");
+  for (const enabled of [false, true]) await request("/user-preferences/ai-reliable/config-enabled", { enabled }, "PUT");
+  await (await request("/ai/chat", { action: "title", text: "Hello" })).text();
+  await (await request("/ai/chat", { action: "custom", customPrompt: "Rewrite", text: "Hello" })).text();
+  assert.deepEqual(calls.slice(1), [["none", 60_000], ["none", 60_000], ["medium", 180_000], ["medium", 180_000]]);
+  await request(base + "/" + saved.id, { ollama: { thinking: "off", timeoutSeconds: 90 } }, "PUT");
+  await (await request("/ai/chat", { action: "title", text: "Hello" })).text();
+  assert.deepEqual(calls.at(-1), ["none", 90_000]);
+  await request(base + "/" + PROFILE_ID + "/activate", {}, "PUT");
+  await request("/ai/test?chatOnly=1");
+  assert.deepEqual(calls.at(-1), [undefined, 15_000]);
+});
+
+test("Ollama draft timeouts are distinguishable from bad credentials and unreachable hosts", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => { throw new DOMException("timed out", "TimeoutError"); });
+  const response = await app.request("/user-preferences/ai-profiles/test-draft", {
+    method: "POST", headers: { "X-User-Id": USER_ID, "Content-Type": "application/json" },
+    body: JSON.stringify({ provider: "ollama", apiUrl: "http://localhost:11434/v1", model: "qwen3.5" }),
+  });
+  assert.equal(response.status, 504);
+  assert.equal((await response.json()).code, "AI_UPSTREAM_TIMEOUT");
+});
+
+test("an Ollama gateway timeout is reported as a probe timeout, not a configuration failure", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 504 }));
+  const response = await app.request("/user-preferences/ai-profiles/test-draft", {
+    method: "POST", headers: { "X-User-Id": USER_ID, "Content-Type": "application/json" },
+    body: JSON.stringify({ provider: "ollama", apiUrl: "http://localhost:11434/v1", model: "qwen3.5" }),
+  });
+  assert.equal((await response.json()).code, "AI_UPSTREAM_TIMEOUT");
+});

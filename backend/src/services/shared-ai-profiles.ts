@@ -1,3 +1,4 @@
+import { ollamaOptionsSchema, storedOllamaOptions } from "./ollama-options";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getDb } from "../db/schema.js";
@@ -22,6 +23,7 @@ export interface SharedAIProfile {
   apiUrl: string;
   apiKey: string;
   customHeadersJson: string;
+  ollamaOptionsJson: string;
   model: string;
   enabled: number;
   revision: number;
@@ -35,6 +37,7 @@ const draftSchema = z.object({
   provider: z.string().trim().min(1).max(40).optional(),
   apiUrl: z.string().trim().min(1).max(500).optional(),
   apiKey: z.string().trim().max(2000).optional(),
+  ollama: ollamaOptionsSchema.optional(),
   customHeaders: z.record(z.string()).optional(),
   model: z.string().trim().min(1).max(200).optional(),
   enabled: z.boolean().optional(),
@@ -63,6 +66,7 @@ export function publicSharedAIProfile(profile: SharedAIProfile) {
 export function adminSharedAIProfile(profile: SharedAIProfile) {
   return {
     ...publicSharedAIProfile(profile), apiUrl: profile.apiUrl,
+    ...(profile.provider === "ollama" ? { ollama: storedOllamaOptions(profile.ollamaOptionsJson) } : {}),
     apiKey: profile.apiKey ? "****" : "", apiKeySet: !!profile.apiKey,
     customHeaders: maskAIHeaders(profile.customHeadersJson), memberIds: memberIds(profile.id),
   };
@@ -84,6 +88,7 @@ export function listAdminSharedAIProfiles() {
 export function sharedProfileSettings(profile: SharedAIProfile): AISettings {
   return {
     ai_provider: profile.provider, ai_api_url: profile.apiUrl, ai_api_key: profile.apiKey,
+    ai_ollama_options: profile.ollamaOptionsJson,
     ai_custom_headers: profile.customHeadersJson, ai_model: profile.model,
     ai_embedding_profile_id: "", ai_embedding_url: "", ai_embedding_key: "", ai_embedding_model: "",
   };
@@ -153,6 +158,9 @@ export function saveSharedAIProfile(userId: string, input: unknown, existingId?:
     let headers: Record<string, string>;
     try { headers = normalizeAIHeaders(value.customHeaders, existing ? normalizeAIHeaders(existing.customHeadersJson) : {}); }
     catch { throw new SharedAIProfileError("INVALID_INPUT", "自定义请求头无效，请检查名称和值", 400); }
+    const ollama = ollamaOptionsSchema.safeParse(value.ollama ?? storedOllamaOptions(existing?.ollamaOptionsJson));
+    if (!ollama.success) throw new SharedAIProfileError("INVALID_INPUT", "Ollama 配置无效", 400);
+    const ollamaJson = provider === "ollama" ? JSON.stringify(ollama.data) : "{}";
     const suppliedKey = field("apiKey", existing?.apiKey);
     const apiKey = suppliedKey.includes("****") ? existing?.apiKey || "" : suppliedKey;
     const enabled = draft.enabled === undefined ? existing?.enabled ?? 1 : Number(draft.enabled);
@@ -165,11 +173,11 @@ export function saveSharedAIProfile(userId: string, input: unknown, existingId?:
     const now = new Date().toISOString();
     const id = existing?.id || `shared-ai-${randomUUID()}`;
     if (existing) {
-      db.prepare(`UPDATE shared_ai_profiles SET name=?, provider=?, apiUrl=?, apiKey=?, customHeadersJson=?, model=?, enabled=?, revision=revision+1, updatedAt=? WHERE id=?`)
-        .run(name, provider, apiUrl, apiKey, JSON.stringify(headers), model, enabled, now, id);
+      db.prepare(`UPDATE shared_ai_profiles SET name=?, provider=?, apiUrl=?, apiKey=?, customHeadersJson=?, ollamaOptionsJson=?, model=?, enabled=?, revision=revision+1, updatedAt=? WHERE id=?`)
+        .run(name, provider, apiUrl, apiKey, JSON.stringify(headers), ollamaJson, model, enabled, now, id);
     } else {
-      db.prepare(`INSERT INTO shared_ai_profiles (id,name,provider,apiUrl,apiKey,customHeadersJson,model,enabled,createdBy,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
-        .run(id, name, provider, apiUrl, apiKey, JSON.stringify(headers), model, enabled, userId, now, now);
+      db.prepare(`INSERT INTO shared_ai_profiles (id,name,provider,apiUrl,apiKey,customHeadersJson,ollamaOptionsJson,model,enabled,createdBy,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .run(id, name, provider, apiUrl, apiKey, JSON.stringify(headers), ollamaJson, model, enabled, userId, now, now);
     }
     db.prepare("DELETE FROM shared_ai_profile_grants WHERE profileId = ?").run(id);
     const grant = db.prepare("INSERT INTO shared_ai_profile_grants (profileId,userId) VALUES (?,?)");

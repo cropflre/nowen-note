@@ -1,3 +1,4 @@
+import { chatRequestPolicy } from "../services/ollama-options";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { aiOutboundFetch } from "../services/ai-outbound-fetch.js";
@@ -88,13 +89,14 @@ export async function callAgentModel(settings: AISettings, messages: AgentMessag
   const host = new URL(settings.ai_api_url).hostname;
   const deepseek = settings.ai_provider === "deepseek" || host === "api.deepseek.com";
   const bailian = ["dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com", "dashscope-us.aliyuncs.com"].includes(host) || host.endsWith(".maas.aliyuncs.com");
+  const policy = chatRequestPolicy(settings, 45_000);
   const deadline = new AbortController();
   const abort = () => deadline.abort(signal.reason);
   if (signal.aborted) abort(); else signal.addEventListener("abort", abort, { once: true });
-  const timer = setTimeout(() => deadline.abort(new DOMException("Model deadline exceeded", "TimeoutError")), 45_000);
+  const timer = setTimeout(() => deadline.abort(new DOMException("Model deadline exceeded", "TimeoutError")), policy.timeoutMs);
   const requestSignal = deadline.signal;
   try {
-    const body = { model: settings.ai_model, messages, tools, tool_choice: "required", stream: true, max_tokens: 4096, ...(bailian ? { enable_thinking: false } : deepseek ? { thinking: { type: "disabled" } } : {}) };
+    const body = { ...policy.fields, model: settings.ai_model, messages, tools, tool_choice: "required", stream: true, max_tokens: 4096, ...(bailian ? { enable_thinking: false } : deepseek ? { thinking: { type: "disabled" } } : {}) };
     const rawResponse = settings.ai_remote_shared
       ? await requestRemoteSharedChat(settings, { messages, tools, tool_choice: "required", stream: true, max_tokens: 4096 }, requestSignal)
       : await aiOutboundFetch(`${settings.ai_api_url.replace(/\/+$/, "")}/chat/completions`, {

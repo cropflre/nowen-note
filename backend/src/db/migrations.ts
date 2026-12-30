@@ -28,7 +28,7 @@ import { migrationHubMigration, migrationHubRecoveryLedgerMigration } from "./mi
 import { migrationDecisionsMigration } from "./migrationDecisionsMigration.js";
 import { migrationStableSourcesMigration } from "./migrationStableSourcesMigration.js";
 import { migrationUploadSessionsMigration } from "./migrationUploadSessionsMigration.js";
-import { sharedAIProfilesMigration } from "./sharedAIProfilesMigration.js";
+import { sharedAIProfilesMigration, sharedOllamaOptionsMigration } from "./sharedAIProfilesMigration.js";
 import { agentWorkflowMigration } from "./agentWorkflowMigration.js";
 import { agentMigration } from "./agentMigration.js";
 import { noteDeletionLifecycleMigration } from "./noteDeletionLifecycleMigration.js";
@@ -533,6 +533,7 @@ export const MIGRATIONS: Migration[] = [
   workspaceAuditMigration,
   workspaceNotificationPreferencesMigration,
   attachmentCleanupMigration,
+  sharedOllamaOptionsMigration,
 ].sort((a, b) => a.version - b.version);
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

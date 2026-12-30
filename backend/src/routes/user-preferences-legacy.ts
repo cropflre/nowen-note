@@ -1,3 +1,4 @@
+import { isAIProbeTimeout, parseOllamaOptions, storedOllamaOptions, type OllamaOptions } from "../services/ollama-options";
 import { buildAIHeaders, hasAIAuth, maskAIHeaders, normalizeAIHeaders, redactAICredentials } from "../services/ai-provider-config";
 import { aiOutboundFetch } from "../services/ai-outbound-fetch.js";
 import { randomUUID } from "node:crypto";
@@ -134,6 +135,7 @@ interface AIProfile {
   apiUrl: string;
   apiKey: string;
   customHeaders: Record<string, string>;
+  ollama?: OllamaOptions;
   model: string;
   createdAt: string;
   updatedAt: string;
@@ -157,10 +159,12 @@ function normalizeProfile(input: unknown, base?: AIProfile, touchUpdatedAt = tru
     }
   }
 
+  const provider = text(raw.provider, base?.provider || "openai", 40) || "openai";
   return {
     id: text(raw.id, base?.id || `ai-${randomUUID()}`, 100),
     name: text(raw.name, base?.name || "默认配置", 80) || "默认配置",
-    provider: text(raw.provider, base?.provider || "openai", 40) || "openai",
+    provider,
+    ...(provider === "ollama" ? { ollama: parseOllamaOptions(raw.ollama ?? base?.ollama ?? {}) } : {}),
     apiUrl,
     apiKey: text(raw.apiKey, base?.apiKey || "", 2000),
     customHeaders: normalizeAIHeaders(raw.customHeaders, base?.customHeaders),
@@ -180,6 +184,7 @@ function legacyProfile(userId: string): AIProfile {
     apiUrl: readSetting("ai_api_url") || "https://api.openai.com/v1",
     apiKey: readSetting("ai_api_key"),
     customHeaders: normalizeAIHeaders(readSetting("ai_custom_headers")),
+    ollama: storedOllamaOptions(readSetting("ai_ollama_options")),
     model: readSetting("ai_model") || "gpt-4o-mini",
   });
 }
@@ -216,6 +221,7 @@ function syncEffectiveAISettings(userId: string, profile: AIProfile): void {
     { key: "ai_api_key", value: profile.apiKey },
     { key: "ai_custom_headers", value: JSON.stringify(profile.customHeaders) },
     { key: "ai_model", value: profile.model },
+    { key: "ai_ollama_options", value: JSON.stringify(profile.ollama || {}) },
   ]);
 }
 
@@ -263,6 +269,7 @@ function profileAISettings(profile: AIProfile): AISettings {
     ai_api_key: profile.apiKey,
     ai_custom_headers: JSON.stringify(profile.customHeaders),
     ai_model: profile.model,
+    ai_ollama_options: JSON.stringify(profile.ollama || {}),
     ai_embedding_profile_id: "",
     ai_embedding_url: "",
     ai_embedding_key: "",
@@ -449,7 +456,7 @@ async function testAIProfile(c: any, userId: string, profile: AIProfile) {
   try {
     const text = await callAIChat(profileAISettings(profile), [{ role: "user", content: "Hi" }], {
       max_tokens: AI_SHORT_TASK_MAX_TOKENS,
-      timeout_ms: 15_000,
+      timeout_ms: 15_000, connectionTest: true,
     });
     const runtimeEnabled = isManualAIEnabled(userId);
     return c.json({
@@ -460,6 +467,9 @@ async function testAIProfile(c: any, userId: string, profile: AIProfile) {
       ...(text ? { preview: text.slice(0, 100) } : {}),
     });
   } catch (error) {
+    if (isAIProbeTimeout(error)) {
+      return c.json({ success: false, code: "AI_UPSTREAM_TIMEOUT", error: "AI 连接测试超时，请稍后重试" }, 504);
+    }
     return c.json({ success: false, ...profileConnectionFailure(error, profile) }, 502);
   }
 }

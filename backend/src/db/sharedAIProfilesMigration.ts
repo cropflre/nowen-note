@@ -29,3 +29,13 @@ export const sharedAIProfilesMigration: Migration = {
     `);
   },
 };
+
+export const sharedOllamaOptionsMigration: Migration = {
+  version: 183,
+  name: "shared-ollama-options",
+  up(db) {
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('shared_ai_profiles') WHERE name = 'ollamaOptionsJson'").get()) {
+      db.exec("ALTER TABLE shared_ai_profiles ADD COLUMN ollamaOptionsJson TEXT NOT NULL DEFAULT '{}'");
+    }
+  },
+};

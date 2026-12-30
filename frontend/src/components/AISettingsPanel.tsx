@@ -1,3 +1,4 @@
+import { isConnectionTimeout } from "@/lib/aiConnectionTimeout";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -32,6 +33,7 @@ import {
   type AIModelOption,
   type AIProfile,
   type AIProfileDraft,
+  type OllamaOptions,
   type AIProxyStatus,
   getAIProfilesScope,
   type AvailableAIProfiles,
@@ -61,6 +63,8 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   { id: "ollama", name: "Ollama", desc: "本地或局域网模型", url: "http://localhost:11434/v1", defaultModel: "qwen2.5:7b", needsKey: false, color: "from-zinc-500 to-zinc-700" },
   { id: "custom", name: "自定义 API", desc: "任意 OpenAI 兼容服务", url: "", defaultModel: "", needsKey: true, color: "from-purple-500 to-indigo-500" },
 ];
+
+const DEFAULT_OLLAMA: OllamaOptions = { thinking: "default", timeoutSeconds: 120 };
 
 const EMPTY_DRAFT: AIProfileDraft = {
   name: "",
@@ -136,6 +140,7 @@ function profileToDraft(profile: AIProfile): AIProfileDraft {
   return {
     name: profile.name,
     provider: profile.provider,
+    ollama: profile.ollama,
     apiUrl: profile.apiUrl,
     apiKey: profile.apiKey,
     customHeaders: profile.customHeaders || {},
@@ -180,6 +185,7 @@ export default function AISettingsPanel() {
     : item.name;
   const preset = PROVIDER_PRESETS.find((item) => item.id === draft.provider) || PROVIDER_PRESETS[PROVIDER_PRESETS.length - 1];
   const needsKey = preset.needsKey;
+  const ollama = draft.ollama ?? DEFAULT_OLLAMA;
   const nonChatKind = getNonChatModelKind(draft.model);
   const nonChatHint = nonChatKind === "embedding" ? copy.embeddingHint : nonChatKind === "rerank" ? copy.rerankHint : "";
 
@@ -331,6 +337,7 @@ export default function AISettingsPanel() {
     setDraft((current) => ({
       ...current,
       provider: providerId,
+      ollama: providerId === "ollama" ? DEFAULT_OLLAMA : undefined,
       apiUrl: next.url,
       apiKey: "",
       customHeaders: {},
@@ -401,17 +408,21 @@ export default function AISettingsPanel() {
       if (manageShared) {
         const saved = await persistDraft(false);
         if (operationScope !== getAIProfilesScope()) return;
-        const tested = await aiProfiles.shared.test(saved.profile.id).catch((error: Error) => ({ success: false, error: error.message, message: undefined }));
+        let timeout = false;
+        const tested = await aiProfiles.shared.test(saved.profile.id).catch((error: Error) => {
+          timeout = saved.profile.provider === "ollama" && isConnectionTimeout(error);
+          return { success: false, error: timeout ? t("aiSettingsI18n.profiles.ollamaTestTimeout") : error.message, message: undefined };
+        });
         if (operationScope !== getAIProfilesScope()) return;
         await loadProfiles(saved.profile.id);
         if (operationScope !== getAIProfilesScope()) return;
-        if ("enabled" in saved.profile) rememberAIProfileConnection(saved.profile, tested.success);
+        if ("enabled" in saved.profile) rememberAIProfileConnection(saved.profile, timeout ? "timeout" : tested.success);
         emitAIProfilesChanged();
         setMessage({ type: tested.success ? "success" : "error", text: tested.message || tested.error || copy.testSuccess });
         return;
       }
       // Never mutate the active profile on a failed connectivity test.
-      const reportFailedActiveTest = () => {
+      const reportFailedActiveTest = (timeout = false) => {
         if (!selectedProfile || selectedProfile.id !== activeProfileId) return;
         const savedHeaders = selectedProfile.customHeaders || {};
         const draftHeaders = Object.entries(draft.customHeaders || {});
@@ -419,14 +430,18 @@ export default function AISettingsPanel() {
           && draft.apiUrl.trim().replace(/\/+$/, "") === selectedProfile.apiUrl
           && draft.apiKey === selectedProfile.apiKey
           && draft.model.trim() === selectedProfile.model
+          && ollama.thinking === (selectedProfile.ollama ?? DEFAULT_OLLAMA).thinking
+          && ollama.timeoutSeconds === (selectedProfile.ollama ?? DEFAULT_OLLAMA).timeoutSeconds
           && Object.keys(savedHeaders).length === draftHeaders.length
           && draftHeaders.every(([name, value]) => savedHeaders[name] === value);
         if (!unchanged) return;
-        rememberAIProfileConnection(selectedProfile, false);
+        rememberAIProfileConnection(selectedProfile, timeout ? "timeout" : false);
         emitAIProfilesChanged(selectedProfile.id);
       };
       const tested = await aiProfiles.testDraft(draft, selectedId || undefined).catch((error) => {
-        if (operationScope === getAIProfilesScope()) reportFailedActiveTest();
+        const timeout = draft.provider === "ollama" && isConnectionTimeout(error);
+        if (operationScope === getAIProfilesScope()) reportFailedActiveTest(timeout);
+        if (timeout) throw new Error(t("aiSettingsI18n.profiles.ollamaDraftTimeout"));
         throw error;
       });
       if (operationScope !== getAIProfilesScope()) return;
@@ -935,6 +950,41 @@ export default function AISettingsPanel() {
                 : <span className="text-tx-tertiary">{manageShared ? copy.customModel : copy.autoModels}</span>}
             </div>
           </div>
+
+          {draft.provider === "ollama" && (
+            <div className="grid gap-3 rounded-xl border border-app-border/70 bg-app-surface/75 p-3 sm:grid-cols-2">
+              <label className="space-y-1.5 text-xs font-semibold text-tx-secondary">
+                <span>{t("aiSettingsI18n.profiles.ollamaThinking")}</span>
+                <select
+                  className="w-full rounded-lg border border-app-border bg-app-surface px-3 py-2 text-sm font-normal text-tx-primary"
+                  value={ollama.thinking}
+                  onChange={(event) => {
+                    const thinking = event.target.value as OllamaOptions["thinking"];
+                    setDraft(current => ({ ...current, ollama: { ...ollama, thinking } }));
+                  }}
+                >
+                  <option value="default">{t("aiSettingsI18n.profiles.ollamaDefault")}</option>
+                  <option value="off">{t("aiSettingsI18n.profiles.ollamaOff")}</option>
+                  <option value="on">{t("aiSettingsI18n.profiles.ollamaOn")}</option>
+                </select>
+              </label>
+              <label className="space-y-1.5 text-xs font-semibold text-tx-secondary">
+                <span>{t("aiSettingsI18n.profiles.ollamaTimeout")}</span>
+                <select
+                  className="w-full rounded-lg border border-app-border bg-app-surface px-3 py-2 text-sm font-normal text-tx-primary"
+                  value={ollama.timeoutSeconds}
+                  onChange={(event) => {
+                    const timeoutSeconds = Number(event.target.value);
+                    setDraft(current => ({ ...current, ollama: { ...ollama, timeoutSeconds } }));
+                  }}
+                >
+                  {Array.from(new Set([30, 60, 90, 120, 180, 240, 300, ollama.timeoutSeconds])).sort((a, b) => a - b)
+                    .map(seconds => <option key={seconds} value={seconds}>{seconds}</option>)}
+                </select>
+              </label>
+              <p className="text-xs leading-relaxed text-tx-tertiary sm:col-span-2">{t("aiSettingsI18n.profiles.ollamaHint")}</p>
+            </div>
+          )}
 
           {nonChatKind && (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">

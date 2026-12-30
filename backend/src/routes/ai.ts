@@ -1,3 +1,4 @@
+import { isAIProbeTimeout } from "../services/ollama-options";
 import { resolveUserChatSettings } from "../services/user-chat-settings";
 import { buildAIHeaders, hasAIAuth, maskAIHeaders, normalizeAIHeaders, readAIResponse } from "../services/ai-provider-config";
 ﻿import { aiOutboundFetch, getAIOutboundProxyStatus } from "../services/ai-outbound-fetch.js";
@@ -265,7 +266,7 @@ ai.post("/test", async (c) => {
   try {
     const text = await callAIChat(settings, [{ role: "user", content: "Hi" }], {
       max_tokens: AI_SHORT_TASK_MAX_TOKENS,
-      timeout_ms: 15000,
+      timeout_ms: 15_000, connectionTest: true,
     });
 
     return c.json({
@@ -294,7 +295,7 @@ ai.post("/test", async (c) => {
       } catch { /* 回退也失败，返回原始错误 */ }
     }
 
-    const isTimeout = err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError");
+    const isTimeout = isAIProbeTimeout(err);
     const isUpstream = /fetch failed|^AI 服务错误\s*\(|^AI 服务返回了无法解析的 JSON|^共享模型服务连接失败/.test(msg);
     const status = isTimeout ? 504 : isUpstream ? 502 : 500;
     const code = isTimeout ? "AI_UPSTREAM_TIMEOUT" : isUpstream ? "AI_UPSTREAM_ERROR" : undefined;
@@ -1316,7 +1317,7 @@ Rules: be concise, neutral, faithful to source. If source is unusable, return em
       truncated,
     });
   } catch (err: any) {
-    const msg = err?.name === "TimeoutError" ? "AI 请求超时（45 秒）" : err?.message || String(err);
+    const msg = err?.name === "TimeoutError" ? "AI 请求超时" : err?.message || String(err);
     return c.json({ ok: false, error: msg }, 200);
   }
 });

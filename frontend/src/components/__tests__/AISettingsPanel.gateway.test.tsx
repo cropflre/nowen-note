@@ -40,6 +40,34 @@ describe("AI gateway profile editing", () => {
     await act(async () => [...host.querySelectorAll("button")].find((button) => button.textContent === text)!.click());
   }
 
+  it("shows saved Ollama controls and sends the edited settings only for that provider", async () => {
+    const saved = { ...profile, provider: "ollama", ollama: { thinking: "off", timeoutSeconds: 90 } };
+    mocks.list.mockResolvedValue({ profiles: [saved], activeProfileId: saved.id });
+    await act(async () => root.render(<AISettingsPanel />));
+    const [provider, thinking, timeout] = host.querySelectorAll("select");
+    expect([provider.value, thinking.value, timeout.value]).toEqual(["ollama", "off", "90"]);
+    async function change(select: HTMLSelectElement, value: string) {
+      await act(async () => { select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    }
+    await change(thinking, "on");
+    await change(timeout, "180");
+    await click("保存配置");
+    expect(mocks.update).toHaveBeenCalledWith(saved.id, expect.objectContaining({ ollama: { thinking: "on", timeoutSeconds: 180 } }));
+    await change(provider, "openai");
+    expect(host.textContent).not.toContain("生成超时");
+  });
+
+  it("reports an Ollama timeout without saving a draft or invalidating the active profile", async () => {
+    const saved = { ...profile, provider: "ollama" };
+    mocks.list.mockResolvedValue({ profiles: [saved], activeProfileId: saved.id });
+    mocks.testDraft.mockRejectedValue(Object.assign(new Error("Timeout"), { code: "AI_UPSTREAM_TIMEOUT" }));
+    await act(async () => root.render(<AISettingsPanel />));
+    await click("保存并测试");
+    expect(mocks.rememberConnection).toHaveBeenCalledWith(saved, "timeout");
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("尚未保存");
+  });
+
   it("keeps advanced settings collapsed and saved values masked on an unchanged save", async () => {
     await act(async () => root.render(<AISettingsPanel />));
     expect(host.querySelector("details")!.open).toBe(false);

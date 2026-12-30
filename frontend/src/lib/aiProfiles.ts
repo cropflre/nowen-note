@@ -4,7 +4,13 @@ import { getOfflineQueueStorageKey } from "@/lib/offlineScope";
 import { isMobileLocalMode } from "@/lib/mobileLocalMode";
 import { MobileLocalModeRemoteRequestError } from "@/lib/mobileLocalModeError";
 
+export interface OllamaOptions {
+  thinking: "default" | "on" | "off";
+  timeoutSeconds: number;
+}
+
 export interface AIProfile {
+  ollama?: OllamaOptions;
   id: string;
   name: string;
   provider: string;
@@ -18,6 +24,7 @@ export interface AIProfile {
 }
 
 export interface AIProfileDraft {
+  ollama?: OllamaOptions;
   name: string;
   provider: string;
   apiUrl: string;

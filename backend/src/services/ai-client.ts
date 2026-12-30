@@ -1,3 +1,4 @@
+import { chatRequestPolicy } from "./ollama-options";
 import { buildAIHeaders, readAIResponse, redactAICredentials } from "./ai-provider-config";
 import { aiOutboundFetch } from "./ai-outbound-fetch.js";
 import { resolveUserChatSettings } from "./user-chat-settings";
@@ -26,6 +27,7 @@ export interface AISettings {
   ai_api_key: string;
   ai_custom_headers?: string;
   ai_model: string;
+  ai_ollama_options?: string;
   ai_embedding_profile_id: string;
   ai_embedding_url: string;
   ai_embedding_key: string;
@@ -42,6 +44,7 @@ export interface CallAIOptions {
   temperature?: number;
   max_tokens?: number;
   timeout_ms?: number;
+  connectionTest?: boolean;
   signal?: AbortSignal;
   response_format?: { type: "json_object" };
 }
@@ -188,17 +191,19 @@ export async function requestAIChat(
 ): Promise<Response> {
   // Each concurrent response keeps its own provider and credential redaction context.
   settings = settings.shared_ai_user_id ? resolveUserChatSettings(settings.shared_ai_user_id) : { ...settings };
+  const policy = chatRequestPolicy(settings, options.timeout_ms ?? (stream ? 60_000 : 30_000), options.connectionTest);
+  const deadline = AbortSignal.timeout(policy.timeoutMs);
   if (settings.ai_remote_shared) {
-    const deadline = AbortSignal.timeout(options.timeout_ms ?? (stream ? 60000 : 30000));
     return rememberResponse(await requestRemoteSharedChat(settings, { messages, stream,
       ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
       ...(options.max_tokens !== undefined ? { max_tokens: options.max_tokens } : {}),
       ...(options.response_format ? { response_format: options.response_format } : {}),
-    }, options.signal ? AbortSignal.any([options.signal, deadline]) : deadline), settings);
+    }, options.signal ? AbortSignal.any([options.signal, deadline]) : deadline, options.connectionTest), settings);
   }
   const anthropic = settings.ai_provider === "anthropic";
   const baseUrl = settings.ai_api_url.replace(/\/+$/, "");
   const body: Record<string, unknown> = {
+    ...policy.fields,
     model: settings.ai_model,
     messages: anthropic ? messages.filter((message) => message.role !== "system") : messages,
     stream,
@@ -212,7 +217,6 @@ export async function requestAIChat(
     if (options.response_format) body.response_format = options.response_format;
   }
   if (options.temperature !== undefined) body.temperature = options.temperature;
-  const deadline = AbortSignal.timeout(options.timeout_ms ?? (stream ? 60000 : 30000));
   try {
     const response = await aiOutboundFetch(`${baseUrl}/${anthropic ? "messages" : "chat/completions"}`, {
       method: "POST",
@@ -222,6 +226,10 @@ export async function requestAIChat(
       // A redirect must not forward gateway credentials to another origin.
       redirect: "error",
     });
+    if (options.connectionTest && settings.ai_provider === "ollama" && response.status === 504) {
+      void response.body?.cancel().catch(() => undefined);
+      throw new DOMException("Ollama 连接测试超时", "TimeoutError");
+    }
     if (response.ok) return rememberResponse(settings.shared_ai_user_id ? await redactSharedAIResponse(response, settings) : response, settings);
     if (settings.shared_ai_user_id) {
       void response.body?.cancel().catch(() => undefined);
