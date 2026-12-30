@@ -44,7 +44,7 @@
     },
   };
   const methods = {
-    CapacitorSQLite: ['createConnection', 'closeConnection', 'checkConnectionsConsistency', 'open', 'close', 'isDBOpen', 'execute', 'query', 'run'],
+    CapacitorSQLite: ['createConnection', 'closeConnection', 'checkConnectionsConsistency', 'open', 'close', 'isDBOpen', 'execute', 'query', 'run', 'executeSet', 'getDatabaseList', 'rollbackTransaction'],
     Filesystem: ['stat', 'mkdir', 'rmdir', 'writeFile', 'appendFile', 'readFile', 'deleteFile', 'rename', 'readdir', 'getUri', 'readFileInChunks'],
     CapacitorHttp: ['request', 'get', 'post', 'put', 'patch', 'delete'],
     App: ['exitApp', 'getInfo', 'getState'],

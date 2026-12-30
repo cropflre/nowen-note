@@ -6,7 +6,7 @@ interface SqlChanges { changes: number; lastId?: number; }
 // object shapes, including nested SQLite changes and filesystem entry metadata.
 export interface NativeResult {
   result?: boolean;
-  values?: Record<string, relationalStore.ValueType>[];
+  values?: Record<string, relationalStore.ValueType>[] | string[];
   changes?: SqlChanges;
   uri?: string;
   success?: boolean;

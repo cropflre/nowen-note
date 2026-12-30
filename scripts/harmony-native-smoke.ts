@@ -14,6 +14,25 @@ function check(value: unknown, message: string): asserts value {
 }
 async function run() {
   const db = await openNativeDatabase(account);
+  await db.run('CREATE TABLE IF NOT EXISTS harmony_batch_test (id TEXT PRIMARY KEY)');
+  await db.run('DELETE FROM harmony_batch_test');
+  await db.transaction(async tx => {
+    check(tx.defer, 'Missing deferred write API');
+    await tx.defer('INSERT INTO harmony_batch_test VALUES (?)', ['one']);
+    await tx.defer('INSERT INTO harmony_batch_test VALUES (?)', ['two']);
+    check((await tx.query('SELECT id FROM harmony_batch_test')).length === 2, 'Deferred batch not visible within transaction');
+  });
+  let batchRejected = false;
+  try {
+    await db.transaction(async tx => {
+      check(tx.defer, 'Missing deferred write API');
+      await tx.defer('INSERT INTO harmony_batch_test VALUES (?)', ['three']);
+      await tx.defer('INSERT INTO harmony_batch_test VALUES (?)', ['one']);
+    });
+  } catch { batchRejected = true; }
+  check(batchRejected, 'Failed deferred batch did not reject');
+  check((await db.query('SELECT id FROM harmony_batch_test')).length === 2, 'Failed deferred batch was not rolled back atomically');
+  await db.run('DROP TABLE harmony_batch_test');
   const attachments = await createNativeAttachmentStore(account);
   const repo = new NativeLocalRepository({ db, attachments, accountId: account,
     userId: 'harmony-test-user', getScopeKey: () => 'personal' });
