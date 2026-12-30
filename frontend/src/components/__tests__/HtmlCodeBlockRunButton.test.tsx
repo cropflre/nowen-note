@@ -44,12 +44,29 @@ describe("HTML code block manual execution", () => {
     await act(async () => { host.querySelector<HTMLButtonElement>('button[aria-label="运行 HTML"]')!.click(); });
   };
 
+  async function receiveSource(frame: HTMLIFrameElement): Promise<string> {
+    // jsdom exposes the sandbox attribute but not its DOMTokenList property.
+    Object.defineProperty(frame, "sandbox", { value: frame.getAttribute("sandbox") });
+    const message = vi.fn<[string, string, MessagePort[]], void>();
+    Object.defineProperty(frame.contentWindow!, "postMessage", { configurable: true, value: message });
+    await act(async () => frame.dispatchEvent(new Event("load")));
+    const [name, origin, ports] = message.mock.calls[0];
+    expect([name, origin]).toEqual(["nowen-html-preview-v1", "*"]);
+    const remote = ports[0];
+    const result = new Promise<string>((resolve) => { remote.onmessage = (event) => resolve(event.data); });
+    await act(async () => { remote.postMessage("ready"); await result; });
+    remote.close();
+    return result;
+  }
+
   it.each(["html", "HTML", "htm"])("runs %s only on demand and retains interactive markup in an isolated frame", async (language) => {
     await act(async () => root.render(<HtmlCodeBlockRunButton language={language} source={source} />));
     expect(document.querySelector("iframe")).toBeNull();
     await clickRun();
     const frame = document.querySelector("iframe")!;
-    expect(frame.srcdoc).toContain(source);
+    expect(frame.srcdoc).toBe("");
+    expect(frame.getAttribute("src")).toMatch(/\/html-preview-v1\.html$/);
+    expect(await receiveSource(frame)).toContain(source);
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
     expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(frame.getAttribute("allow")).toContain("camera 'none'");
@@ -68,7 +85,7 @@ describe("HTML code block manual execution", () => {
     const secondFrame = document.querySelector("iframe")!;
     expect(secondFrame).not.toBe(firstFrame);
     expect(firstFrame.isConnected).toBe(false);
-    expect(secondFrame.srcdoc).toContain("<h1>Updated</h1>");
+    expect(await receiveSource(secondFrame!)).toContain("<h1>Updated</h1>");
     await act(async () => rerun().click());
     expect(document.querySelector("iframe")).not.toBe(secondFrame);
   });
@@ -101,7 +118,7 @@ describe("HTML code block manual execution", () => {
   it("provides the same manual preview in Markdown and read-only rich text without document mutations", async () => {
     await act(async () => root.render(<MarkdownCodeBlock className="language-html">{source}</MarkdownCodeBlock>));
     await clickRun();
-    expect(document.querySelector("iframe")!.srcdoc).toContain(source);
+    expect(await receiveSource(document.querySelector("iframe")!)).toContain(source);
     await act(async () => root.render(null));
     const updateAttributes = vi.fn();
     const editor = { isEditable: false, isDestroyed: false };
@@ -110,7 +127,7 @@ describe("HTML code block manual execution", () => {
       editor, extension: { options: {} }, updateAttributes, getPos: () => 0,
     } as unknown as React.ComponentProps<typeof CodeBlockView>)} />));
     await clickRun();
-    expect(document.querySelector("iframe")!.srcdoc).toContain(source);
+    expect(await receiveSource(document.querySelector("iframe")!)).toContain(source);
     expect(updateAttributes).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import { HtmlPresentationActions } from "../HtmlPresentation";
 import { useAttachmentTranslator } from "@/lib/attachmentI18n";
 // 附件文本预览：所有附件只读，Markdown 视图复用笔记的 MarkdownPreview / KaTeX，HTML 视图使用隔离沙箱 iframe 渲染。
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -152,7 +153,7 @@ export default function AttachmentTextPreview({ url, filename, mimeType, size, h
         setText(mode === "html"
           ? decodeHtmlAttachmentBytes(buf, res.headers?.get("Content-Type") || mimeType).text
           : new TextDecoder("utf-8", { fatal: false }).decode(buf));
-        setTruncated(tooLarge);
+        setTruncated(tooLarge || res.status === 206);
       } catch (caughtError: unknown) {
       const error = caughtError as Error & { code?: string };
         if (!cancelled && error?.name !== "AbortError") setErrMsg(String(error?.message || error));
@@ -222,7 +223,7 @@ export default function AttachmentTextPreview({ url, filename, mimeType, size, h
     </div>
     <div className={cn("relative w-full min-w-0", mode === "html" && richView === "rendered" ? "flex flex-col overflow-hidden bg-white" : "overflow-auto bg-app-bg", minH)}>
       {mode === "svg" ? <SvgPane text={text} />
-        : mode === "html" ? (richView === "rendered" ? <HtmlPane text={text} filename={filename} minHeightClass={minH} onShowSource={() => setRichView("source")} /> : <CodePane text={text} lang="xml" wrap={wrap} />)
+        : mode === "html" ? (richView === "rendered" ? <HtmlPane key={url} complete={!truncated} text={text} filename={filename} minHeightClass={minH} onShowSource={() => setRichView("source")} /> : <CodePane text={text} lang="xml" wrap={wrap} />)
         : mode === "markdown" ? (richView === "rendered" ? <MarkdownPane text={text} /> : <CodePane text={text} lang="markdown" wrap={wrap} />)
         : mode === "json" ? <CodePane text={prettifyJson(text)} lang="json" wrap={wrap} />
         : mode === "csv" ? <CsvPane text={text} delim={getExt(filename) === "tsv" || normalizeMime(mimeType) === "text/tab-separated-values" ? "\t" : ","} />
@@ -269,7 +270,8 @@ function SvgPane({ text }: { text: string }) {
  * 使用无脚本、不同源的沙箱 iframe 隔离渲染完整 HTML 页面样式与排版。
  * iframe 用视口高度给出确定高度：父容器只有 min-height 时 flex-1 撑不开，手机抽屉里只剩一小条。
  */
-function HtmlPane({ text, filename, minHeightClass, onShowSource }: {
+function HtmlPane({ text, filename, minHeightClass, onShowSource, complete }: {
+  complete: boolean;
   text: string;
   filename: string;
   minHeightClass: string;
@@ -279,6 +281,11 @@ function HtmlPane({ text, filename, minHeightClass, onShowSource }: {
   const preview = useMemo(() => prepareAttachmentHtmlPreview(text), [text]);
   return (
     <>
+      {complete && (
+        <div className="flex items-center gap-2 border-b border-app-border bg-app-surface px-3 py-1.5 text-xs text-tx-secondary">
+          <HtmlPresentationActions page={preview.srcDoc} original={preview.interactive ? text : undefined} />
+        </div>
+      )}
       {!preview.hasVisibleContent && (
         <div role="status" className="flex items-center gap-2 border-b border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
           <AlertTriangle size={12} className="shrink-0" />

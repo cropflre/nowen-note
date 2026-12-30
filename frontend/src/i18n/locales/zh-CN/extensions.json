@@ -98,6 +98,11 @@
     "processing": "处理中"
   },
   "htmlPlayground": {
+    "interactive": "运行交互",
+    "full": "全屏演示",
+    "exitFull": "退出全屏",
+    "trust": "将运行页面内的脚本。请只运行可信文件，答题进度不会保存。",
+    "unavailable": "无法启动隔离预览。请检查文件是否完整，或更新应用和浏览器后重试。",
     "run": "运行 HTML",
     "title": "HTML 运行预览",
     "rerun": "重新运行",

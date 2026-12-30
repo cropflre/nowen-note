@@ -93,6 +93,11 @@ describe("HTML attachment preview", () => {
 
     const badge = host.querySelector(".font-mono");
     expect(badge?.textContent?.trim().toLowerCase()).toBe("html");
+    expect(document.querySelector("dialog")).toBeNull();
+    const run = Array.from(host.querySelectorAll("button")).find(b => b.textContent === "运行交互")!;
+    await act(async () => run.click());
+    expect(document.querySelector("dialog iframe")?.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("switches between rendered HTML view and untouched HTML source without re-fetching", async () => {
@@ -170,6 +175,7 @@ describe("HTML attachment preview", () => {
       headers: { Range: "bytes=0-2097151" },
     }));
     expect(host.textContent).toContain("已截断");
+    expect(host.textContent).not.toContain("运行交互");
     expect(host.querySelector("iframe")).not.toBeNull();
   });
 

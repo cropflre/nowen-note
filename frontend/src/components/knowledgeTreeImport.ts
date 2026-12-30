@@ -170,7 +170,7 @@ export async function importMarkdownIntoKnowledgeTree(
   return result.imported[0];
 }
 
-/** 导入 .html/.htm 文件为纯展示的 HTML 笔记（contentFormat: "html"），默认以预览打开。 */
+/** 导入 .html/.htm 文件为只读 HTML 笔记（contentFormat: "html"），默认以预览打开。 */
 export async function importHtmlIntoKnowledgeTree(
   options: KnowledgeTreeImportOptions,
 ): Promise<LoadedNote | null> {

@@ -79,6 +79,7 @@
       "checks": [
         { "file": "backend/tests/transfer-tag-repair.test.ts", "case": "DCC-002/003/004: 旧关联失败与冲突经升级恢复，断网重试后服务端可按目标标签读取正文" },
         { "file": "backend/tests/note-transfer.test.ts", "case": "DCC-002: 带标签移动先入队目标标签再入队关联，服务端接受并能按标签读取正文" },
+        { "file": "frontend/src/lib/__tests__/htmlNoteFormat.test.ts", "case": "DCC-002: 导入后静态正文与搜索文字没有脚本，重读同一份正文可以恢复互动原文" },
         { "file": "frontend/src/lib/__tests__/localOffice.test.ts", "case": "DCC-002: 未编辑使用打开时的快照，另存和导入同一版本时字节一致" },
         { "file": "frontend/src/lib/__tests__/documentEditor.test.ts", "case": "DCC-002: 确认保存时不覆盖保存途中继续输入的修改" },
         { "file": "frontend/src/lib/__tests__/documentEditor.test.ts", "case": "DCC-002: 文件打开和保存不创建笔记，主动导入取当前内容且不清除未保存状态" },

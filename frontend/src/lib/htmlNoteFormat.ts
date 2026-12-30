@@ -1,11 +1,12 @@
+import { encodeHtmlLesson, hasInlineInteraction } from "./htmlLesson";
 import { decodeHtmlAttachmentBytes, stripActiveHtmlContent } from "./attachmentHtmlPreview";
 import { detectFormat } from "./detectContentFormat";
 import { convertHtmlToTiptapNote, pickTitle } from "./htmlAttachmentNote";
 
 /**
- * 导入 .html/.htm 文件为 `contentFormat: "html"` 笔记（纯展示）的纯函数。
+ * 导入 .html/.htm 文件为 `contentFormat: "html"` 笔记的纯函数。
  *
- * HTML 笔记只读预览；编辑前要整篇转成 tiptap-json（见 convertHtmlToTiptapNote 的 wholeDocument），
+ * HTML 笔记默认静态只读，交互源码只在独立沙箱中手动运行；编辑前要整篇转成 tiptap-json（见 convertHtmlToTiptapNote 的 wholeDocument），
  * 富文本 / Markdown 转 HTML 见 noteFormatConversion。
  */
 
@@ -34,11 +35,12 @@ export function prepareHtmlNoteImport(bytes: ArrayBuffer | Uint8Array, filename:
   const { text } = decodeHtmlAttachmentBytes(bytes);
   const doc = new DOMParser().parseFromString(text, "text/html");
   const title = pickTitle(doc, filename);
+  const lesson = hasInlineInteraction(doc) ? encodeHtmlLesson(text) : "";
   stripActiveHtmlContent(doc);
   const doctype = doc.doctype ? `${new XMLSerializer().serializeToString(doc.doctype)}\n` : "";
   return {
     title,
-    content: `${doctype}${doc.documentElement.outerHTML}`,
+    content: `${doctype}${doc.documentElement.outerHTML}${lesson}`,
     contentText: documentText(doc),
   };
 }

@@ -223,6 +223,19 @@ test("访客改标题时主人也改了标题，保留主人的并提示冲突�
   assert.deepEqual([noteOf(id).title, noteOf(id).content, noteOf(id).contentFormat], ["访客改的", "正文", "markdown"]);
 });
 
+test("HTML 公开分享只下发静态正文，访客不能读取交互源码或覆盖原笔记", async () => {
+  const page = "<html><body>三角形</body></html>";
+  const stored = page + "<!--nowen-interactive-v1:QUJDRA==-->";
+  const id = addNote({ content: stored, contentFormat: "html", contentText: "三角形" });
+  const token = addShare(id, "edit");
+  const shown = await read(token);
+  assert.equal(shown.content, page);
+  assert.equal(shown.contentText, "三角形");
+  assert.equal(JSON.stringify(shown).includes("QUJDRA=="), false);
+  assert.equal((await save(token, { content: "x", version: shown.version })).status, 400);
+  assert.equal(noteOf(id).content, stored);
+});
+
 test("分享出去的演示文稿不带演讲备注，轻量表格带上表格数据", async () => {
   const id = addNote({ content: deck, contentFormat: "ppt-json", noteType: "ppt", contentText: "季度汇报\n收入\n别说漏嘴：下周裁员" });
   const shown = await read(addShare(id, "view"));

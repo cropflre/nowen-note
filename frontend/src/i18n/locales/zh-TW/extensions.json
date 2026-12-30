@@ -98,6 +98,11 @@
     "processing": "處理中"
   },
   "htmlPlayground": {
+    "interactive": "執行互動",
+    "full": "全螢幕展示",
+    "exitFull": "退出全螢幕",
+    "trust": "將執行頁面內的指令碼。請只執行可信任的檔案，作答進度不會儲存。",
+    "unavailable": "無法啟動隔離預覽。請確認檔案完整，或更新應用程式和瀏覽器後再試。",
     "run": "執行 HTML",
     "title": "HTML 執行預覽",
     "rerun": "重新執行",

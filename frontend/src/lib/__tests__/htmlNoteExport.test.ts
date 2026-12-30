@@ -99,6 +99,14 @@ afterEach(() => {
 });
 
 describe("HTML note export", () => {
+  it("does not include the encoded interactive original in a static HTML export", async () => {
+    const imported = prepareHtmlNoteImport(new TextEncoder().encode(page(false)), "source.html");
+    expect(imported.content).toContain("nowen-interactive-v1");
+    const { html } = await buildStandaloneNoteHtml(htmlNote(imported.content));
+    expect(html).toContain("网页正文");
+    expect(html).not.toMatch(/nowen-interactive|<script|onclick/);
+  });
+
   it("exports an html note as a standalone UTF-8 page that keeps its styles, inlines attachment images and strips scripts", async () => {
     vi.spyOn(api, "getNote").mockResolvedValue(htmlNote() as Awaited<ReturnType<typeof api.getNote>>);
 

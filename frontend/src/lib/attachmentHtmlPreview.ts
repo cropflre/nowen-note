@@ -1,3 +1,4 @@
+import { hasInlineInteraction } from "./htmlLesson";
 const REMOVED_TAGS = [
   "script",
   "iframe",
@@ -139,6 +140,7 @@ export interface AttachmentHtmlPreview {
   srcDoc: string;
   /** 没有任何静态正文（通常是完全依赖脚本渲染的页面）。 */
   hasVisibleContent: boolean;
+  interactive: boolean;
 }
 
 /**
@@ -189,6 +191,7 @@ export function stripActiveHtmlContent(doc: Document): void {
 export function prepareAttachmentHtmlPreview(rawHtml: string): AttachmentHtmlPreview {
   const parser = new DOMParser();
   const doc = parser.parseFromString(rawHtml, "text/html");
+  const interactive = hasInlineInteraction(doc);
   stripActiveHtmlContent(doc);
 
   resolveLazyImages(doc);
@@ -214,6 +217,7 @@ export function prepareAttachmentHtmlPreview(rawHtml: string): AttachmentHtmlPre
   return {
     srcDoc: `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`,
     hasVisibleContent: visible,
+    interactive,
   };
 }
 

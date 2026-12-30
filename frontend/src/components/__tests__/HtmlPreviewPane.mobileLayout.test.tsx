@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { consumeMobileBack } from "@/lib/mobileBackNavigation";
+import { encodeHtmlLesson } from "@/lib/htmlLesson";
 import HtmlPreviewPane from "@/components/HtmlPreviewPane";
 import type { Note } from "@/types";
 import type { NoteEditorHandle } from "@/components/editors/types";
@@ -140,6 +142,54 @@ describe("HtmlPreviewPane responsive clipped article (#789)", () => {
       expect(rules, `${tag} ${property}`).toHaveLength(1);
       expect(rules[0][2]).not.toMatch(new RegExp(`${property}:[^;]*!important`));
     }
+  });
+
+  it("requires a click, keeps the sandbox on fullscreen toggle and discards it when the note changes", async () => {
+    const page = "<html><body>Quiz</body></html>";
+    const lesson = encodeHtmlLesson('<button onclick="quiz()">运行</button>');
+    const note = { id: "lesson", content: page + lesson, contentFormat: "html" } as Note;
+    const onUpdate = vi.fn();
+    const render = (current: Note, guest = false) => act(async () => {
+      root.render(<HtmlPreviewPane note={current} onUpdate={onUpdate} isGuest={guest} />);
+    });
+    await render(note);
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(host.querySelector("iframe")!.srcdoc).not.toContain("nowen-interactive");
+    expect(host.textContent).toContain("htmlPlayground.trust");
+    await act(async () => host.querySelector("button")!.click());
+    const frame = document.querySelector("dialog iframe")!;
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.getAttribute("src")).toMatch(/\/html-preview-v1\.html$/);
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="htmlPlayground.full"]')!.click());
+    expect(document.querySelector("dialog iframe")).toBe(frame);
+    expect(document.querySelector('[aria-label="htmlPlayground.exitFull"]')).not.toBeNull();
+    await act(async () => { expect(consumeMobileBack()).toBe(true); });
+    expect(document.querySelector("dialog iframe")).toBe(frame);
+    expect(document.querySelector('[aria-label="htmlPlayground.full"]')).not.toBeNull();
+    await act(async () => { expect(consumeMobileBack()).toBe(true); });
+    expect(document.querySelector("dialog")).toBeNull();
+    await act(async () => host.querySelector("button")!.click());
+    await render({ ...note, content: page + encodeHtmlLesson("<script>void 0</script>") });
+    expect(document.querySelector("dialog")).toBeNull();
+    await render(note);
+    expect(document.querySelector("dialog")).toBeNull();
+    await act(async () => host.querySelector("button")!.click());
+    await render({ ...note, id: "other" });
+    expect(document.querySelector("dialog")).toBeNull();
+    await render(note, true);
+    expect(host.querySelector("button")).toBeNull();
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it("keeps static presentations scriptless and fails closed for an unreadable source", async () => {
+    const note = { id: "static", content: "<html><body>CSS</body></html>", contentFormat: "html" } as Note;
+    await act(async () => root.render(<HtmlPreviewPane note={note} onUpdate={vi.fn()} />));
+    await act(async () => host.querySelector("button")!.click());
+    expect(document.querySelector("dialog iframe")?.getAttribute("sandbox")).toBe("");
+    await act(async () => root.render(<HtmlPreviewPane note={{ ...note, content: note.content + "<!--nowen-interactive-v1:!@-->" }} onUpdate={vi.fn()} />));
+    await act(async () => host.querySelector("button")!.click());
+    expect(document.querySelector("dialog iframe")).toBeNull();
+    expect(document.querySelector("dialog [role=alert]")?.textContent).toContain("htmlPlayground.unavailable");
   });
 
   it("continues rendering full-page clones in a sandboxed iframe without the fragment CSS wrapper", async () => {

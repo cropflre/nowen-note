@@ -1042,7 +1042,7 @@ export async function importMarkdownFilesIntoKnowledgeTree(
   return { imported, failures };
 }
 
-/** 导入单个 HTML 文件为纯展示笔记，明确写入失败时清理刚建的节点。 */
+/** 导入单个 HTML 文件为只读笔记，明确写入失败时清理刚建的节点。 */
 export async function importHtmlFileIntoKnowledgeTree(
   file: File,
   parentId: string | null,

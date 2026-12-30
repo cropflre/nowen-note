@@ -31,6 +31,13 @@ export const effectiveSharePermission = (permission: string, note: SharedNote): 
 
 /** 对外的正文。演讲备注只给演讲的人看，公开页面不显示，也不随接口带出去。 */
 export function publicNoteContent(note: SharedNote): { content: string; contentText: string } {
+  // Interactive imports carry an inert source trailer after the static document.
+  // Public links and notebook publications receive only the static page.
+  if (note.contentFormat === "html" || isWebPage(note.content || "")) {
+    const content = note.content || "";
+    const marker = content.indexOf("<!--nowen-interactive-v1:", content.lastIndexOf("</html>"));
+    if (marker >= 0) return { content: content.slice(0, marker), contentText: note.contentText || "" };
+  }
   if (!isDeck(note)) return { content: note.content || "", contentText: note.contentText || "" };
   try {
     const deck = JSON.parse(note.content || "") as { slides?: unknown };

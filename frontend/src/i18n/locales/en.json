@@ -2451,6 +2451,11 @@
     "success": "Completed {{count}} items"
   },
   "htmlPlayground": {
+    "interactive": "Run interactive preview",
+    "full": "Present full screen",
+    "exitFull": "Exit full screen",
+    "trust": "This runs embedded scripts. Only run files you trust. Answers won’t be saved.",
+    "unavailable": "Couldn’t start the isolated preview. Check that the file is complete or update the app and browser, then try again.",
     "run": "Run HTML",
     "title": "HTML Playground",
     "rerun": "Run again",

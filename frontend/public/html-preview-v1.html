@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html,body,iframe{display:block;border:0;margin:0;width:100%;height:100%;overflow:hidden;background:white}</style>
+</head>
+<body>
+<script>
+// Only the app-created opaque sandbox can receive a document. There is no
+// URL-based input or application RPC. A second frame keeps this policy in
+// control of navigations even when the lesson replaces its own document.
+if (window.parent !== window && window.origin === "null") {
+  function connect(event) {
+    if (event.source !== parent || event.data !== "nowen-html-preview-v1" || event.ports.length !== 1) return;
+    removeEventListener("message", connect);
+    const port = event.ports[0];
+    // Older WebViews may inject a native bridge into every subframe.
+    if (window.androidBridge || window.NowenNative || window.webkit?.messageHandlers?.bridge || window.nowenDesktop || window.electronAPI) {
+      port.postMessage("blocked");
+      port.close();
+      return;
+    }
+    port.onmessage = function (message) {
+      port.close();
+      if (typeof message.data !== "string") return;
+      const frame = document.createElement("iframe");
+      frame.setAttribute("sandbox", "allow-scripts");
+      frame.referrerPolicy = "no-referrer";
+      frame.srcdoc = message.data;
+      document.body.appendChild(frame);
+    };
+    port.postMessage("ready");
+  }
+  addEventListener("message", connect);
+}
+</script>
+</body>
+</html>

@@ -49,6 +49,21 @@ const richDoc: JSONContent = {
 };
 
 describe("prepareHtmlNoteImport", () => {
+  it("DCC-002: 导入后静态正文与搜索文字没有脚本，重读同一份正文可以恢复互动原文", async () => {
+    const source = '<!doctype html><html><body><button onclick="next()">下一步</button><script>function next(){return "🎈"}</script></body></html>';
+    const note = prepareHtmlNoteImport(new TextEncoder().encode(source), "lesson.html");
+    expect(note.contentText).toBe("下一步");
+    expect(note.content).toContain("<!--nowen-interactive-v1:");
+    expect(note.content).not.toMatch(/onclick|next\(|<script/);
+    const { splitHtmlLesson, decodeHtmlLesson } = await import("../htmlLesson");
+    const { page, payload } = splitHtmlLesson(JSON.parse(JSON.stringify(note)).content);
+    expect(page).toBe("<!DOCTYPE html>\n<html><head></head><body><button>下一步</button></body></html>");
+    expect(decodeHtmlLesson(payload)).toBe(source);
+    expect(decodeHtmlLesson("invalid!")).toBeNull();
+    expect(splitHtmlLesson("<html>old</html>").payload).toBe("");
+    expect(prepareHtmlNoteImport(new TextEncoder().encode('<script src="https://example.com/a.js"></script>'), "cdn.html").content).not.toContain("nowen-interactive");
+  });
+
   it("keeps <style> and the layout DOM while stripping scripts, frames, handlers and javascript: links", () => {
     const source = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>我的简历</title>
       <style>.card{display:grid;color:#c00}</style><script>alert(1)</script></head>

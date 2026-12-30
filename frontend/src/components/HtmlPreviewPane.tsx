@@ -41,6 +41,8 @@ import {
   scrollToHtmlPreviewHeading,
   syncHtmlPreviewOutline,
 } from "@/lib/htmlPreviewOutline";
+import { HtmlPresentationActions } from "./HtmlPresentation";
+import { splitHtmlLesson } from "@/lib/htmlLesson";
 import "./HtmlPreviewPane.css";
 
 /**
@@ -152,8 +154,9 @@ function prepareIframeHtml(html: string): string {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
-  function HtmlPreviewPane({ note, onUpdate, onHeadingsChange, onEditorReady }, ref) {
+  function HtmlPreviewPane({ note, isGuest, onHeadingsChange, onEditorReady }, ref) {
     const { t } = useTranslation();
+    const { page, payload } = React.useMemo(() => splitHtmlLesson(note.content), [note.content]);
     const containerRef = useRef<HTMLDivElement>(null);
     const iframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -165,13 +168,13 @@ const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
       getAttachmentAccessSnapshot,
     );
     useEffect(() => {
-      if (!hasPersistentNoteAttachmentReference(note.content) || !getAccessToken()) return;
+      if (!hasPersistentNoteAttachmentReference(page) || !getAccessToken()) return;
       void primeNoteAttachmentAccess(note.id, getBaseUrl()).catch((error) => {
         console.warn("[HtmlPreviewPane] attachment access preparation failed:", error);
       });
-    }, [note.id, note.content]);
+    }, [note.id, page]);
 
-    const isFullDoc = needsIsolatedHtmlFrame(note.content);
+    const isFullDoc = needsIsolatedHtmlFrame(page);
     const getOutlineRoot = useCallback(
       () => (isFullDoc ? iframeRef.current?.contentDocument?.body ?? null : containerRef.current),
       [isFullDoc],
@@ -185,10 +188,10 @@ const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
           /* 只读预览——无待存数据 */
         },
         discardPending: () => {},
-        getSnapshot: () => ({ content: note.content, contentText: note.content.replace(/<[^>]*>/g, "") }),
+        getSnapshot: () => ({ content: note.content, contentText: page.replace(/<[^>]*>/g, "") }),
         isReady: () => true,
       }),
-      [note.content],
+      [note.content, page],
     );
 
     // ── 暴露大纲跳转能力：HTML 预览按渲染后的标题序号滚动 ──
@@ -215,17 +218,17 @@ const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
       if (isFullDoc) {
         // 完整文档模式：先从字符串解析大纲，iframe load 后再同步真实 DOM id。
         const parser = new DOMParser();
-        const doc = parser.parseFromString(note.content, "text/html");
+        const doc = parser.parseFromString(page, "text/html");
         onHeadingsChange(syncHtmlPreviewOutline(doc.body));
         return;
       }
 
       onHeadingsChange(syncHtmlPreviewOutline(containerRef.current));
-    }, [note.content, onHeadingsChange, isFullDoc]);
+    }, [page, onHeadingsChange, isFullDoc]);
 
     useEffect(() => {
       if (!isFullDoc) window.dispatchEvent(new Event("nowen:inline-comment-surface-ready"));
-    }, [note.id, note.content, isFullDoc]);
+    }, [note.id, page, isFullDoc]);
 
     // ── 链接在新窗口打开（仅片段模式） ──
     const handleClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
@@ -241,14 +244,19 @@ const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
     // 不再套 ScrollArea，避免出现双重滚动条。
     if (isFullDoc) {
       const iframeSrc = prepareIframeHtml(
-        resolveHtmlPreviewAssetUrls(note.content, resolveAttachmentUrl, { fullDocument: true, deferUnsignedAttachments: true }),
+        resolveHtmlPreviewAssetUrls(page, resolveAttachmentUrl, { fullDocument: true, deferUnsignedAttachments: true }),
       );
       return (
         <div className="flex flex-col h-full overflow-hidden">
           {/* 提示条 */}
           <div className="shrink-0 mx-2 mt-2 mb-1 md:mx-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs text-blue-700 dark:text-blue-300">
             <Eye size={14} className="shrink-0" />
-            <span>{note.contentFormat === "html" ? t("htmlNoteFormat.previewBanner") : t("editor.htmlPreview.fullPageBanner", t("editor.htmlPreview.banner"))}</span>
+            {note.contentFormat === "html" && !isGuest ? (
+              <>
+                {!payload && <span className="min-w-0 flex-1">{t("htmlNoteFormat.previewBanner")}</span>}
+                <HtmlPresentationActions key={note.id} page={iframeSrc} payload={payload} />
+              </>
+            ) : <span>{t("editor.htmlPreview.fullPageBanner", t("editor.htmlPreview.banner"))}</span>}
           </div>
 
           {/* iframe 渲染完整页面 — 占满剩余空间，内部自行滚动 */}
@@ -270,7 +278,7 @@ const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
     }
 
     // ── HTML 片段模式：dangerouslySetInnerHTML 渲染 ──
-    const cleanHtml = resolveHtmlPreviewAssetUrls(note.content, resolveAttachmentUrl, { deferUnsignedAttachments: true, sanitizeHtml: sanitize });
+    const cleanHtml = resolveHtmlPreviewAssetUrls(page, resolveAttachmentUrl, { deferUnsignedAttachments: true, sanitizeHtml: sanitize });
 
     return (
       <ScrollArea className="h-full min-w-0">
@@ -278,7 +286,8 @@ const HtmlPreviewPane = forwardRef<NoteEditorHandle, NoteEditorProps>(
           {note.contentFormat === "html" && (
             <div className="mb-4 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
               <Eye size={14} className="shrink-0" />
-              <span>{t("htmlNoteFormat.previewBanner")}</span>
+              <span className="min-w-0 flex-1">{t("htmlNoteFormat.previewBanner")}</span>
+              {!isGuest && <HtmlPresentationActions key={note.id} page={cleanHtml} />}
             </div>
           )}
           {/* HTML 内容渲染 */}
