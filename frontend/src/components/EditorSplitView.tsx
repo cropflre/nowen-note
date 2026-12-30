@@ -564,7 +564,13 @@ function SplitEditorPaneRuntime({
           </span>
         )}
         {note && (editable || syncStatus !== "idle") && (
-          <SyncIndicator syncStatus={syncStatus} lastSyncedAt={lastSyncedAt} onManualSync={handleManualSync} noteId={note.id} />
+          <SyncIndicator
+            syncStatus={syncStatus}
+            lastSyncedAt={lastSyncedAt}
+            onManualSync={handleManualSync}
+            noteId={note.id}
+            noteUpdatedAt={note.updatedAt}
+          />
         )}
         {showHideNoteList && (
           <button

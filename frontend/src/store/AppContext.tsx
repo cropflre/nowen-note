@@ -339,7 +339,9 @@ function reduce(state: AppState, action: Action): AppState {
     case "SET_NOTES":
       return { ...state, notes: action.payload.filter(isConversionNoteSafe) };
     case "SET_ACTIVE_NOTE":
-      return action.payload && !isConversionNoteSafe(action.payload) ? state : { ...state, activeNote: action.payload };
+      if (action.payload && !isConversionNoteSafe(action.payload)) return state;
+      if (state.activeNote?.id === action.payload?.id) return { ...state, activeNote: action.payload };
+      return { ...state, activeNote: action.payload, syncStatus: "idle", lastSyncedAt: null };
     case "UPDATE_ACTIVE_NOTE": {
       if (state.activeNote?.id !== action.payload.id) return state;
       const activeNote = { ...state.activeNote, ...action.payload };

@@ -10,6 +10,7 @@ vi.mock("@/lib/offlineQueue", () => ({
   subscribe: (listener: () => void) => { queue.listeners.add(listener); return () => queue.listeners.delete(listener); },
 }));
 
+import type { Note } from "@/types";
 import { AppProvider, useApp, useAppActions } from "@/store/AppContext";
 import { QueuedStatusWatcher } from "../editorPane/queuedStatus";
 
@@ -63,6 +64,20 @@ describe("待发队列和同步状态", () => {
     setQueue("别的笔记");
     expect(host.textContent).toBe("idle");
     expect(host.querySelector("time")).not.toBeNull();
+  });
+
+  it("DCC-001: 切换到锁定笔记后不沿用上一篇的保存回执", () => {
+    open("上一篇");
+    act(() => actions.setActiveNote({ id: "上一篇" } as Note));
+    act(() => {
+      actions.setSyncStatus("saved");
+      actions.setLastSynced("2026-12-22T00:00:00Z");
+      actions.setActiveNote({ id: "上一篇", version: 2 } as Note);
+    });
+    expect(host.querySelector("time")).not.toBeNull();
+    act(() => actions.setActiveNote({ id: "锁定笔记", isLocked: 1 } as Note));
+    expect(host.querySelector("time")).toBeNull();
+    expect(host.textContent).toBe("idle");
   });
 
   it("正在保存和出错的提示不被队列盖住，换一篇没有待发内容的笔记就恢复平常", () => {

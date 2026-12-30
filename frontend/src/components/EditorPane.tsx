@@ -238,10 +238,10 @@ function ConversionAwareEditorPane(props: EditorPaneProps) {
 /** 独立订阅 syncStatus/lastSyncedAt 的轻量叶组件，避免按键保存状态抖动引起整个 EditorPane 与编辑器整树重绘。 */
 function EditorSyncIndicator({
   onManualSync,
-  noteId,
+  note,
 }: {
   onManualSync: () => void;
-  noteId: string;
+  note: Pick<Note, "id" | "updatedAt">;
 }) {
   const { state } = useApp("syncStatus", "lastSyncedAt");
   return (
@@ -249,7 +249,8 @@ function EditorSyncIndicator({
       syncStatus={state.syncStatus}
       lastSyncedAt={state.lastSyncedAt}
       onManualSync={onManualSync}
-      noteId={noteId}
+      noteId={note.id}
+      noteUpdatedAt={note.updatedAt}
     />
   );
 }
@@ -2196,7 +2197,7 @@ const moveToTrash = useCallback(async () => {
             )}
           </button>
           {/* 窄屏或大字体时让状态文字收缩，保留右侧菜单入口。 */}
-          <EditorSyncIndicator onManualSync={handleManualSync} noteId={activeNote.id} />
+          <EditorSyncIndicator onManualSync={handleManualSync} note={activeNote} />
           {/* 多设备同步状态：与上面的"保存状态"分开显示。
               本地写入成功就是"已保存"，同步失败只叫"等待同步"，
               绝不能让一次网络抖动显示成"保存失败"。
@@ -2888,7 +2889,7 @@ const moveToTrash = useCallback(async () => {
           {/* ͬ��״̬ */}
           <EditorSyncIndicator
             onManualSync={handleManualSync}
-            noteId={activeNote.id}
+            note={activeNote}
           />
 
           <div className="h-4 w-px shrink-0 bg-app-border" />

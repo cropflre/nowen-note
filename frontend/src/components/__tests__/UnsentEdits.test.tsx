@@ -202,7 +202,7 @@ describe("修改被服务器拒绝时的提示", () => {
   it("编辑器的状态写明没有送到服务器和原因", async () => {
     const id = edit("甲");
     const show = () => act(async () => {
-      root.render(<SyncIndicator syncStatus="queued" lastSyncedAt={null} onManualSync={vi.fn()} noteId="甲" />);
+      root.render(<SyncIndicator syncStatus="queued" lastSyncedAt={null} noteUpdatedAt="2026-12-21 01:23:15" onManualSync={vi.fn()} noteId="甲" />);
     });
     await show();
     expect(host.textContent).toContain("待上传");

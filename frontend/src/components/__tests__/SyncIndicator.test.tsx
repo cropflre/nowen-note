@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { formatAppDateTime, formatAppTime } from "@/lib/dateTime";
 import en from "@/i18n/locales/en.json";
 import type { SyncStatus } from "@/store/AppContext";
 import { SyncIndicator } from "../editorPane/SyncIndicator";
@@ -27,14 +28,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function show(syncStatus: SyncStatus, noteId = "n") {
+function show(syncStatus: SyncStatus, noteId = "n", noteUpdatedAt = "2026-12-21 01:23:15", syncedAt = "2026-12-22T00:00:00.000Z") {
   act(() => root.render(
-    <SyncIndicator syncStatus={syncStatus} lastSyncedAt="2026-12-22T00:00:00.000Z" onManualSync={vi.fn()} noteId={noteId} />,
+    <SyncIndicator syncStatus={syncStatus} lastSyncedAt={syncedAt} noteUpdatedAt={noteUpdatedAt} onManualSync={vi.fn()} noteId={noteId} />,
   ));
   return host.querySelector("button")!;
 }
 
 describe("SyncIndicator", () => {
+  it("DCC-001: 打开或重连锁定笔记时显示笔记修改时间，只有新版本才刷新时间", () => {
+    const updatedAt = "2026-12-21 01:23:15";
+    const original = new Date("2026-12-21T01:23:15Z");
+    for (const connected of ["2026-12-22T00:00:00Z", "2026-12-23T02:34:56Z"]) {
+      const button = show("saved", "locked", updatedAt, connected);
+      expect(button.textContent).toContain(formatAppTime(original, undefined, undefined, "en"));
+      expect(button.title).toContain(formatAppDateTime(original, undefined, undefined, "en"));
+      expect(show("idle", "locked", updatedAt, connected).textContent).toContain(formatAppTime(original, undefined, undefined, "en"));
+    }
+    const edited = "2026-12-23T03:45:10Z";
+    expect(show("saved", "locked", edited, "2026-12-23T03:45:12Z").textContent)
+      .toContain(formatAppTime(edited, undefined, undefined, "en"));
+  });
+
   it("keeps one saving label across rapid acknowledgements and settles after typing stops", () => {
     vi.useFakeTimers();
     const button = show("saving");

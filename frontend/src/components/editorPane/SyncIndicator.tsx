@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { formatAppDateTime, formatAppTime } from "@/lib/dateTime";
+import { formatAppDateTime, formatAppTime, parseServerTime } from "@/lib/dateTime";
 import { AlertTriangle, Check, Cloud, CloudOff, RefreshCw } from "lucide-react";
 import { SyncStatus } from "@/store/AppContext";
 import { cn } from "@/lib/utils";
@@ -15,11 +15,13 @@ export function SyncIndicator({
   lastSyncedAt,
   onManualSync,
   noteId,
+  noteUpdatedAt,
 }: {
   syncStatus: SyncStatus;
   lastSyncedAt: string | null;
   onManualSync: () => void;
   noteId: string;
+  noteUpdatedAt: string;
 }) {
   const { t, i18n } = useTranslation();
   const android = isAndroidNativeRuntime();
@@ -44,9 +46,11 @@ export function SyncIndicator({
     ? queue.find((item) => item.noteId === noteId && needsAttention(item))
     : undefined;
   const conflict = displayStatus === "queued" && !refused && hasPendingNoteSyncConflict(noteId);
-  const formatFullTime = (ts: string) => {
-    return formatAppDateTime(ts, undefined, ts, i18n.resolvedLanguage);
-  };
+  // 协同初次连接和重连也会收到回执。回执决定保存状态，显示时间只取当前笔记的修改时间。
+  const savedAt = lastSyncedAt && (displayStatus === "saved" || displayStatus === "idle")
+    ? parseServerTime(noteUpdatedAt)
+    : null;
+  const savedTime = savedAt ? formatAppTime(savedAt, undefined, undefined, i18n.resolvedLanguage) : "";
 
   const getTooltip = () => {
     if (refused) return t("unsentEdits.indicatorHint", { reason: describeUnsentReason(refused) });
@@ -55,12 +59,12 @@ export function SyncIndicator({
       case "error": return t('editor.saveFailed');
       case "queued": return conflict ? t('editor.conflictHint') : t('editor.queuedHint');
       case "saved":
-        return lastSyncedAt
-          ? `${t('editor.allSaved')}：${formatFullTime(lastSyncedAt)}`
+        return savedAt
+          ? `${t('editor.allSaved')}：${formatAppDateTime(savedAt, undefined, undefined, i18n.resolvedLanguage)}`
           : t('editor.allSaved');
       default:
-        if (lastSyncedAt) {
-          const diff = Date.now() - new Date(lastSyncedAt).getTime();
+        if (savedAt) {
+          const diff = Date.now() - savedAt.getTime();
           if (diff < 10_000) return t('editor.justSaved');
           if (diff < 60_000) return t('editor.savedSecondsAgo', { count: Math.floor(diff / 1000) });
           if (diff < 3600_000) return t('editor.savedMinutesAgo', { count: Math.floor(diff / 60_000) });
@@ -142,16 +146,16 @@ export function SyncIndicator({
         {displayStatus === "saved" && (
           <>
             {android ? t("coreUiI18n.savedOnDevice") : t('editor.savedStatus')}
-            {!android && lastSyncedAt && (
+            {!android && savedTime && (
               <span className="ml-1 hidden opacity-70 2xl:inline">
-                · {formatAppTime(lastSyncedAt, undefined, lastSyncedAt, i18n.resolvedLanguage)}
+                · {savedTime}
               </span>
             )}
           </>
         )}
         {displayStatus === "idle" && (
           lastSyncedAt
-            ? <>{android ? t("coreUiI18n.savedOnDevice") : t('editor.synced')}<span className="ml-1 hidden sm:inline opacity-70">· {formatAppTime(lastSyncedAt, undefined, lastSyncedAt, i18n.resolvedLanguage)}</span></>
+            ? <>{android ? t("coreUiI18n.savedOnDevice") : t('editor.synced')}{savedTime && <span className="ml-1 hidden sm:inline opacity-70">· {savedTime}</span>}</>
             : t('editor.sync')
         )}
       </span>
