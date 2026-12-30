@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { callAIChat } from "../services/ai-client.js";
+import { cliSettings } from "../services/local-cli.js";
 import { getUserAISettings, isManualAIEnabled } from "../services/user-ai-settings.js";
 import { parsePersonalAppSpec, type PersonalAppSpec } from "./personalStudioApps.js";
 
@@ -22,13 +23,20 @@ export const personalAIRequestSchema = z.object({
 }).strict();
 export interface PersonalAIRequest { instruction: string; spec?: unknown }
 /** Seam for the disposable browser acceptance server: only the model and its settings can be replaced. */
-export const personalStudioAIDeps = { manualEnabled: isManualAIEnabled, settings: getUserAISettings, complete: callAIChat };
+export const personalStudioAIDeps = {
+  manualEnabled: isManualAIEnabled,
+  settings(userId: string) {
+    const personal = getUserAISettings(userId);
+    return cliSettings(userId, personal) ?? personal;
+  },
+  complete: callAIChat,
+};
 export type PersonalAIUnavailableCode = "STUDIO_AI_UNAVAILABLE" | "STUDIO_AI_NOT_CONFIGURED";
 /** Why Studio AI cannot run for this user, or null when it can. Never exposes the settings themselves. */
 export function personalAIUnavailableCode(userId: string): PersonalAIUnavailableCode | null {
   if (!personalStudioAIDeps.manualEnabled(userId)) return "STUDIO_AI_UNAVAILABLE";
   const settings = personalStudioAIDeps.settings(userId);
-  if (!settings.ai_api_url || !settings.ai_model || (!settings.ai_api_key && !["ollama", "lmstudio"].includes(settings.ai_provider))) return "STUDIO_AI_NOT_CONFIGURED";
+  if (!settings.ai_api_url || !settings.ai_model || (!settings.localCli && !settings.ai_api_key && !["ollama", "lmstudio"].includes(settings.ai_provider))) return "STUDIO_AI_NOT_CONFIGURED";
   return null;
 }
 const active = new Set<string>();

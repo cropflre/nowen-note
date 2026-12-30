@@ -1,4 +1,5 @@
 import { isAIProbeTimeout } from "../services/ollama-options";
+import { currentCli } from "../services/local-cli";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -42,7 +43,8 @@ export async function handleAvailableAIProfiles(c: Context) {
   const personal = ensureAIProfiles(userId, !activeOnly);
   const sharedProfiles = listSharedAIProfiles(userId);
   const activeSharedId = () => userAISettingsRepository.get(userId, ACTIVE_SHARED_AI_KEY)?.value || "";
-  const localOnly = isFreeCloudflare || c.req.header("X-Nowen-Shared-Directory") === "local"
+  const cli = currentCli(userId)?.config;
+  const localOnly = (activeOnly && cli?.enabled) || isFreeCloudflare || c.req.header("X-Nowen-Shared-Directory") === "local"
     || (activeOnly && !getRemoteSharedSelectionId(activeSharedId()));
   const remote = localOnly
     ? { profiles: [] }
@@ -51,6 +53,7 @@ export async function handleAvailableAIProfiles(c: Context) {
   const raw = activeSharedId();
   const sharedId = getRemoteSharedSelectionId(raw) || raw;
   return c.json({
+    ...(cli ? { localCli: cli } : {}),
     personalProfiles: personal.profiles.map(publicAIProfile), sharedProfiles: shared,
     active: sharedId ? { scope: "shared", id: sharedId } : { scope: "personal", id: personal.activeProfileId },
     unavailable: !!sharedId && !shared.some((profile) => profile.id === sharedId),

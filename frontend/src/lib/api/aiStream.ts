@@ -136,6 +136,10 @@ export function extractContentChunks(
   onArray?: (arr: any[]) => void,
 ): string[] {
   if (data === "[DONE]") return [];
+  if (data.startsWith('{"cliError":')) {
+    const failure = JSON.parse(data);
+    throw new Error(failure.cliError || "CLI request failed");
+  }
   const isControlObject = (value: unknown) =>
     !!value
     && typeof value === "object"

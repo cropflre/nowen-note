@@ -159,10 +159,12 @@ export default function AIChatReliabilityShell(props: Props) {
     const refresh = () => void refreshStatus();
     window.addEventListener("storage", refresh);
     window.addEventListener("nowen:ai-manual-enabled-changed", refresh);
+    window.addEventListener("nowen:ai-profiles-changed", refresh);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("storage", refresh);
       window.removeEventListener("nowen:ai-manual-enabled-changed", refresh);
+      window.removeEventListener("nowen:ai-profiles-changed", refresh);
     };
   }, [refreshStatus]);
 
@@ -414,6 +416,11 @@ export default function AIChatReliabilityShell(props: Props) {
             <span className="truncate">{t(currentMode.label)}</span><SlidersHorizontal size={15} className="shrink-0" />
           </button>}
           {!isMobile && settingsControls}
+          {status?.localCli && <button type="button" className="inline-flex items-center gap-1 rounded-lg border border-app-border px-2 py-1.5 text-xs text-tx-secondary hover:bg-app-hover"
+            onClick={() => window.dispatchEvent(new CustomEvent("nowen:open-settings", { detail: { tab: "ai" } }))}
+            title={t("aiCollaboration.chatSettings")}>
+            <SlidersHorizontal size={14} /> CLI
+          </button>}
         </div>
 
         {!isMobile && settingsDetails}

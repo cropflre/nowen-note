@@ -87,6 +87,14 @@ async function refresh(restart = false) {
   try {
     const directory = await aiProfiles.available({ activeOnly: true, signal: controller.signal });
     if (!isCurrent()) return;
+    if (directory.aiEnabled && directory.localCli?.enabled) {
+      // Paid CLI probes are explicit. Never require a valid API profile for a CLI session.
+      pendingVerification = null;
+      verifiedProfile = null;
+      slowProfile = null;
+      publish("available");
+      return;
+    }
     const profile = activeChatProfile(directory);
     const key = profile ? profileKey(profile) : null;
     const explicitResult = pendingVerification?.scope === nextScope && pendingVerification.profile === key

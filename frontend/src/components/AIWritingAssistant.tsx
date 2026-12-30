@@ -62,6 +62,8 @@ export default function AIWritingAssistant({
 }: AIWritingAssistantProps) {
   const { t } = useTranslation();
   const [result, setResult] = useState("");
+  const activeRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => activeRequest.current?.abort(), []);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -133,6 +135,9 @@ export default function AIWritingAssistant({
   }, [showCustomInput, savedPrompts.length, loadSavedPrompts]);
 
   const handleAction = useCallback(async (action: AIAction, prompt?: string) => {
+    activeRequest.current?.abort();
+    const request = new AbortController();
+    activeRequest.current = request;
     provenanceRef.current = createAiProvenance();
     setCurrentAction(action);
     setResult("");
@@ -156,12 +161,15 @@ export default function AIWritingAssistant({
         (chunk) => {
           setResult(prev => prev + chunk);
         },
-        action === "custom" ? prompt : undefined
+        action === "custom" ? prompt : undefined,
+        request.signal
       );
     } catch (err: any) {
+      if (request.signal.aborted) return;
+      setResult("");
       setError(err.message || t("ai.requestFailed"));
     } finally {
-      setIsLoading(false);
+      if (activeRequest.current === request) setIsLoading(false);
     }
   }, [visibleSelectedText, visibleFullText, t]);
 

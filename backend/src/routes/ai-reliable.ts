@@ -8,6 +8,7 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { getDb } from "../db/schema";
 import { getUserWorkspaceRole, hasPermission, resolveNotePermission } from "../middleware/acl";
+import { cancelDesktopAI, currentCli } from "../services/local-cli";
 import { callAIChat, callAIChatStream, sanitizeError, type AISettings } from "../services/ai-client";
 import { embedQuery, getEmbeddingStats } from "../services/embedding-worker";
 import { isVecAvailable, knnSearch } from "../services/vec-store";
@@ -140,6 +141,7 @@ function setManualAIEnabled(userId: string, enabled: boolean): void {
   if (isUserManualAIEnabled(userId) === enabled) return;
 
   if (!enabled) {
+    cancelDesktopAI(userId);
     const effectiveSettings = getUserAISettings(userId) as unknown as Record<string, string>;
     setUserAISettings(userId, [
       ...GUARDED_AI_KEYS.map((key) => ({
@@ -482,10 +484,11 @@ function publicStatus(scope: Scope) {
   const embedding = resolveEmbeddingConfig(scope.userId);
   return {
     enabled: isUserManualAIEnabled(scope.userId),
+    localCli: currentCli(scope.userId)?.config,
     provider: configurationError ? null : settings.ai_provider || null,
     model: configurationError ? null : settings.ai_model || null,
-    apiHost: sharedId ? null : apiHost(settings.ai_api_url),
-    source: sharedId ? "shared" : "personal",
+    apiHost: settings.localCli || sharedId ? null : apiHost(settings.ai_api_url),
+    source: settings.localCli ? "cli" : sharedId ? "shared" : "personal",
     configurationError,
     embeddingModel: personal.ai_embedding_model || null,
     embedding: {
@@ -812,6 +815,10 @@ app.post("/ask", async (c) => {
         await stream.writeSSE({ event: "message", data: JSON.stringify({ t: chunk }) });
       }
     } catch (error) {
+      if (settings.localCli) {
+        await stream.writeSSE({ event: "error", data: sanitizeError(error) });
+        return;
+      }
       console.warn("[ai-reliable] stream failed, falling back:", sanitizeError(error));
     }
     if (!streamed) {

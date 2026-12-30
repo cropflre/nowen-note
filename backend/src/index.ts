@@ -133,7 +133,10 @@ import {
   isStaticAssetNotModified,
 } from "./lib/static-asset-response";
 
+import { shutdownDesktopAI } from "./services/local-cli";
+import { identifyDesktopAI, bindDesktopAI, desktopAI } from "./runtime/desktop-ai";
 const app = new Hono();
+app.use("*", identifyDesktopAI);
 
 // Preserve legacy route-level error payloads; normalize only uncaught exceptions.
 app.onError(handleUnhandledRequestError);
@@ -597,6 +600,8 @@ app.use("/api/*", async (c, next) => {
 // API Token scopes + notebook resource scope enforcement.
 // JWT login requests pass through unchanged.
 app.use("/api/*", enforceApiTokenAccess);
+app.use("/api/*", bindDesktopAI);
+app.route("/api/ai/local-cli", desktopAI);
 app.use("/api/*", automationEventCaptureMiddleware);
 // Sync V2: every committed Change Feed row wakes subscribed native devices.
 // No-op until the Sync V2 broadcaster is registered below.
@@ -1067,6 +1072,7 @@ let shuttingDown = false;
 async function gracefulShutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
+  shutdownDesktopAI();
   console.log(`\n[shutdown] received ${signal}, flushing Y.js state...`);
   const timeoutId = setTimeout(() => {
     console.warn("[shutdown] flush timeout (3s), force exit");

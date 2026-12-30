@@ -101,6 +101,20 @@
     "failureConfirm": "Retry only failed jobs? Existing vectors will be kept; API usage may incur charges."
   },
   "aiSettingsI18n": {
+    "cli": {
+      "title": "Prefer local CLI",
+      "description": "Use the selected tool for writing, chat and other text tasks on this device. Turn off to resume your API profile.",
+      "found": "Detected",
+      "missing": "Not found",
+      "model": "Model",
+      "auto": "CLI default or model ID",
+      "privacy": "Sign in with the official tool first. Content may be sent to its provider. Tests and generation may use credits. Failed requests are never forwarded automatically.",
+      "detect": "Detect again",
+      "test": "Test connection",
+      "save": "Save",
+      "saved": "Saved",
+      "passed": "Connection successful"
+    },
     "loadFailed": "Failed to load AI configuration status",
     "loading": "Loading…",
     "notConfigured": "Not configured",

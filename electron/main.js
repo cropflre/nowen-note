@@ -132,6 +132,11 @@ let clipperHost = null;
 let splashWindow = null;
 let backendProcess = null;
 let backendPort = 0;
+const desktopAISession = crypto.randomBytes(32).toString("hex");
+function localAITarget(url) {
+  return backendProcess && backendPort && currentRuntime === "local" &&
+    url.startsWith(`http://127.0.0.1:${backendPort}/api/`);
+}
 // 当前运行模式快照（在 ready 时读 settings.json 后赋值）
 let currentMode = "full";   // "full" | "lite"
 let currentRemoteUrl = "";  // lite 模式下的远端 URL
@@ -297,6 +302,16 @@ function prepareRendererSession(settings) {
 }
 
 function configureRendererSession(rendererSession) {
+  // Only the application main frame can address its own embedded AI backend.
+  rendererSession.webRequest.onBeforeSendHeaders({ urls: ["http://127.0.0.1/*"] }, (details, callback) => {
+    const headers = details.requestHeaders;
+    if (details.resourceType === "xhr" && localAITarget(details.url) && mainWindow && !mainWindow.isDestroyed()
+        && details.webContentsId === mainWindow.webContents.id && details.frame === mainWindow.webContents.mainFrame
+        && isTrustedMainWindowSender({ senderFrame: details.frame })) {
+      headers["X-Nowen-Local-AI"] = desktopAISession;
+    }
+    callback({ requestHeaders: headers });
+  });
   rendererSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
     callback(
       permission === "notifications"
@@ -748,6 +763,7 @@ async function launchBackend() {
     NOWEN_DESKTOP_LIBRARY_ID: typeof accountLibraries !== "undefined" && accountLibraries?.active?.id || "",
     ELECTRON_USER_DATA: userDataPath,
     ELECTRON_LOCAL_ACCOUNT_SECRET: localAccountSecret,
+    NOWEN_DESKTOP_AI_SESSION: typeof desktopAISession === "string" ? desktopAISession : "",
     FRONTEND_DIST: getFrontendDist(),
     JWT_SECRET: ensureJwtSecret(),
   };
@@ -2413,6 +2429,8 @@ function registerAppIpc() {
     }
 
     const controller = new AbortController();
+    const localAI = !fromQuickNote && !fromTaskWidget && localAITarget(target.toString());
+    if (localAI) headers["x-nowen-local-ai"] = desktopAISession;
     const isLongRunningApi = /(?:^|\/)api\/(?:sync\/local\/(?:bootstrap|lite-migration|sync-now|knowledge-tree\/repair(?:\/|$))|backups(?:\/|$)|migration(?:\/|$))/.test(target.pathname);
     const timeoutId = setTimeout(() => controller.abort(), isLongRunningApi ? 300_000 : 30_000);
     try {
@@ -2421,7 +2439,7 @@ function registerAppIpc() {
         headers,
         body: method === "GET" || method === "HEAD" ? undefined : body,
         credentials: "include",
-        redirect: fromTaskWidget ? "error" : "follow",
+        redirect: fromTaskWidget || localAI ? "error" : "follow",
         signal: controller.signal,
       });
       const responseHeaders = {};

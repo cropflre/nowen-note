@@ -195,7 +195,7 @@ novelStudio.post("/ai/stream", async (c) => {
         await send(chunk);
       }
     } catch {
-      interrupted = hasContent;
+      interrupted = hasContent || !!settings.localCli;
     }
     if (controller.signal.aborted) return;
     if (interrupted) {

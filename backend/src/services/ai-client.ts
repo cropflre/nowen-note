@@ -1,4 +1,5 @@
 import { chatRequestPolicy } from "./ollama-options";
+import { cliChatResponse, type CliRun } from "./local-cli";
 import { buildAIHeaders, readAIResponse, redactAICredentials } from "./ai-provider-config";
 import { aiOutboundFetch } from "./ai-outbound-fetch.js";
 import { resolveUserChatSettings } from "./user-chat-settings";
@@ -14,6 +15,7 @@ import { redactSharedAIResponse } from "./shared-ai-response";
 // ===== 类型定义 =====
 
 export interface AISettings {
+  localCli?: CliRun;
   shared_ai_user_id?: string;
   ai_remote_shared?: {
     localUserId: string;
@@ -190,7 +192,8 @@ export async function requestAIChat(
   stream = false,
 ): Promise<Response> {
   // Each concurrent response keeps its own provider and credential redaction context.
-  settings = settings.shared_ai_user_id ? resolveUserChatSettings(settings.shared_ai_user_id) : { ...settings };
+  settings = settings.shared_ai_user_id ? resolveUserChatSettings(settings.shared_ai_user_id, true) : { ...settings };
+  if (settings.localCli) return rememberResponse(await cliChatResponse(settings.localCli, messages, options, stream), settings);
   const policy = chatRequestPolicy(settings, options.timeout_ms ?? (stream ? 60_000 : 30_000), options.connectionTest);
   const deadline = AbortSignal.timeout(policy.timeoutMs);
   if (settings.ai_remote_shared) {

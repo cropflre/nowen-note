@@ -5,7 +5,7 @@ import { fetch, getBaseUrl, getCurrentWorkspace } from "./connection";
 export const aiApi = {
   // AI
   getAISettings: () =>
-    request<{ ai_provider: string; ai_api_url: string; ai_api_key: string; ai_api_key_set: boolean; ai_model: string }>("/ai/settings"),
+    request<{ localCli?: { provider: string; model: string }; ai_provider: string; ai_api_url: string; ai_api_key: string; ai_api_key_set: boolean; ai_model: string }>("/ai/settings"),
   updateAISettings: (data: { ai_provider?: string; ai_api_url?: string; ai_api_key?: string; ai_model?: string }) =>
     request<{ ai_provider: string; ai_api_url: string; ai_api_key: string; ai_api_key_set: boolean; ai_model: string }>("/ai/settings", {
       method: "PUT",

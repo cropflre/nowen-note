@@ -74,6 +74,20 @@ describe("AI connection availability", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("allows CLI-only accounts without probing a missing or unavailable API and respects the master switch", async () => {
+    const cli = { ...directory, unavailable: true, personalProfiles: [], localCli: { enabled: true, tool: "codex", model: "" } };
+    mocks.available.mockResolvedValue(cli);
+    await act(async () => root.render(<AIEntry />));
+    expect(container.querySelector("button")).not.toBeNull();
+    mocks.available.mockResolvedValue({ ...cli, aiEnabled: false });
+    await act(async () => { window.dispatchEvent(new Event("nowen:ai-manual-enabled-changed")); });
+    expect(container.querySelector("button")).toBeNull();
+    mocks.available.mockResolvedValue(directory);
+    await act(async () => { window.dispatchEvent(new Event("nowen:ai-profiles-changed")); });
+    expect(mocks.testActive).toHaveBeenCalledTimes(1);
+    expect(container.querySelector("button")).not.toBeNull();
+  });
+
   it("skips probing an empty default configuration", async () => {
     mocks.available.mockResolvedValue({ ...directory, personalProfiles: [{ ...personal, apiKey: "", apiKeySet: false }] });
     await act(async () => root.render(<AIEntry />));

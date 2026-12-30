@@ -1,5 +1,5 @@
 import { chatRequestPolicy } from "../services/ollama-options";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { aiOutboundFetch } from "../services/ai-outbound-fetch.js";
 import type { AISettings } from "../services/ai-client.js";
@@ -84,6 +84,25 @@ export async function callAgentModel(settings: AISettings, messages: AgentMessag
   if (settings.shared_ai_user_id) settings = resolveUserChatSettings(settings.shared_ai_user_id);
   if (!agentModelConfigured(settings)) throw Object.assign(new Error("AI_NOT_CONFIGURED"), { code: "AI_NOT_CONFIGURED", status: 400 });
   if (settings.ai_provider === "anthropic" && !settings.ai_remote_shared) throw new Error("TOOL_CALLING_UNSUPPORTED");
+  if (settings.localCli) {
+    // The CLI only proposes calls. The existing agent owns validation, permissions and execution.
+    const instructions = "Return only JSON {\"calls\":[{\"name\":\"tool name\",\"arguments\":{}}]}. Choose one or more of the following Nowen tools. Do not execute them. ";
+    let text = "";
+    await settings.localCli([{ role: "system", content: instructions + JSON.stringify(tools) }, ...messages],
+      { signal, timeout_ms: 45_000, response_format: { type: "json_object" } }, delta => { text += delta; });
+    if (text.length > 400_000) throw new Error("MODEL_OUTPUT_LIMIT");
+    let result: unknown;
+    try { result = JSON.parse(text); } catch { throw new Error("INVALID_TOOL_CALL"); }
+    const proposed = z.object({ calls: z.array(z.object({
+      name: z.string().refine(name => tools.some(tool => tool.function.name === name)),
+      arguments: z.record(z.string(), z.unknown()),
+    }).strict()).min(1).max(12) }).strict().safeParse(result);
+    if (!proposed.success) throw new Error("INVALID_TOOL_CALL");
+    const calls = proposed.data.calls.map(call => callSchema.parse({
+      id: randomUUID(), type: "function", function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+    }));
+    return { calls, usage: null };
+  }
   // DeepSeek rejects required tool_choice in thinking mode. Select by provider
   // or official endpoint, never by a guessed model-name capability.
   const host = new URL(settings.ai_api_url).hostname;

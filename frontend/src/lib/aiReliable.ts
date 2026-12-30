@@ -60,8 +60,9 @@ export interface ReliableDiagnostics {
 }
 
 export interface ReliableStatus {
+  localCli?: import("./aiProfiles").LocalCliConfig;
   enabled: boolean;
-  source?: "personal" | "shared";
+  source?: "personal" | "shared" | "cli";
   configurationError?: { code: string; error: string } | null;
   provider: string | null;
   model: string | null;
@@ -204,7 +205,7 @@ export async function reliableAsk(
 ): Promise<string> {
   const response = await fetch(scopedPath("/ask"), {
     method: "POST",
-    headers: authHeaders(true),
+    headers: { ...authHeaders(true), Accept: "text/event-stream" },
     body: JSON.stringify(params),
   });
   if (!response.ok) throw await parseError(response);

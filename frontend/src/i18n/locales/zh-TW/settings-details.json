@@ -101,6 +101,20 @@
     "failureConfirm": "僅重新處理失敗任務？已產生的向量索引會保留，但可能產生 Embedding API 呼叫費用。"
   },
   "aiSettingsI18n": {
+    "cli": {
+      "title": "優先使用本機 CLI",
+      "description": "開啟後，本機 AI 寫作、問答與其他文字任務優先使用所選工具。關閉後恢復原有 API 設定。",
+      "found": "已偵測",
+      "missing": "未找到",
+      "model": "模型",
+      "auto": "留空跟隨 CLI，或輸入模型 ID",
+      "privacy": "請先在官方工具中登入。內容可能傳送給模型服務商，測試與生成可能消耗額度。失敗時不會自動轉送給其他服務。",
+      "detect": "重新偵測",
+      "test": "測試連線",
+      "save": "儲存",
+      "saved": "已儲存",
+      "passed": "連線成功"
+    },
     "loadFailed": "AI 設定狀態載入失敗",
     "loading": "讀取中…",
     "notConfigured": "未設定",

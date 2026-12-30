@@ -1663,6 +1663,20 @@
     }
   },
   "aiSettingsI18n": {
+    "cli": {
+      "title": "优先使用本机 CLI",
+      "description": "开启后，本机 AI 写作、问答和其他文本任务优先使用所选工具。关闭后恢复原有 API 配置。",
+      "found": "已检测到",
+      "missing": "未找到",
+      "model": "模型",
+      "auto": "留空跟随 CLI，或输入模型 ID",
+      "privacy": "请先在官方工具中登录。内容可能发往模型服务商，测试和生成可能消耗额度。失败时不会自动改发给其他服务。",
+      "detect": "重新检测",
+      "test": "测试连接",
+      "save": "保存",
+      "saved": "已保存",
+      "passed": "连接成功"
+    },
     "loadFailed": "AI 配置状态加载失败",
     "loading": "读取中…",
     "notConfigured": "未配置",

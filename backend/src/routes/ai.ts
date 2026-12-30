@@ -1,4 +1,5 @@
 import { isAIProbeTimeout } from "../services/ollama-options";
+import { cliSettings } from "../services/local-cli";
 import { resolveUserChatSettings } from "../services/user-chat-settings";
 import { buildAIHeaders, hasAIAuth, maskAIHeaders, normalizeAIHeaders, readAIResponse } from "../services/ai-provider-config";
 ﻿import { aiOutboundFetch, getAIOutboundProxyStatus } from "../services/ai-outbound-fetch.js";
@@ -167,9 +168,12 @@ function getAISettings(c: any): AISettings {
 
 // GET /api/ai/settings
 ai.get("/settings", (c) => {
-  const settings = getUserAISettings(c.req.header("X-User-Id")!);
+  const userId = c.req.header("X-User-Id")!;
+  const settings = getUserAISettings(userId);
+  const local = isManualAIEnabled(userId) && cliSettings(userId, settings);
   // 不返回完整 API Key，只返回掩码
   return c.json({
+    ...(local ? { localCli: { provider: local.ai_provider, model: local.ai_model } } : {}),
     ...settings,
     ai_custom_headers: JSON.stringify(maskAIHeaders(settings.ai_custom_headers)),
     ai_api_key: settings.ai_api_key ? "sk-****" + settings.ai_api_key.slice(-4) : "",
@@ -255,7 +259,7 @@ ai.post("/test", async (c) => {
       code: "AI_CONFIG_DISABLED",
     }, 409);
   }
-  const settings = getAISettings(c);
+  const settings = resolveUserChatSettings(userId, true);
   if (!settings.ai_api_url) {
     return c.json({ success: false, error: "未配置 API 地址" }, 400);
   }
@@ -426,6 +430,10 @@ ai.post("/chat", async (c) => {
           await stream.writeSSE({ data: JSON.stringify({ t: chunk }), event: "message" });
         }
       } catch (streamErr) {
+        if (settings.localCli) {
+          await stream.writeSSE({ event: "error", data: JSON.stringify({ cliError: sanitizeError(streamErr) }) });
+          return;
+        }
         console.error("[AI] stream fallback to non-stream:", streamErr);
       }
 
@@ -504,6 +512,10 @@ ai.post("/editor-copilot", async (c) => {
           await stream.writeSSE({ data: JSON.stringify({ t: chunk }), event: "message" });
         }
       } catch (streamErr) {
+        if (settings.localCli) {
+          await stream.writeSSE({ event: "error", data: JSON.stringify({ cliError: sanitizeError(streamErr) }) });
+          return;
+        }
         console.error("[AI editor-copilot] stream fallback:", streamErr instanceof Error ? streamErr.message : "unknown");
       }
 
@@ -840,7 +852,11 @@ ai.post("/ask", async (c) => {
           gotContent = true;
           await stream.writeSSE({ data: JSON.stringify({ t: chunk }), event: "message" });
         }
-      } catch {
+      } catch (error) {
+        if (settings.localCli) {
+          await stream.writeSSE({ event: "error", data: JSON.stringify({ cliError: sanitizeError(error) }) });
+          return;
+        }
         // stream failed, fallback to non-stream
       }
 

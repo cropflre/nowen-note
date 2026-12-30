@@ -1042,9 +1042,9 @@ function AppLayout() {
       try {
         const s = await api.getAISettings();
         ai = {
-          configured: Boolean(s.ai_api_key_set || s.ai_provider === "ollama" || (s.ai_api_url && s.ai_model)),
-          provider: s.ai_provider || undefined,
-          model: s.ai_model || undefined,
+          configured: Boolean(s.localCli || s.ai_api_key_set || s.ai_provider === "ollama" || (s.ai_api_url && s.ai_model)),
+          provider: s.localCli?.provider || s.ai_provider || undefined,
+          model: s.localCli?.model || s.ai_model || undefined,
         };
       } catch {
         ai = { configured: false };
@@ -1081,8 +1081,8 @@ function AppLayout() {
         return {
           ok: true,
           answer: answer.trim(),
-          provider: settings?.ai_provider || undefined,
-          model: settings?.ai_model || undefined,
+          provider: settings?.localCli?.provider || settings?.ai_provider || undefined,
+          model: settings?.localCli?.model || settings?.ai_model || undefined,
         };
       } catch (err: any) {
         if (ctrl.signal.aborted) return { ok: false, reason: "cancelled" };

@@ -33,6 +33,7 @@ import { logAudit } from "../services/audit";
 import jwt from "jsonwebtoken";
 import { disconnectUser } from "../services/realtime";
 import { getAttachmentStorageInfo } from "../services/attachment-storage";
+import { cancelDesktopAI } from "../services/local-cli";
 import { isDesktopRuntime, verifyDesktopLocalSecret } from "../runtime/desktop-runtime";
 
 const auth = new Hono();
@@ -1492,6 +1493,7 @@ auth.post("/logout", async (c) => {
   }
   const logoutUserId = loginPayload?.userId || refreshPayload?.userId || "";
   if (logoutUserId) {
+    cancelDesktopAI(logoutUserId);
     logAudit(logoutUserId, "auth", "logout", {}, {
       targetType: "session",
       targetId: sessionId || "",
