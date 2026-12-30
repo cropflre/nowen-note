@@ -24,3 +24,5 @@
   !insertmacro nowenRemoveDocument pptx
   !insertmacro nowenRemoveDocument pdf
 !macroend
+
+!include "nowen-data-guard.nsh"

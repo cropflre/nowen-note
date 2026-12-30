@@ -12,6 +12,7 @@ const {
   shouldPromptDataDirOnFirstRun,
   writeCustomDataDir,
   validateMigrationTarget,
+  copyDataDir,
 } = require("../dataDir");
 
 function tempRoot() {
@@ -128,4 +129,48 @@ test("DCC-006: startup never falls back to a blank library for an inaccessible c
   assert.equal(getUserDataPathFromRoot(root), custom);
   fs.writeFileSync(getDataDirPointerPath(root), "{");
   assert.throws(() => getUserDataPathFromRoot(root), { code: "DATA_DIR_INVALID" });
+});
+
+test("DCC-008: Windows setup must never own the database or attachments directory", (t) => {
+  const root = tempRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const installDir = path.join(root, "ProgramData", "nowen", "Nowen Note");
+  const resourcesPath = path.join(installDir, "resources");
+  const options = { installDir, resourcesPath, appPath: path.join(resourcesPath, "app.asar"), currentDir: path.join(root, "profile") };
+  fs.mkdirSync(resourcesPath, { recursive: true });
+  const data = path.join(installDir, "data");
+  fs.mkdirSync(data);
+  fs.writeFileSync(path.join(data, "nowen-note.db"), "old");
+  const alias = path.join(root, "alias");
+  fs.symlinkSync(installDir, alias, "junction");
+  for (const dir of [installDir, data, path.join(alias, "custom", "nested"), path.join(installDir, "..my notes")]) {
+    assert.deepEqual(validateMigrationTarget(dir, options), { ok: false, error: "TARGET_INSIDE_APP" });
+  }
+  assert.equal(validateMigrationTarget(installDir + " Data", options).ok, true);
+  assert.equal(fs.readFileSync(path.join(data, "nowen-note.db"), "utf8"), "old");
+});
+
+test("DCC-008: migration cannot overwrite another library, first-run selection may reopen one", () => {
+  const root = tempRoot();
+  const dir = path.join(root, "other");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "nowen-note.db"), "other");
+  const currentDir = path.join(root, "current");
+  assert.equal(validateMigrationTarget(dir, { currentDir }).error, "TARGET_NOT_EMPTY");
+  assert.equal(validateMigrationTarget(dir, { currentDir, allowExistingLibrary: true }).ok, true);
+});
+
+test("DCC-008: a file appearing after migration validation cannot be overwritten", (t) => {
+  const root = tempRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const currentDir = path.join(root, "current");
+  const other = path.join(root, "other");
+  fs.mkdirSync(currentDir);
+  fs.mkdirSync(other);
+  fs.writeFileSync(path.join(currentDir, "nowen-note.db"), "source");
+  assert.equal(validateMigrationTarget(other, { currentDir }).ok, true);
+  const existing = path.join(other, "nowen-note.db");
+  fs.writeFileSync(existing, "other");
+  assert.throws(() => copyDataDir(currentDir, other), { code: "ERR_FS_CP_EEXIST" });
+  assert.equal(fs.readFileSync(existing, "utf8"), "other");
 });

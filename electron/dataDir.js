@@ -43,7 +43,28 @@ function isPathInside(child, parent) {
   const parentResolved = path.resolve(parent);
   const relative = path.relative(parentResolved, childResolved);
   if (!relative) return false;
-  return !relative.startsWith("..") && !path.isAbsolute(relative);
+  return relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
+}
+
+// Resolve existing parents too. The folder chosen in the dialog can be a junction
+// and the final data or cache directory may not have been created yet.
+function canonicalTarget(target) {
+  const absolute = path.resolve(target);
+  let existing = absolute;
+  while (!fs.existsSync(existing)) {
+    const parent = path.dirname(existing);
+    if (parent === existing) return absolute;
+    existing = parent;
+  }
+  return path.resolve(fs.realpathSync.native(existing), path.relative(existing, absolute));
+}
+
+function insideInstallDir(target, installDir) {
+  if (!installDir) return false;
+  if (isSamePath(target, installDir) || isPathInside(target, installDir)) return true;
+  const realTarget = canonicalTarget(target);
+  const realInstall = canonicalTarget(installDir);
+  return isSamePath(realTarget, realInstall) || isPathInside(realTarget, realInstall);
 }
 
 function isProtectedSystemPath(targetPath) {
@@ -121,6 +142,8 @@ function validateMigrationTarget(targetDir, {
   currentDir,
   appPath,
   resourcesPath,
+  installDir,
+  allowExistingLibrary = false,
 } = {}) {
   const resolved = normalizeAbsolutePath(targetDir);
   if (!resolved) return { ok: false, error: "INVALID_PATH" };
@@ -132,6 +155,7 @@ function validateMigrationTarget(targetDir, {
   if (isSamePath(resolved, path.parse(resolved).root)) return { ok: false, error: "TARGET_IS_ROOT" };
   if (isProtectedSystemPath(resolved)) return { ok: false, error: "TARGET_INSIDE_SYSTEM" };
 
+  if (insideInstallDir(resolved, installDir)) return { ok: false, error: "TARGET_INSIDE_APP" };
   for (const protectedPath of [appPath, resourcesPath]) {
     if (!protectedPath) continue;
     if (isSamePath(resolved, protectedPath) || isPathInside(resolved, protectedPath)) {
@@ -143,7 +167,7 @@ function validateMigrationTarget(targetDir, {
     const stat = fs.statSync(resolved);
     if (!stat.isDirectory()) return { ok: false, error: "TARGET_NOT_DIRECTORY" };
     const entries = fs.readdirSync(resolved);
-    if (entries.length > 0 && !fs.existsSync(path.join(resolved, "nowen-note.db"))) {
+    if (entries.length > 0 && !(allowExistingLibrary && fs.statSync(path.join(resolved, "nowen-note.db"), { throwIfNoEntry: false })?.isFile())) {
       return { ok: false, error: "TARGET_NOT_EMPTY" };
     }
   }
@@ -156,7 +180,7 @@ function copyDataDir(sourceDir, targetDir) {
     fs.mkdirSync(targetDir, { recursive: true });
     return;
   }
-  fs.cpSync(sourceDir, targetDir, { recursive: true, force: true });
+  fs.cpSync(sourceDir, targetDir, { recursive: true, force: false, errorOnExist: true });
 }
 
 function verifyCopiedDataDir(sourceDir, targetDir) {
@@ -181,6 +205,7 @@ module.exports = {
   shouldPromptDataDirOnFirstRun,
   writeCustomDataDir,
   validateMigrationTarget,
+  insideInstallDir,
   copyDataDir,
   verifyCopiedDataDir,
 };

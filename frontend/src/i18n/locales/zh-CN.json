@@ -8782,7 +8782,7 @@
     "rootPath": "不能选择磁盘根目录",
     "insideApp": "不能选择应用安装目录",
     "notFolder": "目标路径不是文件夹",
-    "targetNotEmpty": "目标目录非空，请选择空目录或已有 nowen-note 数据目录",
+    "targetNotEmpty": "请为迁移选择空目录，避免覆盖已有数据。",
     "liteMode": "轻量模式不使用本机完整数据库",
     "createTargetFailed": "创建目标目录失败",
     "liteInfo": "轻量模式连接远端服务器，本机不保存完整数据库。",

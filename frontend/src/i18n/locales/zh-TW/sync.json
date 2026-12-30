@@ -1497,7 +1497,7 @@
     "rootPath": "不能選擇磁碟根目錄",
     "insideApp": "不能選擇應用安裝目錄",
     "notFolder": "目標路徑不是資料夾",
-    "targetNotEmpty": "目標目錄非空，請選擇空目錄或已有 nowen-note 資料目錄",
+    "targetNotEmpty": "請為移轉選擇空白目錄，避免覆寫現有資料。",
     "liteMode": "輕量模式不使用本機完整資料庫",
     "createTargetFailed": "建立目標目錄失敗",
     "liteInfo": "輕量模式連線遠端伺服器，本機不儲存完整資料庫。",

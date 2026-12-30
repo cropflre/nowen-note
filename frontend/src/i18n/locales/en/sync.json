@@ -1497,7 +1497,7 @@
     "rootPath": "Cannot use the root of a drive",
     "insideApp": "Cannot use the application installation directory",
     "notFolder": "The destination is not a folder",
-    "targetNotEmpty": "Choose an empty destination or an existing Nowen Note data directory",
+    "targetNotEmpty": "Choose an empty folder for migration to avoid overwriting existing data.",
     "liteMode": "Lightweight mode does not use a full local database",
     "createTargetFailed": "Could not create the destination directory",
     "liteInfo": "Lightweight mode connects to a remote server and does not store a full local database.",

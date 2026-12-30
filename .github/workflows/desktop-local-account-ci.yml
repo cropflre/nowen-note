@@ -12,6 +12,8 @@ on:
       - "electron/externalDocument.js"
       - "package.json"
       - "package-lock.json"
+      - "build/*.nsh"
+      - "scripts/tests/windows-install-data-guard.test.cjs"
       - "electron/dataDir.js"
       - "electron/__tests__/dataDir.test.js"
       - "electron/localAccountBootstrap.js"
@@ -46,6 +48,8 @@ on:
       - "electron/externalDocument.js"
       - "package.json"
       - "package-lock.json"
+      - "build/*.nsh"
+      - "scripts/tests/windows-install-data-guard.test.cjs"
       - "electron/dataDir.js"
       - "electron/__tests__/dataDir.test.js"
       - "electron/localAccountBootstrap.js"
@@ -76,6 +80,18 @@ permissions:
   contents: read
 
 jobs:
+  windows-installer-safety:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node --test scripts/tests/windows-install-data-guard.test.cjs electron/__tests__/dataDir.test.js
+
   account-safety:
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -55,6 +55,7 @@ const {
   shouldPromptDataDirOnFirstRun,
   writeCustomDataDir,
   validateMigrationTarget,
+  insideInstallDir,
   copyDataDir,
   verifyCopiedDataDir,
 } = require("./dataDir");
@@ -202,6 +203,12 @@ app.on("second-instance", (_event, argv, cwd) => {
 });
 
 // ---------- 路径工具 ----------
+// NSIS removes the whole folder containing the executable, including siblings of resources.
+function windowsInstallDir() {
+  return process.platform === "win32" && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE
+    ? path.dirname(app.getPath("exe")) : null;
+}
+
 function getUserDataRoot() {
   return app.getPath("userData");
 }
@@ -1875,6 +1882,7 @@ async function migrateDataDir(targetPath) {
   const currentDir = getUserDataPath();
   const validation = validateMigrationTarget(targetPath, {
     currentDir,
+    installDir: windowsInstallDir(),
     appPath: app.getAppPath(),
     resourcesPath: process.resourcesPath,
   });
@@ -1954,7 +1962,9 @@ async function promptDataDirOnFirstRunIfNeeded() {
     cancelId: 1,
     title: "选择本地数据存储位置",
     message: "选择本地数据存储位置",
-    detail: "Nowen Note 会在本机保存数据库、附件和备份。你可以使用默认位置，也可以选择 D 盘等其它目录。",
+    detail: windowsInstallDir()
+      ? "此目录保存数据库、附件和备份。请选择默认位置或独立目录（如 D:\\NowenData）。请勿放在软件安装目录内，升级或卸载时该目录会被清理。"
+      : "此目录保存数据库、附件和备份。请选择默认位置或独立目录。",
   });
   if (intro.response !== 0) return;
 
@@ -1969,6 +1979,8 @@ async function promptDataDirOnFirstRunIfNeeded() {
     const targetPath = result.filePaths[0];
     const validation = validateMigrationTarget(targetPath, {
       currentDir: defaultDataDir,
+      installDir: windowsInstallDir(),
+      allowExistingLibrary: true,
       appPath: app.getAppPath(),
       resourcesPath: process.resourcesPath,
     });
@@ -2731,6 +2743,7 @@ function registerAppIpc() {
     if (result.canceled || !result.filePaths.length) return { ok: false, canceled: true };
 
     const targetPath = path.join(result.filePaths[0], "Nowen Note Offline Cache");
+    if (insideInstallDir(targetPath, windowsInstallDir())) return { ok: false, error: "TARGET_INSIDE_APP" };
     if (accountLibraries?.active || overlapsLibraryRoot(getUserDataRoot(), targetPath)) {
       return { ok: false, error: "RESERVED_LIBRARY_DIRECTORY" };
     }
