@@ -103,6 +103,7 @@
   "aiSettingsI18n": {
     "cli": {
       "title": "Prefer local CLI",
+      "unavailable": "Local CLI requires the built-in service in the full desktop app. Direct server connections cannot use it. Make sure your changes have synced, choose “{{action}}” in the sidebar, then return here to enable it.",
       "description": "Use the selected tool for writing, chat and other text tasks on this device. Turn off to resume your API profile.",
       "found": "Detected",
       "missing": "Not found",

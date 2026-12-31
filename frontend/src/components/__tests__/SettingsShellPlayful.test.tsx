@@ -60,6 +60,7 @@ import koMessages from "@/i18n/locales/ko.json";
 const localeMessages = { "zh-CN": zhCNMessages, "zh-TW": zhTWMessages, en: enMessages, ja: jaMessages, ko: koMessages };
 
 function lookupSettingsKey(key: string): unknown {
+  if (key === "aiSettingsI18n.cli.title") return localeMessages[mock.language].aiSettingsI18n.cli.title;
   if (key === "coreUiI18n.boop") return localeMessages[mock.language].coreUiI18n.boop;
   if (key === "tokens.developerTitle") return localeMessages[mock.language].tokens.developerTitle;
   if (key !== "settings.cheer" && !key.startsWith("ecosystem.") && !key.startsWith("settingsNav.")) return undefined;
@@ -113,6 +114,20 @@ describe("SettingsModal playful & tactile shell", () => {
     document.body.innerHTML = "";
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("finds the desktop AI settings by CLI label or tool name", async () => {
+    vi.stubGlobal("nowenDesktop", { isDesktop: true });
+    await act(async () => root.render(<SettingsModal onClose={vi.fn()} />));
+    const search = document.body.querySelector<HTMLInputElement>('input[placeholder*="快速查找设置"]')!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    for (const query of ["CLI", "优先使用本机 CLI", "Codex", "Claude Code", "WorkBuddy"]) {
+      await act(async () => {
+        setter.call(search, query);
+        search.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(document.body.querySelector("nav")?.textContent).toContain("settings.ai");
+    }
   });
 
   it("renders grouped playful navigation, quick search filter, and tactile segmented controls", async () => {

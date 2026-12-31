@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Database, Loader2, Power, RefreshCw, ShieldCheck } from "lucide-react";
-import LocalCliPanel from "./LocalCliPanel";
+import { isDesktop } from "@/lib/desktopBridge";
+import LocalCliPanel, { UnavailableLocalCliPanel } from "./LocalCliPanel";
 import OriginalAISettingsPanel from "./AISettingsPanel";
 import EmbeddingSettingsPanel from "./EmbeddingSettingsPanel";
 import { useAIConnectionAvailable } from "@/lib/aiConnection";
@@ -176,7 +177,9 @@ export default function AISettingsReliabilityShell({ serverSettings }: { serverS
         )}
       </section>
 
-      {status?.localCli && <LocalCliPanel config={status.localCli} aiEnabled={status.enabled} />}
+      {status?.localCli
+        ? <LocalCliPanel config={status.localCli} aiEnabled={status.enabled} />
+        : status && isDesktop() && <UnavailableLocalCliPanel />}
       {serverSettings}
 
       <div className={cn(!status?.enabled && "rounded-2xl ring-1 ring-zinc-200 opacity-80 dark:ring-zinc-800")}>

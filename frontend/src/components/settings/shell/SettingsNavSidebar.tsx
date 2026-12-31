@@ -3,6 +3,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Search, Settings, Sparkles, X } from "lucide-react";
 import { MOTION_SPRING } from "@/lib/motion";
+import { isDesktop } from "@/lib/desktopBridge";
 import { cn } from "@/lib/utils";
 import {
   SETTINGS_NAV_GROUP_META,
@@ -43,7 +44,11 @@ export function SettingsDesktopSidebar({
   const [gearTaps, setGearTaps] = useState(0);
 
   const groupedTabs = useMemo(() => {
-    const filtered = tabs.filter((tab) => matchesSettingsSearch(tab, searchQuery, t(`settingsNav.tabs.${tab.id}`)));
+    const filtered = tabs.filter((tab) => {
+      const tagline = t(`settingsNav.tabs.${tab.id}`);
+      const cli = tab.id === "ai" && isDesktop() ? ` ${t("aiSettingsI18n.cli.title")} Codex Claude Code WorkBuddy` : "";
+      return matchesSettingsSearch(tab, searchQuery, tagline + cli);
+    });
     const map = new Map<SettingsNavGroupId, SettingsNavItem[]>();
     for (const group of SETTINGS_NAV_GROUP_ORDER) map.set(group, []);
     for (const tab of filtered) {

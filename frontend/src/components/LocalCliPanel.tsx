@@ -8,6 +8,33 @@ const tools = [
   ["codex", "Codex"], ["claude", "Claude Code"], ["workbuddy", "WorkBuddy"],
 ] as const;
 
+function CliHeader({ enabled, disabled, onToggle }: { enabled: boolean; disabled: boolean; onToggle?: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex items-center gap-3">
+      <Terminal size={18} className="text-emerald-600" />
+      <h3 className="flex-1 font-semibold">{t("aiSettingsI18n.cli.title")}</h3>
+      <button type="button" role="switch" aria-label={t("aiSettingsI18n.cli.title")} aria-checked={enabled}
+        disabled={disabled}
+        onClick={onToggle}
+        className={cn("relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50", enabled ? "bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-700")}>
+        <span className={cn("absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all", enabled ? "left-6" : "left-1")} />
+      </button>
+    </div>
+  );
+}
+
+// Keep the setting discoverable without calling CLI endpoints on a remote server.
+export function UnavailableLocalCliPanel() {
+  const { t } = useTranslation();
+  return (
+    <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 text-sm shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+      <CliHeader enabled={false} disabled />
+      <p className="text-xs leading-5 text-zinc-600 dark:text-zinc-400">{t("aiSettingsI18n.cli.unavailable", { action: t("sidebar.switchToLocal") })}</p>
+    </section>
+  );
+}
+
 export default function LocalCliPanel({ config, aiEnabled }: { config: LocalCliConfig; aiEnabled: boolean }) {
   const { t } = useTranslation();
   const label = (key: string) => t("aiSettingsI18n.cli." + key);
@@ -57,16 +84,8 @@ export default function LocalCliPanel({ config, aiEnabled }: { config: LocalCliC
   const dirty = draft.tool !== saved.tool || draft.model !== saved.model;
   return (
     <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 text-sm shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="flex items-center gap-3">
-        <Terminal size={18} className="text-emerald-600" />
-        <h3 className="flex-1 font-semibold">{label("title")}</h3>
-        <button type="button" role="switch" aria-label={label("title")} aria-checked={saved.enabled}
-          disabled={!!busy || (!saved.enabled && !ready)}
-          onClick={() => void save(saved.enabled ? { ...saved, enabled: false } : { ...draft, enabled: true })}
-          className={cn("relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50", saved.enabled ? "bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-700")}>
-          <span className={cn("absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all", saved.enabled ? "left-6" : "left-1")} />
-        </button>
-      </div>
+      <CliHeader enabled={saved.enabled} disabled={!!busy || (!saved.enabled && !ready)}
+        onToggle={() => void save(saved.enabled ? { ...saved, enabled: false } : { ...draft, enabled: true })} />
       <p className="text-xs leading-5 text-zinc-500 dark:text-zinc-400">{label("description")}</p>
       <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
         {tools.map(([id, name]) => (

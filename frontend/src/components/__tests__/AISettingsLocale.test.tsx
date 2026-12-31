@@ -55,8 +55,22 @@ describe("AI assistant settings localization", () => {
   });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 
+  it("explains the disabled CLI on a direct-server desktop without probing the server for tools", async () => {
+    vi.stubGlobal("nowenDesktop", { isDesktop: true });
+    try {
+      await act(async () => { await i18n.changeLanguage("zh-CN"); });
+      await act(async () => root.render(<AISettingsReliabilityShell serverSettings={<span>AI 对话归档</span>} />));
+      const toggle = host.querySelector<HTMLButtonElement>('[aria-label="优先使用本机 CLI"]');
+      expect(toggle?.disabled).toBe(true);
+      expect(host.textContent).toContain("切回本地离线模式");
+      expect(host.textContent!.indexOf("优先使用本机 CLI")).toBeLessThan(host.textContent!.indexOf("AI 对话归档"));
+      expect(host.querySelector('input[name="local-cli-tool"]')).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("localizes the actual AI tab and legacy proxy response, and responds to all five languages without refetching the draft", async () => {
     await act(async () => root.render(<AISettingsReliabilityShell />));
+    expect(host.textContent).not.toContain("Prefer local CLI");
     const profileLoadCount = mocks.available.mock.calls.length;
     for (const locale of ["en", "zh-CN", "zh-TW", "ja", "ko"]) {
       await act(async () => { await i18n.changeLanguage(locale); });
