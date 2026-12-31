@@ -6,11 +6,12 @@ import { z } from "zod";
 import { cancelDesktopAI, currentCli, desktopAILifetime, localCliScope, type CliConfig } from "../services/local-cli";
 import { isManualAIEnabled } from "../services/user-ai-settings";
 import { isLocalDesktopRequest } from "./desktop-runtime";
+import { cliAuth } from "./ai-cli-auth";
 import { findCli, makeCliRun } from "./ai-cli-runner";
 
 const configSchema = z.object({
   enabled: z.boolean(),
-  tool: z.enum(["codex", "claude", "workbuddy"]),
+  tool: z.enum(["codex", "claude", "workbuddy", "qwen"]),
   model: z.string().trim().max(128).regex(/^(?:[a-zA-Z0-9][a-zA-Z0-9._:/+-]*)?$/),
 }).strict();
 const trusted = new WeakSet<Request>();
@@ -25,9 +26,12 @@ export const identifyDesktopAI: MiddlewareHandler = async (c, next) => {
   await next();
 };
 
+function cliScopeId(userId: string) {
+  return createHash("sha256").update(JSON.stringify([process.env.NOWEN_DESKTOP_LIBRARY_ID, userId])).digest("hex");
+}
+
 function configFile(userId: string) {
-  const id = createHash("sha256").update(JSON.stringify([process.env.NOWEN_DESKTOP_LIBRARY_ID, userId])).digest("hex");
-  return join(process.env.ELECTRON_USER_DATA!, "local-ai", id + ".json");
+  return join(process.env.ELECTRON_USER_DATA!, "local-ai", cliScopeId(userId) + ".json");
 }
 
 function load(userId: string): CliConfig {
@@ -53,7 +57,7 @@ export const bindDesktopAI: MiddlewareHandler = async (c, next) => {
   return localCliScope.run({
     userId,
     get config() { return snapshot ??= load(userId); },
-    run: (messages, options, emit) => makeCliRun(snapshot ??= load(userId), lifetime, c.req.raw.signal)(messages, options, emit),
+    run: (messages, options, emit) => makeCliRun(snapshot ??= load(userId), lifetime, c.req.raw.signal, cliScopeId(userId))(messages, options, emit),
   }, next);
 };
 
@@ -85,12 +89,22 @@ desktopAI.put("/", async c => {
   cancelDesktopAI(userId);
   return c.json({ config });
 });
+const authSchema = z.object({ tool: configSchema.shape.tool, action: z.enum(["login", "status"]) }).strict();
+desktopAI.post("/auth", async c => {
+  const userId = c.req.header("X-User-Id")!;
+  const parsed = authSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success || !isManualAIEnabled(userId)) return c.json({ error: "请开启 AI 并检查登录选项" }, 400);
+  const { tool, action } = parsed.data;
+  const signal = AbortSignal.any([desktopAILifetime(userId), c.req.raw.signal]);
+  return c.json({ state: await cliAuth(tool, action, cliScopeId(userId), signal) });
+});
+
 desktopAI.post("/test", async c => {
   const userId = c.req.header("X-User-Id")!;
   const parsed = configSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success || !isManualAIEnabled(userId)) return c.json({ error: "请开启 AI 并检查配置" }, 400);
   try {
-    const run = makeCliRun(parsed.data, desktopAILifetime(userId), c.req.raw.signal);
+    const run = makeCliRun(parsed.data, desktopAILifetime(userId), c.req.raw.signal, cliScopeId(userId));
     await run([{ role: "user", content: "Reply with OK only." }], { timeout_ms: 60_000 }, () => {});
     return c.json({ success: true });
   } catch { return c.json({ error: "CLI 测试失败，请检查官方工具登录、版本、模型和额度" }, 502); }

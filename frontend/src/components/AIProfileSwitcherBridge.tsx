@@ -123,7 +123,7 @@ export default function AIProfileSwitcherBridge() {
   if (!host || !host.isConnected) return null;
   if (available?.aiEnabled && available.localCli?.enabled) {
     const { tool, model } = available.localCli;
-    const name = { codex: "Codex", claude: "Claude Code", workbuddy: "WorkBuddy" }[tool];
+    const name = { codex: "Codex", claude: "Claude Code", workbuddy: "WorkBuddy", qwen: "Qwen Code" }[tool];
     return createPortal(<span className="flex max-w-[220px] items-center gap-1 truncate text-xs text-tx-secondary">
       <Bot size={13} />{name} · {model || "CLI"}
     </span>, host);

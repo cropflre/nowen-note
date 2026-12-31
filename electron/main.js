@@ -40,6 +40,7 @@ const {
 const folderSync = require("./folder-sync");
 const {
   isAllowedExternalUrl,
+  isCliLoginUrl,
   isAllowedUgreenRemoteUrl,
   isAllowedMainWindowNavigation,
   isTrustedMainWindowSender,
@@ -797,6 +798,18 @@ async function launchBackend() {
     console.error("[Backend] spawn error:", err?.message || err);
   });
 
+  const owner = backendProcess;
+  owner.on("message", async (message) => {
+    if (owner !== backendProcess || message?.type !== "local-cli-login" || typeof message.id !== "string") return;
+    let ok = false;
+    if (currentRuntime === "local" && isCliLoginUrl(message.url)) {
+      try {
+        await shell.openExternal(message.url);
+        ok = true;
+      } catch { /* Never log authorization URLs. */ }
+    }
+    if (owner.connected) owner.send({ type: "local-cli-login-result", id: message.id, ok }, () => {});
+  });
   backendProcess.stdout.on("data", (d) =>
     console.log("[Backend]", d.toString().trimEnd())
   );

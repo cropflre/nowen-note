@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { Hono } from "hono";
 import { bindDesktopAI, desktopAI, identifyDesktopAI } from "../src/runtime/desktop-ai";
-import { cliArgs, cliEvents } from "../src/runtime/ai-cli-runner";
+import { workBuddyAuth, qwenAuth } from "../src/runtime/ai-cli-auth";
+import { cliArgs, cliEvents, cliEnvironment } from "../src/runtime/ai-cli-runner";
 import { getDb, closeDb } from "../src/db/schema";
 import { getUserAISettings, setUserAISettings } from "../src/services/user-ai-settings";
 import { resolveUserChatSettings } from "../src/services/user-chat-settings";
@@ -35,6 +36,11 @@ const fs=require("node:fs");
 const input=fs.readFileSync(0,"utf8");
 const args=process.argv.slice(2);
 if (process.env.ELECTRON_LOCAL_ACCOUNT_SECRET || process.env.NOWEN_DESKTOP_AI_SESSION || process.env.DB_PATH || args.join(" ").includes("SYNTHETIC")) process.exit(2);
+if (args[0] === "login") {
+  if (args.length === 1) fs.writeFileSync(${JSON.stringify(log + ".signedIn")}, "1");
+  console.log("SENSITIVE_DO_NOT_RETURN");
+  process.exit(fs.existsSync(${JSON.stringify(log + ".signedIn")}) ? 0 : 1);
+}
 fs.appendFileSync(${JSON.stringify(log)}, "call\\n");
 if (input.includes("FAIL_NOW")) { console.error("PRIVATE_STDERR"); process.exit(1); }
 if (input.includes("WAIT_NOW")) setTimeout(()=>{},20000);
@@ -130,4 +136,103 @@ test("CLI-only user can write, ask, use structured calls, cancel and return to t
   setUserAISettings(user, [{ key: "ai_manual_enabled", value: "false" }]);
   assert.equal((await request("/cli", config)).status, 409);
   assert.equal((await request("/cli/test", config)).status, 400);
+});
+
+test("desktop CLI login restricts the command and returns only the verified state", { skip: process.platform === "win32" }, async () => {
+  const body = { tool: "codex", action: "login" };
+  assert.equal((await request("/cli/auth", body, { "X-Nowen-Local-AI": "" })).status, 403);
+  assert.equal((await request("/cli/auth", body, { "X-Auth-Mode": "api-token" })).status, 403);
+  for (const patch of [{ tool: "bash" }, { action: "logout" }, { url: "https://example.com" }]) {
+    assert.equal((await request("/cli/auth", { ...body, ...patch })).status, 400);
+  }
+  setUserAISettings(user, [{ key: "ai_manual_enabled", value: "true" }]);
+  assert.deepEqual(await (await request("/cli/auth", { ...body, action: "status" })).json(), { state: "signedOut" });
+  assert.deepEqual(await (await request("/cli/auth", body)).json(), { state: "signedIn" });
+});
+
+test("Claude sign-in uses the official command and never includes account details in status", { skip: process.platform === "win32" }, async () => {
+  fs.writeFileSync(path.join(dir, "claude"), `#!/usr/bin/env node
+const args=process.argv.slice(2).join(" ");
+if(args==="auth login")process.exit(0);
+if(args!=="auth status --json")process.exit(2);
+console.log(JSON.stringify({loggedIn:true,email:"example@example.com"}));`, { mode: 0o700 });
+  const response = await request("/cli/auth", { tool: "claude", action: "login" });
+  assert.deepEqual(await response.json(), { state: "signedIn" });
+});
+
+test("WorkBuddy checks the bound gateway, waits for browser sign-in, and reuses only this library's authorization", async () => {
+  const script = path.join(dir, "gateway.cjs");
+  fs.writeFileSync(script, `
+    const fs=require("node:fs"),http=require("node:http"),path=require("node:path");
+    const args=process.argv.slice(2);
+    const port=args[args.indexOf("--port")+1];
+    const file=path.join(process.env.CODEBUDDY_CONFIG_DIR,"authorized");
+    const id=JSON.parse(process.env.ACC_PRODUCT_CONFIG_V3).authentication.id;
+    let pending=false;
+    http.createServer((req,res)=>{
+      if(req.headers.authorization!=="Bearer "+process.env.CODEBUDDY_GATEWAY_PASSWORD ||
+          req.headers["x-codebuddy-request"]!=="1" || args[args.indexOf("--auth")+1]!=="password") return res.writeHead(403).end();
+      let data;
+      if(req.url==="/api/v1/health") data={pid:process.pid};
+      if(req.url==="/api/v1/auth/account/status") {
+        if(pending) fs.writeFileSync(file,id);
+        data={authenticated:fs.existsSync(file)&&fs.readFileSync(file,"utf8")===id,account:{userId:"private"}};
+      }
+      if(req.url==="/api/v1/auth/account/login" && req.method==="POST") {
+        pending=true;
+        data={success:true,authUrl:"https://www.workbuddy.cn/login?state=mock"};
+      }
+      res.end(JSON.stringify({data}));
+    }).listen(Number(port), "127.0.0.1");`);
+  const program = { file: process.execPath, args: [script], bundled: true };
+  const env = cliEnvironment(program, "library1");
+  const other = cliEnvironment(program, "library2");
+  assert.notEqual(env.ACC_PRODUCT_CONFIG_V3, other.ACC_PRODUCT_CONFIG_V3);
+  assert.equal(env.CODEBUDDY_GATEWAY_PASSWORD, undefined);
+  const signal = AbortSignal.timeout(15000);
+  let opened = 0;
+  const open = async (url: string) => { assert.equal(url, "https://www.workbuddy.cn/login?state=mock"); opened++; };
+  assert.equal(await workBuddyAuth(program, env, dir, true, signal, open), "signedIn");
+  assert.equal(opened, 1);
+  assert.equal(await workBuddyAuth(program, cliEnvironment(program, "library1"), dir, false, signal), "signedIn");
+  assert.equal(await workBuddyAuth(program, other, dir, false, signal), "signedOut");
+  const cancel = new AbortController();
+  await assert.rejects(workBuddyAuth(program, other, dir, true, cancel.signal, async () => cancel.abort()), { name: "AbortError" });
+  assert.equal(await workBuddyAuth(program, other, dir, false, signal), "signedOut");
+});
+
+test("Qwen headless requests turn off recording and refuse an unexpected tool manifest", () => {
+  const args = cliArgs({ ...config, tool: "qwen" });
+  assert.ok(args.includes("--bare") && args.includes("--no-chat-recording") && args.includes("--exclude-tools"));
+  let text = "";
+  const events = cliEvents("qwen", chunk => { text += chunk; });
+  assert.throws(() => events.line(JSON.stringify({ type: "system", subtype: "init", tools: ["read_file"], mcp_servers: [] })), /CLI_TOOLS_ENABLED/);
+  events.line(JSON.stringify({ type: "system", subtype: "init", tools: [], mcp_servers: [] }));
+  events.line(JSON.stringify({ type: "result", subtype: "success", result: "OK" }));
+  events.finish();
+  assert.equal(text, "OK");
+});
+
+test("Qwen ACP authorization requests a browser then verifies a session without sending a prompt", async () => {
+  const script = path.join(dir, "acp.cjs");
+  fs.writeFileSync(script, `
+    require("node:readline").createInterface({input:process.stdin}).on("line",line=>{
+      const {id,method,params}=JSON.parse(line);
+      const reply=data=>console.log(JSON.stringify({jsonrpc:"2.0",id,...data}));
+      if(method==="initialize") reply({result:{protocolVersion:1}});
+      else if(method==="authenticate"&&params.methodId==="qwen-oauth") {
+        reply({id:undefined,method:"authenticate/update",params:{_meta:{authUri:"https://chat.qwen.ai/authorize?user_code=fake"}}});
+        reply({result:{}});
+      } else if(method==="session/new") reply({result:{sessionId:"private"}});
+      else process.exit(1);
+    });`);
+  const program = { file: process.execPath, args: [script], qwen: true };
+  const env = cliEnvironment(program, "test-account");
+  assert.notEqual(env.HOME, process.env.HOME);
+  let count = 0;
+  assert.equal(await qwenAuth(program, env, dir, true, AbortSignal.timeout(5000), async url => {
+    assert.equal(new URL(url).hostname, "chat.qwen.ai");
+    count++;
+  }), "signedIn");
+  assert.equal(count, 1);
 });

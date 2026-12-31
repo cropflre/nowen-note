@@ -54,3 +54,14 @@ test("blocks navigation from the frontend entry to another local file", () => {
     false,
   );
 });
+
+test("CLI login opens only official HTTPS login endpoints", () => {
+  const { isCliLoginUrl } = require("../security");
+  assert.equal(isCliLoginUrl("https://www.workbuddy.cn/login?state=example"), true);
+  assert.equal(isCliLoginUrl("https://chat.qwen.ai/authorize?user_code=example"), true);
+  for (const url of ["https://chat.qwen.ai/other", "https://chat.qwen.ai.example.com/authorize", "http://www.workbuddy.cn/login", "https://www.workbuddy.cn.example.org/login",
+    "https://www.workbuddy.cn@evil.com/login", "https://a@www.workbuddy.cn/login", "https://www.workbuddy.cn/",
+    "https://www.workbuddy.cn:444/login", "javascript:alert(1)", null]) {
+    assert.equal(isCliLoginUrl(url), false);
+  }
+});

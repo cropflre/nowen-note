@@ -188,7 +188,19 @@ function attachPluginFrameGuard(webContents, onBlocked = () => {}) {
   });
 }
 
+// Only allow the official browser authorization endpoints of supported CLIs.
+function isCliLoginUrl(value) {
+  if (typeof value !== "string" || value.length > 8192) return false;
+  try {
+    const url = new URL(value);
+    if (url.username || url.password || url.hash) return false;
+    return (url.origin === "https://www.workbuddy.cn" && url.pathname === "/login")
+      || (url.origin === "https://chat.qwen.ai" && url.pathname === "/authorize");
+  } catch { return false; }
+}
+
 module.exports = {
+  isCliLoginUrl,
   attachPluginFrameGuard,
   shouldBlockPluginFrameNavigation,
   isAllowedExternalUrl,

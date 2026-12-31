@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import { Check, Loader2, RefreshCw, Terminal } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, LogIn, Loader2, RefreshCw, Terminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { aiProfiles, type CliTool, type LocalCliConfig } from "@/lib/aiProfiles";
+import { aiProfiles, type CliAuthState, type CliTool, type LocalCliConfig } from "@/lib/aiProfiles";
 import { cn } from "@/lib/utils";
 
 const tools = [
-  ["codex", "Codex"], ["claude", "Claude Code"], ["workbuddy", "WorkBuddy"],
+  ["codex", "Codex"], ["claude", "Claude Code"], ["workbuddy", "WorkBuddy"], ["qwen", "Qwen Code"],
 ] as const;
 
 function CliHeader({ enabled, disabled, onToggle }: { enabled: boolean; disabled: boolean; onToggle?: () => void }) {
@@ -44,21 +44,66 @@ export default function LocalCliPanel({ config, aiEnabled }: { config: LocalCliC
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [auth, setAuth] = useState<Partial<Record<CliTool, CliAuthState | "checking">>>({});
+  const checking = useRef<AbortController | null>(null);
+  const pending = useRef<AbortController | null>(null);
+  const login = async (tool: CliTool) => {
+    setBusy("login");
+    change({ ...draft, tool, model: tool === draft.tool ? draft.model : tool === saved.tool ? saved.model : "" });
+    const controller = new AbortController();
+    pending.current = controller;
+    try {
+      const { state } = await aiProfiles.cliAuth(tool, "login", controller.signal);
+      if (controller.signal.aborted) return;
+      setAuth(previous => ({ ...previous, [tool]: state }));
+      if (state === "signedIn") setMessage("authorized");
+      else setError(label(state === "unsupported" || state === "timeout" || state === "busy" ? state : "failed"));
+    } catch {
+      if (!controller.signal.aborted) setError(label("failed"));
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        setBusy("");
+      }
+    }
+  };
   const change = (value: LocalCliConfig) => { setDraft(value); setMessage(""); setError(""); };
   const detect = useCallback(async () => {
+    const controller = new AbortController();
+    checking.current?.abort();
+    checking.current = controller;
+    setAuth({});
     setBusy("detect");
     setMessage("");
     setError("");
     try {
       const result = await aiProfiles.detectCli();
+      if (controller.signal.aborted) return;
       setFound(result.tools);
       setSaved(result.config);
       setDraft(previous => !result.config.enabled && !result.tools.includes(previous.tool) && result.tools.length
         ? { ...result.config, tool: result.tools[0], model: "" } : previous);
-    } catch (e) { setError((e as Error).message); }
-    finally { setBusy(""); }
-  }, []);
-  useEffect(() => { void detect(); }, [detect]);
+      if (!aiEnabled) return;
+      setBusy("");
+      setAuth(Object.fromEntries(result.tools.map(tool => [tool, "checking"])));
+      await Promise.all(result.tools.map(async tool => {
+        let state: CliAuthState = "unknown";
+        try { state = (await aiProfiles.cliAuth(tool, "status", controller.signal)).state; }
+        catch { /* Older desktop releases may only support program detection. */ }
+        if (!controller.signal.aborted) setAuth(previous => ({ ...previous, [tool]: state }));
+      }));
+    } catch (e) { if (!controller.signal.aborted) setError((e as Error).message); }
+    finally {
+      if (checking.current === controller) {
+        checking.current = null;
+        setBusy(previous => previous === "detect" ? "" : previous);
+      }
+    }
+  }, [aiEnabled]);
+  useEffect(() => {
+    void detect();
+    return () => { checking.current?.abort(); pending.current?.abort(); pending.current = null; };
+  }, [detect]);
   const save = async (next: LocalCliConfig) => {
     setBusy("save");
     setError("");
@@ -80,7 +125,8 @@ export default function LocalCliPanel({ config, aiEnabled }: { config: LocalCliC
     catch (e) { setError((e as Error).message); }
     finally { setBusy(""); }
   };
-  const ready = aiEnabled && found.includes(draft.tool) && !busy;
+  const selectedAuth = auth[draft.tool];
+  const ready = aiEnabled && found.includes(draft.tool) && !busy && selectedAuth !== "signedOut" && selectedAuth !== "checking";
   const dirty = draft.tool !== saved.tool || draft.model !== saved.model;
   return (
     <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 text-sm shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
@@ -88,16 +134,40 @@ export default function LocalCliPanel({ config, aiEnabled }: { config: LocalCliC
         onToggle={() => void save(saved.enabled ? { ...saved, enabled: false } : { ...draft, enabled: true })} />
       <p className="text-xs leading-5 text-zinc-500 dark:text-zinc-400">{label("description")}</p>
       <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-        {tools.map(([id, name]) => (
-          <label key={id} className="flex items-center gap-2 py-2">
-            <input type="radio" name="local-cli-tool" checked={draft.tool === id} disabled={!!busy || !found.includes(id)}
-              className="accent-emerald-600" onChange={() => change({ ...draft, tool: id, model: saved.tool === id ? saved.model : "" })} />
-            <span className="flex-1">{name}</span>
-            {saved.enabled && saved.tool === id && aiEnabled && <Check size={15} className="text-emerald-600" />}
-            <span className="text-xs text-zinc-500">{busy === "detect" ? "…" : label(found.includes(id) ? "found" : "missing")}</span>
-          </label>
-        ))}
+        {tools.map(([id, name]) => {
+          const state = auth[id];
+          const installed = found.includes(id);
+          const status = busy === "detect" ? "…" : !installed ? label("missing") :
+            !state ? label("found") : label(["failed", "timeout", "busy", "unsupported"].includes(state) ? "unknown" : state);
+          return (
+            <div key={id} className="flex flex-wrap items-center gap-2 py-2">
+              <label className="flex min-w-32 flex-1 cursor-pointer items-center gap-2">
+                <input type="radio" name="local-cli-tool" checked={draft.tool === id} disabled={!!busy || !installed}
+                  className="accent-emerald-600" onChange={() => change({ ...draft, tool: id, model: saved.tool === id ? saved.model : "" })} />
+                {name}
+                {saved.enabled && saved.tool === id && aiEnabled && <Check size={15} aria-label={label("active")} className="text-emerald-600" />}
+              </label>
+              <span className={cn("text-xs", state === "signedIn" ? "text-emerald-600" : "text-zinc-500")}>{status}</span>
+              {installed && aiEnabled && state !== "signedIn" && (
+                <button type="button" disabled={!!busy || state === "checking"} onClick={() => void login(id)}
+                  aria-label={label("login") + " " + name}
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-600/25 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-500/10 disabled:opacity-50 dark:text-emerald-400">
+                  <LogIn size={13} />{label("login")}
+                </button>
+              )}
+            </div>
+          );
+        })}
       </div>
+      {busy === "login" && (
+        <div role="status" className="flex items-center gap-3 rounded-xl bg-emerald-500/10 p-3 text-xs leading-5">
+          <Loader2 size={15} className="shrink-0 animate-spin" />
+          <span className="flex-1">{label("waiting")}</span>
+          <button type="button" className="rounded-md border px-2 py-1" onClick={() => pending.current?.abort()}>{label("cancel")}</button>
+        </div>
+      )}
+      {draft.tool === "workbuddy" && <p className="text-xs leading-5 text-tx-secondary">{label("workbuddy")}</p>}
+      {draft.tool === "qwen" && <p className="text-xs leading-5 text-tx-secondary">{label("qwen")}</p>}
       <label className="flex items-center gap-3">{label("model")}
         <input value={draft.model} maxLength={128} placeholder={label("auto")} disabled={!!busy}
           className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-transparent px-3 py-2 dark:border-zinc-700"
@@ -111,7 +181,7 @@ export default function LocalCliPanel({ config, aiEnabled }: { config: LocalCliC
         <button type="button" disabled={!ready} onClick={() => void test()} className="ml-auto rounded-lg border px-3 py-2 disabled:opacity-50">{label("test")}</button>
         <button type="button" disabled={!ready || !dirty} onClick={() => void save(draft)}
           className="rounded-lg bg-emerald-700 px-3 py-2 text-white disabled:opacity-50">{label("save")}</button>
-        {busy && <Loader2 size={14} className="animate-spin" />}
+        {busy && busy !== "login" && <Loader2 size={14} className="animate-spin" />}
       </div>
       {message && <p role="status" className="text-xs text-emerald-600">{label(message)}</p>}
       {error && <p role="alert" className="text-xs text-red-600">{error}</p>}

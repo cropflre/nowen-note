@@ -46,7 +46,7 @@ export function SettingsDesktopSidebar({
   const groupedTabs = useMemo(() => {
     const filtered = tabs.filter((tab) => {
       const tagline = t(`settingsNav.tabs.${tab.id}`);
-      const cli = tab.id === "ai" && isDesktop() ? ` ${t("aiSettingsI18n.cli.title")} Codex Claude Code WorkBuddy` : "";
+      const cli = tab.id === "ai" && isDesktop() ? ` ${t("aiSettingsI18n.cli.title")} Codex Claude Code WorkBuddy Qwen Code 千问 豆包 Doubao` : "";
       return matchesSettingsSearch(tab, searchQuery, tagline + cli);
     });
     const map = new Map<SettingsNavGroupId, SettingsNavItem[]>();

@@ -1,10 +1,10 @@
-import { spawn } from "node:child_process";
-import { accessSync, constants, existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { spawn, type ChildProcess } from "node:child_process";
+import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { cliNames, type CliConfig, type CliRun, type CliTool } from "../services/local-cli";
 
-type Program = { file: string; args: string[]; bundled?: boolean };
+export type Program = { file: string; args: string[]; bundled?: boolean; qwen?: boolean };
 const windows = process.platform === "win32";
 function executable(file: string) {
   try {
@@ -46,10 +46,11 @@ export function findCli(tool: CliTool): Program | undefined {
   }
   for (const dir of new Set(folders.filter(isAbsolute))) {
     const file = join(dir, tool + (windows ? ".exe" : ""));
-    if (executable(file)) return { file, args: [] };
+    if (executable(file)) return { file, args: [], qwen: tool === "qwen" };
     if (windows && tool !== "workbuddy") {
-      const entry = join(dir, "node_modules", tool === "codex" ? "@openai/codex/bin/codex.js" : "@anthropic-ai/claude-code/cli.js");
-      if (existsSync(entry)) return { file: process.execPath, args: [entry] };
+      const entry = join(dir, "node_modules", tool === "qwen" ? "@qwen-code/qwen-code/cli-entry.js" :
+        tool === "codex" ? "@openai/codex/bin/codex.js" : "@anthropic-ai/claude-code/cli.js");
+      if (existsSync(entry)) return { file: process.execPath, args: [entry], qwen: tool === "qwen" };
     }
   }
   if (tool === "codex") {
@@ -62,7 +63,7 @@ export function findCli(tool: CliTool): Program | undefined {
   }
 }
 
-function environment(program: Program) {
+export function cliEnvironment(program: Program, scope: string) {
   const env: NodeJS.ProcessEnv = {};
   // Never inherit Nowen database, JWT, desktop bootstrap, or Node injection variables.
   for (const name of ["HOME", "USER", "LOGNAME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "SystemRoot", "TEMP", "TMP", "TMPDIR",
@@ -72,12 +73,40 @@ function environment(program: Program) {
   }
   env.PATH = [dirname(program.file), dirname(process.execPath), ...(process.env.PATH || "").split(delimiter).filter(isAbsolute)].join(delimiter);
   if (program.file === process.execPath && process.versions.electron) env.ELECTRON_RUN_AS_NODE = "1";
+  if (program.qwen) {
+    // ACP authentication can replace a prior login. Keep it out of the user's normal Qwen profile.
+    const home = join(process.env.ELECTRON_USER_DATA!, "local-ai", "qwen", scope);
+    mkdirSync(home, { recursive: true, mode: 0o700 });
+    env.USERPROFILE = env.HOME = home;
+    env.QWEN_HOME = join(home, ".qwen");
+    env.NO_BROWSER = "true";
+    env.QWEN_DISABLE_AUTO_TITLE = "1";
+  }
   if (program.bundled) {
+    // The official CLI stores the session. Login and generation must use the same
+    // application identity, distinct from WorkBuddy itself and other local libraries.
+    const dir = join(process.env.ELECTRON_USER_DATA!, "local-ai", "workbuddy", scope);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    env.CODEBUDDY_CONFIG_DIR = dir;
+    env.ACC_PRODUCT_CONFIG_V3 = JSON.stringify({ authentication: { id: "nowen-note-" + scope } });
+    env.CODEBUDDY_DISABLE_PRODUCT_CACHE = "1";
     env.CODEBUDDY_FORCE_LITE_WB_BUNDLE = "1";
     env.CODEBUDDY_DISABLE_AUTO_MEMORY = "1";
   }
   env.DISABLE_AUTOUPDATER = "1";
   return env;
+}
+
+export function stopCliProcess(child: ChildProcess) {
+  if (child.pid && child.exitCode === null && child.signalCode === null) {
+    if (windows) {
+      const killer = spawn(join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"),
+        ["/pid", String(child.pid), "/t", "/f"], { windowsHide: true, stdio: "ignore" });
+      killer.on("error", () => child.kill());
+    } else {
+      try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill(); }
+    }
+  }
 }
 
 export function cliArgs({ tool, model }: CliConfig) {
@@ -88,6 +117,14 @@ export function cliArgs({ tool, model }: CliConfig) {
       ...["shell_tool", "unified_exec", "view_image", "plugins", "hooks", "apps", "shell_snapshot"].flatMap(f => ["-c", "features." + f + "=false"]),
       ...override, "-"];
   }
+  if (tool === "qwen") {
+    // Bare mode still registers several built-ins in Qwen Code 0.35. Also verify
+    // the tool manifest before accepting output from another version.
+    return ["--bare", "--no-chat-recording", "--auth-type", "qwen-oauth", "--output-format", "stream-json",
+      "--core-tools", "__none__", "--exclude-tools", "edit", "get_goal", "notebook_edit", "read_file",
+      "run_shell_command", "update_goal", "--max-session-turns", "1", ...override,
+      "-p", "Respond directly to the conversation provided on stdin."];
+  }
   return ["-p", "--verbose", "--output-format", "stream-json", "--include-partial-messages",
     "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--permission-mode", "dontAsk",
     ...(tool === "claude" ? ["--safe-mode", "--disable-slash-commands"] :
@@ -97,6 +134,7 @@ export function cliArgs({ tool, model }: CliConfig) {
 // Only surface public text. Never log or render raw events, diagnostics, or reasoning.
 export function cliEvents(tool: CliTool, emit: (text: string) => void) {
   let completed = false, sent = false, partial = false, final = "";
+  let verified = tool !== "qwen";
   const output = (text: unknown) => {
     if (typeof text === "string" && text.length) { sent = true; emit(text); }
   };
@@ -111,6 +149,11 @@ export function cliEvents(tool: CliTool, emit: (text: string) => void) {
         if (event.type === "turn.completed") completed = true;
         return;
       }
+      if (tool === "qwen" && event.type === "system" && event.subtype === "init") {
+        if (event.tools?.length !== 0 || event.mcp_servers?.length !== 0) throw new Error("CLI_TOOLS_ENABLED");
+        verified = true;
+      }
+      if (!verified) throw new Error("CLI_NOT_READY");
       const delta = event.type === "stream_event" ? event.event?.delta : undefined;
       if (delta?.type === "text_delta" && delta.text) { partial = true; output(delta.text); }
       if (event.type === "assistant" && Array.isArray(event.message?.content)) {
@@ -131,7 +174,7 @@ export function cliEvents(tool: CliTool, emit: (text: string) => void) {
 }
 
 let active = 0;
-export function makeCliRun(config: CliConfig, lifetime: AbortSignal, request: AbortSignal): CliRun {
+export function makeCliRun(config: CliConfig, lifetime: AbortSignal, request: AbortSignal, scope: string): CliRun {
   return async (messages, options, emit) => {
     const name = cliNames[config.tool];
     const program = findCli(config.tool);
@@ -149,22 +192,14 @@ export function makeCliRun(config: CliConfig, lifetime: AbortSignal, request: Ab
     try {
       await new Promise<void>((resolve, reject) => {
         const child = spawn(program.file, [...program.args, ...cliArgs(config)], {
-          cwd, env: environment(program), shell: false, detached: !windows, windowsHide: true, stdio: ["pipe", "pipe", "ignore"],
+          cwd, env: cliEnvironment(program, scope), shell: false, detached: !windows, windowsHide: true, stdio: ["pipe", "pipe", "ignore"],
         });
         const events = cliEvents(config.tool, emit);
         let stopped = false, bytes = 0, buffer = "";
         const fail = () => {
           if (stopped) return;
           stopped = true;
-          if (child.pid && child.exitCode === null && child.signalCode === null) {
-            if (windows) {
-              const killer = spawn(join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"),
-                ["/pid", String(child.pid), "/t", "/f"], { windowsHide: true, stdio: "ignore" });
-              killer.on("error", () => child.kill());
-            } else {
-              try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill(); }
-            }
-          }
+          stopCliProcess(child);
           reject(new Error(timeout.aborted ? name + " 响应超时" : signal.aborted ? "CLI 请求已取消" :
             name + " 生成失败，请检查官方工具登录、模型、版本及可用额度"));
         };

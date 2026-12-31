@@ -40,6 +40,18 @@ describe("AI gateway profile editing", () => {
     await act(async () => [...host.querySelectorAll("button")].find((button) => button.textContent === text)!.click());
   }
 
+  it.each([
+    ["doubao", "https://ark.volcengine.com/region:cn-beijing/apikey"],
+    ["qwen", "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key"],
+  ])("starts a new %s profile with a link to its official console without reusing credentials", async (id, url) => {
+    await act(async () => root.render(<AISettingsPanel />));
+    await click("+ " + i18n.t("aiSettingsI18n." + id + "Name"));
+    expect(host.querySelector("select")?.value).toBe(id);
+    expect(host.querySelector(`a[href="${url}"]`)?.getAttribute("target")).toBe("_blank");
+    expect(host.querySelector<HTMLInputElement>('input[type="password"]')?.value).toBe("");
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
   it("shows saved Ollama controls and sends the edited settings only for that provider", async () => {
     const saved = { ...profile, provider: "ollama", ollama: { thinking: "off", timeoutSeconds: 90 } };
     mocks.list.mockResolvedValue({ profiles: [saved], activeProfileId: saved.id });

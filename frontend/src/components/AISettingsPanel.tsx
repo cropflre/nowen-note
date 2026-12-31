@@ -52,6 +52,11 @@ interface ProviderPreset {
   color: string;
 }
 
+const apiKeyConsoles: Record<string, string> = {
+  qwen: "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key",
+  doubao: "https://ark.volcengine.com/region:cn-beijing/apikey",
+};
+
 export const PROVIDER_PRESETS: ProviderPreset[] = [
   { id: "qwen", name: "通义千问", desc: "DashScope OpenAI 兼容接口", url: "https://dashscope.aliyuncs.com/compatible-mode/v1", defaultModel: "qwen-plus", needsKey: true, color: "from-violet-500 to-blue-500" },
   { id: "openai", name: "OpenAI", desc: "OpenAI 官方接口", url: "https://api.openai.com/v1", defaultModel: "gpt-4o-mini", needsKey: true, color: "from-emerald-500 to-teal-500" },
@@ -732,6 +737,21 @@ export default function AISettingsPanel() {
           {copy.managementHint}
         </p>
       )}
+      {!manageShared && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-tx-secondary">
+          <span>{t("aiSettingsI18n.cli.newApi")}</span>
+          {PROVIDER_PRESETS.filter(provider => apiKeyConsoles[provider.id]).map(provider => (
+            <button key={provider.id} type="button" className="rounded-lg border border-app-border px-3 py-1.5 hover:bg-app-hover"
+              onClick={() => {
+                startNew();
+                changeProvider(provider.id);
+                setDraft(current => ({ ...current, name: providerName(provider) }));
+              }}>
+              + {providerName(provider)}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-[232px_minmax(0,1fr)]">
         <aside className="min-w-0 rounded-2xl border border-app-border/80 bg-app-elevated/75 p-3 shadow-xs backdrop-blur-sm">
           <div className="mb-2.5 flex items-center justify-between px-1">
@@ -829,6 +849,15 @@ export default function AISettingsPanel() {
 
           <p className="text-xs leading-relaxed text-tx-tertiary">{copy.apiUrlHint}</p>
 
+          {apiKeyConsoles[preset.id] && draft.apiUrl === preset.url && (
+            <div className="rounded-xl bg-app-surface px-3 py-2 text-xs leading-5 text-tx-secondary">
+              <a href={apiKeyConsoles[preset.id]} target="_blank" rel="noopener noreferrer"
+                className="mr-2 font-medium text-accent-primary underline underline-offset-2">
+                {t("aiSettingsI18n.cli.getKey", { provider: providerName(preset) })} ↗
+              </a>
+              {t("aiSettingsI18n.cli.apiHint")}
+            </div>
+          )}
           {needsKey && (
             <label className="block space-y-1.5">
               <span className="text-xs font-semibold text-tx-secondary">{copy.apiKey}</span>
