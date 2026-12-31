@@ -1,14 +1,38 @@
 # 豆包 CLI 网页账号（实验性）
-采用官方 npm 包 `@bytedance/doubao-cli`，当前验证版本 2.43.1。官方二进制保留完整目录，不重新分发。网页 QR 来自官方 `doubao login --qr=png`，不采集浏览器 Cookie、不伪造登录，也不绕过服务的设备注册。扫码以后需要用户点击启用，才切换对话供应商。
 
-- 一次独立 Linux 容器绑定一个 Nowen 账号；网页、远程桌面及移动端同账号共享。没有账号会话或 PAT 不可访问账号接口。
-- Docker 只读根文件系统、非 root 用户、无系统权限、无宿主机目录、数据库、附件、Docker socket 或其他账号挂载；仅独立账号 profile 可写。不要在主后端容器中安装豆包，不要在 1GB 路由器默认启用。
-- 通过官方 `model list --json` 获取模型目录，无假数据；同一账号的选定模型用于实际调用。不提供 Embedding。
-- 官方 CLI 无明确禁用全部工具的参数。使用 `--permission-mode ask_always`，绝不批准工具，不使用无限权限模式。只向前端交付完整成功的公开文本，任何工具事件、未知协议、失败或超时均拒绝。模型首次调用先发送固定合成文本验证协议，才可发送用户请求；仍需实际登录后的安全回归，暂列实验性。
-- 账号授权保存在容器专用卷。退出并取消执行使用官方 logout；旧 WorkBuddy 登录凭据不受影响。提供者启用互斥。
-- 启动：构建后端；管理员提供经官方 SHA256 校验的 Linux CLI 完整目录 `DOUBAO_CLI_DIR`，设置独立秘密 `NOWEN_DOUBAO_RUNNER_TOKEN`。与 `docker-compose.yml`、`docker-compose.build.yml` 一起添加 `docker-compose.doubao.yml`。该运行器不发布外部端口。
+## 单容器部署
 
-## Linux ARM64 验收记录
-- npm 2.43.1 公布的 macOS ARM64 与 Linux ARM64 归档 SHA256 均匹配；macOS 原生 HOME 不能保证隔离，故不使用原生执行。
-- Linux ARM64 Docker 运行器启动并能查询未登录状态。官方 2.43.1 和 2.42.1 的 Linux ARM64 二进制在独立环境中均返回相同设备注册错误。官方二维码登录命令实际返回 `auth_unavailable: 设备注册服务返回了无效结果，请联系支持`，未取得授权二维码，因此不能宣称真实登录或真实对话成功。当时运行器的健康检查成功，但登录接口返回 `DOUBAO_AUTH_UNAVAILABLE`。部署时需单独验证官方登录和生成。
-- 运行器和页面代码可测试；官方账号登录、真实模型目录、真实工具审批语义与 Linux x64 / NAS 实机后续验证。
+在 Nowen Note 源码目录执行以下命令。现有用户请沿用原来的 Compose 项目名、环境文件和数据卷。若曾单独部署豆包运行器，请先停止旧运行器，保留账号卷，避免两个进程同时操作同一份登录数据。
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.doubao.yml up -d --build nowen-note
+```
+
+只启动一个 `nowen-note` 容器，对外沿用原有端口。构建时需要联网下载 [豆包 CLI](https://www.doubao.com/work/docs/zh-cn/doubao-cli#hc-cli-get-started) 官方 npm 包 `@bytedance/doubao-cli@2.43.1` 和 Linux 运行库。生成本地镜像 `nowen-note:ai-local`，升级时重新执行同一命令。普通镜像不含 CLI，无需为普通版安装 AI 依赖。低内存 NAS 可以在同架构设备上构建后导入镜像。
+
+1. 登录网页版，打开「设置 → AI 助手 → 豆包 CLI」，点击「扫码登录」。
+2. 官方 CLI 成功生成二维码后，用豆包扫码确认。授权成功后选择模型并点击「启用」。
+3. 连接同一实例并登录同一 Nowen 账号的网页、桌面端和手机共用该选择。无需桌面配对。退出后各端停用。切换页签不会切换对话供应商。
+
+## 数据和权限
+
+- 笔记仍在原来的 `/app/data`。账号卷 `nowen-doubao-profile` 只保存豆包配置、登录数据和账号绑定。首个发起登录的 Nowen 用户会绑定该卷，一个卷仅供一个 Nowen 账号使用。不要删除或共享账号卷。
+- CLI 以独立非 root 用户运行，默认无法进入 `/app`。数据库、附件和备份请放在 `/app` 下。不要挂载宿主机 HOME、Docker socket 或其他可被 CLI 读取的敏感目录。进程仍共享容器网络和系统资源。内部服务仅监听回环地址，启动时自动生成临时凭据，无需设置额外端口或密钥。
+- 使用官方 `login --qr=png` 和 `model list --json`，不读取浏览器 Cookie。启用前不会自动切换服务。模型调用可能消耗额度并向豆包发送内容。不提供 Embedding。
+- CLI 使用 `--permission-mode ask_always`，运行器不批准工具。检测到工具事件、未知协议、失败或超时会拒绝结果。首次调用先用合成文本检查协议。真实对话及工具行为仍需已授权账号验收。
+
+## 排查
+
+「服务不可用」时检查当前是否为上述命令构建的镜像、账号卷权限及是否已被另一账号绑定。若已出现「未登录」但扫码时报 `DOUBAO_AUTH_UNAVAILABLE`，需要检查官方 CLI 的登录服务。此前 Linux ARM64 的 2.43.1 和 2.42.1 曾返回设备注册错误 `auth_unavailable`。服务健康检查通过不代表账号授权成功。
+
+## 验收记录
+
+Linux ARM64 单容器实测通过了未登录状态、笔记库访问拒绝、进程恢复和重启后账号绑定保留检查。通过 Nowen 网页接口请求二维码时，官方 2.43.1 在本次环境返回设备注册错误，未获得二维码。真实扫码、模型列表、生成及 x86_64 设备仍待验证。
+
+已构建镜像后，可运行以下回归。测试使用一次性容器、匿名卷和模拟 Nowen 账号，禁用外网，不请求真实授权。
+
+```sh
+NOWEN_TEST_AI_IMAGE=nowen-note:ai-local node --test scripts/tests/docker-embedded-ai.test.mjs
+```
+
+如果镜像同时构建了两种服务，可再设置 `NOWEN_TEST_WORKBUDDY=1`，通过临时模拟 CLI 验证 WorkBuddy 登录流程。

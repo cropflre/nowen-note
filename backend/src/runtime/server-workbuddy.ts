@@ -4,12 +4,14 @@ import { Hono, type Context } from "hono";
 import { getDbPath } from "../db/schema";
 import { localCliScope, type CliRun } from "../services/local-cli";
 import { getUserAISetting, setUserAISetting, isManualAIEnabled } from "../services/user-ai-settings";
+import { embeddedRunner } from "./embedded-ai";
 import { accountIdentity as identity, sessionActive, activateAccount } from "./server-ai-account";
 import { officialWorkBuddyLogin,workBuddyModel,workBuddyModelList } from "./workbuddy-account-protocol";
 const key = "ai_server_workbuddy_enabled";
 const modelKey="ai_server_workbuddy_model";
 const selectedModel=(user:string)=>getUserAISetting(user,modelKey)||"";
 function runner() {
+  if (process.env.NOWEN_EMBED_WORKBUDDY === "1") return embeddedRunner("workbuddy");
   try {
     const raw = process.env.NOWEN_WORKBUDDY_RUNNER_URL ? { url:process.env.NOWEN_WORKBUDDY_RUNNER_URL, token:process.env.NOWEN_WORKBUDDY_RUNNER_TOKEN } :
       JSON.parse(readFileSync(join(dirname(getDbPath()),".workbuddy-runner.json"),"utf8"));

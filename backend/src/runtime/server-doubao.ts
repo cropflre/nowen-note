@@ -4,12 +4,14 @@ import { Hono, type Context } from "hono";
 import { getDbPath } from "../db/schema";
 import { localCliScope, type CliRun } from "../services/local-cli";
 import { getUserAISetting, setUserAISetting, isManualAIEnabled } from "../services/user-ai-settings";
+import { embeddedRunner } from "./embedded-ai";
 import { accountIdentity as identity, sessionActive, activateAccount } from "./server-ai-account";
 import { validDoubaoQr,doubaoModel,doubaoModelList } from "./doubao-account-protocol";
 const key = "ai_server_doubao_enabled";
 const modelKey="ai_server_doubao_model";
 const selectedModel=(user:string)=>getUserAISetting(user,modelKey)||"";
 function runner() {
+  if (process.env.NOWEN_EMBED_DOUBAO === "1") return embeddedRunner("doubao");
   try {
     const raw = process.env.NOWEN_DOUBAO_RUNNER_URL ? { url:process.env.NOWEN_DOUBAO_RUNNER_URL, token:process.env.NOWEN_DOUBAO_RUNNER_TOKEN } :
       JSON.parse(readFileSync(join(dirname(getDbPath()),".doubao-runner.json"),"utf8"));

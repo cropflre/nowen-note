@@ -284,7 +284,7 @@
       "title": "Doubao CLI account",
       "experimental": "Experimental",
       "help": "Scan an official QR code directly in the web app; use the same Nowen account on multiple devices.",
-      "privacy": "Isolated Linux container with no note, attachment or host mounts. Doubao may retain conversations; Nowen approves operations.",
+      "privacy": "Doubao CLI runs in an isolated directory on the server without direct access to your note library or attachments. Doubao may retain submitted content.",
       "signedOut": "Signed out",
       "signedIn": "Signed in",
       "pending": "Waiting for scan",

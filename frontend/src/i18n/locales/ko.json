@@ -1846,7 +1846,7 @@
       "title": "Doubao CLI 계정 로그인",
       "experimental": "실험적",
       "help": "웹 앱에서 공식 QR 코드를 스캔하여 동일한 Nowen 계정을 여러 기기에서 사용합니다.",
-      "privacy": "격리된 Linux 컨테이너에 노트, 첨부 또는 호스트 폴더를 마운트하지 않습니다. Doubao가 대화를 저장할 수 있으며 작업은 Nowen이 승인합니다.",
+      "privacy": "Doubao CLI는 서버의 격리된 디렉터리에서 실행되며 노트 저장소나 첨부 파일에 직접 접근할 수 없습니다. 전송한 내용은 Doubao에 보관될 수 있습니다.",
       "signedOut": "로그아웃 상태",
       "signedIn": "로그인됨",
       "pending": "스캔 대기",

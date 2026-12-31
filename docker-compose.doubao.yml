@@ -1,28 +1,18 @@
-# Optional single-account runner; do not mount Nowen data, Docker socket, or host home.
+# Merge with docker-compose.yml. Adds no service, no host port and no shared secret.
 services:
   nowen-note:
-    environment:
-      NOWEN_DOUBAO_RUNNER_URL: http://nowen-doubao-runner:37922
-      NOWEN_DOUBAO_RUNNER_TOKEN: "${NOWEN_DOUBAO_RUNNER_TOKEN:?Generate a private runner token}"
-  nowen-doubao-runner:
+    image: nowen-note:ai-local
     build:
       context: .
-      dockerfile: deploy/doubao/Dockerfile
-    restart: unless-stopped
+      dockerfile: Dockerfile
+      target: ai
+      args:
+        WITH_DOUBAO: "1"
     environment:
-      NOWEN_DOUBAO_RUNNER_TOKEN: "${NOWEN_DOUBAO_RUNNER_TOKEN:?Generate a private runner token}"
+      NOWEN_DEPLOYMENT_TYPE: docker-compose-build
+      NOWEN_UPDATER_TOKEN: ""
+      NOWEN_EMBED_DOUBAO: "1"
     volumes:
-      - "${DOUBAO_CLI_DIR:?Provide verified official Linux Doubao CLI directory}:/opt/doubao:ro"
-      - nowen-doubao-profile:/profile
-    networks:
-      - nowen-network
-    read_only: true
-    tmpfs:
-      - /tmp:size=256m,nosuid,nodev
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
-    init: true
-    pids_limit: 128
+      - nowen-doubao-profile:/opt/nowen-ai/doubao/profile
 volumes:
   nowen-doubao-profile:

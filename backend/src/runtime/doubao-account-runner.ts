@@ -5,7 +5,7 @@ import { serve } from "@hono/node-server";
 import { bodyLimit } from "hono/body-limit";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash,timingSafeEqual } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync, realpathSync, lstatSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync, realpathSync, lstatSync, existsSync, symlinkSync } from "node:fs";
 import { join, isAbsolute } from "node:path";
 import { doubaoSubject,doubaoJob,doubaoArgs,doubaoPublicText,doubaoState,parseDoubaoModels,validDoubaoQr } from "./doubao-account-protocol";
 const token=process.env.NOWEN_DOUBAO_RUNNER_TOKEN||"";
@@ -13,6 +13,17 @@ const profile=process.env.NOWEN_DOUBAO_RUNNER_PROFILE||"/profile";
 const program=process.env.NOWEN_DOUBAO_CLI_ENTRY||"/opt/doubao/doubao";
 if(process.platform!=="linux"||process.env.NOWEN_DOUBAO_ISOLATED!=="1"||token.length<32||!isAbsolute(profile)||!isAbsolute(program)||!existsSync(program))throw new Error("Use the isolated Linux Doubao runner");
 mkdirSync(profile,{recursive:true,mode:0o700});
+const npmLauncher = process.env.NOWEN_DOUBAO_NPM === "1";
+if (npmLauncher) {
+  // Persist the CLI's device registration and login data, but use the runtime
+  // shipped in this image even when the account volume predates an upgrade.
+  const data = join(profile, ".local/share/doubao_cli");
+  const runtime = "/home/node/.local/share/doubao_cli/app";
+  mkdirSync(data, { recursive: true, mode: 0o700 });
+  const link = join(data, "app");
+  if (!lstatSync(link, { throwIfNoEntry: false })) symlinkSync(runtime, link, "dir");
+  if (realpathSync(link) !== runtime) throw new Error("Unexpected Doubao runtime directory");
+}
 const ownerFile=join(profile,"nowen-subject");
 let owner="";try{owner=doubaoSubject.parse(readFileSync(ownerFile,"utf8").trim());}catch(e:any){if(e.code!=="ENOENT")throw e;}
 const active = new Set<ChildProcess>();
@@ -25,6 +36,10 @@ function processCli(args:string[],signal:AbortSignal,input?:string,onOutput?:(te
   signal.throwIfAborted();
   const cwd=mkdtempSync("/tmp/nowen-doubao-");
   const env:NodeJS.ProcessEnv={HOME:profile,USERPROFILE:profile,XDG_DATA_HOME:join(profile,".local/share"),XDG_CONFIG_HOME:join(profile,".config"),XDG_RUNTIME_DIR:"/tmp",TMPDIR:"/tmp",PATH:"/usr/local/bin:/usr/bin:/bin",LD_LIBRARY_PATH:join(program,".."),LANG:"C.UTF-8"};
+  if (npmLauncher) {
+    env.PATH = "/opt/nowen-ai/bin:/usr/bin:/bin";
+    delete env.LD_LIBRARY_PATH;
+  }
   return new Promise<{code:number|null;output:string;stdout:string}>((resolve,reject)=>{
     const child=spawn(program,args,{cwd,env,detached:true,shell:false,stdio:["pipe","pipe","pipe"]});
     active.add(child);let output="",stdout="",size=0,finished=false;
@@ -47,7 +62,7 @@ async function status(force=false){
   catch{cachedState="failed";verifiedAt=Date.now();return cachedState;}
 }
 function captureQr(output:string) {
-  for(const path of output.match(/\/(?:tmp|profile)\/[^\r\n"'<>]*?\.png/g)||[]){
+  for(const path of output.match(/\/(?:tmp|profile|opt\/nowen-ai\/doubao\/profile)\/[^\r\n"'<>]*?\.png/g)||[]){
     try{
       const resolved=realpathSync(path.trim());
       if(!resolved.startsWith("/tmp/")&&!resolved.startsWith(profile+"/"))continue;

@@ -133,6 +133,7 @@ import {
   isStaticAssetNotModified,
 } from "./lib/static-asset-response";
 
+import { startEmbeddedAI } from "./runtime/embedded-ai";
 import { serverDoubao } from "./runtime/server-doubao";
 import { serverWorkBuddy } from "./runtime/server-workbuddy";
 import { shutdownDesktopAI } from "./services/local-cli";
@@ -1008,6 +1009,7 @@ console.log(`📖 OpenAPI 文档: http://localhost:${port}/api/openapi.json`);
 const server = serve({ fetch: app.fetch, port });
 // serve() 签名在不同版本返回不同对象；实际运行时是 http.Server
 attachRealtimeServer(server as unknown as import("http").Server);
+const stopEmbeddedAI = startEmbeddedAI();
 
 // 服务器上遗留的桌面同步配置先停用，与 Sync V2 开关无关：开关之后再打开时，它们也不能自动生效。
 try { suspendServerLocalSync(getDb()); }
@@ -1076,6 +1078,7 @@ let shuttingDown = false;
 async function gracefulShutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
+  stopEmbeddedAI();
   shutdownDesktopAI();
   console.log(`\n[shutdown] received ${signal}, flushing Y.js state...`);
   const timeoutId = setTimeout(() => {

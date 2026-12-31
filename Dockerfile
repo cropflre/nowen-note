@@ -127,7 +127,7 @@ RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 # ---------- Stage 3: 运行时镜像 ----------
 # 基于纯 Alpine，只从 node 镜像拷 node 可执行文件：npm、yarn、corepack 和 C 头文件运行时用不到（约 33MB）。
 # 保留官方 node 镜像的 node 用户（uid/gid 1000），兼容以 --user node 运行的部署。
-FROM alpine:3.23
+FROM alpine:3.23 AS app
 RUN addgroup -g 1000 node \
     && adduser -u 1000 -G node -s /bin/sh -D node \
     && apk add --no-cache libstdc++ tini tzdata x264-libs
@@ -190,3 +190,57 @@ WORKDIR /app
 ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/docker-entrypoint.sh"]
 # 必须从 hardened 入口启动，确保自动全量备份等运行时补丁在 Docker 生产环境生效。
 CMD ["node", "backend/dist/index.hardened.js"]
+
+# Optional single-container AI build. Only the requested workers
+# are copied into the final image. The default app target remains independent.
+FROM backend-build AS cli-build
+RUN ./node_modules/.bin/esbuild src/runtime/doubao-account-runner.ts src/runtime/workbuddy-account-runner.ts \
+    --bundle --platform=node --target=node24 --outdir=/workers
+
+FROM node:24-bookworm-slim AS cli-linux
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libexpat1 libglib2.0-0 libnss3 libnspr4 \
+    && rm -rf /var/lib/apt/lists/* && install -d -o node -g node -m 0700 /profile \
+    && test -x /usr/bin/setpriv
+
+FROM cli-linux AS cli-doubao
+ARG WITH_DOUBAO=0
+USER node
+ENV HOME=/home/node
+RUN if [ "$WITH_DOUBAO" = 1 ]; then \
+    npm install --prefix /home/node/cli --no-fund --no-audit --foreground-scripts @bytedance/doubao-cli@2.43.1 --registry=https://registry.npmjs.org/ \
+    && /home/node/cli/node_modules/.bin/doubao --version && rm -rf /home/node/.npm; fi
+
+FROM app AS ai
+ARG WITH_DOUBAO=0
+ARG WITH_WORKBUDDY=0
+ENV NOWEN_EMBED_DOUBAO=${WITH_DOUBAO} NOWEN_EMBED_WORKBUDDY=${WITH_WORKBUDDY}
+# Keep the Alpine app and its native modules intact. The optional CLI binaries
+# use Debian's dynamic linker, which searches its own architecture directory.
+RUN --mount=from=cli-doubao,target=/debian \
+    --mount=from=cli-build,source=/workers,target=/workers \
+    set -eu; \
+    case "$(uname -m)" in \
+      aarch64) triplet=aarch64-linux-gnu; loader=/lib/ld-linux-aarch64.so.1 ;; \
+      x86_64) triplet=x86_64-linux-gnu; loader=/lib64/ld-linux-x86-64.so.2 ;; \
+      *) exit 1 ;; \
+    esac; \
+    mkdir -p "$(dirname "$loader")" /opt/nowen-ai/bin; \
+    cp -a "/debian/usr/lib/$triplet" /lib/; \
+    ln -s "/lib/$triplet/${loader##*/}" "$loader"; \
+    cp /debian/usr/bin/setpriv /debian/usr/local/bin/node /opt/nowen-ai/bin/; \
+    chmod 0700 /app; \
+    install_worker() { \
+      root="/opt/nowen-ai/$1"; mkdir -p "$root/profile"; \
+      cp "/workers/$1-account-runner.js" "$root/worker.cjs"; \
+      chown "$2:$2" "$root/profile"; chmod 0700 "$root/profile"; \
+      /opt/nowen-ai/bin/setpriv --reuid="$2" --regid="$2" --clear-groups --no-new-privs \
+        /opt/nowen-ai/bin/node -e 'if (process.getuid()===0 || require("fs").existsSync("/app/data")) process.exit(1)'; \
+    }; \
+    if [ "$WITH_DOUBAO" = 1 ]; then \
+      install_worker doubao 1000; \
+      cp -a /debian/home/node/cli /debian/home/node/.local /home/node/; \
+      PATH="/opt/nowen-ai/bin:$PATH" HOME=/home/node /home/node/cli/node_modules/.bin/doubao --version; \
+    fi; \
+    if [ "$WITH_WORKBUDDY" = 1 ]; then install_worker workbuddy 1001; fi
+
+FROM app AS production

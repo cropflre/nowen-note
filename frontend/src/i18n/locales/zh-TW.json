@@ -1846,7 +1846,7 @@
       "title": "豆包 CLI 帳號登入",
       "experimental": "實驗性",
       "help": "在網頁使用官方 QR Code 掃碼登入；同一 Nowen 帳號可在多端使用。",
-      "privacy": "獨立 Linux 容器，不掛載筆記、附件或主機目錄。豆包可能保留對話，操作由 Nowen 審批。",
+      "privacy": "豆包 CLI 在伺服器端使用獨立目錄，無法直接讀取筆記庫或附件。傳給豆包的內容可能保留在對話中。",
       "signedOut": "尚未登入",
       "signedIn": "已登入",
       "pending": "等待掃碼",
