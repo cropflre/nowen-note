@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, LogIn, Loader2, RefreshCw, Terminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { aiProfiles, type CliAuthState, type CliTool, type LocalCliConfig } from "@/lib/aiProfiles";
+import { aiProfiles, type CliAuthState, type CliModel, type CliTool, type LocalCliConfig } from "@/lib/aiProfiles";
 import { cn } from "@/lib/utils";
 
 const tools = [
@@ -32,6 +32,79 @@ export function UnavailableLocalCliPanel() {
       <CliHeader enabled={false} disabled />
       <p className="text-xs leading-5 text-zinc-600 dark:text-zinc-400">{t("aiSettingsI18n.cli.unavailable", { action: t("sidebar.switchToLocal") })}</p>
     </section>
+  );
+}
+
+function CliModelPicker({ tool, signedIn, value, disabled, onChange }: {
+  tool: CliTool; signedIn: boolean; value: string; disabled: boolean; onChange: (model: string) => void;
+}) {
+  const { t } = useTranslation();
+  const label = (key: string) => t("aiSettingsI18n.cli." + key);
+  const [models, setModels] = useState<CliModel[]>([]);
+  const [custom, setCustom] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    if (!signedIn) {
+      setModels([]);
+      setUnavailable(false);
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setLoading(true);
+    setUnavailable(false);
+    void aiProfiles.cliModels(tool, controller.signal).then(({ models: list }) => {
+      if (controller.signal.aborted) return;
+      if (list.length) setModels(list);
+      else setUnavailable(true);
+    }).catch(() => {
+      if (!controller.signal.aborted) setUnavailable(true);
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [signedIn, tool, version]);
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-3">
+        <label className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="shrink-0">{label("model")}</span>
+          {signedIn ? (
+            <select value={custom ? "@manual" : value} disabled={disabled} aria-busy={loading}
+              className="min-w-0 flex-1 truncate rounded-lg border border-zinc-200 bg-app-surface px-3 py-2 text-tx-primary dark:border-zinc-700"
+              onChange={event => {
+                const next = event.target.value;
+                setCustom(next === "@manual");
+                if (next !== "@manual") onChange(next);
+              }}>
+              <option value="">{label("follow")}</option>
+              {value && !custom && !models.some(m => m.id === value) && <option value={value}>{value}</option>}
+              {models.map(({ id, name }) => (
+                <option key={id} value={id}>{name === id ? id : name + " · " + id}</option>
+              ))}
+              <option value="@manual">{label("customModel")}</option>
+            </select>
+          ) : (
+            <input value={value} maxLength={128} placeholder={label("auto")} disabled={disabled}
+              className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-transparent px-3 py-2 dark:border-zinc-700"
+              onChange={event => onChange(event.target.value)} />
+          )}
+        </label>
+        {signedIn && <button type="button" disabled={disabled || loading} onClick={() => setVersion(v => v + 1)}
+          className="inline-flex shrink-0 items-center gap-1 text-xs text-tx-secondary disabled:opacity-60">
+          <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+          {loading ? label("loadingModels") : label("refreshModels")}
+        </button>}
+      </div>
+      {signedIn && custom && <input aria-label={label("customModel")} value={value} maxLength={128}
+        placeholder={label("auto")} disabled={disabled} onChange={event => onChange(event.target.value)}
+        className="w-full rounded-lg border border-zinc-200 bg-transparent px-3 py-2 dark:border-zinc-700" />}
+      {unavailable && <p className="text-xs text-tx-secondary" role="status">{label("noModels")}</p>}
+    </div>
   );
 }
 
@@ -168,11 +241,8 @@ export default function LocalCliPanel({ config, aiEnabled }: { config: LocalCliC
       )}
       {draft.tool === "workbuddy" && <p className="text-xs leading-5 text-tx-secondary">{label("workbuddy")}</p>}
       {draft.tool === "qwen" && <p className="text-xs leading-5 text-tx-secondary">{label("qwen")}</p>}
-      <label className="flex items-center gap-3">{label("model")}
-        <input value={draft.model} maxLength={128} placeholder={label("auto")} disabled={!!busy}
-          className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-transparent px-3 py-2 dark:border-zinc-700"
-          onChange={e => change({ ...draft, model: e.target.value })} />
-      </label>
+      <CliModelPicker key={draft.tool} tool={draft.tool} value={draft.model} disabled={!!busy}
+        signedIn={aiEnabled && selectedAuth === "signedIn"} onChange={model => change({ ...draft, model })} />
       <p className="text-xs leading-5 text-zinc-500 dark:text-zinc-400">{label("privacy")}</p>
       <div className="flex flex-wrap items-center gap-3 text-xs">
         <button type="button" disabled={!!busy} onClick={() => void detect()} className="inline-flex items-center gap-1">

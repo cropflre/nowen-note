@@ -6,13 +6,14 @@ import { z } from "zod";
 import { cancelDesktopAI, currentCli, desktopAILifetime, localCliScope, type CliConfig } from "../services/local-cli";
 import { isManualAIEnabled } from "../services/user-ai-settings";
 import { isLocalDesktopRequest } from "./desktop-runtime";
+import { cliModels, modelId } from "./ai-cli-models";
 import { cliAuth } from "./ai-cli-auth";
 import { findCli, makeCliRun } from "./ai-cli-runner";
 
 const configSchema = z.object({
   enabled: z.boolean(),
   tool: z.enum(["codex", "claude", "workbuddy", "qwen"]),
-  model: z.string().trim().max(128).regex(/^(?:[a-zA-Z0-9][a-zA-Z0-9._:/+-]*)?$/),
+  model: z.string().trim().refine(id => !id || modelId.test(id)),
 }).strict();
 const trusted = new WeakSet<Request>();
 const configs = new Map<string, CliConfig>();
@@ -89,6 +90,18 @@ desktopAI.put("/", async c => {
   cancelDesktopAI(userId);
   return c.json({ config });
 });
+desktopAI.post("/models", async c => {
+  const userId = c.req.header("X-User-Id")!;
+  const parsed = configSchema.pick({ tool: true }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success || !isManualAIEnabled(userId)) return c.json({ error: "请开启 AI 并检查工具" }, 400);
+  const signal = AbortSignal.any([desktopAILifetime(userId), c.req.raw.signal]);
+  try {
+    return c.json({ models: await cliModels(parsed.data.tool, cliScopeId(userId), signal) });
+  } catch {
+    return c.json({ error: "暂时无法读取本机 CLI 模型列表" }, 502);
+  }
+});
+
 const authSchema = z.object({ tool: configSchema.shape.tool, action: z.enum(["login", "status"]) }).strict();
 desktopAI.post("/auth", async c => {
   const userId = c.req.header("X-User-Id")!;

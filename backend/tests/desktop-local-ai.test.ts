@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Hono } from "hono";
 import { bindDesktopAI, desktopAI, identifyDesktopAI } from "../src/runtime/desktop-ai";
+import { modelChoices, workBuddyModels } from "../src/runtime/ai-cli-models";
 import { workBuddyAuth, qwenAuth } from "../src/runtime/ai-cli-auth";
 import { cliArgs, cliEvents, cliEnvironment } from "../src/runtime/ai-cli-runner";
 import { getDb, closeDb } from "../src/db/schema";
@@ -33,9 +34,16 @@ test.before(() => {
   process.env.PATH = dir + path.delimiter + originalPath;
   fs.writeFileSync(fixture, `#!/usr/bin/env node
 const fs=require("node:fs");
-const input=fs.readFileSync(0,"utf8");
 const args=process.argv.slice(2);
+const input=args[0]==="app-server"?"":fs.readFileSync(0,"utf8");
 if (process.env.ELECTRON_LOCAL_ACCOUNT_SECRET || process.env.NOWEN_DESKTOP_AI_SESSION || process.env.DB_PATH || args.join(" ").includes("SYNTHETIC")) process.exit(2);
+if (args[0] === "app-server") {
+  console.log(JSON.stringify({id:1,result:{}}));
+  console.log(JSON.stringify({id:2,result:{data:[
+    {id:"model-1",model:"model-1",displayName:"Model 1",description:"private"},
+    {id:"hidden",hidden:true}, {id:"--bad"}, {id:"model-1"}]}}));
+  process.exit(0);
+}
 if (args[0] === "login") {
   if (args.length === 1) fs.writeFileSync(${JSON.stringify(log + ".signedIn")}, "1");
   console.log("SENSITIVE_DO_NOT_RETURN");
@@ -235,4 +243,38 @@ test("Qwen ACP authorization requests a browser then verifies a session without 
     count++;
   }), "signedIn");
   assert.equal(count, 1);
+});
+
+test("local model discovery is desktop-only, rejects custom arguments and strips private metadata", { skip: process.platform === "win32" }, async () => {
+  const req = { tool: "codex" };
+  assert.equal((await request("/cli/models", req, { "X-Nowen-Local-AI": "" })).status, 403);
+  assert.equal((await request("/cli/models", req, { "X-Auth-Mode": "api-token" })).status, 403);
+  assert.equal((await request("/cli/models", { ...req, args: ["login"] })).status, 400);
+  assert.equal((await request("/cli/models", { tool: "unknown" })).status, 400);
+  setUserAISettings(user, [{ key: "ai_manual_enabled", value: "true" }]);
+  const response = await request("/cli/models", req);
+  assert.deepEqual(await response.json(), { models: [{ id: "model-1", name: "Model 1" }] });
+});
+
+test("WorkBuddy waits for account models instead of displaying bootstrap defaults", async () => {
+  let reads = 0;
+  const result = await workBuddyModels(async path => {
+    if (path === "auth/account/status") return { authenticated: true };
+    assert.equal(path, "model-variants/lite");
+    if (++reads === 1) return { models: [{ id: "bootstrap" }] };
+    return { models: [{ id: "live", name: "Full", apiKey: "private" }, { id: "paid", disabled: true }] };
+  }, AbortSignal.timeout(2000));
+  assert.deepEqual(result, [{ id: "live", name: "Full" }]);
+  assert.deepEqual(await workBuddyModels(async path => {
+    assert.equal(path, "auth/account/status");
+    return { authenticated: false };
+  }, AbortSignal.timeout(2000)), []);
+});
+
+test("model aliases, defaults and unsafe flags are handled across CLI protocols", () => {
+  assert.deepEqual(modelChoices("claude", [{ value: "opus[1m]" }, { value: "default" }, { value: "--flag" }]),
+    [{ id: "opus[1m]", name: "opus[1m]" }]);
+  assert.deepEqual(modelChoices("qwen", [{ modelId: "qwen/max", name: "Qwen" }, { modelId: "bad args" }]),
+    [{ id: "qwen/max", name: "Qwen" }]);
+  assert.deepEqual(modelChoices("workbuddy", [{ id: "auto" }, { id: "a".repeat(129) }]), []);
 });

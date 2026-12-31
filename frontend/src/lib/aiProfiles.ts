@@ -63,6 +63,7 @@ export interface SharedAIProfileDraft extends AIProfileDraft {
 }
 export interface AIProfileMember { id: string; username: string; displayName?: string | null; isDisabled?: boolean | number }
 export type CliTool = "codex" | "claude" | "workbuddy" | "qwen";
+export interface CliModel { id: string; name: string }
 export type CliAuthState = "signedIn" | "signedOut" | "unknown" | "unsupported" | "failed" | "timeout" | "busy";
 export interface LocalCliConfig { enabled: boolean; tool: CliTool; model: string }
 export interface AvailableAIProfiles {
@@ -111,6 +112,8 @@ export interface AIProxyStatus {
 
 export const aiProfiles = {
   detectCli: () => request<{ config: LocalCliConfig; tools: CliTool[] }>("/local-cli", { cache: "no-store" }, "/ai"),
+  cliModels: (tool: CliTool, signal: AbortSignal) =>
+    request<{ models: CliModel[] }>("/local-cli/models", { method: "POST", body: JSON.stringify({ tool }), signal }, "/ai"),
   cliAuth: (tool: CliTool, action: "status" | "login", signal: AbortSignal) =>
     request<{ state: CliAuthState }>("/local-cli/auth", { method: "POST", body: JSON.stringify({ tool, action }), signal }, "/ai"),
   saveCli: (config: LocalCliConfig) => request<{ config: LocalCliConfig }>("/local-cli", { method: "PUT", body: JSON.stringify(config) }, "/ai"),

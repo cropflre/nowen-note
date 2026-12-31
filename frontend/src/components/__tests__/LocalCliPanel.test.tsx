@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import LocalCliPanel from "../LocalCliPanel";
 import { extractContentChunks } from "@/lib/api/aiStream";
 
-const mocks = vi.hoisted(() => ({ detectCli: vi.fn(), cliAuth: vi.fn(), saveCli: vi.fn(), testCli: vi.fn() }));
+const mocks = vi.hoisted(() => ({ detectCli: vi.fn(), cliModels: vi.fn(async () => ({ models: [] as {id:string;name:string}[] })), cliAuth: vi.fn(), saveCli: vi.fn(), testCli: vi.fn() }));
 vi.mock("@/lib/aiProfiles", () => ({ aiProfiles: mocks }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -72,6 +72,48 @@ it("authorizes the selected CLI in the browser, supports cancellation and does n
     expect(button("WorkBuddy")).toBeNull();
     expect(mocks.testCli).not.toHaveBeenCalled();
     expect(mocks.saveCli).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("offers the signed-in tool's models, preserves unlisted IDs and only saves an explicit selection", async () => {
+  vi.clearAllMocks();
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const config = { enabled: true, tool: "workbuddy" as const, model: "previous-custom" };
+  mocks.detectCli.mockResolvedValue({ config, tools: ["workbuddy", "claude"] });
+  mocks.cliAuth.mockImplementation(tool => ({ state: tool === "workbuddy" ? "signedIn" : "signedOut" }));
+  mocks.cliModels.mockResolvedValueOnce({ models: [{ id: "deepseek-v4.1-flash", name: "DeepSeek" }] });
+  mocks.saveCli.mockImplementation(async value => ({ config: value }));
+  try {
+    await act(async () => root.render(<LocalCliPanel config={config} aiEnabled />));
+    const select = host.querySelector("select")!;
+    const pick = async (id: string) => act(async () => {
+      select.value = id;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(select.value).toBe("previous-custom");
+    expect(select.textContent).toContain("DeepSeek · deepseek-v4.1-flash");
+    expect(mocks.cliModels).toHaveBeenCalledTimes(1);
+    expect(mocks.cliModels).toHaveBeenCalledWith("workbuddy", expect.anything());
+    await pick("deepseek-v4.1-flash");
+    expect(mocks.saveCli).not.toHaveBeenCalled();
+    const button = (name: string) => Array.from(host.querySelectorAll("button")).find(b => b.textContent?.endsWith("." + name))!;
+    await act(async () => button("save").click());
+    expect(mocks.saveCli).toHaveBeenCalledWith({ ...config, model: "deepseek-v4.1-flash" });
+    mocks.cliModels.mockRejectedValueOnce(new Error("failed"));
+    await act(async () => button("refreshModels").click());
+    expect(host.textContent).toContain("cli.noModels");
+    expect(select.value).toBe("deepseek-v4.1-flash");
+    await pick("@manual");
+    expect(host.querySelector<HTMLInputElement>('[aria-label="aiSettingsI18n.cli.customModel"]')!.value).toBe("deepseek-v4.1-flash");
+    await pick("");
+    await act(async () => button("save").click());
+    expect(mocks.saveCli).toHaveBeenLastCalledWith({ ...config, model: "" });
+    expect(mocks.testCli).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
     host.remove();

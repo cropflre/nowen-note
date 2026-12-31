@@ -80,8 +80,8 @@ async function openCliLogin(url: string, signal: AbortSignal) {
   });
 }
 
-export async function workBuddyAuth(program: Program, env: NodeJS.ProcessEnv, cwd: string,
-  login: boolean, signal: AbortSignal, open = openCliLogin): Promise<State> {
+export async function withWorkBuddyGateway<T>(program: Program, env: NodeJS.ProcessEnv, cwd: string,
+  signal: AbortSignal, use: (call: (path: string, post?: boolean) => Promise<any>, active: AbortSignal) => Promise<T>): Promise<T | "unsupported"> {
   if (!program.bundled) return "unsupported";
   const port = await loopbackPort();
   const password = randomBytes(32).toString("hex");
@@ -115,6 +115,15 @@ export async function workBuddyAuth(program: Program, env: NodeJS.ProcessEnv, cw
       }
       await delay(200, undefined, { signal: startup });
     }
+    return await use(call, active);
+  } finally {
+    stopCliProcess(child);
+  }
+}
+
+export async function workBuddyAuth(program: Program, env: NodeJS.ProcessEnv, cwd: string,
+  login: boolean, signal: AbortSignal, open = openCliLogin): Promise<State> {
+  return withWorkBuddyGateway<State>(program, env, cwd, signal, async (call, active) => {
     let state = await call("auth/account/status");
     if (typeof state?.authenticated !== "boolean" || state.unavailable) return "unsupported";
     if (state.authenticated) return "signedIn";
@@ -129,15 +138,13 @@ export async function workBuddyAuth(program: Program, env: NodeJS.ProcessEnv, cw
       if (state?.authenticated === true) return "signedIn";
     } while (state?.loginPending && !state.loginError);
     return "failed";
-  } finally {
-    stopCliProcess(child);
-  }
+  });
 }
 
 // Qwen Code 0.35 removed its "auth" subcommand. Its ACP service can still
 // complete official browser authorization. Never send a prompt to check status.
 export async function qwenAuth(program: Program, env: NodeJS.ProcessEnv, cwd: string,
-  login: boolean, signal: AbortSignal, open = openCliLogin): Promise<State> {
+  login: boolean, signal: AbortSignal, open = openCliLogin, onSession?: (session: any) => void): Promise<State> {
   signal.throwIfAborted();
   const child = spawn(program.file, [...program.args, "--safe-mode", "--acp", "--no-chat-recording"], {
     ...options, cwd, env, stdio: ["pipe", "pipe", "ignore"],
@@ -166,7 +173,10 @@ export async function qwenAuth(program: Program, env: NodeJS.ProcessEnv, cwd: st
         if (event.error) return "failed";
         send(3, "session/new", { cwd, mcpServers: [] });
       } else if (event.id === 3) {
-        if (event.result?.sessionId) return "signedIn";
+        if (event.result?.sessionId) {
+          onSession?.(event.result);
+          return "signedIn";
+        }
         return event.error?.code === -32000 ? "signedOut" : "unknown";
       }
     }
