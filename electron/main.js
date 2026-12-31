@@ -488,7 +488,7 @@ function findNodeExecutable() {
 // ---------- 优先使用固定端口；冲突时动态获取空闲端口 ----------
 function getFreePort() {
   return new Promise((resolve, reject) => {
-    const tryListen = (port, allowFallback) => {
+    const tryListen = (port, allowFallback, checkBackendBind = false) => {
       const srv = net.createServer();
       srv.unref();
       srv.once("error", (error) => {
@@ -503,11 +503,14 @@ function getFreePort() {
         }
         reject(error);
       });
-      srv.listen(port, "127.0.0.1", () => {
+      // macOS 允许通配地址与回环地址分别绑定同一端口。主窗口访问 127.0.0.1，
+      // 内置后端用默认地址监听，两次检查都通过才能避免连到另一个实例。
+      srv.listen({ port, host: checkBackendBind ? undefined : "127.0.0.1" }, () => {
         const address = srv.address();
         const selectedPort = typeof address === "object" && address ? address.port : 0;
         srv.close((error) => {
           if (error) reject(error);
+          else if (!checkBackendBind) tryListen(selectedPort, allowFallback, true);
           else resolve(selectedPort);
         });
       });

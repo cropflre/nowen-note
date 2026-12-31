@@ -10,6 +10,25 @@ const settings = require('../settings');
 const { requestLocalAccountBootstrap } = require('../localAccountBootstrap');
 const source = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8').replace(/\r\n/g, '\n');
 
+test('DCC-006: desktop startup skips ports owned by either an embedded backend or a loopback server', async () => {
+  const net = require('node:net');
+  const start = source.indexOf('function getFreePort()');
+  const end = source.indexOf('\n}\n', start);
+  for (const host of [undefined, '127.0.0.1']) {
+    const existing = net.createServer();
+    await new Promise((resolve, reject) => existing.once('error', reject).listen(0, host, resolve));
+    try {
+      const port = existing.address().port;
+      const getFreePort = vm.runInNewContext(source.slice(start, end + 2) + '\ngetFreePort', {
+        net, PREFERRED_BACKEND_PORT: port, console,
+      });
+      assert.notEqual(await getFreePort(), port);
+    } finally {
+      existing.close();
+    }
+  }
+});
+
 function migrationHandler(context) {
   const start = source.indexOf('  ipcMain.handle("sync:start-lite-migration",');
   const end = source.indexOf('\n  });',start);
