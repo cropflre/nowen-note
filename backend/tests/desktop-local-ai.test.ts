@@ -4,6 +4,9 @@ import test from "node:test";
 import fs from "node:fs";
 import path from "node:path";
 import { Hono } from "hono";
+import { serverDoubao } from "../src/runtime/server-doubao";
+import { doubaoArgs,doubaoPublicText,parseDoubaoModels,validDoubaoQr } from "../src/runtime/doubao-account-protocol";
+import { serverWorkBuddy } from "../src/runtime/server-workbuddy";
 import { bindDesktopAI, desktopAI, identifyDesktopAI } from "../src/runtime/desktop-ai";
 import { modelChoices, workBuddyModels } from "../src/runtime/ai-cli-models";
 import { workBuddyAuth, qwenAuth } from "../src/runtime/ai-cli-auth";
@@ -64,6 +67,8 @@ test.after(() => { process.env.PATH = originalPath; closeDb(); });
 app.use("*", identifyDesktopAI);
 app.use("*", bindDesktopAI);
 app.route("/cli", desktopAI);
+app.route("/workbuddy-account", serverWorkBuddy);
+app.route("/doubao-account", serverDoubao);
 app.route("/ai", ai);
 app.route("/ai", profiles);
 app.route("/reliable", reliable);
@@ -277,4 +282,127 @@ test("model aliases, defaults and unsafe flags are handled across CLI protocols"
   assert.deepEqual(modelChoices("qwen", [{ modelId: "qwen/max", name: "Qwen" }, { modelId: "bad args" }]),
     [{ id: "qwen/max", name: "Qwen" }]);
   assert.deepEqual(modelChoices("workbuddy", [{ id: "auto" }, { id: "a".repeat(129) }]), []);
+});
+
+test("DCC-006: server WorkBuddy official login URL and authorization are account-bound across authenticated web/desktop sessions", async () => {
+  const { createServer } = await import("node:http");
+  const { userSessionsRepository } = await import("../src/repositories/userSessionsRepository");
+  const token = "runner-fixture-"+"a".repeat(48);
+  const subjects = new Map<string,boolean>(); let primary="",runModel="";
+  const server=createServer((req,res)=>{
+    if(req.headers.authorization!=="Bearer "+token){res.writeHead(401).end();return;}
+    const [,subject,action]=req.url!.split("/");
+    if(!subject||!action){res.writeHead(404).end();return;}
+    res.setHeader("Content-Type","application/json");
+    if(action==="login" && primary && subjects.size===0){
+      userSessionsRepository.revoke("account-expired");
+      res.end(JSON.stringify({state:"signedIn"}));return;
+    }
+    if(action==="login"){primary=subject;subjects.set(subject,false);res.end(JSON.stringify({state:"pending",authUrl:"https://www.workbuddy.cn/login?test=synthetic"}));}
+    else if(action==="status"){res.end(JSON.stringify({state:subjects.get(subject)?"signedIn":"signedOut"}));}
+    else if(action==="models"){if(!subjects.get(subject)){res.writeHead(409).end();return;}res.end(JSON.stringify({models:[{id:"fixture-model",name:"Fixture Model"}]}));}
+    else if(action==="logout"){subjects.delete(subject);res.end(JSON.stringify({state:"signedOut"}));}
+    else if(action==="run"){if(!subjects.get(subject)){res.writeHead(409).end();return;}let input="";req.on("data",chunk=>input+=chunk);req.on("end",()=>{runModel=JSON.parse(input).model;res.end('{"text":"ACCOUNT_OK"}\n{"done":true}\n');});}
+    else res.writeHead(404).end();
+  });
+  await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
+  const port=(server.address() as import("node:net").AddressInfo).port;
+  process.env.NOWEN_WORKBUDDY_RUNNER_URL="http://127.0.0.1:"+port;
+  process.env.NOWEN_WORKBUDDY_RUNNER_TOKEN=token;
+  const web={"X-Nowen-Local-AI":"","X-Session-Id":"account-web"};
+  const mobile={"X-Nowen-Local-AI":"","X-Session-Id":"account-mobile","X-Nowen-Client":"android"};
+  const remoteDesktop={"X-Nowen-Local-AI":"","X-Session-Id":"account-desktop"};
+  const other={"X-Nowen-Local-AI":"","X-Session-Id":"account-other","X-User-Id":"other"};
+  for(const id of ["account-web","account-desktop","account-mobile","account-expired"])userSessionsRepository.create({id,userId:user,ip:"",userAgent:""});
+  userSessionsRepository.create({id:"account-other",userId:"other",ip:"",userAgent:""});
+  setUserAISettings(user,[{key:"ai_manual_enabled",value:"true"}]);
+  try{
+    assert.equal((await request("/workbuddy-account/login",{}, {...web,"X-Auth-Mode":"api-token"})).status,403);
+    const login=await (await request("/workbuddy-account/login",{},web)).json();
+    assert.equal(login.authUrl,"https://www.workbuddy.cn/login?test=synthetic");
+    assert.equal((await request("/workbuddy-account/enable",{},web)).status,409);
+    subjects.set(primary,true);
+    assert.equal((await request("/workbuddy-account/enable",{},web)).status,200);
+    assert.equal((await (await request("/workbuddy-account",undefined,remoteDesktop)).json()).enabled,true);
+    assert.equal((await (await request("/workbuddy-account",undefined,other)).json()).enabled,false);
+    assert.equal((await request("/workbuddy-account/models",undefined,other)).status,503);
+    const catalog=await (await request("/workbuddy-account/models",undefined,remoteDesktop)).json();
+    assert.deepEqual(catalog.models,[{id:"fixture-model",name:"Fixture Model"}]);
+    assert.equal((await request("/workbuddy-account/model",{model:"unlisted"},web)).status,422);
+    assert.equal((await request("/workbuddy-account/model",{model:"fixture-model"},web)).status,200);
+    assert.equal((await (await request("/workbuddy-account",undefined,remoteDesktop)).json()).model,"fixture-model");
+
+    assert.match(await (await request("/ai/chat",{action:"polish",text:"SYNTHETIC"},remoteDesktop)).text(),/ACCOUNT_OK/);
+    const remoteStatus=await (await request("/reliable/status",undefined,remoteDesktop)).json();
+    assert.equal(remoteStatus.source,"cli");assert.equal(remoteStatus.serverWorkBuddy,true);assert.equal(runModel,"fixture-model");
+    assert.match(await (await request("/ai/chat",{action:"polish",text:"SYNTHETIC"},{"X-Session-Id":"account-desktop"})).text(),/ACCOUNT_OK/);
+    assert.equal((await request("/cli/auth",{tool:"workbuddy",action:"login"},mobile)).status,403);
+    assert.equal((await (await request("/workbuddy-account",undefined,mobile)).json()).model,"fixture-model");
+    assert.match(await (await request("/reliable/ask",{mode:"selection",selectedText:"SYNTHETIC",question:"summarize"},mobile)).text(),/ACCOUNT_OK/);
+    assert.equal((await request("/workbuddy-account/logout",{},remoteDesktop)).status,200);
+    assert.equal((await (await request("/workbuddy-account",undefined,web)).json()).enabled,false);
+    assert.equal((await (await request("/workbuddy-account",undefined,mobile)).json()).enabled,false);
+    assert.equal(subjects.has(primary),false);assert.equal((await (await request("/workbuddy-account",undefined,web)).json()).model,"");
+    assert.equal((await request("/workbuddy-account/login",{}, {...web,"X-Session-Id":"account-expired"})).status,403);
+    assert.equal((await (await request("/workbuddy-account",undefined,web)).json()).enabled,false);
+  }finally{
+    delete process.env.NOWEN_WORKBUDDY_RUNNER_URL;delete process.env.NOWEN_WORKBUDDY_RUNNER_TOKEN;server.close();
+    setUserAISettings(user,[{key:"ai_server_workbuddy_enabled",value:"false"}]);
+  }
+});
+
+test("Doubao text-only arguments and output reject tool calls, unknown output, and untrusted QR",()=>{
+  assert.deepEqual(doubaoArgs("fixture"),["-p","-","--permission-mode","ask_always","--output-format","stream-json","--model","fixture"]);
+  assert.equal(doubaoPublicText('{"type":"stream_event","event":{"delta":{"type":"text_delta","text":"OK"}}}\n{"type":"result","subtype":"success"}'),"OK");
+  assert.throws(()=>doubaoPublicText('{"type":"assistant","message":{"content":[{"type":"tool_use","name":"read_file"}]}}\n{"type":"result","result":"secret"}'),/TOOLS_FORBIDDEN/);
+  assert.throws(()=>doubaoPublicText('{"type":"assistant","message":{"content":[{"type":"text","text":"partial"}]}}'),/INCOMPLETE/);
+  assert.equal(validDoubaoQr("https://example.test/qr.png"),false);
+  assert.deepEqual(parseDoubaoModels('{"models":[{"model_id":"fixture","display_name":"Fixture"}]}'),[{id:"fixture",name:"Fixture"}]);
+});
+test("Doubao web QR requires an authenticated session, cannot enable a failed login, and only switches on explicit success",async()=>{
+  const {createServer}=await import("node:http");
+  const {userSessionsRepository}=await import("../src/repositories/userSessionsRepository");
+  const token="doubao-test-"+"x".repeat(48),png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2xUAAAAAASUVORK5CYII=";
+  let state="failed",subject="",selected="";
+  const server=createServer((req,res)=>{
+    if(req.headers.authorization!=="Bearer "+token){res.writeHead(401).end();return;}
+    const [,id,action]=req.url!.split("/");
+    res.setHeader("Content-Type","application/json");
+    if(action==="login"){subject=id;res.end(JSON.stringify(state==="failed"?{state,code:"DOUBAO_AUTH_UNAVAILABLE"}:{state:"pending",qr:png}));}
+    else if(action==="status"){res.end(JSON.stringify({available:true,state:id===subject?state:"signedOut",...(state==="pending"&&id===subject?{qr:png}:{})}));}
+    else if(action==="models"&&id===subject&&state==="signedIn")res.end(JSON.stringify({models:[{id:"fixture-doubao",name:"Fixture Doubao"}]}));
+    else if(action==="run"&&id===subject&&state==="signedIn"){let input="";req.on("data",chunk=>input+=chunk);req.on("end",()=>{selected=JSON.parse(input).model;res.end('{"text":"DOUBAO_OK"}\n{"done":true}\n');});}
+    else if(action==="logout"&&id===subject){state="signedOut";res.end(JSON.stringify({state}));}
+    else res.writeHead(403).end();
+  });
+  await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
+  process.env.NOWEN_DOUBAO_RUNNER_URL="http://127.0.0.1:"+(server.address() as import("node:net").AddressInfo).port;
+  process.env.NOWEN_DOUBAO_RUNNER_TOKEN=token;
+  const web={"X-Nowen-Local-AI":"","X-Session-Id":"doubao-web"},other={"X-Nowen-Local-AI":"","X-User-Id":"other","X-Session-Id":"doubao-other"};
+  userSessionsRepository.create({id:"doubao-web",userId:user,ip:"",userAgent:""});
+  userSessionsRepository.create({id:"doubao-other",userId:"other",ip:"",userAgent:""});
+  setUserAISettings(user,[{key:"ai_manual_enabled",value:"true"},{key:"ai_server_workbuddy_enabled",value:"false"}]);
+  try{
+    assert.equal((await request("/doubao-account/login",{}, {...web,"X-Auth-Mode":"api-token"})).status,403);
+    assert.equal((await (await request("/doubao-account/login",{},web)).json()).code,"DOUBAO_AUTH_UNAVAILABLE");
+    assert.equal((await request("/doubao-account/enable",{},web)).status,409);
+    state="pending";assert.equal((await (await request("/doubao-account/login",{},web)).json()).qr,png);
+    assert.equal((await (await request("/doubao-account",undefined,other)).json()).qr,undefined);
+    assert.equal((await request("/doubao-account/enable",{},web)).status,409);
+    state="signedIn";
+    await request("/doubao-account/login",{},web);
+    assert.equal((await (await request("/doubao-account",undefined,web)).json()).enabled,false);
+    assert.equal((await request("/doubao-account/enable",{},web)).status,200);
+    assert.equal((await request("/doubao-account/model",{model:"wrong"},web)).status,422);
+    assert.equal((await request("/doubao-account/model",{model:"fixture-doubao"},web)).status,200);
+    assert.match(await (await request("/ai/chat",{action:"polish",text:"synthetic fixture"},web)).text(),/DOUBAO_OK/);
+    const mobile={...web,"X-Session-Id":"doubao-mobile","X-Nowen-Client":"ios"};
+    userSessionsRepository.create({id:"doubao-mobile",userId:user,ip:"",userAgent:""});
+    assert.equal((await (await request("/doubao-account",undefined,mobile)).json()).model,"fixture-doubao");
+    assert.match(await (await request("/ai/chat",{action:"polish",text:"synthetic fixture"},mobile)).text(),/DOUBAO_OK/);
+    assert.equal(selected,"fixture-doubao");
+    assert.equal((await (await request("/reliable/status",undefined,web)).json()).serverDoubao,true);
+    assert.equal((await request("/doubao-account/logout",{},web)).status,200);
+    assert.equal((await (await request("/doubao-account",undefined,web)).json()).enabled,false);
+  }finally{delete process.env.NOWEN_DOUBAO_RUNNER_URL;delete process.env.NOWEN_DOUBAO_RUNNER_TOKEN;server.close();setUserAISettings(user,[{key:"ai_server_doubao_enabled",value:"false"}]);}
 });

@@ -6,6 +6,8 @@ import { z } from "zod";
 import { cancelDesktopAI, currentCli, desktopAILifetime, localCliScope, type CliConfig } from "../services/local-cli";
 import { isManualAIEnabled } from "../services/user-ai-settings";
 import { isLocalDesktopRequest } from "./desktop-runtime";
+import { bindServerDoubao } from "./server-doubao";
+import { bindServerWorkBuddy } from "./server-workbuddy";
 import { cliModels, modelId } from "./ai-cli-models";
 import { cliAuth } from "./ai-cli-auth";
 import { findCli, makeCliRun } from "./ai-cli-runner";
@@ -51,20 +53,24 @@ function load(userId: string): CliConfig {
 // Installed after login verification. Never activate a CLI for API tokens or MCP.
 export const bindDesktopAI: MiddlewareHandler = async (c, next) => {
   const userId = c.req.header("X-User-Id");
-  if (!userId || !trusted.has(c.req.raw) || c.req.header("X-Auth-Mode") === "api-token") return next();
+  if (!userId || c.req.header("X-Auth-Mode") === "api-token") return next();
+  // A shared account works without the Electron capability. Management of local
+  // executables always stays behind the main-window check below.
+  const useAccount = () => bindServerDoubao(c, () => bindServerWorkBuddy(c, next));
+  if (!trusted.has(c.req.raw)) return useAccount();
   // An unreadable CLI file must not prevent unrelated operations such as saving a note.
   const lifetime = desktopAILifetime(userId);
   let snapshot: CliConfig | undefined;
   return localCliScope.run({
-    userId,
+    userId, location: "desktop",
     get config() { return snapshot ??= load(userId); },
     run: (messages, options, emit) => makeCliRun(snapshot ??= load(userId), lifetime, c.req.raw.signal, cliScopeId(userId))(messages, options, emit),
-  }, next);
+  }, () => c.req.path.startsWith("/api/ai/local-cli") || c.req.path.startsWith("/cli") ? next() : useAccount());
 };
 
 export const desktopAI = new Hono();
 desktopAI.use("*", async (c, next) => {
-  if (!currentCli(c.req.header("X-User-Id")!)) return c.json({ error: "仅限本机桌面主窗口" }, 403);
+  if (!trusted.has(c.req.raw) || !currentCli(c.req.header("X-User-Id")!)) return c.json({ error: "仅限本机桌面主窗口" }, 403);
   c.header("Cache-Control", "no-store");
   await next();
 });

@@ -485,6 +485,8 @@ function publicStatus(scope: Scope) {
   return {
     enabled: isUserManualAIEnabled(scope.userId),
     localCli: currentCli(scope.userId)?.config,
+    serverWorkBuddy: currentCli(scope.userId)?.location === "server" && currentCli(scope.userId)?.config.tool==="workbuddy",
+    serverDoubao: currentCli(scope.userId)?.location === "server" && currentCli(scope.userId)?.config.tool==="doubao",
     provider: configurationError ? null : settings.ai_provider || null,
     model: configurationError ? null : settings.ai_model || null,
     apiHost: settings.localCli || sharedId ? null : apiHost(settings.ai_api_url),

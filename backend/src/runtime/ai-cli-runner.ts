@@ -15,11 +15,16 @@ function executable(file: string) {
 
 // Never accept executable names, paths, shell fragments or CLI switches from the client.
 export function findCli(tool: CliTool): Program | undefined {
+  if(tool==="doubao")return undefined; // Only the independent container runner can invoke Doubao.
   const home = homedir();
   const apps = process.platform === "darwin" ? ["/Applications", join(home, "Applications")] : [];
   const winRoots = windows ? [process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "Programs"),
     process.env.ProgramFiles, process.env.LOCALAPPDATA].filter((path): path is string => !!path && isAbsolute(path)) : [];
   if (tool === "workbuddy") {
+    const standalone = process.env.NOWEN_WORKBUDDY_RUNNER === "1" ? process.env.NOWEN_WORKBUDDY_CLI_ENTRY : undefined;
+    if (standalone && isAbsolute(standalone) && executable(standalone) && existsSync(join(dirname(standalone), "../dist/codebuddy-lite-wb.mjs"))) {
+      return { file: process.execPath, args: [standalone], bundled: true };
+    }
     const resources = [
       ...apps.map(dir => join(dir, "WorkBuddy.app/Contents/Resources")),
       ...winRoots.map(dir => join(dir, "WorkBuddy/resources")),
@@ -88,6 +93,10 @@ export function cliEnvironment(program: Program, scope: string) {
     const dir = join(process.env.ELECTRON_USER_DATA!, "local-ai", "workbuddy", scope);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     env.CODEBUDDY_CONFIG_DIR = dir;
+    if (process.env.NOWEN_WORKBUDDY_RUNNER === "1") {
+      env.HOME = env.USERPROFILE = dir;
+      delete env.XDG_CONFIG_HOME; delete env.XDG_RUNTIME_DIR; delete env.DBUS_SESSION_BUS_ADDRESS;
+    }
     env.ACC_PRODUCT_CONFIG_V3 = JSON.stringify({ authentication: { id: "nowen-note-" + scope } });
     env.CODEBUDDY_DISABLE_PRODUCT_CACHE = "1";
     env.CODEBUDDY_FORCE_LITE_WB_BUNDLE = "1";

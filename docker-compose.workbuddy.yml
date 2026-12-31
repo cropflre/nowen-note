@@ -1,0 +1,30 @@
+# Optional server account integration. Start explicitly alongside docker-compose.yml.
+# WORKBUDDY_CLI_DIR: an administrator-supplied official Linux WorkBuddy CLI bundle,
+# containing bin/codebuddy and dist/codebuddy-lite-wb.mjs. No desktop tokens copied.
+services:
+  nowen-note:
+    environment:
+      NOWEN_WORKBUDDY_RUNNER_URL: http://nowen-workbuddy-runner:37921
+      NOWEN_WORKBUDDY_RUNNER_TOKEN: "${NOWEN_WORKBUDDY_RUNNER_TOKEN:?Generate a private runner token}"
+  nowen-workbuddy-runner:
+    build:
+      context: .
+      dockerfile: deploy/workbuddy/Dockerfile
+    restart: unless-stopped
+    environment:
+      NOWEN_WORKBUDDY_RUNNER_TOKEN: "${NOWEN_WORKBUDDY_RUNNER_TOKEN:?Generate a private runner token}"
+    volumes:
+      - "${WORKBUDDY_CLI_DIR:?Provide official Linux WorkBuddy CLI directory}:/opt/workbuddy-cli:ro"
+      - nowen-workbuddy-profiles:/profile
+    networks:
+      - nowen-network
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    pids_limit: 128
+volumes:
+  nowen-workbuddy-profiles:

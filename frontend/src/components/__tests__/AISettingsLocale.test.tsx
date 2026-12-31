@@ -10,6 +10,13 @@ const mocks = vi.hoisted(() => ({
   discoverModels: vi.fn(),
   getStatus: vi.fn(),
   setEnabled: vi.fn(),
+  cliBridgeStatus: vi.fn(),
+  workBuddyAccount: vi.fn(),
+  doubaoAccount: vi.fn(),
+  workBuddyModels: vi.fn(),
+  detectCli: vi.fn(),
+  cliAuth: vi.fn(),
+  cliModels: vi.fn(),
 }));
 
 vi.mock("@/lib/aiProfiles", () => ({
@@ -42,6 +49,12 @@ describe("AI assistant settings localization", () => {
     vi.clearAllMocks();
     await i18n.changeLanguage("en");
     mocks.getStatus.mockResolvedValue(status);
+    mocks.workBuddyAccount.mockResolvedValue({available:true,state:"signedIn",enabled:true,model:"fixture-model"});
+    mocks.doubaoAccount.mockResolvedValue({available:true,state:"signedOut",enabled:false});
+    mocks.workBuddyModels.mockResolvedValue({models:[{id:"fixture-model",name:"Fixture Model"}],model:"fixture-model"});
+    mocks.detectCli.mockResolvedValue({tools:["codex"],config:{enabled:true,tool:"codex",model:""}});
+    mocks.cliAuth.mockResolvedValue({state:"signedIn"});
+    mocks.cliModels.mockResolvedValue({models:[]});
     mocks.setEnabled.mockResolvedValue({ ...status, enabled: false });
     mocks.available.mockResolvedValue({
       personalProfiles: [{ id: "profile", name: "Saved profile 1", provider: "custom", apiUrl: "https://example.test/v1", apiKey: "****", apiKeySet: true, model: "chat-test" }],
@@ -65,6 +78,45 @@ describe("AI assistant settings localization", () => {
       expect(host.textContent).toContain("切回本地离线模式");
       expect(host.textContent!.indexOf("优先使用本机 CLI")).toBeLessThan(host.textContent!.indexOf("AI 对话归档"));
       expect(host.querySelector('input[name="local-cli-tool"]')).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("shows one provider at a time, preserves login state, and folds explanations", async () => {
+    mocks.getStatus.mockResolvedValue({...status,serverWorkBuddy:true});
+    await act(async () => root.render(<AISettingsReliabilityShell />));
+    const group=host.querySelector('[role="group"][aria-label="Account connections"]')!;
+    const tabs=[...group.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const panels=[...group.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
+    expect(tabs).toHaveLength(2);
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    expect(panels[0].hidden).toBe(false);
+    expect(panels[1].hidden).toBe(true);
+    expect(panels[0].querySelector("#workbuddy-account-model")).not.toBeNull();
+    const details=[...group.querySelectorAll("details")];
+    expect(details).toHaveLength(2);
+    expect(details.every(d=>!d.open)).toBe(true);
+    await act(async()=>tabs[1].click());
+    expect(panels[0].hidden).toBe(true);
+    expect(panels[1].hidden).toBe(false);
+    expect(panels[1].textContent).toContain(i18n.t("aiSettingsI18n.doubaoAccount.login"));
+    expect(panels[0].querySelector<HTMLSelectElement>("#workbuddy-account-model")?.value).toBe("fixture-model");
+    await act(async()=>tabs[1].dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true})));
+    expect(panels[0].hidden).toBe(false);
+  });
+
+  it("keeps WorkBuddy account/model selection but never mounts web pairing on web or desktop", async () => {
+    await act(async () => root.render(<AISettingsReliabilityShell />));
+    expect(host.querySelector<HTMLSelectElement>("#workbuddy-account-model")?.value).toBe("fixture-model");
+    expect(host.textContent).not.toContain("Web CLI bridge");
+    expect(mocks.cliBridgeStatus).not.toHaveBeenCalled();
+    vi.stubGlobal("nowenDesktop", { isDesktop: true });
+    try {
+      mocks.getStatus.mockResolvedValue({ ...status,localCli:{enabled:true,tool:"codex",model:""} });
+      await act(async () => window.dispatchEvent(new Event("nowen:ai-settings-changed")));
+      expect(host.querySelector('[aria-label="Prefer local CLI"]')).not.toBeNull();
+      expect(host.querySelector<HTMLSelectElement>("#workbuddy-account-model")?.value).toBe("fixture-model");
+      expect(host.textContent).not.toContain("Web CLI bridge");
+      expect(mocks.cliBridgeStatus).not.toHaveBeenCalled();
     } finally { vi.unstubAllGlobals(); }
   });
 

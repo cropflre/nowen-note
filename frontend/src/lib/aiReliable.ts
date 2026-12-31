@@ -61,6 +61,8 @@ export interface ReliableDiagnostics {
 
 export interface ReliableStatus {
   localCli?: import("./aiProfiles").LocalCliConfig;
+  serverWorkBuddy?: boolean;
+  serverDoubao?: boolean;
   enabled: boolean;
   source?: "personal" | "shared" | "cli";
   configurationError?: { code: string; error: string } | null;

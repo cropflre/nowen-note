@@ -67,3 +67,6 @@ frontend-dev.out
 .worktrees/
 frontend/dist.bak
 backend/dist.root-owned-backup/
+
+.doubao-runner.json
+.workbuddy-runner.json

@@ -190,6 +190,7 @@ export async function qwenAuth(program: Program, env: NodeJS.ProcessEnv, cwd: st
 }
 
 export async function cliAuth(tool: CliTool, action: "status" | "login", scope: string, request: AbortSignal): Promise<State> {
+  if(tool==="doubao")return "unsupported";
   if (running.has(tool)) return "busy";
   const program = findCli(tool);
   if (!program) return "unsupported";

@@ -1,0 +1,7 @@
+**
+!backend/
+!backend/dist/
+!backend/dist/doubao-account-runner.js
+!deploy/
+!deploy/doubao/
+!deploy/doubao/Dockerfile

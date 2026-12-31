@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Database, Loader2, Power, RefreshCw, ShieldCheck } from "lucide-react";
 import { isDesktop } from "@/lib/desktopBridge";
+import AIAccountConnections from "./AIAccountConnections";
 import LocalCliPanel, { UnavailableLocalCliPanel } from "./LocalCliPanel";
 import OriginalAISettingsPanel from "./AISettingsPanel";
 import EmbeddingSettingsPanel from "./EmbeddingSettingsPanel";
@@ -177,9 +178,10 @@ export default function AISettingsReliabilityShell({ serverSettings }: { serverS
         )}
       </section>
 
-      {status?.localCli
+      {status && <AIAccountConnections enabled={status.enabled} preferred={status.serverDoubao?"doubao":status.serverWorkBuddy?"workbuddy":undefined} />}
+      {status && isDesktop() && !status.serverWorkBuddy && !status.serverDoubao && (status.localCli
         ? <LocalCliPanel config={status.localCli} aiEnabled={status.enabled} />
-        : status && isDesktop() && <UnavailableLocalCliPanel />}
+        : <UnavailableLocalCliPanel />)}
       {serverSettings}
 
       <div className={cn(!status?.enabled && "rounded-2xl ring-1 ring-zinc-200 opacity-80 dark:ring-zinc-800")}>

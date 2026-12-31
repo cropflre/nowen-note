@@ -61,3 +61,11 @@ Thumbs.db
 # sharp / electron / electron-builder 只在 electron:build 时需要，
 # 容器里一律不用；根 package.json 整个我们也不 COPY，但保险起见列一下
 electron-builder.yml
+
+# Runtime databases, credentials and local profiles are never Docker build inputs.
+/data/
+/backend/data/
+.env
+.env.*
+**/.workbuddy-runner.json
+**/.doubao-runner.json

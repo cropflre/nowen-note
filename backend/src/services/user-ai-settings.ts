@@ -24,6 +24,10 @@ const USER_AI_SETTING_KEYS = new Set([
   "ai_active_profile_id",
   "ai_active_shared_profile_id",
   "ai_manual_enabled",
+  "ai_server_workbuddy_enabled",
+  "ai_server_workbuddy_model",
+  "ai_server_doubao_enabled",
+  "ai_server_doubao_model",
 ]);
 
 const AI_DEFAULTS: AISettings = {

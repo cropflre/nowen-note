@@ -133,6 +133,8 @@ import {
   isStaticAssetNotModified,
 } from "./lib/static-asset-response";
 
+import { serverDoubao } from "./runtime/server-doubao";
+import { serverWorkBuddy } from "./runtime/server-workbuddy";
 import { shutdownDesktopAI } from "./services/local-cli";
 import { identifyDesktopAI, bindDesktopAI, desktopAI } from "./runtime/desktop-ai";
 const app = new Hono();
@@ -602,6 +604,8 @@ app.use("/api/*", async (c, next) => {
 app.use("/api/*", enforceApiTokenAccess);
 app.use("/api/*", bindDesktopAI);
 app.route("/api/ai/local-cli", desktopAI);
+app.route("/api/ai/workbuddy-account", serverWorkBuddy);
+app.route("/api/ai/doubao-account", serverDoubao);
 app.use("/api/*", automationEventCaptureMiddleware);
 // Sync V2: every committed Change Feed row wakes subscribed native devices.
 // No-op until the Sync V2 broadcaster is registered below.

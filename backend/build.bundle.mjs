@@ -74,6 +74,10 @@ await build({
   },
 });
 
+// Optional independent WorkBuddy runner, never bundled into the data server process.
+await build({entryPoints:[join(__dirname,"src","runtime","workbuddy-account-runner.ts")],bundle:true,platform:"node",format:"cjs",target:"node20",outfile:join(outdir,"workbuddy-account-runner.js"),minifySyntax:true,minifyWhitespace:true,logLevel:"info"});
+await build({entryPoints:[join(__dirname,"src","runtime","doubao-account-runner.ts")],bundle:true,platform:"node",format:"cjs",target:"node20",outfile:join(outdir,"doubao-account-runner.js"),minifySyntax:true,minifyWhitespace:true,logLevel:"info"});
+
 // 两类插件 Runner 都使用独立 Node 子进程，不能被折叠进主进程 bundle：
 // runner-child 负责可信 Node Action，sandbox-child 负责 QuickJS Sandbox。
 copyFileSync(

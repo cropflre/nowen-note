@@ -129,7 +129,7 @@ function scan(folder){
       const key=match[1];
       if((key.startsWith("finance.")&&normalized.includes("/features/finance/"))||(key.startsWith("novelStudio.")&&normalized.includes("/components/novel-studio/")))continue;
       if(key.startsWith("mcpConnect.")&&/\/(?:McpQuickConnect|TokenManagement|McpOAuthConsent)\.tsx$/.test(normalized))continue;
-      if(/^(?:settingsNav|aiSettingsI18n|embeddingSettingsI18n)\./.test(key)&&/\/(?:SettingsModal|SettingsNavSidebar|AISettingsPanel|AISettingsReliabilityShell|LocalCliPanel|EmbeddingSettingsPanel|EmbeddingIndexFailureDetails)\.tsx$/.test(normalized))continue;
+      if(/^(?:settingsNav|aiSettingsI18n|embeddingSettingsI18n)\./.test(key)&&/\/(?:SettingsModal|SettingsNavSidebar|AISettingsPanel|AISettingsReliabilityShell|LocalCliPanel|WorkBuddyAccountPanel|DoubaoAccountPanel|AIAccountRow|AIAccountConnections|EmbeddingSettingsPanel|EmbeddingIndexFailureDetails)\.tsx$/.test(normalized))continue;
       assert(sharedPaths.includes(key),`Deferred key ${key} is used outside its loaded module in ${normalized}; declare it in sharedPaths.`);
     }
   }

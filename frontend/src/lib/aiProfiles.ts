@@ -66,6 +66,8 @@ export type CliTool = "codex" | "claude" | "workbuddy" | "qwen";
 export interface CliModel { id: string; name: string }
 export type CliAuthState = "signedIn" | "signedOut" | "unknown" | "unsupported" | "failed" | "timeout" | "busy";
 export interface LocalCliConfig { enabled: boolean; tool: CliTool; model: string }
+export interface DoubaoAccountStatus { available?:boolean;enabled?:boolean;state?:"signedIn"|"signedOut"|"pending"|"unavailable"|"failed";model?:string;qr?:string;code?:string }
+export interface WorkBuddyAccountStatus { available?: boolean; enabled?: boolean; state?: "signedIn" | "signedOut" | "pending" | "unavailable" | "failed"; authUrl?: string; model?: string }
 export interface AvailableAIProfiles {
   localCli?: LocalCliConfig;
   personalProfiles: AIProfile[];
@@ -111,6 +113,14 @@ export interface AIProxyStatus {
 }
 
 export const aiProfiles = {
+  doubaoAccount: (signal?:AbortSignal) => request<DoubaoAccountStatus>("/doubao-account",{cache:"no-store",signal},"/ai"),
+  doubaoModels: (signal?:AbortSignal) => request<{models:CliModel[];model:string}>("/doubao-account/models",{cache:"no-store",signal},"/ai"),
+  doubaoSetModel: (model:string,signal?:AbortSignal) => request<{model:string}>("/doubao-account/model",{method:"POST",body:JSON.stringify({model}),signal},"/ai"),
+  doubaoAction: (action:"login"|"enable"|"logout",signal?:AbortSignal) => request<DoubaoAccountStatus>("/doubao-account/"+action,{method:"POST",body:"{}",signal},"/ai"),
+  workBuddyAccount: (signal?: AbortSignal) => request<WorkBuddyAccountStatus>("/workbuddy-account", { cache: "no-store", signal }, "/ai"),
+  workBuddyModels: (signal?:AbortSignal) => request<{models:CliModel[];model:string}>("/workbuddy-account/models",{cache:"no-store",signal},"/ai"),
+  workBuddySetModel: (model:string,signal?:AbortSignal) => request<{model:string}>("/workbuddy-account/model",{method:"POST",body:JSON.stringify({model}),signal},"/ai"),
+  workBuddyAction: (action: "login" | "enable" | "logout", signal?: AbortSignal) => request<WorkBuddyAccountStatus>("/workbuddy-account/" + action, { method: "POST", body: "{}", signal }, "/ai"),
   detectCli: () => request<{ config: LocalCliConfig; tools: CliTool[] }>("/local-cli", { cache: "no-store" }, "/ai"),
   cliModels: (tool: CliTool, signal: AbortSignal) =>
     request<{ models: CliModel[] }>("/local-cli/models", { method: "POST", body: JSON.stringify({ tool }), signal }, "/ai"),

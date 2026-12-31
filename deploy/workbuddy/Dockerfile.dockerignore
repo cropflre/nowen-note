@@ -1,0 +1,7 @@
+**
+!backend/
+!backend/dist/
+!backend/dist/workbuddy-account-runner.js
+!deploy/
+!deploy/workbuddy/
+!deploy/workbuddy/Dockerfile

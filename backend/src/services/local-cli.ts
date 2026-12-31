@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { AISettings, CallAIOptions } from "./ai-client";
 
-export type CliTool = "codex" | "claude" | "workbuddy" | "qwen";
+export type CliTool = "codex" | "claude" | "workbuddy" | "qwen" | "doubao";
 export type CliConfig = { enabled: boolean; tool: CliTool; model: string };
-export const cliNames = { codex: "Codex", claude: "Claude Code", workbuddy: "WorkBuddy", qwen: "Qwen Code" };
+export const cliNames = { codex: "Codex", claude: "Claude Code", workbuddy: "WorkBuddy", qwen: "Qwen Code", doubao:"豆包" };
 export type CliRun = (messages: unknown[], options: CallAIOptions, emit: (text: string) => void) => Promise<void>;
-export type CliBinding = { userId: string; config: CliConfig; run: CliRun };
+export type CliBinding = { userId: string; config: CliConfig; run: CliRun; location?: "server" | "desktop" };
 
 // A capability scoped to a trusted local request. Never serialize it into an AI profile.
 const lifetimes = new Map<string, AbortController>();

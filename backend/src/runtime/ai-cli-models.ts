@@ -98,6 +98,7 @@ async function protocolModels(tool: "codex" | "claude", program: Program, env: N
 
 const inFlight = new Set<string>();
 export async function cliModels(tool: CliTool, scope: string, request: AbortSignal): Promise<Model[]> {
+  if(tool==="doubao")return [];
   const program = findCli(tool);
   const key = scope + ":" + tool;
   if (!program || inFlight.has(key)) return [];
